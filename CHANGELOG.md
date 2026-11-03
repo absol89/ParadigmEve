@@ -13,6 +13,25 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.4.7] — Multilingual UI and continuation hardening
+
+**Development source (2026-11-03):** 2.4.7 starts the next dogfood line from the
+cumulative 2.4.6 source. It expands the app UI into ten additional major languages
+with explicit English fallback for Eve-specific copy, while hardening Goal/Loop
+helper deadlines and ChatGPT plugin refresh behavior.
+
+- German, French, Brazilian Portuguese, Japanese, Korean, Simplified Chinese,
+  Traditional Chinese, Russian, Turkish and Vietnamese each begin with 941 reviewed
+  shared UI translations.
+- Swedish and Latin-American Spanish remain the complete non-English catalogs.
+  Guided setup remains fully localized only in English, Swedish and Spanish.
+- ChatGPT Goal/Loop/Plan helpers receive reasoning-aware bounded deadlines and ask
+  for a shorter next answer after an oversized helper reply.
+- External MCP plugin refresh accepts normal bounded external tool-name grammar while
+  retaining the stricter ParadigmEve-owned tool-name contract.
+- Slow ChatGPT plugin settings hydration can remain pending for up to one minute
+  without authorizing a Refresh click before exact connector/schema evidence exists.
+
 ## [2.4.6] — Twinning model integrity and EVE-Al local-agent reliability
 
 **Released source (2026-11-02):** 2.4.6 keeps model/provider intent session-local,

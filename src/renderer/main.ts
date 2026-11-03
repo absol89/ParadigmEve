@@ -2566,7 +2566,11 @@ $('guidedSetup').addEventListener('click', async () => {
     }
   }
 
-  const next = await run(api.startGuidedSetup(currentLanguage(), $<HTMLInputElement>('guidedSetupAutomatic').checked));
+  // The app has partial UI catalogs beyond the three fully reviewed setup-guide languages.
+  // Keep this security-sensitive flow complete: a partial app locale opens the guide in English.
+  const appLanguage = currentLanguage();
+  const guideLanguage = appLanguage === 'sv-SE' || appLanguage === 'es-419' ? appLanguage : 'en';
+  const next = await run(api.startGuidedSetup(guideLanguage, $<HTMLInputElement>('guidedSetupAutomatic').checked));
   if (next) {
     paintGuidedSetup(next);
   } else {

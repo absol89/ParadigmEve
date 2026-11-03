@@ -25,26 +25,34 @@ describe('localized app interface', () => {
     expect(t('Create\ndescription')).toBe('Skapa\nbeskrivning');
   });
 
-  it('ships English (US), Swedish and Latin American Spanish with one current flag and one selector per surface', () => {
-    expect(existsSync('src/renderer/locales/sv-SE.json')).toBe(true);
-    expect(existsSync('src/renderer/locales/zh-CN.json')).toBe(false);
-    expect(readFileSync('src/renderer/index.html', 'utf8')).not.toContain('zh-CN');
+  it('ships the full Swedish/Spanish catalogs plus ten reviewed partial major-language catalogs', () => {
+    const expected = [
+      ['en', 'English (US)'],
+      ['sv-SE', 'Svenska'],
+      ['es-419', 'Español (Latinoamérica)'],
+      ['de', 'Deutsch'],
+      ['fr', 'Français'],
+      ['pt-BR', 'Português (Brasil)'],
+      ['ja', '日本語'],
+      ['ko', '한국어'],
+      ['zh-CN', '简体中文'],
+      ['zh-TW', '繁體中文'],
+      ['ru', 'Русский'],
+      ['tr', 'Türkçe'],
+      ['vi', 'Tiếng Việt'],
+    ];
+    for (const [locale] of expected.slice(1)) expect(existsSync(`src/renderer/locales/${locale}.json`), locale).toBe(true);
     expect(document.querySelectorAll('[data-language]').length).toBe(0);
-    expect(document.querySelectorAll('[data-language-flag-art="zh-CN"]').length).toBe(0);
     const selectors = [...document.querySelectorAll<HTMLSelectElement>('[data-language-select]')];
     expect(selectors).toHaveLength(2);
     for (const select of selectors) {
-      expect([...select.options].map(option => [option.value, option.textContent])).toEqual([
-        ['en', 'English (US)'],
-        ['sv-SE', 'Svenska'],
-        ['es-419', 'Español (Latinoamérica)'],
-      ]);
+      expect([...select.options].map(option => [option.value, option.textContent])).toEqual(expected);
     }
     const pickers = [...document.querySelectorAll<HTMLElement>('[data-language-picker]')];
     expect(pickers).toHaveLength(2);
     for (const picker of pickers) {
       expect(picker.querySelectorAll('[data-language-flag]')).toHaveLength(1);
-      expect([...picker.querySelectorAll<SVGElement>('[data-language-flag-art]')].map(art => art.dataset.languageFlagArt)).toEqual(['en', 'sv-SE', 'es-419']);
+      expect([...picker.querySelectorAll<SVGElement>('[data-language-flag-art]')].map(art => art.dataset.languageFlagArt)).toEqual(expected.map(([locale]) => locale));
       expect([...picker.querySelectorAll<SVGElement>('[data-language-flag-art]')].filter(art => !art.hasAttribute('hidden')).map(art => art.dataset.languageFlagArt)).toEqual(['en']);
     }
   });
@@ -119,8 +127,28 @@ describe('localized app interface', () => {
     expect(window.localStorage.getItem('cos.ui.language')).toBe('es-419');
   });
 
-  it('normalizes the retired stored locale to English and keeps both selectors and flags synchronized', async () => {
-    window.localStorage.setItem('cos.ui.language', 'zh-CN');
+  it('keeps every partial major-language catalog safe for English fallback', async () => {
+    const placeholders = (text: string): string[] => [...text.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
+    const locales = ['de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi'] as const;
+    const { setLanguage, t } = await import('../src/renderer/i18n.js');
+    for (const locale of locales) {
+      const translated = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      expect(Object.keys(translated).length, locale).toBeGreaterThanOrEqual(900);
+      for (const [key, value] of Object.entries(translated)) {
+        expect(Object.hasOwn(svSE, key), `${locale}: ${key}`).toBe(true);
+        expect(value.trim(), `${locale}: ${key}`).not.toBe('');
+        expect(placeholders(value), `${locale}: ${key}`).toEqual(placeholders(key));
+      }
+      setLanguage(locale);
+      expect(t('New chat')).toBe(translated['New chat'] ?? 'New chat');
+      expect(t('ParadigmEve can guide the browser steps in one dedicated Eve Browser profile.')).toBe(
+        translated['ParadigmEve can guide the browser steps in one dedicated Eve Browser profile.'] ??
+        'ParadigmEve can guide the browser steps in one dedicated Eve Browser profile.');
+    }
+  });
+
+  it('normalizes an unknown stored locale to English and keeps both selectors and flags synchronized', async () => {
+    window.localStorage.setItem('cos.ui.language', 'xx-retired');
     const { currentLanguage, initLanguage } = await import('../src/renderer/i18n.js');
     expect(currentLanguage()).toBe('en');
     expect(window.localStorage.getItem('cos.ui.language')).toBe('en');

@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isUiLanguage, type UiLanguage } from '../shared/ui-language.js';
+export type { UiLanguage } from '../shared/ui-language.js';
 
 /**
  * The app language, as far as the main process needs to know it before the renderer exists.
@@ -9,12 +11,10 @@ import path from 'node:path';
  * process keeps one small file it can read synchronously at launch. It is a hint for the splash only:
  * a missing or unreadable file means English, and nothing else depends on it.
  */
-export type UiLanguage = 'en' | 'sv-SE' | 'es-419';
-
 const FILE_NAME = 'ui-language.txt';
 
 export function normalizeUiLanguage(value: unknown): UiLanguage {
-  return value === 'sv-SE' || value === 'es-419' ? value : 'en';
+  return isUiLanguage(value) ? value : 'en';
 }
 
 export function readUiLanguage(userData: string): UiLanguage {

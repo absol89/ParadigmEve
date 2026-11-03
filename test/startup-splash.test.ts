@@ -55,6 +55,9 @@ describe('startup splash', () => {
     expect(spanish).toContain('<html lang="es-419">');
     expect(spanish).toContain('<h1 id="welcome-title">Bienvenido de nuevo</h1>');
     expect(spanish).toContain('Manteniendo todo <span class="warmth">cálido</span> para ti…');
+    const partial = startupSplashDocument('dark', 'zh-CN');
+    expect(partial).toContain('<html lang="zh-CN">');
+    expect(partial).toContain('<h1 id="welcome-title">Welcome back</h1>');
     for (const document of [swedish, spanish]) {
       expect(document).not.toContain('<script');
       expect(document).toContain('<span>ParadigmEve</span>');
@@ -69,6 +72,8 @@ describe('startup splash', () => {
       expect(readUiLanguage(folder)).toBe('es-419');
       writeUiLanguage(folder, 'sv-SE');
       expect(readUiLanguage(folder)).toBe('sv-SE');
+      writeUiLanguage(folder, 'zh-CN');
+      expect(readUiLanguage(folder)).toBe('zh-CN');
       fs.writeFileSync(path.join(folder, 'ui-language.txt'), 'klingon');
       expect(readUiLanguage(folder)).toBe('en');
       expect(readUiLanguage(path.join(folder, 'missing'))).toBe('en');

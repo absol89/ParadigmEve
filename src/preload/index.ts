@@ -156,7 +156,7 @@ const api = {
   petsSetEnabled: (id: string, enabled: boolean) => call<PetLibraryState>('pets:enabled', { id, enabled }),
   petsSetFavorite: (id: string, favorite: boolean) => call<PetLibraryState>('pets:favorite', { id, favorite }),
   petsDelete: (id: string) => call<PetLibraryState>('pets:delete', { id }),
-  setUiLanguage: (language: 'en' | 'sv-SE' | 'es-419') => call<boolean>('ui:setLanguage', { language }),
+  setUiLanguage: (language: import('../shared/ui-language.js').UiLanguage) => call<boolean>('ui:setLanguage', { language }),
   petsRename: (id: string, name: string) => call<PetLibraryState>('pets:rename', { id, name }),
   petsAsset: (id: string, preview = false) => call<PetRuntimeAsset>('pets:asset', { id, preview }),
   onPetOverlayStateChanged: (listener: (state: PetOverlayControlState) => void): (() => void) => {

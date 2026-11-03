@@ -12,9 +12,10 @@ For a build to be coherent, these declarations must agree:
 
 Tests enforce agreement.
 
-The current release source is **2.4.6**, developed on `release/2.4.6` from
-published `v2.4.5` and promoted to public `main` at tag `v2.4.6`. Source/tag,
-installed bytes, downloadable artifacts and live acceptance have separate receipts.
+The current development source is **2.4.7**, developed on `release/2.4.7` from
+the 2.4.6 line. The first 2.4.7 candidate is a local Windows dogfood build; source
+checkpoint, installed bytes, downloadable artifacts and live acceptance have separate
+receipts. The public 2.4.6 source remains the preceding published release line.
 The earlier
 **App + Companion 2.2.2** Angel checkpoint remains part of release history,
 and the current bridge protocol is **15**. A package is not coherent

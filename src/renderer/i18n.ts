@@ -1,17 +1,41 @@
 import svSE from './locales/sv-SE.json';
 import es419 from './locales/es-419.json';
+import de from './locales/de.json';
+import fr from './locales/fr.json';
+import ptBR from './locales/pt-BR.json';
+import ja from './locales/ja.json';
+import ko from './locales/ko.json';
+import zhCN from './locales/zh-CN.json';
+import zhTW from './locales/zh-TW.json';
+import ru from './locales/ru.json';
+import tr from './locales/tr.json';
+import vi from './locales/vi.json';
 import { templateWithName } from '../shared/name-template.js';
+import { isUiLanguage, type UiLanguage } from '../shared/ui-language.js';
 
-export type Language = 'en' | 'sv-SE' | 'es-419';
+export type Language = UiLanguage;
 const STORAGE_KEY = 'cos.ui.language';
 const catalog: Readonly<Record<string, string>> = svSE;
-const catalogs: Readonly<Record<Exclude<Language, 'en'>, Readonly<Record<string, string>>>> = { 'sv-SE': svSE, 'es-419': es419 };
-const asLanguage = (value: string | null): Language => value === 'sv-SE' || value === 'es-419' ? value : 'en';
+const catalogs: Readonly<Record<Exclude<Language, 'en'>, Readonly<Record<string, string>>>> = {
+  'sv-SE': svSE,
+  'es-419': es419,
+  de,
+  fr,
+  'pt-BR': ptBR,
+  ja,
+  ko,
+  'zh-CN': zhCN,
+  'zh-TW': zhTW,
+  ru,
+  tr,
+  vi
+};
+const asLanguage = (value: string | null): Language => isUiLanguage(value) ? value : 'en';
 let language: Language = 'en';
 try {
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === 'en' || stored === 'sv-SE' || stored === 'es-419') language = stored;
-  else if (stored === 'zh-CN') window.localStorage.setItem(STORAGE_KEY, 'en');
+  if (isUiLanguage(stored)) language = stored;
+  else if (stored) window.localStorage.setItem(STORAGE_KEY, 'en');
 } catch { /* Storage may be unavailable in a restricted renderer. */ }
 
 export function currentLanguage(): Language { return language; }
@@ -23,7 +47,7 @@ let agentName = DEFAULT_AGENT_NAME;
 /**
  * Swap the default agent name in catalog text for the installation's own name, including the
  * possessive: English adds 's (or just the apostrophe after an s), Swedish adds s (not after
- * s, x or z) and Spanish uses "de" in the sentence itself. "Eve Browser" and "Eve Plugins" are
+ * s, x or z), and translated sentences may use their own surrounding grammar. "Eve Browser" and "Eve Plugins" are
  * product names and never change. Runs on the template, before `{n}` arguments go in, so authored
  * content passed as an argument is never touched.
  */

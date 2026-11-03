@@ -2,7 +2,7 @@
 
 Back to [vault index](README.md).
 
-This page contains historical **2.4.1 source and acceptance evidence** and a current feature checklist. The current release source is **2.4.6**, promoted from `release/2.4.6` to public `main` at `v2.4.6`. It records verified source, local build evidence and the checks still needed before calling a feature installed or a downloadable release ready. A Git tag, a local installer, a published artifact and a live acceptance run are different evidence levels.
+This page contains historical **2.4.1 source and acceptance evidence** and a current feature checklist. The current development source is **2.4.7** on `release/2.4.7`, branched from the cumulative 2.4.6 line for the next local dogfood candidate. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. It records verified source, local build evidence and the checks still needed before calling a feature installed or a downloadable release ready. A Git tag, a local installer, a published artifact and a live acceptance run are different evidence levels.
 
 Current 2.4.6 Guided setup evidence is split deliberately by level. The release line passed full
 `verify:ci`, packaging checks, the real Windows `Load unpacked` picker (`1152` via focus → `Ctrl+A` → type,

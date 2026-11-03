@@ -10,7 +10,7 @@ Eve connects a ChatGPT conversation to real files, local tools, durable Plans, a
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.4.6.md">2.4.6 release notes</a>
+  <a href="docs/release-notes/v2.4.7.md">2.4.7 development notes</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -58,7 +58,7 @@ None of these capabilities require you to enable *every* permission.
 4. At [chatgpt.com/plugins](https://chatgpt.com/plugins), choose **Add → Add custom MCP server** and connect Eve; review its ChatGPT action permissions. Your account must support custom MCP apps.
 5. Give Eve a concrete job. Select your preferred model when offered; Eve must not silently switch it.
 
-See the [setup reference](docs/setup.md) for detailed connection and platform instructions, or [2.4.6 notes](docs/release-notes/v2.4.6.md) for the latest source and acceptance limitations.
+See the [setup reference](docs/setup.md) for detailed connection and platform instructions, or [2.4.7 notes](docs/release-notes/v2.4.7.md) for the current development source and acceptance limitations.
 
 ## Privacy, permissions, and limits
 
@@ -70,7 +70,7 @@ ParadigmEve requires an eligible ChatGPT account and Chrome/Chromium, Edge, or B
 
 ## Release status
 
-**2.4.6 source (November 2, 2026):** the release line strengthens provider/model integrity, local Ollama and llama.cpp execution, EVE-Al evaluation support, Guided setup recovery, and the renderer's send/Stop state during cold model-route discovery. The final source tree passes the complete `verify:ci` release gate, including privacy/history checks, notices/native-source inventory, TypeScript, Electron loading, the full main test suite, Computer Use tests, and MCP shutdown tests. Model and provider choices remain explicit: Eve waits for route discovery and pending per-model settings instead of silently substituting another backend or stale preference. ChatGPT tool approvals remain user-controlled. See [2.4.6 release notes](docs/release-notes/v2.4.6.md) for details and acceptance boundaries. A source tag or branch push still does not publish installers or promote Latest; consult [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) for downloads.
+**2.4.7 development source (November 3, 2026):** the next line builds on 2.4.6 with a broader multilingual UI and additional Goal/Loop and plugin-refresh hardening. Ten new partial UI catalogs translate reviewed shared strings while falling back to English for Eve-specific copy; Swedish and Latin-American Spanish remain the complete non-English catalogs, and Guided setup stays English/Swedish/Spanish until its security-sensitive instructions are fully reviewed. Goal helpers use reasoning-aware request deadlines and recover from oversized helper replies by explicitly asking for a shorter next answer. See [2.4.7 development notes](docs/release-notes/v2.4.7.md) for candidate evidence and boundaries. Public 2.4.6 remains the preceding release line until a separate tag/publish step.
 
 ## Build and contribute
 

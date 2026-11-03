@@ -2,17 +2,21 @@
 
 Back to [vault index](README.md).
 
-ParadigmEve ships in three languages: **English**, **Svenska** (`sv-SE`) and **Español (Latinoamérica)**
-(`es-419`). This page explains who owns each piece of text, how a string reaches the screen, how the
-agent's own name is applied, how the browser setup guide is localized, and how localized spellings of the
-built-in `%`/`#` names reach the same context as the English ones.
+ParadigmEve ships a complete English source UI plus complete **Svenska** (`sv-SE`) and
+**Español (Latinoamérica)** (`es-419`) catalogs. It also offers reviewed partial catalogs for
+**Deutsch**, **Français**, **Português (Brasil)**, **日本語**, **한국어**, **简体中文**, **繁體中文**,
+**Русский**, **Türkçe** and **Tiếng Việt**. Partial catalogs translate matching shared UI strings
+and fall back to English for Eve-specific copy. This page explains who owns each piece of text, how
+a string reaches the screen, how the agent's own name is applied, how the browser setup guide is
+localized, and how localized spellings of the built-in `%`/`#` names reach the same context as
+the English ones.
 
 ## Authority and projections
 
 | Fact | Authority | Projections |
 | --- | --- | --- |
 | App language | The user's choice in **Settings → Setup** or **Settings → Appearance → Language**, stored as `cos.ui.language` in the renderer | `document.documentElement.lang`, both language selectors and flags, every bound label |
-| Text of a language | `src/renderer/locales/sv-SE.json` and `src/renderer/locales/es-419.json`, **keyed by the exact English source string** | The renderer, the setup guide's embedded tables, tests |
+| Text of a language | `src/renderer/locales/*.json`, **keyed by the exact English source string**. Swedish/Spanish are complete; the other shipped catalogs are intentionally partial. | The renderer, the setup guide's embedded tables where supported, tests |
 | The agent's name | `config.mcp.connectorName` (default `Eve`) | Every catalog string through `setAgentName()` |
 | What a starter is called | The stored Thread title (`how`, `expenses`, `organize`, `plans`) | Localized aliases and display names from `src/shared/reference-aliases.ts` |
 
@@ -25,9 +29,11 @@ translated or rewritten.
 ## Adding or changing text
 
 1. Write the English once, at the call site or in `index.html`.
-2. Add the same key to **both** `sv-SE.json` and `es-419.json`. Keep the placeholder set identical;
-   `test/renderer-i18n.test.ts` fails on a missing static label, a Spanish key that Swedish does not
-   have, an empty translation, or a placeholder mismatch.
+2. Add the same key to **both complete catalogs**, `sv-SE.json` and `es-419.json`. Keep the
+   placeholder set identical; `test/renderer-i18n.test.ts` fails on a missing static label, a
+   Spanish key that Swedish does not have, an empty translation, or a placeholder mismatch.
+   Partial catalogs may omit the new key and fall back to English; when they do contain a key,
+   tests require a non-empty translation with the exact placeholder set.
 3. Prefer one string with a placeholder over concatenation. Plural and singular are separate keys.
 4. Text built in the main process with a name baked in must be looked up as a template: use `tNamed()`
    in the renderer or `templateWithName()` (`src/shared/name-template.ts`) in the main process. They
@@ -59,7 +65,8 @@ lists the English text the page shows and looks each entry up in the same catalo
 label, `{1}` the app name). The page embeds the resulting tables and translates its own text nodes in
 the browser.
 
-- The guide opens in the language Eve is set to; Setup passes it through `setup:start`.
+- The guide opens in the closest fully supported guide language. A partial app locale currently
+  falls back to English for this security-sensitive flow.
 - A header dropdown switches between English, Svenska and Español without changing any step logic. All
   six steps stay clickable previews, and runtime messages (copied, saved, errors) follow the language.
 - The header shows Eve's coffee cup, inlined as a `data:` image (the page's policy allows `img-src data:`
@@ -75,8 +82,10 @@ The boot splash (`src/main/startup-splash.ts`) is drawn before the renderer exis
 `data:` document, so it cannot read the renderer's `cos.ui.language`. The renderer reports every language
 change, and once at startup, through `ui:setLanguage`; the main process keeps it in one small
 `ui-language.txt` in the user data folder (`src/main/ui-language.ts`) and reads it synchronously when it
-opens the splash. A missing or unreadable file means English. The greeting uses the same catalog keys as the
-rest of the app (`Welcome back`, `Keeping things {0} for you…`, `warm`), so it changes language with them.
+opens the splash. A missing or unreadable file means English. The greeting uses the complete
+Swedish/Spanish catalogs today. A partial app locale keeps its locale tag but falls back to the
+English greeting until those three splash strings (`Welcome back`, `Keeping things {0} for you…`,
+`warm`) are reviewed in that catalog.
 The layout is Eve's portrait on the left and the coffee cup, wordmark and greeting on the right; both
 images are inlined, and its policy allows only `data:` images.
 
@@ -145,4 +154,6 @@ generated CSS or the filter silently stops working.
 2. If the string has a name or count baked in by the main process, look for a `{0}` template instead
    of the literal text.
 3. Check that `es-419.json` has exactly the keys of `sv-SE.json` and the same placeholders.
+   For a partial catalog, every present key must exist in the complete source-key set and keep
+   the same placeholders.
 4. Restart the app: the main process bundles the catalogs at build time.

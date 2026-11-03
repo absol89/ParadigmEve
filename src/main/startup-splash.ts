@@ -2,11 +2,11 @@ import { GUIDE_COFFEE_ICON_DATA_URI } from './setup-guide-icon.js';
 import { SPLASH_PORTRAIT_DATA_URI } from './startup-splash-portrait.js';
 import svSE from '../renderer/locales/sv-SE.json';
 import es419 from '../renderer/locales/es-419.json';
-import type { UiLanguage } from './ui-language.js';
+import type { UiLanguage } from '../shared/ui-language.js';
 
 export type StartupSplashTheme = 'light' | 'dark';
 
-const catalogs: Readonly<Record<Exclude<UiLanguage, 'en'>, Readonly<Record<string, string>>>> = { 'sv-SE': svSE, 'es-419': es419 };
+const catalogs: Readonly<Partial<Record<Exclude<UiLanguage, 'en'>, Readonly<Record<string, string>>>>> = { 'sv-SE': svSE, 'es-419': es419 };
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);

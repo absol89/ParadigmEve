@@ -68,6 +68,7 @@ import {
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { writeUiLanguage } from './ui-language.js';
+import { UI_LANGUAGES } from '../shared/ui-language.js';
 import { deletePet, importPet, loadPetAsset, petLibraryState, setPetEnabled, setPetFavorite, setPetName } from './pet-library.js';
 import { petOverlayControlState, refreshPetOverlayActivities, refreshPetOverlayAppearance, setPetOverlayVisible } from './pet-overlay.js';
 import { z } from 'zod';
@@ -768,7 +769,7 @@ export function registerIpc(
   handle('pets:delete', async payload => deletePet(petIdArg.parse(payload).id));
   // The renderer owns the language; this only tells the main process for the next startup splash.
   handle('ui:setLanguage', async payload => {
-    const { language } = z.object({ language: z.enum(['en', 'sv-SE', 'es-419']) }).strict().parse(payload);
+    const { language } = z.object({ language: z.enum(UI_LANGUAGES) }).strict().parse(payload);
     writeUiLanguage(app.getPath('userData'), language);
     return true;
   });
