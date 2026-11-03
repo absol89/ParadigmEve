@@ -85,6 +85,21 @@ For each target it:
 8. prepares macOS desktop helper where applicable;
 9. runs electron-builder with publishing disabled.
 
+Windows x64 C2 packaging also requires the separately built CopilotEve PyInstaller onedir
+gateway. Set COPILOT_GATEWAY_BUNDLE_DIR to the verified dist/CopilotEveGateway directory
+and COPILOT_GATEWAY_SOURCE_COMMIT to its exact 40-character Git commit SHA. The packaging
+script stages the executable, its _internal dependencies, MIT license and source/hash
+manifest. Missing inputs cause a build failure. Windows ARM64 is not yet supported for
+the bundled gateway and fails rather than shipping an x64 binary under the wrong label.
+The packaged runtime smoke rechecks the included executable SHA-256.
+
+After an explicit Copilot choice Eve starts the gateway only on 127.0.0.1:8000, with
+its own app-data session directory, without opening a sign-in browser. The separate
+**Authorize local Copilot gateway** button launches interactive authorization only
+on request. Opening the ordinary selected Edge/Chrome/Brave browser at copilot.com
+does not expose its daily profile cookies to the gateway. A company-account model
+catalog and successful live reply remain separate acceptance requirements.
+
 `electron-builder.yml` controls packaging. The output directory is `release/`.
 
 Important policy: generated native/resources are outputs. Change their source/pin/script and regenerate; do not hand-edit staged binaries.

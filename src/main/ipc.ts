@@ -21,7 +21,10 @@ import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview
 import { listOllamaModels } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
-import { isOllamaConversation } from '../shared/session.js';
+import { copilotHealth, listCopilotModels } from './copilot-client.js';
+import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
+import { openInPreferredBrowser, selectedChatBrowser } from './browser.js';
+import { isDirectProviderConversation } from '../shared/session.js';
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
@@ -1650,9 +1653,33 @@ export function registerIpc(
     const [models, key] = await Promise.all([listOpenRouterModels(), openRouterKey()]);
     return { models: models.map((model) => ({ ...model, route: 'openrouter' as const })), hasKey: Boolean(key?.trim()) };
   });
+  handle('copilot:models', async () => {
+    await ensureCopilotGateway();
+    return listCopilotModels();
+  });
+  handle('copilot:health', async () => {
+    await ensureCopilotGateway();
+    return copilotHealth();
+  });
+  handle('copilot:open', async () => {
+    // This explicit provider action may start the bundled gateway, but its
+    // sign-in remains separate; never attach to the user's browser profile.
+    const gateway = ensureCopilotGateway().catch(() => undefined);
+    await openInPreferredBrowser('https://copilot.com/', { browser: selectedChatBrowser() });
+    await gateway;
+    return true;
+  });
+  handle('copilot:authorize', async () => {
+    await authorizeCopilotGateway();
+    return true;
+  });
   handle('sessions:providerPreview', async (payload) => {
     const { id, provider, traceId } = sessionIdArg.extend({
-      provider: z.object({ id: z.enum(['ollama', 'llamacpp', 'openrouter']), model: z.string().trim().min(1).max(160) }).strict().nullable(),
+      provider: z.object({
+        id: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot']),
+        model: z.string().trim().min(1).max(160),
+        transport: z.enum(['browser', 'gateway']).optional()
+      }).strict().nullable(),
       traceId: z.string().uuid().optional()
     }).parse(payload);
     return traceProviderSwitch(traceId ?? randomUUID(), 'preview', async () => {
@@ -1919,6 +1946,22 @@ export function registerIpc(
     }
     return buildState();
   });
+  handle('setup:completeCopilot', async (payload) => {
+    const { model } = z.object({ model: z.string().trim().min(1).max(160) }).strict().parse(payload);
+    const health = await copilotHealth();
+    if (!health.authenticated) throw new Error('Copilot gateway has no usable signed-in session. Finish Microsoft sign-in first.');
+    const models = await listCopilotModels();
+    if (!models.some((entry) => entry.id === model)) {
+      throw new Error('The selected Copilot model is not advertised by this gateway account.');
+    }
+    // Separate onboarding authority from the ChatGPT tunnel: this is an explicit
+    // user-selected, gateway-backed first run, never inferred from a background probe.
+    await updateConfig((config) => ({
+      ...config,
+      onboarding: { complete: true, provider: 'copilot', model }
+    }));
+    return buildState();
+  });
   handle('setup:openLink', async (payload) => {
     const { url } = z.object({ url: z.string().max(8192) }).parse(payload);
     await openSetupAssistantLink(url);
@@ -2118,7 +2161,7 @@ export function registerIpc(
       // checkpoints and automatic continuations already have their instructions. A chat that
       // started on Ollama opens its first ChatGPT conversation here too, so it gets the same setup.
       const adopting = !!entry.sessionId && !entry.conversationId &&
-        isOllamaConversation((await getSession(entry.sessionId))?.conversationId);
+        isDirectProviderConversation((await getSession(entry.sessionId))?.conversationId);
       if ((!entry.sessionId || adopting) && !entry.conversationId && !entry.finishOwner && entry.mode !== 'finish') {
         const opening = entry.purpose === 'schedule' ? scheduleDeliveryText({ ...entry, text }) : text;
         const contextual = await injectPinsContext(

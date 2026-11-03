@@ -361,7 +361,11 @@ const configSchema = z.object({
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
   // after the live end-to-end checks have succeeded.
-  onboarding: z.object({ complete: z.boolean() }).optional(),
+  onboarding: z.object({
+    complete: z.boolean(),
+    provider: z.literal('copilot').optional(),
+    model: z.string().trim().min(1).max(160).optional()
+  }).optional(),
   // A config written by hand — or by a build before `/skills` was reserved — must not be
   // able to claim a reserved virtual root. Renamed rather than rejected: a single bad root
   // name is not a reason to throw away the whole config and every other approved folder.

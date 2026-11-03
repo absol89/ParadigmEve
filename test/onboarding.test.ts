@@ -100,6 +100,17 @@ describe('durable onboarding completion', () => {
     expect(live.writes).toBe(1);
   });
 
+  it('preserves an explicitly completed Copilot-only setup without borrowing ChatGPT evidence', async () => {
+    live.config.onboarding = { complete: true, provider: 'copilot', model: 'copilot' };
+    live.apiKey = false;
+    live.browserPresent = false;
+    live.status = { ...readyStatus(), state: 'disconnected', lastRequestAt: null };
+    expect(await onboardingReady()).toBe(false);
+    expect(await promoteOnboardingIfReady()).toBe(true);
+    expect(live.config.onboarding).toEqual({ complete: true, provider: 'copilot', model: 'copilot' });
+    expect(live.writes).toBe(0);
+  });
+
   it('does not require a user Workspace folder before fresh-install help can verify the connector', async () => {
     live.config = { ...readyConfig(), roots: [] };
     expect(await onboardingReady()).toBe(true);

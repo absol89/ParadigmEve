@@ -32,7 +32,8 @@ export const PROVIDER_ROUTE_LABELS: Record<ProviderRoute, string> = {
   'ollama-local': 'Ollama on this computer',
   'ollama-cloud': 'Ollama Cloud',
   'llamacpp-local': 'llama.cpp on this computer',
-  openrouter: 'OpenRouter'
+  openrouter: 'OpenRouter',
+  copilot: 'Microsoft Copilot'
 };
 
 /** Ollama's cloud model ids end in `cloud` (`gemma4:cloud`, `gpt-oss:120b-cloud`). */
@@ -46,6 +47,7 @@ export function providerRoute(provider: ChatProvider | null | undefined, endpoin
   if (provider.id === 'llamacpp') return 'llamacpp-local';
   // OpenRouter is always a remote service, whichever model it routes to.
   if (provider.id === 'openrouter') return 'openrouter';
+  if (provider.id === 'copilot') return 'copilot';
   if (!endpoint || endpoint.startsWith('https://') || isOllamaCloudModel(provider.model) || knownCloudModel(provider.model)) return 'ollama-cloud';
   return 'ollama-local';
 }
@@ -415,17 +417,26 @@ export async function admitChatProvider(input: {
   sessionId: string | null;
   provider?: ChatProvider['id'];
   model: string | null;
+  copilotTransport?: 'browser' | 'gateway';
   providerConsent?: ProviderSwitchConsent;
   localOnly?: true;
 }, session: { id: string; localOnly?: boolean; provider?: ChatProvider; providerAuthorizations?: ChatProviderRoute[] } | null): Promise<void> {
   if (!input.sessionId) {
-    if (input.localOnly && !['ollama-local', 'llamacpp-local'].includes(providerRoute(input.provider && input.model ? { id: input.provider, model: input.model } : null))) {
+    if (input.localOnly && !['ollama-local', 'llamacpp-local'].includes(providerRoute(input.provider && input.model ? {
+      id: input.provider,
+      model: input.model,
+      ...(input.provider === 'copilot' ? { transport: input.copilotTransport ?? 'gateway' as const } : {})
+    } : null))) {
       throw new Error('This new chat is local only, so it needs a model on this computer, not a cloud model.');
     }
     return;
   }
   if (!session) throw new Error('This chat no longer exists');
-  const provider: ChatProvider | null = input.provider && input.model ? { id: input.provider, model: input.model } : null;
+  const provider: ChatProvider | null = input.provider && input.model ? {
+    id: input.provider,
+    model: input.model,
+    ...(input.provider === 'copilot' ? { transport: input.copilotTransport ?? 'gateway' as const } : {})
+  } : null;
   const from = providerRoute(session.provider);
   const to = providerRoute(provider);
   const authorized = session.providerAuthorizations ?? [];

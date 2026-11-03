@@ -2289,6 +2289,48 @@ it('opens Setup on boot until every required step is checked, but ignores unfini
   expect(complete.window.document.querySelector('[data-step="chatgpt"]')?.classList.contains('is-done')).toBe(true);
 });
 
+it('boots directly to chat with the explicitly selected Copilot provider and no ChatGPT prerequisites', async () => {
+  const original = await mountChat();
+  const config = structuredClone(original.state.config) as any;
+  config.onboarding = { complete: true, provider: 'copilot', model: 'copilot' };
+  config.tunnel = { kind: 'openai', tunnelId: '', desktopTunnelId: '', binaryPath: '' };
+  original.window.close(); dom = null; vi.resetModules();
+
+  const restored = await mountChat({ config, hasApiKey: false });
+  const doc = restored.window.document;
+  expect(doc.querySelector<HTMLElement>('.app')?.dataset.screen).toBe('chat');
+  expect(doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')?.getAttribute('aria-checked')).toBe('true');
+  expect(doc.getElementById('updateText')?.textContent ?? '').not.toContain('Eve Browser setup is not finished');
+});
+
+it('does not auto-authorize Copilot from the normal browser and offers explicit gateway sign-in', async () => {
+  const opened = vi.fn(async () => ({ ok: true, data: true }));
+  const authorized = vi.fn(async () => ({ ok: true, data: true }));
+  const mounted = await mountChat({}, [], {
+    openCopilot: opened,
+    copilotHealth: async () => ({ ok: true, data: {
+      service: 'copilot-eve', status: 'ok', authenticated: false,
+      models: [{ id: 'copilot', name: 'Auto' }]
+    } }),
+    authorizeCopilotGateway: authorized
+  });
+  const doc = mounted.window.document;
+  const choose = doc.getElementById('setupChooseCopilot') as HTMLButtonElement;
+  const auth = doc.getElementById('setupAuthorizeCopilot') as HTMLButtonElement;
+  expect(auth.hidden).toBe(true);
+  choose.click();
+  await settle();
+  await settle();
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(authorized).not.toHaveBeenCalled();
+  expect(auth.hidden).toBe(false);
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('separate gateway authorization');
+  auth.click();
+  await settle();
+  expect(authorized).toHaveBeenCalledTimes(1);
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('authorization window was launched');
+});
+
 it('keeps ChatGPT verification open after connector discovery until Core receives a tool call', async () => {
   const now = Date.now();
   const mounted = await mountChat({

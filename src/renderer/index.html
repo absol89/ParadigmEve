@@ -451,6 +451,16 @@
               </div>
             </div>
             <div class="lede">
+              <div class="setup-ai-choice" role="group" aria-labelledby="setupAiChoiceTitle">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sparkles" /></svg>
+                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve's dedicated browser and Companion. Microsoft Copilot opens in your selected browser's normal profile so an existing Microsoft 365 sign-in can be reused; CopilotEve keeps model requests on a local gateway.</small></span>
+                <div class="step-actions">
+                  <button class="btn" id="setupChooseChatGpt" type="button">Set up ChatGPT</button>
+                  <button class="btn btn-solid" id="setupChooseCopilot" type="button">Use Microsoft Copilot</button>
+                  <button class="btn" id="setupAuthorizeCopilot" type="button" hidden>Authorize local Copilot gateway</button>
+                </div>
+                <span class="chosen" id="setupAiChoiceStatus" role="status"></span>
+              </div>
               <p>Six steps, one configuration. ParadigmEve enables its ordinary local tools by default, including command execution. ChatGPT still controls custom-app access and may ask for approval or block higher-risk actions.</p>
               <div class="step-actions">
                 <button class="btn btn-solid" id="guidedSetup" type="button">Start guided browser setup</button>
@@ -1228,6 +1238,7 @@
                       <button type="button" role="radio" aria-checked="false" data-provider="ollama" data-keep-menu="true">Ollama</button>
                       <button type="button" role="radio" aria-checked="false" data-provider="llamacpp" data-keep-menu="true">llama.cpp</button>
                       <button type="button" role="radio" aria-checked="false" data-provider="openrouter" data-keep-menu="true">OpenRouter</button>
+                      <button type="button" role="radio" aria-checked="false" data-provider="copilot" data-keep-menu="true">Microsoft Copilot</button>
                     </div>
                     <div id="ollamaModelPanel" hidden>
                       <div class="ollama-header"><div class="power-caption"><strong>Ollama model</strong><span id="ollamaModelStatus">Not loaded yet</span></div><button class="btn model-reload" id="refreshOllamaModels" data-keep-menu="true" type="button" title="Reload Ollama models" aria-label="Reload Ollama models"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh" /></svg></button></div>

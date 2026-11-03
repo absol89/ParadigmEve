@@ -30,11 +30,19 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
+import { copilotChat, listCopilotModels } from '../copilot-client.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import type { ToolContext } from '../mcp/kernel.js';
 import { archivedTurns, ollamaConversation, ProviderCapabilityError, providerRoute } from './provider-history.js';
-import { OLLAMA_CONVERSATION_PREFIX, OLLAMA_TURN_PREFIX, type ChatProvider, type StoredText } from '../../shared/session.js';
+import {
+  COPILOT_CONVERSATION_PREFIX,
+  COPILOT_TURN_PREFIX,
+  OLLAMA_CONVERSATION_PREFIX,
+  OLLAMA_TURN_PREFIX,
+  type ChatProvider,
+  type StoredText
+} from '../../shared/session.js';
 import { skillCatalogInstructions } from '../skills.js';
 import { injectPinsContext } from '../pins-context.js';
 import { expandLocalOpeningContext } from './prompt.js';
@@ -44,7 +52,6 @@ import { ensureEvealRunDirectory, evealSuiteDirectory } from '../eveal-path.js';
 import { localModelFetch } from '../local-model-fetch.js';
 import type { Root } from '../../shared/types.js';
 
-const OWNER = 'ollama-local';
 const MAX_REPLY_INLINE = 256_000;
 const SYSTEM_PROMPT_BASE =
   'You are answering one turn of a conversation the user keeps in ParadigmEve. Earlier assistant ' +
@@ -185,15 +192,23 @@ export function deliverLocalInput(entry: InputEntry): Promise<void> {
 
 async function run(entry: InputEntry): Promise<void> {
   if (!isLocalProviderInput(entry) || !entry.model) return;
+  const ownerName = entry.provider === 'copilot' ? 'copilot-gateway' : 'ollama-local';
+  const prefix = entry.provider === 'copilot' ? COPILOT_CONVERSATION_PREFIX : OLLAMA_CONVERSATION_PREFIX;
   const provider: ChatProvider = {
-    id: entry.provider === 'openrouter' ? 'openrouter' : entry.provider === 'llamacpp' ? 'llamacpp' : 'ollama',
+    id: entry.provider === 'openrouter' ? 'openrouter'
+      : entry.provider === 'llamacpp' ? 'llamacpp'
+        : entry.provider === 'copilot' ? 'copilot'
+          : 'ollama',
     model: entry.model,
+    ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaThink !== undefined ? { think: entry.ollamaThink } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaNumCtx !== undefined ? { numCtx: entry.ollamaNumCtx } : {})
   };
   if (!getConfig().sessions.record) {
     // Without the archive there is no history to give the model, and no place for its reply.
-    await claimAndFail(entry, 'Ollama chats need session recording. Turn recording on in Settings and send again.');
+    await claimAndFail(entry, provider.id === 'copilot'
+      ? 'Copilot chats need session recording. Turn recording on in Settings and send again.'
+      : 'Ollama chats need session recording. Turn recording on in Settings and send again.');
     return;
   }
   const owner = entry.sessionId ? await getSession(entry.sessionId) : null;
@@ -202,19 +217,19 @@ async function run(entry: InputEntry): Promise<void> {
     return;
   }
   const conversationId = owner?.conversationId ??
-    (entry.state === 'browser' && entry.owner === OWNER && entry.conversationId ? entry.conversationId : `${OLLAMA_CONVERSATION_PREFIX}${randomUUID()}`);
-  const claimed = await claimLocalInput(entry.id, OWNER, conversationId);
+    (entry.state === 'browser' && entry.owner === ownerName && entry.conversationId ? entry.conversationId : prefix + randomUUID());
+  const claimed = await claimLocalInput(entry.id, ownerName, conversationId);
   if (!claimed) return;
 
   let sessionId: string;
   try {
     sessionId = await sessionFor(claimed, conversationId, provider);
-    const messageId = `ollama-user:${claimed.id}`;
-    if (!await acknowledgeBrowserInput(claimed.id, OWNER, conversationId, messageId)) {
+    const messageId = (provider.id === 'copilot' ? 'copilot-user:' : 'ollama-user:') + claimed.id;
+    if (!await acknowledgeBrowserInput(claimed.id, ownerName, conversationId, messageId)) {
       throw new Error('The message could not be recorded in this chat.');
     }
   } catch (error) {
-    await failBrowserInput(claimed.id, OWNER, (error as Error).message);
+    await failBrowserInput(claimed.id, ownerName, (error as Error).message);
     changed();
     return;
   }
@@ -223,19 +238,24 @@ async function run(entry: InputEntry): Promise<void> {
 }
 
 async function claimAndFail(entry: InputEntry, reason: string): Promise<void> {
-  const conversationId = entry.conversationId ?? `${OLLAMA_CONVERSATION_PREFIX}${randomUUID()}`;
-  if (await claimLocalInput(entry.id, OWNER, conversationId)) await failBrowserInput(entry.id, OWNER, reason);
+  const copilot = entry.provider === 'copilot';
+  const conversationId = entry.conversationId ?? (copilot ? COPILOT_CONVERSATION_PREFIX : OLLAMA_CONVERSATION_PREFIX) + randomUUID();
+  const owner = copilot ? 'copilot-gateway' : 'ollama-local';
+  if (await claimLocalInput(entry.id, owner, conversationId)) await failBrowserInput(entry.id, owner, reason);
   changed();
 }
 
-const providerName = (provider: ChatProvider): string => provider.id === 'openrouter' ? 'OpenRouter' : provider.id === 'llamacpp' ? 'llama.cpp' : 'Ollama';
+const providerName = (provider: ChatProvider): string => provider.id === 'openrouter' ? 'OpenRouter'
+  : provider.id === 'llamacpp' ? 'llama.cpp'
+    : provider.id === 'copilot' ? 'Microsoft Copilot'
+      : 'Ollama';
 
 async function answer(sessionId: string, entry: InputEntry, provider: ChatProvider): Promise<void> {
-  const turnId = `${OLLAMA_TURN_PREFIX}${entry.id}`;
+  const turnId = (provider.id === 'copilot' ? COPILOT_TURN_PREFIX : OLLAMA_TURN_PREFIX) + entry.id;
   const controller = new AbortController();
   active.set(sessionId, { turnId, controller });
   const startedAt = Date.now();
-  const messageId = `ollama-reply:${entry.id}`;
+  const messageId = (provider.id === 'copilot' ? 'copilot-reply:' : 'ollama-reply:') + entry.id;
   let reply = '';
   let written = '';
   let pending: Promise<unknown> = Promise.resolve();
@@ -258,6 +278,30 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
   try {
     await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail: `${providerName(provider)} · ${provider.model}` });
     changed();
+    if (provider.id === 'copilot') {
+      const models = await listCopilotModels();
+      if (!models.some((row) => row.id === provider.model)) {
+        throw new ProviderCapabilityError('This Microsoft Copilot model is not available from the local gateway. Open Copilot, refresh the model list, and choose one of the advertised models.');
+      }
+      const turns = await archivedTurns(sessionId);
+      const currentUser = [...turns].reverse().find((turn) => turn.role === 'user');
+      if (!currentUser) throw new ProviderCapabilityError('This Copilot chat has no user message to answer.');
+      if (currentUser.images.length || currentUser.files.length) {
+        throw new ProviderCapabilityError('Microsoft Copilot gateway text chat cannot receive Eve attachments yet. The files stay in this chat; remove them or use ChatGPT/Ollama for this turn.');
+      }
+      const opening = await openingContext(sessionId, entry, 'copilot', []);
+      const messages = turns.map((turn) => ({ role: turn.role, content: turn.text })) as Array<{ role: 'user' | 'assistant'; content: string }>;
+      if (opening) {
+        const lastUser = messages.map((row) => row.role).lastIndexOf('user');
+        if (lastUser >= 0) messages[lastUser] = { role: 'user', content: opening + '\n\n' + messages[lastUser]!.content };
+      }
+      reply = await copilotChat(provider.model, messages, controller.signal);
+      if (!reply.trim()) throw new Error(provider.model + ' returned an empty reply.');
+      await write('final');
+      await appendEvent(sessionId, { time: Date.now(), source: 'app', kind: 'turn_end', turnId, outcome: 'completed' });
+      logInfo('session ' + sessionId + ': Microsoft Copilot ' + provider.model + ' answered input ' + entry.id + ' in ' + (Date.now() - startedAt) + ' ms');
+      return;
+    }
     const settings = getConfig().agentRuntime.ollama;
     // OpenRouter: the key Settings stores for Goal, its catalog for image and tool support.
     const routerKey = provider.id === 'openrouter' ? (await openRouterKey())?.trim() || null : null;
@@ -357,10 +401,15 @@ export async function startOllamaChatDriver(onChange: () => void): Promise<void>
   changed = onChange;
   try {
     for (const session of await listAllSessions()) {
-      if (!session.activeTurnId?.startsWith(OLLAMA_TURN_PREFIX) || active.has(session.id)) continue;
-      const note = 'ParadigmEve restarted while Ollama was answering. The partial reply is kept; send again to continue.';
+      const activeTurnId = session.activeTurnId;
+      const localTurn = !!activeTurnId && (activeTurnId.startsWith(OLLAMA_TURN_PREFIX) || activeTurnId.startsWith(COPILOT_TURN_PREFIX));
+      if (!localTurn || active.has(session.id)) continue;
+      const copilot = activeTurnId.startsWith(COPILOT_TURN_PREFIX);
+      const note = copilot
+        ? 'ParadigmEve restarted while Microsoft Copilot was answering. The partial reply is kept; send again to continue.'
+        : 'ParadigmEve restarted while Ollama was answering. The partial reply is kept; send again to continue.';
       await appendEvent(session.id, { time: Date.now(), source: 'app', kind: 'chat_error', message: { text: note, truncated: false, chars: note.length } });
-      await appendEvent(session.id, { time: Date.now(), source: 'app', kind: 'turn_end', turnId: session.activeTurnId, outcome: 'interrupted' });
+      await appendEvent(session.id, { time: Date.now(), source: 'app', kind: 'turn_end', turnId: activeTurnId, outcome: 'interrupted' });
     }
   } catch (error) {
     logWarn(`Ollama chat: could not close interrupted turns: ${(error as Error).message}`);

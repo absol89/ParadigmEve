@@ -82,6 +82,7 @@ for (const arch of arches) {
   run(node, ['scripts/prepare-packaging-native.mjs', ...targetArgs]);
   run(node, ['scripts/prepare-macos-desktop-helper.mjs', ...targetArgs]);
   run(node, ['scripts/prepare-transcription-runtime.mjs', ...targetArgs]);
+  if (platform === 'win32') run(node, ['scripts/prepare-copilot-gateway.mjs', '--arch', arch]);
 
   const builderArgs = [
     path.join('node_modules', 'electron-builder', 'out', 'cli', 'cli.js'),

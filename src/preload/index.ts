@@ -201,7 +201,10 @@ const api = {
     call<AppState>('ollama:modelPreference', { model, patch }),
   listLlamaCppModels: () => call<Array<{ id: string }>>('llamacpp:models'),
   listOpenRouterModels: () => call<{ models: Array<{ id: string; name: string; route: 'openrouter'; vision: boolean; tools: boolean; contextLength: number | null; free: boolean }>; hasKey: boolean }>('openrouter:models'),
-  providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter'; model: string } | null, traceId?: string) =>
+  listCopilotModels: () => call<Array<{ id: string; name: string }>>('copilot:models'),
+  copilotHealth: () => call<import('../main/copilot-client.js').CopilotHealth>('copilot:health'),
+  openCopilot: () => call<boolean>('copilot:open'),
+  providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot'; model: string } | null, traceId?: string) =>
     call<ProviderSwitchPreview>('sessions:providerPreview', { id, provider, ...(traceId ? { traceId } : {}) }),
   providerSwitchMark: (id: string, step: string, ms: number) => call<boolean>('diagnostics:providerSwitchMark', { id, step, ms }),
   setSessionLocalOnly: (id: string, localOnly: boolean) => call<SessionSummary | null>('sessions:setLocalOnly', { id, localOnly }),
@@ -345,6 +348,8 @@ const api = {
   openExtensionFolder: () => call<string>('bridge:openExtensionFolder'),
   setupStatus: () => call<SetupAssistantSnapshot>('setup:status'),
   completeSetup: () => call<AppState>('setup:complete'),
+  completeCopilotSetup: (model: string) => call<AppState>('setup:completeCopilot', { model }),
+  authorizeCopilotGateway: () => call<boolean>('copilot:authorize'),
   startGuidedSetup: (language: 'en' | 'sv-SE' | 'es-419', automatic = false) => call<SetupAssistantSnapshot>('setup:start', { language, automatic }),
   stopGuidedSetup: () => call<SetupAssistantSnapshot>('setup:stop'),
   onSetupChanged: (listener: (snapshot: SetupAssistantSnapshot) => void): (() => void) => {

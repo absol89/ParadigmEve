@@ -638,7 +638,7 @@ describe('the session timeline', () => {
 describe('provider adoption in the composer', () => {
   it('keeps provider switching visible and Ollama Local, Think and Context on one row without horizontal scrolling', async () => {
     const providerButtons = [...document.querySelectorAll<HTMLButtonElement>('#composerProvider [data-provider]')];
-    expect(providerButtons.map(button => button.dataset.provider)).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter']);
+    expect(providerButtons.map(button => button.dataset.provider)).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot']);
     expect(document.querySelector('#composerProvider')?.parentElement?.classList.contains('composer-popover')).toBe(true);
     const controls = document.querySelector('.ollama-controls-row')!;
     expect([...controls.querySelectorAll('label')].map(label => label.textContent?.trim())).toEqual(['Local', 'Think', 'Context']);
@@ -683,7 +683,7 @@ describe('provider adoption in the composer', () => {
     const start = chat.indexOf('async function sendComposer');
     const end = chat.indexOf('// ------------------------------------------------------------------- wiring', start);
     const body = chat.slice(start, end);
-    expect(body).toContain('isOllamaConversation(selectedSession?.conversationId)');
+    expect(body).toContain('isDirectProviderConversation(selectedSession?.conversationId)');
     expect(body).toContain("? { model: null, reasoningEffort: null }");
     expect(body.indexOf('const adoptingChatGpt')).toBeLessThan(body.indexOf('await ensureComposerModel()'));
   });

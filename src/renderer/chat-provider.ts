@@ -18,6 +18,7 @@ type Route = ChatProviderRoute;
 interface OllamaChoice { id: string; route: Route; cloud?: boolean; installed?: boolean; vision?: boolean }
 interface LlamaCppChoice { id: string }
 interface RouterChoice { id: string; name: string; vision: boolean; tools: boolean; contextLength: number | null; free: boolean }
+interface CopilotChoice { id: string; name: string }
 export interface ProviderConsent { to: Route; messages: number; images: number; files: number }
 
 let models: OllamaChoice[] = [];
@@ -32,6 +33,9 @@ let routerModels: RouterChoice[] = [];
 let routerState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let routerError = '';
 let routerHasKey = false;
+let copilotModels: CopilotChoice[] = [];
+let copilotState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+let copilotError = '';
 let scope: string | null = null;
 /** Per chat (null = New chat): the provider picked for the next turn. */
 const choices = new Map<string | null, ChatProvider | null>();
@@ -42,6 +46,8 @@ const explicitSwitchIntent = new Set<string | null>();
 let lastOllamaModel: string | null = null;
 let lastLlamaCppModel: string | null = null;
 let lastRouterModel: string | null = null;
+let lastCopilotModel: string | null = null;
+let seededCopilotSetupDefault = false;
 /** Local only for the chat being composed: the selected chat's lock, or the choice for a new chat. */
 let newChatLocalOnly = false;
 let selectedLocalOnly = false;
@@ -88,12 +94,18 @@ function current(): ChatProvider | null {
 function routeOfProvider(provider: ChatProvider | null | undefined): Route | null {
   if (!provider) return 'chatgpt';
   if (provider.id === 'openrouter') return 'openrouter';
+  if (provider.id === 'copilot') return 'copilot';
   if (provider.id === 'llamacpp') return 'llamacpp-local';
   return models.find((choice) => choice.id === provider.model)?.route ?? null;
 }
 
 const routeLabel = (route: Route | null): string =>
-  route === 'ollama-local' ? t("On this computer") : route === 'llamacpp-local' ? 'llama.cpp · ' + t("On this computer") : route === 'ollama-cloud' ? t("Ollama Cloud") : route === 'openrouter' ? t("OpenRouter") : '';
+  route === 'ollama-local' ? t("On this computer")
+    : route === 'llamacpp-local' ? 'llama.cpp · ' + t("On this computer")
+      : route === 'ollama-cloud' ? t("Ollama Cloud")
+        : route === 'openrouter' ? t("OpenRouter")
+          : route === 'copilot' ? 'Microsoft Copilot'
+            : '';
 
 /** The provider the composer will send the next turn to (null = ChatGPT). */
 export function composerProvider(): ChatProvider | null {
@@ -105,9 +117,14 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   const selectedScope = scope, selected = choices.get(scope);
   await preferenceSave;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) await loadModels();
+  if (selected?.id === 'copilot' && copilotState !== 'ready') await loadCopilotModels(false);
   if (scope !== selectedScope || choices.get(scope) !== selected) return false;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) {
     toast(modelsError || t("Choose a provider model, then send again."));
+    return false;
+  }
+  if (selected?.id === 'copilot' && !copilotModels.some((entry) => entry.id === selected.model)) {
+    toast(copilotError || t("Choose a provider model, then send again."));
     return false;
   }
   return current();
@@ -147,6 +164,19 @@ export function applyOllamaModelPreferences(config: Config): void {
   paint();
 }
 
+/** Seed the first New Chat from an explicitly completed Copilot-only setup.
+ * Never override an explicit picker action or a session's durable provider. */
+export function applyCopilotOnboardingDefault(config: Config): void {
+  const onboarding = config.onboarding;
+  if (seededCopilotSetupDefault || onboarding?.provider !== 'copilot' || !onboarding.model) return;
+  seededCopilotSetupDefault = true;
+  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
+    choices.set(null, { id: 'copilot', model: onboarding.model, transport: 'gateway' });
+    lastCopilotModel = onboarding.model;
+    if (scope === null) paint();
+  }
+}
+
 function choose(provider: ChatProvider | null): void {
   const ollamaLocal = provider?.id === 'ollama' && models.find((choice) => choice.id === provider.model)?.route === 'ollama-local';
   const chosen = ollamaLocal ? withModelPreference(provider) : provider;
@@ -159,6 +189,7 @@ function choose(provider: ChatProvider | null): void {
   if (chosen?.id === 'ollama') lastOllamaModel = chosen.model;
   if (provider?.id === 'llamacpp') lastLlamaCppModel = provider.model;
   if (provider?.id === 'openrouter') lastRouterModel = provider.model;
+  if (provider?.id === 'copilot') lastCopilotModel = provider.model;
   paint();
 }
 
@@ -226,6 +257,38 @@ async function loadLlamaCppModels(): Promise<void> {
     llamaCppError = reply.error;
   }
   paint();
+}
+
+async function loadCopilotModels(openBrowser = false): Promise<void> {
+  if (copilotState === 'loading') return;
+  copilotState = 'loading';
+  copilotError = '';
+  paint();
+  if (openBrowser) {
+    await window.api.openCopilot().catch(() => null);
+  }
+  const reply = await window.api.listCopilotModels().catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (reply.ok) {
+    copilotModels = reply.data;
+    copilotState = 'ready';
+    copilotError = '';
+  } else {
+    copilotModels = [];
+    copilotState = 'error';
+    copilotError = reply.error;
+  }
+  paint();
+}
+
+/** Setup shortcut: open the user's normal Copilot browser and make an advertised model the next new-chat provider. */
+export async function selectCopilotForNewChat(openBrowser = true): Promise<CopilotChoice | null> {
+  await loadCopilotModels(openBrowser);
+  if (copilotState !== 'ready' || !copilotModels.length) return null;
+  const selected = copilotModels.find((model) => model.id === lastCopilotModel) ?? copilotModels[0]!;
+  choices.set(null, { id: 'copilot', model: selected.id, transport: 'gateway' });
+  lastCopilotModel = selected.id;
+  if (scope === null) paint();
+  return selected;
 }
 
 function paintLlamaCpp(provider: ChatProvider | null): HTMLElement[] {
@@ -314,6 +377,28 @@ function paintRouter(provider: ChatProvider | null): HTMLElement[] {
   return groups;
 }
 
+function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
+  const status = $('ollamaModelStatus');
+  ui(status, 'textContent', () => copilotState === 'loading' ? t("Loading models…")
+    : copilotState === 'error' ? copilotError || 'Copilot gateway is not reachable'
+    : copilotState === 'ready' ? ''
+    : t("Not loaded yet"));
+  $<HTMLInputElement>('ollamaModelSearch').hidden = copilotModels.length <= 10;
+  const query = modelSearch.trim().toLowerCase();
+  const visible = copilotModels.filter((choice) => !query || choice.id.toLowerCase().includes(query) || choice.name.toLowerCase().includes(query));
+  const nodes: HTMLElement[] = visible.map((choice) => {
+    const node = el('button', 'btn model-choice') as HTMLButtonElement;
+    node.type = 'button';
+    node.dataset.keepMenu = 'true';
+    node.setAttribute('aria-pressed', provider?.id === 'copilot' && provider.model === choice.id ? 'true' : 'false');
+    node.append(el('span', '', choice.name), el('span', 'route-badge', choice.id));
+    node.onclick = (event) => { event.preventDefault(); event.stopPropagation(); choose({ id: 'copilot', model: choice.id, transport: 'gateway' }); };
+    return node;
+  });
+  if (!nodes.length && copilotState === 'ready') nodes.push(el('p', 'muted', () => t("No models match.")));
+  return nodes;
+}
+
 function paint(): void {
   const provider = current();
   const selectedId = provider?.id ?? 'chatgpt';
@@ -324,6 +409,7 @@ function paint(): void {
   $('chatgptModelPanel').hidden = !!provider;
   const router = provider?.id === 'openrouter';
   const llamaCpp = provider?.id === 'llamacpp';
+  const copilot = provider?.id === 'copilot';
   $('ollamaThinkRow').hidden = provider?.id !== 'ollama' || routeOfProvider(provider) !== 'ollama-local';
   $<HTMLInputElement>('ollamaThink').checked = provider?.think !== false;
   $('ollamaContextRow').hidden = provider?.id !== 'ollama' || routeOfProvider(provider) !== 'ollama-local';
@@ -333,9 +419,9 @@ function paint(): void {
     contextInput.value = value ? String(value) : '';
   }
   const title = $('ollamaModelPanel').querySelector('.power-caption strong');
-  if (title) ui(title as HTMLElement, 'textContent', () => router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
-  ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router);
-  $('ollamaModelChoices').replaceChildren(...(router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
+  if (title) ui(title as HTMLElement, 'textContent', () => copilot ? 'Microsoft Copilot model' : router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
+  ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router || copilot);
+  $('ollamaModelChoices').replaceChildren(...(copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
   repaintComposerLabel();
 }
 
@@ -442,11 +528,20 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
         const model = current()?.id === 'openrouter' ? current()!.model : lastRouterModel ?? '';
         choose({ id: 'openrouter', model });
         if (routerState !== 'ready') void loadRouterModels();
+      } else if (button.dataset.provider === 'copilot') {
+        if (localOnlyNow()) {
+          toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", ['Microsoft Copilot']));
+          return;
+        }
+        const model = current()?.id === 'copilot' ? current()!.model : lastCopilotModel ?? 'copilot';
+        choose({ id: 'copilot', model, transport: 'gateway' });
+        if (copilotState !== 'ready') void loadCopilotModels(true);
       } else choose(null);
     });
   }
   $('refreshOllamaModels').addEventListener('click', () => {
-    if (current()?.id === 'openrouter') void loadRouterModels();
+    if (current()?.id === 'copilot') void loadCopilotModels(false);
+    else if (current()?.id === 'openrouter') void loadRouterModels();
     else if (current()?.id === 'llamacpp') void loadLlamaCppModels();
     else void loadModels();
   });

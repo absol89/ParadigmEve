@@ -537,11 +537,13 @@ export function originTitle(origin: SessionOrigin, source: string | null): strin
  * exact id (for example `gemma4:cloud`), passed through without family-specific handling.
  */
 /** Providers ParadigmEve answers in-process, beside ChatGPT in the browser. */
-export type ChatProviderId = 'ollama' | 'llamacpp' | 'openrouter';
+export type ChatProviderId = 'ollama' | 'llamacpp' | 'openrouter' | 'copilot';
 
 export interface ChatProvider {
   id: ChatProviderId;
   model: string;
+  /** Microsoft Copilot execution surface. Gateway is the currently proven executor; browser is reserved for native-browser routing. */
+  transport?: 'browser' | 'gateway';
   /** Explicit native Ollama thinking choice; absent keeps the model's default behavior. */
   think?: boolean;
   /** Explicit local Ollama context in tokens; absent keeps automatic prompt-sized tiers. */
@@ -549,14 +551,24 @@ export interface ChatProvider {
 }
 
 /** Privacy destination that may receive this chat's archived history after explicit user approval. */
-export type ChatProviderRoute = 'chatgpt' | 'ollama-local' | 'ollama-cloud' | 'llamacpp-local' | 'openrouter';
+export type ChatProviderRoute = 'chatgpt' | 'ollama-local' | 'ollama-cloud' | 'llamacpp-local' | 'openrouter' | 'copilot';
 
 /** Local frontend id for an Ollama chat. Never a ChatGPT conversation, never opened in a browser. */
 export const OLLAMA_CONVERSATION_PREFIX = 'ollama-';
 /** Local provider lifecycle id. Shared so browser-delivery policy can distinguish it from ChatGPT activity. */
 export const OLLAMA_TURN_PREFIX = 'ollama-turn:';
+/** Local frontend id for a Microsoft Copilot gateway chat. Never a ChatGPT conversation. */
+export const COPILOT_CONVERSATION_PREFIX = 'copilot-';
+/** Copilot gateway turn lifecycle id. */
+export const COPILOT_TURN_PREFIX = 'copilot-turn:';
 export function isOllamaConversation(conversationId: string | null | undefined): boolean {
   return !!conversationId && conversationId.startsWith(OLLAMA_CONVERSATION_PREFIX);
+}
+export function isDirectProviderConversation(conversationId: string | null | undefined): boolean {
+  return !!conversationId && (
+    conversationId.startsWith(OLLAMA_CONVERSATION_PREFIX) ||
+    conversationId.startsWith(COPILOT_CONVERSATION_PREFIX)
+  );
 }
 
 export interface SessionSummary {

@@ -884,6 +884,17 @@ it('keeps OpenRouter out of local-only chats and asks before handing a chat to i
   expect(unconsented.ok).toBe(false);
 });
 
+it('treats Microsoft Copilot as a remote provider route and keeps it out of local-only chats', async () => {
+  const refused = await send({ id: randomUUID(), provider: 'copilot', model: 'copilot', text: 'secret', localOnly: true });
+  expect(refused.ok).toBe(false);
+
+  const sessionId = await sendAndFinish({ provider: 'ollama', model: 'llama3.2', text: 'A local start' });
+  const preview = await history.providerSwitchPreview(sessionId, { id: 'copilot', model: 'copilot' });
+  expect(preview).toMatchObject({ switching: true, to: 'copilot', toLabel: 'Microsoft Copilot' });
+  const unconsented = await send({ id: randomUUID(), sessionId, provider: 'copilot', model: 'copilot', text: 'Go to Copilot' });
+  expect(unconsented.ok).toBe(false);
+});
+
 it('activates %eveal for a local Ollama chat: its prompt, the suite location and the steps reach the model on every turn', async () => {
   const { initializeDefaultThreads } = await import('../src/main/pins.js');
   await initializeDefaultThreads();

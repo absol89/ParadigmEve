@@ -2,7 +2,10 @@
 
 Back to [vault index](README.md).
 
-ParadigmEve is an Electron desktop application that makes a ChatGPT conversation able to do durable local work. ChatGPT still owns model execution; ParadigmEve owns local tools, session continuity, browser coordination, persistence and recovery.
+ParadigmEve is an Electron desktop application that gives ChatGPT and explicitly selected alternate
+providers one durable local workspace. ChatGPT remains the tool-enabled browser provider; Ollama,
+llama.cpp, OpenRouter and Microsoft Copilot may answer individual archived turns. ParadigmEve owns
+local tools, session continuity, provider routing, browser coordination, persistence and recovery.
 
 ## The system in one diagram
 
@@ -25,6 +28,7 @@ flowchart LR
     M --> FS[Approved filesystem / shell / desktop]
     M --> D[Durable state + sessions + secrets]
     M --> P[External MCP plugins]
+    M --> CP[Optional CopilotEve gateway\n127.0.0.1:8000]
 
     M --> O[Durable input / command outboxes]
     O --> B
@@ -37,6 +41,12 @@ There are two intentionally separate network paths:
 2. **Companion bridge path** — the Chrome extension talks to a loopback-only HTTP bridge using an encrypted pairing token and `chrome-extension://` origin checks. It reports browser observations and picks up browser work.
 
 They converge in the main process, but neither is a substitute for the other. MCP proves a tool request; the Companion proves what exact ChatGPT document/tab is doing.
+
+Microsoft Copilot is deliberately separate from both ChatGPT paths. Selecting it may open
+copilot.com in the user's saved browser family's normal profile so existing Microsoft 365 SSO is
+visible. Eve does not read that profile's cookies or tokens. The currently qualified execution path
+talks only to the optional CopilotEve loopback gateway, whose own auth/session state is separate.
+That separation is a security boundary, not a temporary permission shortcut.
 
 The browser/local boundary stays one-way in authority. Chrome and the Companion operate browser
 state; Electron's main process operates local filesystem paths, permissions and app-owned resources.

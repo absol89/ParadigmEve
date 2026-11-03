@@ -35,12 +35,32 @@ The store never decides two messages are the same because their text looks alike
 ### Explicit local chat engines
 
 The composer may select **Ollama** (native loopback/cloud), **llama.cpp** (a distinct
-loopback-only `/v1` server) or OpenRouter for an individual turn. The durable outbox,
+loopback-only `/v1` server), OpenRouter or **Microsoft Copilot** for an individual turn. The durable outbox,
 session archive, tool ownership and provider-switch consent remain common. llama.cpp
 never reuses Ollama's credentials, model catalogue or native `/api/chat` path. A
 local-only session may use either local Ollama or local llama.cpp; other destinations
 remain blocked. The server is opt-in and must be running before discovery; no fallback
 chooses a different provider. See [llama.cpp LFM3 setup](../local-llamacpp-lfm3.md).
+
+Microsoft Copilot is a remote privacy destination even when Eve reaches it through the optional
+CopilotEve loopback gateway. The gateway binds only to 127.0.0.1:8000, advertises the models/modes
+available to its signed-in Microsoft account and receives the selected model id plus archived text
+history. Eve never receives Copilot browser cookies or access tokens. A Copilot-started session uses
+an app-owned copilot-prefixed conversation identity until it is explicitly moved to a real ChatGPT
+conversation, so browser recovery and Compact & Resume cannot mistake it for ChatGPT.
+
+Choosing Copilot in Setup opens copilot.com in the saved browser family's normal profile, without
+creating an Eve-owned Edge/Chrome profile. This makes an existing Outlook/Microsoft 365 browser login
+visible to the user and is also the future native-browser execution surface. It does not currently
+copy that browser login into the gateway: gateway authentication remains a separate explicit session
+until a secure handoff is implemented. Do not bridge this by reading the user's normal browser
+credential store or attaching a debugging port.
+
+Copilot-only first-run completion is persisted only after the bundled gateway reports a
+signed-in account and advertises the model actually selected. This bypasses only
+ChatGPT-specific setup, not Copilot authorization. The selected model seeds a fresh
+composer after restart without overriding an explicit picker choice. Gateway startup
+does not auto-login; separate gateway authorization requires an explicit button press.
 
 The composer picker keeps all provider choices visible above the independently scrolling
 model list. Ollama's Local, Think and Context controls share one row. Context is an optional

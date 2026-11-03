@@ -1,6 +1,6 @@
 import { conversationProgress } from './session/progress.js';
 import { sessionPlanRevision } from './plans.js';
-import { isOllamaConversation } from '../shared/session.js';
+import { isDirectProviderConversation } from '../shared/session.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
 import { localTurnFor, stopLocalTurn } from './session/ollama-chat.js';
 import { MAX_CHATGPT_MESSAGE_CHARS, userPromptText } from '../shared/user-prompt.js';
@@ -1857,7 +1857,7 @@ async function fileCompactionTicket(sessionId: string, id: string, automatic = f
 }
 export async function compactSession(sessionId: string): Promise<SessionControlsView> {
   const conversationId = await controlledConversation(sessionId);
-  if (isOllamaConversation(conversationId)) throw new Error('Compact & resume works on a ChatGPT conversation; this chat has only used Ollama so far.');
+  if (isDirectProviderConversation(conversationId)) throw new Error('Compact & resume works on a ChatGPT conversation; this chat currently has no ChatGPT conversation to compact.');
   const { opened } = await fileCompactionTicket(sessionId, conversationId);
   await openCompactionSource(sessionId, opened);
   return sessionControlsFor(sessionId);

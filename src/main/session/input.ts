@@ -1,4 +1,4 @@
-import { OLLAMA_TURN_PREFIX, REASONING_EFFORTS, isOllamaConversation, type SessionSummary } from '../../shared/session.js';
+import { COPILOT_TURN_PREFIX, OLLAMA_TURN_PREFIX, REASONING_EFFORTS, isDirectProviderConversation, type SessionSummary } from '../../shared/session.js';
 /** User-authored input has one durable owner across browser and MCP delivery.
  * A claimed browser send is never automatically retried: losing the ACK is ambiguous.
  * Tool delivery repeats under a stable message id until a later request proves receipt.
@@ -55,7 +55,9 @@ const inputArgsBase = z.object({
    * Provider for this one turn. Absent means ChatGPT in the browser. A chat may switch provider
    * between turns; the session archive stays the single history both providers read.
    */
-  provider: z.enum(['ollama', 'llamacpp', 'openrouter']).optional(),
+  provider: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot']).optional(),
+  /** Microsoft Copilot execution surface; omitted currently means the proven localhost gateway. */
+  copilotTransport: z.enum(['browser', 'gateway']).optional(),
   /** Explicit Ollama native /api/chat thinking choice. Absent preserves Ollama's default. */
   ollamaThink: z.boolean().optional(),
   /** Explicit local Ollama context tokens; absent lets the runtime size the prompt automatically. */
@@ -64,7 +66,7 @@ const inputArgsBase = z.object({
   localOnly: z.literal(true).optional(),
   /** The switch scope the user confirmed in the composer (see provider-history.ts). */
   providerConsent: z.object({
-    to: z.enum(['chatgpt', 'ollama-local', 'ollama-cloud', 'llamacpp-local', 'openrouter']),
+    to: z.enum(['chatgpt', 'ollama-local', 'ollama-cloud', 'llamacpp-local', 'openrouter', 'copilot']),
     messages: z.number().int().nonnegative(),
     images: z.number().int().nonnegative(),
     files: z.number().int().nonnegative()
@@ -109,7 +111,7 @@ function validateOpeningContext(
     });
   }
   if (input.provider) {
-    const name = input.provider === 'openrouter' ? 'OpenRouter' : input.provider === 'llamacpp' ? 'llama.cpp' : 'Ollama';
+    const name = input.provider === 'openrouter' ? 'OpenRouter' : input.provider === 'llamacpp' ? 'llama.cpp' : input.provider === 'copilot' ? 'Microsoft Copilot' : 'Ollama';
     const refuse = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
     if (!input.model?.trim()) refuse('model', `Choose an ${name} model before sending`);
     if (input.reasoningEffort !== null || input.nativeMode) refuse('reasoningEffort', `ChatGPT thinking levels do not apply to ${name}`);
@@ -122,6 +124,9 @@ function validateOpeningContext(
   }
   if (input.ollamaNumCtx !== undefined && input.provider !== 'ollama') {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ollamaNumCtx'], message: 'Context override applies only to Ollama chats' });
+  }
+  if (input.copilotTransport !== undefined && input.provider !== 'copilot') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['copilotTransport'], message: 'Copilot transport applies only to Microsoft Copilot chats' });
   }
   if (input.localOnly && (!['ollama', 'llamacpp'].includes(input.provider ?? '') || input.sessionId !== null)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['localOnly'], message: 'Local only can be chosen for a new local-model chat; an existing chat changes it in its options' });
@@ -425,7 +430,8 @@ export async function sessionInputPolicy(sessionId: string, observedActivity?: I
   const awaitingUserTurnStart = lastRecent?.kind === 'user_message' && Date.now() - lastRecent.time < USER_TURN_START_WAIT_MS;
   const session = await getSession(sessionId);
   if (!session?.conversationId || isChatBlocked(session.conversationId)) return { queueAtFinish: false, canInject: false, directTurn: null, browserAllowed: false, settled: false, awaitingUserTurnStart };
-  const localProviderTurn = session.activeTurnId?.startsWith(OLLAMA_TURN_PREFIX) === true;
+  const localProviderTurn = session.activeTurnId?.startsWith(OLLAMA_TURN_PREFIX) === true ||
+    session.activeTurnId?.startsWith(COPILOT_TURN_PREFIX) === true;
   // A local Ollama stream lives in this archive but is not activity in the ChatGPT browser.
   // Treat it as a separate provider lane so an explicit switch can claim an idle ChatGPT page
   // while the local answer continues in parallel. Real browser activity still wins below.
@@ -602,7 +608,8 @@ const inBandHeartbeat = (row: InputEntry): boolean =>
   row.transportIntent === 'tool' && (nativeHeartbeatReview(row) || row.purpose === 'heartbeat-finding');
 /** Rows answered in-process by a local provider. The browser and tool transports never claim them. */
 /** Rows ParadigmEve answers in-process (Ollama, OpenRouter): never offered to the browser. */
-export const isLocalProviderInput = (row: Pick<InputEntry, 'provider'>): boolean => row.provider === 'ollama' || row.provider === 'llamacpp' || row.provider === 'openrouter';
+export const isLocalProviderInput = (row: Pick<InputEntry, 'provider'>): boolean =>
+  row.provider === 'ollama' || row.provider === 'llamacpp' || row.provider === 'openrouter' || row.provider === 'copilot';
 const preparable = (row: InputEntry): boolean => !nativeHeartbeatReview(row) &&
   !(row.purpose === 'heartbeat-finding' && getConfig().multiAgent.heartbeatMode === 'native-subagent') &&
   !inBandHeartbeat(row) && !isLocalProviderInput(row) && (row.state === 'queued' ||
@@ -936,7 +943,7 @@ async function target(entry: InputEntry): Promise<string | null> {
   if (isLocalProviderInput(entry)) return session?.conversationId ?? null;
   // A chat that started on Ollama has no ChatGPT conversation yet: its first ChatGPT turn opens
   // one, and the receipt binds that conversation to this same session.
-  if (isOllamaConversation(session?.conversationId)) return null;
+  if (isDirectProviderConversation(session?.conversationId)) return null;
   if (!session?.conversationId) throw new Error('This recording has no ChatGPT conversation');
   if (isChatBlocked(session.conversationId)) throw new Error('Unblock this conversation before sending');
   return session.conversationId;
@@ -2321,10 +2328,10 @@ export function claimBrowserInput(id: string, owner: string, conversationId: str
       `input ${id}: browser claimed row_age_ms=${Math.max(0, claimedAt - entry.createdAt)} ` +
       `pickup_wait_ms=${offeredSince === undefined ? 'unknown' : Math.max(0, claimedAt - offeredSince)}`
     );
-    // An Ollama-started chat is about to get its first ChatGPT conversation. Hold the recorder,
+    // A direct-provider-started chat is about to get its first ChatGPT conversation. Hold the recorder,
     // as Compact & Resume does, so that new conversation is not filed as a separate chat before
     // the receipt binds it to this session.
-    if (conversationId === null && isOllamaConversation(session?.conversationId)) noteResumeOpening(`ollama-adopt:${id}`);
+    if (conversationId === null && isDirectProviderConversation(session?.conversationId)) noteResumeOpening('provider-adopt:' + id);
     // The page must prove it is inside this exact native Project before typing a fresh chat.
     const projectEntry = await nativeDestination(entry, conversationId);
     return { ...claimed, ...selection, text: claimed.deliveryText ?? claimed.text,
@@ -2375,16 +2382,16 @@ export function acknowledgeBrowserInput(id: string, owner: string, conversationI
     if (messageId !== undefined && (!messageId || messageId.length > 256)) return false;
     if ((entry.state !== 'browser' && entry.state !== 'cancelled') || (entry.state === 'cancelled' && entry.deliveredAt !== undefined)) { await publishHistory(); return true; }
     const deliveredConversation = conversationId ?? entry.conversationId;
-    if (entry.sessionId && deliveredConversation && entry.purpose !== 'decision' && !isOllamaConversation(deliveredConversation)) {
+    if (entry.sessionId && deliveredConversation && entry.purpose !== 'decision' && !isDirectProviderConversation(deliveredConversation)) {
       const owner = await getSession(entry.sessionId);
       const from = owner?.conversationId;
-      if (owner && from && isOllamaConversation(from)) {
+      if (owner && from && isDirectProviderConversation(from)) {
         // First ChatGPT turn of a chat that started on Ollama: the same session now lives in
         // this ChatGPT conversation. Its archive, including the Ollama turns, stays as it was.
         if (await rebindSession(owner.id, from, deliveredConversation)) rebindConversation(owner.id, from, deliveredConversation);
-        else logWarn(`input ${id}: could not bind ChatGPT conversation ${deliveredConversation} to Ollama-started session ${owner.id}`);
+        else logWarn('input ' + id + ': could not bind ChatGPT conversation ' + deliveredConversation + ' to provider-started session ' + owner.id);
       }
-      endResumeClaim(`ollama-adopt:${id}`);
+      endResumeClaim('provider-adopt:' + id);
     }
     if (!entry.sessionId && entry.purpose !== 'decision' && deliveredConversation) {
       await noteChatOrigin(deliveredConversation, { kind: 'desktop', fromSessionId: null, agentId: null, task: '' });

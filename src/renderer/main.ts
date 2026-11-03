@@ -50,6 +50,7 @@ import type { SwarmState } from '../shared/session.js';
 import type { SetupAssistantSnapshot } from '../main/setup-assistant.js';
 import { $, ago, el, icon, run, shortAgo, toast } from './dom.js';
 import { chatApply, chatSettingsPatch, chatVisible, initChat, openChatView } from './chat.js';
+import { selectCopilotForNewChat } from './chat-provider.js';
 import { initWorkspaceLibrary, refreshPinsSurface, refreshPlansSurface } from './workspace-library.js';
 import { initWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
 import { initScheduleWorkspace } from './schedule-workspace.js';
@@ -1066,6 +1067,9 @@ function missingStep(next: AppState): { step: string; text: string } | null {
  * and the browser step blocks only when an enabled feature actually requires the companion.
  */
 function requiredSetupStep(next: AppState): string | null {
+  // A verified Copilot-only first run has no ChatGPT tunnel, key, Companion or
+  // tool-call prerequisites. Preserve that one-time choice across restarts.
+  if (next.config.onboarding?.complete === true && next.config.onboarding.provider === 'copilot') return null;
   const prerequisite = missingStep(next);
   if (prerequisite) return prerequisite.step;
   // A live tunnel/browser/request clock is runtime health, not durable onboarding authority.
@@ -1308,14 +1312,15 @@ function updateSummary({ bridge, update, config, status, companionBrowser }: App
   // that has not caught up yet - normal while an update downloads - and telling that user to
   // load the bundled folder again would talk them into downgrading a working extension. The
   // app sentence already owns being behind.
+  const copilotOnly = config.onboarding?.complete === true && config.onboarding.provider === 'copilot';
   const stale =
-    bridge.extensionVersion && isNewer(update.current, bridge.extensionVersion)
+    !copilotOnly && bridge.extensionVersion && isNewer(update.current, bridge.extensionVersion)
       ? bridge.extensionVersion
       : null;
   // A mismatched companion can fail the protocol gate before it becomes present.
   // Retain its last observed version until a matching companion actually reports in.
   const browserWindowClosed = companionBrowser?.windowOpen === false;
-  const missing = !stale && bridge.running && (browserWindowClosed || !bridge.present || bridge.chatTabOpen === false) && isRunning(status.state) && browserExtensionRequired(config);
+  const missing = !copilotOnly && !stale && bridge.running && (browserWindowClosed || !bridge.present || bridge.chatTabOpen === false) && isRunning(status.state) && browserExtensionRequired(config);
   if (!stale && !missing && !update.latest && update.stage === 'idle' && !update.checkedAt) return null;
 
   const lines: string[] = [];
@@ -2546,6 +2551,55 @@ $('companionBrowserAction').addEventListener('click', async () => {
 });
 $('connectBtn').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
+$('setupChooseChatGpt').addEventListener('click', () => $<HTMLButtonElement>('guidedSetup').click());
+$('setupAuthorizeCopilot').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('setupAuthorizeCopilot');
+  const status = $('setupAiChoiceStatus');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    await run(api.authorizeCopilotGateway());
+    status.textContent = t('The local gateway authorization window was launched. Sign in there, then choose Use Microsoft Copilot again. Your normal browser profile is not read.');
+  } catch (error) {
+    status.textContent = (error as Error).message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('setupChooseCopilot').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('setupChooseCopilot');
+  const status = $('setupAiChoiceStatus');
+  if (button.disabled) return;
+  button.disabled = true;
+  status.textContent = t('Opening Microsoft Copilot and checking the local gateway…');
+  try {
+    await run(api.openCopilot());
+    const health = await run(api.copilotHealth());
+    if (!health) {
+      status.textContent = t('Microsoft Copilot opened in your normal browser profile, but CopilotEve is not running on this computer.');
+      return;
+    }
+    if (!health.authenticated) {
+      $<HTMLButtonElement>('setupAuthorizeCopilot').hidden = false;
+      status.textContent = t('CopilotEve is running but needs separate gateway authorization. Your normal browser sign-in is preserved; choose Authorize local Copilot gateway to sign in explicitly.');
+      return;
+    }
+    $<HTMLButtonElement>('setupAuthorizeCopilot').hidden = true;
+    const model = await selectCopilotForNewChat(false);
+    if (!model) {
+      status.textContent = t('CopilotEve is signed in, but it did not advertise a usable model. Refresh its model discovery and try again.');
+      return;
+    }
+    const updated = await run(api.completeCopilotSetup(model.id));
+    if (updated) apply(updated);
+    const account = health.accountType === 'organization' ? t('organization account') : health.accountType === 'consumer' ? t('personal account') : t('account');
+    status.textContent = t('Microsoft Copilot is ready for the next new chat: {0} · {1}', [model.name, account]);
+  } catch (error) {
+    status.textContent = (error as Error).message;
+  } finally {
+    button.disabled = false;
+  }
+});
 $('guidedSetup').addEventListener('click', async () => {
   if (guidedSetup?.running === true) {
     const next = await run(api.stopGuidedSetup());

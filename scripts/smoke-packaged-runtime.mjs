@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 import { RIPGREP, TUNNEL_CLIENT } from './packaging-versions.mjs';
@@ -103,6 +104,22 @@ for (const relative of [
   `app.asar.unpacked/node_modules/tree-sitter/prebuilds/${nativeDir}/tree-sitter.node`,
   `app.asar.unpacked/node_modules/tree-sitter-bash/prebuilds/${nativeDir}/tree-sitter-bash.node`
 ]) required(relative);
+
+if (targetPlatform === 'win32' && targetArch === 'x64') {
+  const gateway = required('copilot-gateway/CopilotEveGateway.exe');
+  required('copilot-gateway/LICENSE-CopilotEve.txt');
+  const manifest = JSON.parse(readFileSync(required('copilot-gateway/build-provenance.json'), 'utf8'));
+  if (manifest.sourceRepo !== 'absol89/windows-copilot-api'
+      || !/^[0-9a-f]{40}$/.test(manifest.sourceCommit)
+      || manifest.platform !== 'win32' || manifest.arch !== 'x64') {
+    throw new Error('Packaged CopilotEve gateway provenance is invalid');
+  }
+  const hash = createHash('sha256').update(readFileSync(gateway)).digest('hex');
+  if (hash !== manifest.executableSha256 || !statSync(path.join(resourcesDir, 'copilot-gateway', '_internal')).isDirectory()) {
+    throw new Error('Packaged CopilotEve gateway hash or onedir runtime is missing');
+  }
+  process.stdout.write('Verified bundled CopilotEve gateway ' + manifest.sourceCommit.slice(0, 8) + ' sha256=' + hash + '\n');
+}
 
 const sourceVaultDir = path.join(repository, 'docs', 'vault');
 const packagedVaultDir = path.join(resourcesDir, 'docs', 'vault');

@@ -1,6 +1,6 @@
 import { ui, t } from './i18n.js';
 import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
-import { applyComposerProvider, applyOllamaModelPreferences, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
+import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
@@ -41,7 +41,7 @@ import {
   TURN_OUTCOME_LABELS,
   foldProgress,
   isHeartbeatReviewOrigin,
-  isOllamaConversation
+  isDirectProviderConversation
 } from '../shared/session.js';
 import { chronological } from '../shared/chronology.js';
 import {
@@ -3665,6 +3665,7 @@ const CHAT_INPUTS = [
 export function chatApply(state: AppState, previous?: Config): void {
   const { config, bridge } = state;
   applyOllamaModelPreferences(config);
+  applyCopilotOnboardingDefault(config);
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
   applyChatModels(config, previous);
 
@@ -4194,12 +4195,12 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   if (provider === false) { clearPreparation(); return false; }
   if (provider && !provider.model) { clearPreparation(); toast(t("Choose a provider model, then send again.")); return false; }
   const selectedSession = selectedId ? sessions.find(row => row.id === selectedId) : null;
-  // An Ollama-born chat has no ChatGPT conversation yet, so there is no existing ChatGPT picker
+  // A direct-provider-started chat has no ChatGPT conversation yet, so there is no existing ChatGPT picker
   // state to discover or confirm. Its first ChatGPT turn opens a fresh provider conversation;
   // leave that page on native/default and let the delivery receipt bind the real conversation id.
   // Waiting on model discovery here can only inspect unrelated ChatGPT tabs and blocks the draft
   // before durable enqueue if that discovery is slow or unavailable.
-  const adoptingChatGpt = !provider && isOllamaConversation(selectedSession?.conversationId);
+  const adoptingChatGpt = !provider && isDirectProviderConversation(selectedSession?.conversationId);
   const modelSettings = adoptingChatGpt
     ? { model: null, reasoningEffort: null }
     : provider ? { model: provider.model, reasoningEffort: null } : confirmedComposerModel() ?? await ensureComposerModel();
@@ -4223,6 +4224,7 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   if (selectedId !== sessionId || selectionGeneration !== generation || input.value !== discoveryDraft) { clearPreparation(); return false; }
   const providerIntent = provider ? {
     provider: provider.id,
+    ...(provider.id === 'copilot' ? { copilotTransport: provider.transport ?? 'gateway' as const } : {}),
     ...((provider.id === 'ollama' || provider.id === 'llamacpp') && composerLocalOnlyForNewChat() ? { localOnly: true as const } : {}),
     ...(provider.id === 'ollama' && provider.think !== undefined ? { ollamaThink: provider.think } : {}),
     ...(provider.id === 'ollama' && provider.numCtx !== undefined ? { ollamaNumCtx: provider.numCtx } : {})
