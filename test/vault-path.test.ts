@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DIR_LINK, makeTempDir, removeTempDir } from './helpers.js';
+import { APP_VERSION } from '../src/main/version.js';
 
 const electronState = vi.hoisted(() => ({ isPackaged: false, appPath: '' }));
 
@@ -77,7 +78,7 @@ it('keeps historical manual pages readable without injecting them as live %how i
   const { readVaultManualText, readHowOpeningManualText } = await import('../src/main/vault-path.js');
   expect(await readVaultManualText()).toContain('Old v2.4.0 release notes');
   const opening = await readHowOpeningManualText();
-  expect(opening).toContain('ParadigmEve 2.4.6');
+  expect(opening).toContain(`ParadigmEve ${APP_VERSION}`);
   expect(opening).toContain('Follow the exact owner of each action.');
   expect(opening).toContain('/paradigmeve-manual/02-runtime.md');
   expect(opening).not.toContain('Old v2.4.0 release notes');

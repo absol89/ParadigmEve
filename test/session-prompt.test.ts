@@ -7,6 +7,7 @@ import { addProject, assignSessionProject } from '../src/main/projects.js';
 import { createSession, initSessionStore, rebindSession, resetSessionStoreForTests } from '../src/main/session/store.js';
 import { fitSessionPrompt, prepareSessionPrompt } from '../src/main/session/prompt.js';
 import { VAULT_CONTEXT_MARKER } from '../src/main/vault-path.js';
+import { APP_VERSION } from '../src/main/version.js';
 import { createSkill, initSkillStore, resetSkillStoreForTests } from '../src/main/skills.js';
 import { MAX_CHATGPT_MESSAGE_CHARS, prependUserPrompt, userPromptText } from '../src/shared/user-prompt.js';
 import { makeTempDir, removeTempDir } from './helpers.js';
@@ -141,7 +142,7 @@ it('injects only current-version %how guidance, not historical 2.4.0 release ins
     '--- Current request ---',
     request
   ].join('\n'));
-  expect(text).toContain('# ParadigmEve 2.4.6 — current %how quick reference');
+  expect(text).toContain(`# ParadigmEve ${APP_VERSION} — current %how quick reference`);
   expect(text).toContain('/paradigmeve-manual/10-current-state-and-acceptance.md');
   expect(text).not.toContain('2.4.0');
   expect(text).not.toContain('## Historical 2.4.1');
