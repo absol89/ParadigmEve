@@ -39,7 +39,7 @@ it.each([false, true])('waits for readable tool schemas before claim (navigation
   let ready = false, refreshed = false;
   const click = vi.fn(() => { refreshed = true; });
   const ask = vi.fn(async () => ({ data: { ok: true } }));
-  const context = vm.createContext({ URL, setTimeout, clearTimeout, pageViewChecks: new Set(), MutationObserver: dom.window.MutationObserver,
+  const context = vm.createContext({ URL, setTimeout, clearTimeout, setInterval, clearInterval, pageViewChecks: new Set(), MutationObserver: dom.window.MutationObserver,
     document: dom.window.document, alive: true, generating: false, epoch: 1, ask,
     location: { pathname: '/', href: `https://chatgpt.com/?eve-plugin-refresh=${id}#settings/Plugins/plugin_asdk_app_synthetic` },
     CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
@@ -57,6 +57,33 @@ it.each([false, true])('waits for readable tool schemas before claim (navigation
   expect(context.pageViewChecks.size).toBe(0);
   expect(ask.mock.calls.length).toBe(navigate ? 0 : 2);
   dom.window.close();
+});
+
+it('keeps slow provider settings hydration pending beyond the old eight-second window', async () => {
+  vi.useFakeTimers();
+  const dom = new JSDOM('<html><body></body></html>');
+  const ask = vi.fn(async () => ({ data: { ok: true } }));
+  let ready = false;
+  const context = vm.createContext({ URL, Date, setTimeout, clearTimeout, setInterval, clearInterval,
+    pageViewChecks: new Set(), MutationObserver: dom.window.MutationObserver,
+    document: dom.window.document, alive: true, generating: false, epoch: 1, ask,
+    location: { pathname: '/settings/plugins-settings/plugin_asdk_app_synthetic', hash: '',
+      href: `https://chatgpt.com/settings/plugins-settings/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}` },
+    CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
+      pluginRefreshView: () => ready ? { appId: 'asdk_app_synthetic', refresh: null, tools } : null }
+  });
+  try {
+    vm.runInContext(`${section}\nglobalThis.run = refreshManagedPlugin;`, context);
+    const pending = (context.run as Function)({ id, appId: 'asdk_app_synthetic', connectorName: 'ParadigmEve', tools });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ask).not.toHaveBeenCalled();
+    ready = true;
+    dom.window.document.body.setAttribute('data-hydrated', 'true');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toBe(true);
+    expect(ask.mock.calls.map(([message]: any) => message.action)).toEqual(['current']);
+    expect(context.pageViewChecks.size).toBe(0);
+  } finally { dom.window.close(); vi.useRealTimers(); }
 });
 it('keeps a loading settings index pending and restores custody after its installed button drops the marker', async () => {
   const replace = vi.fn(), ask = vi.fn();

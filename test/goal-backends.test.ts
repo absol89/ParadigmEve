@@ -310,6 +310,26 @@ describe('Goal decision backends', () => {
     expect(await goal.draftOpeningMessage('Finish this', 'goal')).toMatchObject({ error: expect.any(String) });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it('states the reply cap and asks for a shorter retry after one oversized helper answer', async () => {
+    await saveConfig({ ...defaultConfig(), goal: { ...defaultConfig().goal, enabled: true, backend: 'chatgpt' } });
+    const id = 'goal-too-long';
+    const sessionId = await recording(id, 'Done with part one');
+    browser.request.mockResolvedValueOnce(JSON.stringify({ action: 'continue', reply: 'x'.repeat(12_500) }));
+    goal.startGoalDraft({ conversationId: id, sessionId, turnId: 'too-long' });
+    expect(await settled(id)).toMatchObject({ stage: 'failed', error: 'reply_too_long' });
+    expect(browser.request.mock.calls[0]?.[0]).toContain('Keep reply under 10,000 characters');
+    expect(browser.request.mock.calls[0]?.[0]).not.toContain('previous message for this chat was too long');
+
+    browser.request.mockResolvedValueOnce('{"action":"continue","reply":"Shorter next step"}');
+    goal.startGoalDraft({ conversationId: id, sessionId, turnId: 'shorter' });
+    expect(await settled(id)).toMatchObject({ stage: 'ready', reply: goal.humanReply('Shorter next step') });
+    expect(browser.request.mock.calls[1]?.[0]).toContain('previous message for this chat was too long');
+
+    browser.request.mockResolvedValueOnce('{"action":"continue","reply":"Next normal step"}');
+    goal.startGoalDraft({ conversationId: id, sessionId, turnId: 'normal-again' });
+    expect(await settled(id)).toMatchObject({ stage: 'ready' });
+    expect(browser.request.mock.calls[2]?.[0]).not.toContain('previous message for this chat was too long');
+  });
   it('does not let a stale browser answer replace a newer source-chat draft', async () => {
     await saveConfig({ ...defaultConfig(), goal: { ...defaultConfig().goal, enabled: true, backend: 'chatgpt' } });
     const id = 'goal-browser-stale';

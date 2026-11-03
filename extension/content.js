@@ -12007,12 +12007,13 @@
       }
       // Identity and Refresh paint before the tool declarations. A partial settings
       // panel is neither an old schema nor permission to click; wait on the existing
-      // DOM observer and leave an unclaimed request available if hydration times out.
+      // DOM observer and polling, with a one-minute bound. Slow native settings hydration can
+      // exceed the old eight-second window; no Refresh click is claimed until this completes.
       const view = await waitPageView(async () => {
         const next = await CLF_DOM.pluginRefreshView(request.connectorName, request.tools, request.appId);
         const appId = pluginViewAppId(location.href);
         return appId && next?.appId === appId && Array.isArray(next.tools) && next.tools.length > 0 ? next : null;
-      }, current, 8000);
+      }, current, 60000, 250);
       if (!view) return false;
       if (!current()) return false;
       if (request.appId && view.appId !== request.appId) { await fail('Exact connector settings could not be verified'); return false; }

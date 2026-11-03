@@ -58,6 +58,21 @@ it('accepts the current Core declaration while keeping a bounded action-count gu
   props.actions = Array.from({ length: 65 }, (_, index) => ({ ...base, name: `tool_${index}`, description: `Tool ${index}` }));
   expect(await api.pluginRefreshView('Eva')).toBeNull();
 });
+it('accepts standard external MCP tool names without broadening app-owned tool names', async () => {
+  const { api, props } = page();
+  props.connector.name = 'ParadigmEve Plugins';
+  props.actions = ['resolve-library-id', 'translate-text', 'vendor.Tool', '1_tool'].map(name =>
+    ({ ...props.actions[0]!, name }));
+  expect((await api.pluginRefreshView('ParadigmEve Plugins'))?.tools.map((item: any) => item.name))
+    .toEqual(['resolve-library-id', 'translate-text', 'vendor.Tool', '1_tool']);
+  for (const bad of ['bad name', 'bad/name', 'bad:name', 'x'.repeat(65)]) {
+    props.actions[0]!.name = bad;
+    expect(await api.pluginRefreshView('ParadigmEve Plugins')).toBeNull();
+  }
+  props.connector.name = 'ParadigmEve';
+  props.actions = [{ ...props.actions[0]!, name: 'resolve-library-id' }];
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+});
 it('refuses ambiguous native actions and never copies unrelated connector properties', async () => {
   const { api } = page(); const messages: unknown[] = [];
   dom.window.addEventListener('message', event => { if (event.data?.source === 'clf-plugin-reply') messages.push(event.data); });

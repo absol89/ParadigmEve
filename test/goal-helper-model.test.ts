@@ -12,7 +12,7 @@ vi.mock('../src/main/config.js', async original => {
   return { ...real, getConfig: () => ({ ...real.defaultConfig(), goal: { ...real.defaultConfig().goal, ...state.goal } }) };
 });
 
-const { goalHelperSelection, goalProgressFor } = await import('../src/main/goal.js');
+const { goalHelperSelection, goalProgressFor, goalRequestTimeoutMs } = await import('../src/main/goal.js');
 
 beforeEach(() => {
   state.models = [
@@ -70,4 +70,12 @@ it('names the model the helper will actually use in progress, not the unusable s
   expect(goalProgressFor('goal').model).toBe('ChatGPT default');
   state.goal = { helperModel: 'gpt-5-5-thinking', helperReasoning: 'high' };
   expect(goalProgressFor('goal').model).toBe('gpt-5-5-thinking');
+});
+
+it('gives deliberate ChatGPT reasoning more time without widening API deadlines', () => {
+  expect(goalRequestTimeoutMs('api', { model: null, reasoningEffort: 'pro' })).toBe(3 * 60_000);
+  expect(goalRequestTimeoutMs('chatgpt', { model: '5.6', reasoningEffort: 'medium' })).toBe(3 * 60_000);
+  expect(goalRequestTimeoutMs('chatgpt', { model: '5.6', reasoningEffort: 'high' })).toBe(5 * 60_000);
+  expect(goalRequestTimeoutMs('chatgpt', { model: '5.6', reasoningEffort: 'xhigh' })).toBe(12 * 60_000);
+  expect(goalRequestTimeoutMs('chatgpt', { model: '5.6', reasoningEffort: 'pro' })).toBe(20 * 60_000);
 });

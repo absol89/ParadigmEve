@@ -143,7 +143,7 @@ const MAX_CONTEXT_CHARS = 120_000;
 /** The per-message cut. Long enough to carry an answer's substance, short enough to fit many. */
 const MAX_MESSAGE_CHARS = 12_000;
 /** How long one draft may take before it is abandoned as failed. */
-const REQUEST_TIMEOUT_MS = 180_000;
+export const REQUEST_TIMEOUT_MS = 180_000;
 
 /**
  * Failures that asking again cannot answer, whoever asks and however long they wait.
@@ -209,10 +209,16 @@ const UNSAFE_REASONING_TAG = /<\/?(?:think|analysis|reasoning)\b[^>]*>/iu;
  */
 const LOOP_ATTEMPTS = 3;
 
+/** Keep helper continuations comfortably below the hard transport cap. */
+const REPLY_LENGTH_RULE = 'Keep reply under 10,000 characters.';
+/** After an oversize helper answer, make the next request materially shorter instead of repeating it. */
+const REPLY_SHORTER_RULE = 'Your previous message for this chat was too long to send: keep this reply under 6,000 characters, and name the most important work first.';
+
 /** App-owned transport contract. The editable prompt decides policy, never wire syntax. */
 const GOAL_OUTPUT_PROTOCOL =
   'Return only the app decision described by the response schema. Use action "stop" when the editable instruction would say NO_REPLY. ' +
-  'Use action "continue" only with the exact short user message in reply. Put no reasoning, counting, labels, tokenizer markers, or protocol words in reply.';
+  'Use action "continue" only with the exact short user message in reply. Put no reasoning, counting, labels, tokenizer markers, or protocol words in reply. ' +
+  REPLY_LENGTH_RULE;
 
 const GOAL_RESPONSE_FORMAT = {
   type: 'json_schema',
@@ -249,7 +255,8 @@ const GOAL_RESPONSE_FORMAT = {
  */
 const LOOP_OUTPUT_PROTOCOL =
   'Return only the app decision described by the response schema. Action is always "continue" — there is no stop, and no message may be skipped. ' +
-  'Put the exact next user message in reply, and put no reasoning, counting, labels, tokenizer markers, or protocol words in it.';
+  'Put the exact next user message in reply, and put no reasoning, counting, labels, tokenizer markers, or protocol words in it. ' +
+  REPLY_LENGTH_RULE;
 
 const LOOP_RESPONSE_FORMAT = {
   type: 'json_schema',
@@ -353,6 +360,8 @@ interface GoalDraft extends Omit<GoalDraftView, 'retryable'> {
   objectiveSystemPrompt: string;
   /** The loop instruction, frozen for the same reason. Used only when `mode` is `loop`. */
   loopSystemPrompt: string;
+  /** The ChatGPT helper selection frozen with the draft; it owns both the request and its deadline. */
+  helper: HelperSelection | null;
   /**
    * Which mode this draft was started in, frozen with its prompts.
    *
@@ -377,6 +386,13 @@ interface GoalDraft extends Omit<GoalDraftView, 'retryable'> {
   work: Promise<void> | null;
   abort: AbortController | null;
 }
+
+function protocolFor(request: Pick<GoalRequest, 'mode' | 'shorter'>): string {
+  const protocol = request.mode === 'loop' ? LOOP_OUTPUT_PROTOCOL : GOAL_OUTPUT_PROTOCOL;
+  return request.shorter ? `${protocol} ${REPLY_SHORTER_RULE}` : protocol;
+}
+/** Chats whose last helper message exceeded the transport cap, until a later helper reply fits. */
+const tooLongReplies = new Set<string>();
 
 /** At most one draft per conversation. A new turn replaces the old chat's finished draft. */
 const drafts = new Map<string, GoalDraft>();
@@ -1205,6 +1221,7 @@ export async function withdrawSilenceGoalReplyNow(conversationId: string, replyI
 export function resetGoalStateForTests(): void {
   for (const draft of drafts.values()) draft.abort?.abort();
   drafts.clear();
+  tooLongReplies.clear();
   goalReplies.clear();
   customResponseFormats.clear();
   goalObjectives.clear();
@@ -1265,6 +1282,7 @@ export function startGoalDraft(input: StartGoalDraftInput): GoalDraftView {
   }
   const settings = getConfig().goal;
   const backend = goalBackendFor(goalDrivingMode(input.conversationId));
+  const helper = backend === 'chatgpt' ? goalHelperSelection() : null;
   const endpoint = goalEndpoint();
   const models = backend === 'api' ? [...goalModelsFor(settings, endpoint.kind)] : [];
   const draft: GoalDraft = {
@@ -1278,13 +1296,14 @@ export function startGoalDraft(input: StartGoalDraftInput): GoalDraftView {
     systemPrompt: settings.prompt,
     objectiveSystemPrompt: settings.objectivePrompt,
     loopSystemPrompt: settings.loopPrompt,
+    helper,
     mode: goalDrivingMode(input.conversationId),
     objective: goalObjectiveFor(input.conversationId),
     clientId,
     turnId: input.turnId,
     stage: 'sending',
     model: backend === 'chatgpt'
-      ? helperModelLabel()
+      ? helperModelLabel(helper!)
       : backend === 'templates'
         ? 'Offline templates'
         : models[0] ?? '',
@@ -1379,6 +1398,10 @@ interface GoalRequest {
    */
   trailer: string;
   signal: AbortSignal;
+  /** The ChatGPT helper captured with the request's deadline; read fresh only when absent. */
+  helper?: HelperSelection | null;
+  /** The chat's previous helper message was over the cap: ask for a clearly shorter one. */
+  shorter?: boolean;
   /** Called as legacy SSE text arrives, so a streaming panel can show it being written. */
   publish?: (text: string) => void;
 }
@@ -1394,6 +1417,7 @@ interface GoalRequest {
  * clock. A second attempt from in here would be spent against a turn nobody rechecked.
  */
 let helperFallbackLogged = '';
+type HelperSelection = { model: string | null; reasoningEffort: ReasoningEffort | null };
 
 /**
  * The ChatGPT helper's model and reasoning as this account can actually run them.
@@ -1405,7 +1429,7 @@ let helperFallbackLogged = '';
  * 2.1.17). GPT-5.6 Sol keeps its shipped handle: the browser confirms it in the native picker
  * even when a partial catalog omits it, exactly as worker spawns treat it.
  */
-export function goalHelperSelection(): { model: string | null; reasoningEffort: ReasoningEffort | null } {
+export function goalHelperSelection(): HelperSelection {
   const settings = getConfig().goal;
   let model = configuredChatModelRequest(settings.helperModel);
   let reasoningEffort: ReasoningEffort | null = model ? settings.helperReasoning ?? 'high' : null;
@@ -1435,8 +1459,18 @@ export function goalHelperSelection(): { model: string | null; reasoningEffort: 
 }
 
 /** The helper model as it will actually run, for progress and logs; never one it will not use. */
-function helperModelLabel(): string {
-  return configuredChatModelLabel(goalHelperSelection().model);
+function helperModelLabel(helper: HelperSelection = goalHelperSelection()): string {
+  return configuredChatModelLabel(helper.model);
+}
+
+/** ChatGPT helpers get longer only when the selected reasoning level needs it; API backends stay bounded. */
+export function goalRequestTimeoutMs(backend: string, helper?: HelperSelection): number {
+  if (backend !== 'chatgpt') return REQUEST_TIMEOUT_MS;
+  const effort = (helper ?? goalHelperSelection()).reasoningEffort;
+  if (effort === 'pro') return 20 * 60_000;
+  if (effort === 'xhigh' || effort === 'max' || effort === 'ultra') return 12 * 60_000;
+  if (effort === 'high') return 5 * 60_000;
+  return REQUEST_TIMEOUT_MS;
 }
 
 /**
@@ -1471,10 +1505,10 @@ function rememberResponseFormat(key: string, format: GoalResponseFormat): void {
 
 async function requestGoalDecision(request: GoalRequest): Promise<GoalDecision | { action: 'http'; error: string; retryAfterMs?: number }> {
   if (request.backend === 'chatgpt') {
-    const protocol = request.mode === 'loop' ? LOOP_OUTPUT_PROTOCOL : GOAL_OUTPUT_PROTOCOL;
+    const protocol = protocolFor(request);
     const helper = request.sourceSessionId ? [...goalSwitches].find(([, row]) => row.role === 'decision' && row.sourceSessionId === request.sourceSessionId) : undefined;
     const hash = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-    const { model: helperModel, reasoningEffort: helperReasoning } = goalHelperSelection();
+    const { model: helperModel, reasoningEffort: helperReasoning } = request.helper ?? goalHelperSelection();
     const instructions = hash([request.system, protocol, request.trailer, helperModel, helperReasoning]);
     const prior = helper?.[1].context;
     // A full-prefix digest proves the helper already received precisely this recording.
@@ -1521,7 +1555,7 @@ async function requestGoalDecision(request: GoalRequest): Promise<GoalDecision |
     stream: Boolean(request.publish),
     messages: [
       ...request.system.map((content) => ({ role: 'system', content })),
-      { role: 'system', content: request.mode === 'loop' ? LOOP_OUTPUT_PROTOCOL : GOAL_OUTPUT_PROTOCOL },
+      { role: 'system', content: protocolFor(request) },
       ...request.messages,
       { role: 'system', content: request.trailer }
     ],
@@ -1686,7 +1720,9 @@ async function run(draft: GoalDraft): Promise<void> {
 
   const abort = new AbortController();
   draft.abort = abort;
-  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  const limitMs = goalRequestTimeoutMs(draft.backend, draft.helper ?? undefined);
+  const effort = draft.helper?.reasoningEffort ?? null;
+  const timer = setTimeout(() => abort.abort(new DOMException('Goal request timed out', 'TimeoutError')), limitMs);
   try {
     const decision = draft.backend === 'templates' ? templateGoalDecision(messages.filter((message) => message.role === 'assistant').at(-1)?.content ?? '', Math.floor(Math.random() * 200), Math.floor(Math.random() * 200)) : await requestDrivingDecision({
       backend: draft.backend,
@@ -1696,6 +1732,8 @@ async function run(draft: GoalDraft): Promise<void> {
       key: key ?? '',
       models: draft.models,
       mode: draft.mode,
+      helper: draft.helper,
+      shorter: tooLongReplies.has(draft.conversationId),
       // Loop replaces the instruction, not the goal: a chat that carries one still hands it
       // over verbatim, which is what "here is the task" in that prompt refers to. Without one
       // the loop reads the job out of the conversation, exactly as the gate does.
@@ -1725,9 +1763,11 @@ async function run(draft: GoalDraft): Promise<void> {
     // Logged like the exception path below. Ten rate limits in a row on 2026-09-02 left no
     // trace in app.log because a provider's refusal is an answer, not an exception.
     if (decision.action === 'http' || decision.action === 'invalid') {
-      logWarn(`goal: draft for ${draft.conversationId} failed — ${decision.error}`);
+      if (decision.error === 'reply_too_long') tooLongReplies.add(draft.conversationId);
+      logWarn(`goal: draft for ${draft.conversationId} failed — ${decision.error}${decision.error === 'reply_too_long' ? '; the next draft for this chat asks for a shorter message' : ''}`);
       return settle(draft, 'failed', decision.error);
     }
+    tooLongReplies.delete(draft.conversationId);
     if (decision.action === 'stop') {
       // Loop has already been asked again for exactly this, up to its limit. Reaching here
       // means the model kept refusing to write, which is a failure to produce an answer and
@@ -1758,7 +1798,12 @@ async function run(draft: GoalDraft): Promise<void> {
       : detail === 'reply_too_long' || detail === 'stream_record_too_long' || detail.startsWith('goal_browser_')
         ? detail
         : `request_failed: ${detail}`;
-    logWarn(`goal: draft for ${draft.conversationId} failed — ${failure}`);
+    if (failure === 'reply_too_long') tooLongReplies.add(draft.conversationId);
+    const limit = abort.signal.reason?.name === 'TimeoutError'
+      ? ` (the ${limitMs / 60_000}-minute limit for the ${draft.backend} helper${effort ? ` at ${effort} reasoning` : ''})`
+      : '';
+    const shorter = failure === 'reply_too_long' ? '; the next draft for this chat asks for a shorter message' : '';
+    logWarn(`goal: draft for ${draft.conversationId} failed — ${failure}${limit}${shorter}`);
     settle(draft, 'failed', failure);
   } finally {
     clearTimeout(timer);
@@ -1835,9 +1880,10 @@ export async function draftTaskPlan(prompt: string, backend: 'api' | 'chatgpt', 
   // Custom endpoints may be keyless; only OpenRouter fails here without one.
   if (backend === 'api' && !key && endpoint.kind === 'openrouter') throw new Error('Configure a Goal API key or choose ChatGPT');
   onProgress?.({ phase: 'generating', text: '' });
-  const result = await requestGoalDecision({ backend, endpoint, reasoning: settings.reasoning, lifetime: 'temporary-planner', key: key ?? '', models: goalModelsFor(settings, endpoint.kind), mode: 'goal', publish: text => onProgress?.({ phase: 'generating', text: planProgressText(text) }),
+  const helper = backend === 'chatgpt' ? goalHelperSelection() : null;
+  const result = await requestGoalDecision({ backend, endpoint, reasoning: settings.reasoning, lifetime: 'temporary-planner', key: key ?? '', models: goalModelsFor(settings, endpoint.kind), mode: 'goal', helper, publish: text => onProgress?.({ phase: 'generating', text: planProgressText(text) }),
     system: ['You are a task planner, not the executor. Produce 2 to 12 substantial workflow stages; prefer a complete implementation stage followed by a few meaningful verification passes. The executor receives the original user request and the ENTIRE workflow in its first message. Stage 1 must state the complete objective, all implementation requirements and constraints, and the end-to-end execution approach. Never restrict Stage 1 to discovery, planning, a skeleton, or a fraction of the product. If the user requests subagents, include their concrete assignments and early delegation in Stage 1 so they can work in parallel immediately. Later stages are verification and improvement checkpoints, not withheld implementation requirements: where relevant, exercise the actual app with computer use, inspect failures, repair underlying causes, rebuild or reinstall when authorized, and repeat the failed workflows. Include independent subagent code review when requested and a final check of the whole original request. Preserve the user\'s scope, authorization limits, platform, constraints and required evidence; do not invent unrelated work or claim installation/browser checks were performed. Return action continue; its reply must be a JSON string encoding {"stages":["complete implementation workflow", "verification workflow"]}. Keep the entire plan below 12000 characters. Later checkpoints are queued to the same conversation at Session finish, or after a completed turn when the user enables that delivery.'],
-    messages: [{ role: 'user', content: prompt.trim() }], trailer: 'Produce the staged plan now. Do not execute the task.', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    messages: [{ role: 'user', content: prompt.trim() }], trailer: 'Produce the staged plan now. Do not execute the task.', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(goalRequestTimeoutMs(backend, helper ?? undefined))]) : AbortSignal.timeout(goalRequestTimeoutMs(backend, helper ?? undefined)) })
     .catch(error => { throw nativeGoalFailure(`request_failed: ${error instanceof Error ? error.message : error}`, backend); });
   signal?.throwIfAborted();
   if (result.action !== 'continue') throw nativeGoalFailure('error' in result ? result.error : 'No plan was generated', backend, 'retryAfterMs' in result ? result.retryAfterMs : undefined);
@@ -1853,7 +1899,8 @@ export async function draftOpeningMessage(
   objective: string,
   named: GoalMode | null = null,
   onProgress?: (progress: TaskProgressUpdate) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxMs = Infinity
 ): Promise<{ reply: string; model: string } | { error: string; retryable?: boolean; retryAfterMs?: number }> {
   const goal = objective.trim();
   signal?.throwIfAborted();
@@ -1867,9 +1914,10 @@ export async function draftOpeningMessage(
   // Custom endpoints may be keyless; only OpenRouter fails here without one.
   if (backend === 'api' && !key && endpoint.kind === 'openrouter') return { error: 'no_api_key' };
   const models = backend === 'api' ? [...goalModelsFor(settings, endpoint.kind)] : [];
-  const model = backend === 'chatgpt' ? helperModelLabel() : models[0] ?? '';
+  const helper = backend === 'chatgpt' ? goalHelperSelection() : null;
+  const model = helper ? helperModelLabel(helper) : models[0] ?? '';
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(new DOMException('Goal request timed out', 'TimeoutError')), Math.min(goalRequestTimeoutMs(backend, helper ?? undefined), maxMs));
   try {
     const mode = named ?? goalDrivingMode();
     const decision = await requestDrivingDecision({
@@ -1879,6 +1927,7 @@ export async function draftOpeningMessage(
       key: key ?? '',
       models,
       mode,
+      helper,
       system: [
         mode === 'loop' ? settings.loopPrompt : settings.objectivePrompt,
         goalObjectiveMessage(goal)
