@@ -50,6 +50,8 @@ For a candidate build, distinguish these checks instead of collapsing them into 
 | Normal `copilot.com` page answers | Visible finished reply in the user's browser | The human's browser account works; **not** gateway auth. |
 | Gateway process becomes healthy | Exact `copilot-eve` health reply on loopback | Bundled executable/lifecycle works; **not** authenticated chat. |
 | Gateway reports authenticated account | Health says authenticated and account metadata is bounded | The gateway has a usable Microsoft session. |
+| First-time account has no authorization | Eve records a visible failed turn without sending chat completions | Sign-in is required; there is no silent fallback or headless-login delay on Eve's send path. |
+| Previously signed-in account has an expired access token | Gateway may attempt its own refresh; Eve does not block it solely on `authenticated:false` | Refresh remains possible when an account identity is still known; live renewal needs separate acceptance. |
 | Model list contains selected id | `/v1/models` advertises the chosen id | Eve will not silently substitute a model. |
 | Fresh Eve chat gets a real reply | Durable Copilot turn start/final/end with provider metadata | End-to-end Eve -> gateway -> Microsoft -> Eve works. |
 | Copilot -> ChatGPT -> Copilot switch | Explicit remote-destination consent plus correct route each turn | Provider isolation and no silent fallback. |
@@ -88,18 +90,25 @@ discovery.
 Two source fixes were added after this live observation:
 
 1. the normal-browser open is fire-and-observe rather than a prerequisite for gateway model discovery;
-2. before an Eve Copilot turn reaches `/v1/chat/completions`, Eve checks gateway health and fails fast
-   with an explicit **gateway is not signed in** error when `authenticated=false`.
+2. before an Eve Copilot turn reaches `/v1/chat/completions`, Eve checks gateway health and fails
+   promptly with **no known signed-in account** when `authenticated=false` and
+   `accountType=unknown`. A known account whose cached access token expired may still refresh in
+   CopilotEve; stale access-token status is not treated as permanent sign-out.
 
 Focused source verification after those fixes:
 
-- renderer Copilot tests: 3 passed;
-- Copilot provider/session tests: 3 passed;
+- renderer/model-discovery regression: passed;
+- Copilot provider/session tests: 5 passed, including expired-account refresh eligibility;
 - `%twinning` / starter migration tests: 58 passed;
 - TypeScript and `git diff --check`: passed.
 
+The full source `npm run verify:ci` also passed on November 4: 6,357 main tests, 20 Windows
+Computer Use tests and 2 MCP shutdown tests, with 44 main-suite skips. Simulated gateway replies
+and mocked refresh eligibility remain source tests, not authenticated live account acceptance.
+
 These fixes are **not installed merely because the installed app is C2/2.4.7**. They belong to the
-current source worktree until a later candidate is packaged and its installed bytes are proven equal.
+post-C2 `release/2.4.7` source commits (`d8f3af97` for the Copilot fixes and `a2465f52` for
+`%twinning`) until a later candidate is packaged and its installed bytes are proven equal.
 Real Microsoft gateway authorization and an authenticated end-to-end reply remain human-bound live
 acceptance.
 
@@ -263,6 +272,40 @@ For a legitimate second installation:
 Do not automate creation of fleets of provider accounts. A mesh may coordinate provider sessions the
 human legitimately owns or is authorized to use; it must not be an account-farming system.
 
+### Human-controlled provider account setup
+
+Treat account creation and installation pairing as separate workflows. The former is a personal or
+organizational identity decision; the latter can be assisted and verified by Eve.
+
+**ChatGPT:** open [ChatGPT](https://chatgpt.com/) in the separate installation's intended browser
+profile and follow the current **Log in / Sign up** flow. The human chooses and completes the sign-in
+method (email or a supported Google/Microsoft/Apple identity), verification and any required terms.
+Use the same sign-in method when reconnecting; a differently created account is not the same
+subscription or conversation history. Then run ParadigmEve's current ChatGPT/Companion/connector
+onboarding and verify an exact harmless tool call. If the provider/account cannot create or expose
+the custom connector, report that limitation instead of silently switching accounts or plans.
+See OpenAI's [current sign-in help](https://help.openai.com/en/articles/7426629-why-cant-i-log-in-to-chatgpt).
+
+**Personal Microsoft Copilot:** open [Copilot](https://copilot.com/) and let the human sign in with
+a supported personal identity. Then select Microsoft Copilot in Eve and separately launch **Authorize
+local Copilot gateway**. The gateway has an independent auth profile; ordinary-browser sign-in alone
+does not authenticate it. Require gateway `/health` account evidence, advertised model availability,
+and an end-to-end fresh Eve chat before marking this provider ready.
+
+**Work/school Copilot:** use an existing organization-authorized Microsoft Entra identity, not a
+newly invented consumer identity. The user or organization admin owns account provisioning, license
+assignment, access approvals and MFA. Check which Copilot license/scenario actually applies; the
+gateway must refuse an unverified organization route instead of borrowing consumer routing.
+Microsoft's [Copilot app guide](https://support.microsoft.com/en-us/microsoft-365-copilot/what-is-microsoft-copilot-app)
+and [license guide](https://support.microsoft.com/en-us/microsoft-365-copilot/what-copilot-license-do-i-have)
+explain the personal/work split. Provider UI, plans and entitlements can change, so live discovery
+always outranks static instructions.
+
+**Automation after authorization:** Eve may check installed versions, start its approved connector,
+open the intended provider UI, discover models, verify status, execute a harmless test and record a
+non-secret result. It must not type credentials, bypass MFA, accept terms, impersonate independent
+users, scrape browser profiles, or use multiple accounts/nodes to dodge provider restrictions.
+
 ### Provider setup matrix for a new installation
 
 The installation may be useful with ChatGPT, Copilot, or both. Keep the human-auth boundary visible:
@@ -326,8 +369,11 @@ A first-class **Peers / Inbox** surface could show:
 
 - authenticated peer nickname + fingerprint suffix;
 - online freshness and app/protocol compatibility;
+- separate human-authored DM and quoted peer-knowledge rows;
 - incoming Twin Queries, final answers, late answers and errors;
 - per-request delivery stage (`accepted`, `started`, `answered`, `received`);
+- an **Ask for second opinion** composer showing the exact peer, question/context disclosed and
+  intended provider before sending; answers cite their request id and remote provenance;
 - a human-readable reason whenever a peer refused because it lacked authority or local evidence.
 
 The inbox is an audit surface, not a remote shell.
@@ -387,6 +433,13 @@ Useful per-peer controls:
 
 No setting should mean “remote peer may execute tools” by implication. Stronger remote capability
 would be a separate protocol and a separate user grant.
+
+Receiving a read-only question can still spend provider tokens and disclose the question to the
+peer's configured model provider. Remote query reception therefore defaults **off** until the human
+selects the allowed peers, provider, concurrency/rate and usage budget. Exhaustion returns a visible
+refusal rather than silently switching accounts or models. A first implementation should return a
+short response within the existing bounded LAN message envelope; streaming, attachments and longer
+answers require a separately reviewed transport/storage and privacy contract.
 
 ### 7. Offline mailbox / relay, later
 

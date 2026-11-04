@@ -283,8 +283,9 @@ for the mechanics.
   remains the final high-level Plan signoffer; `update_plan` must not archive or manufacture signoff.
 - Microsoft Copilot C2 acceptance distinguishes ordinary-browser sign-in from the local gateway.
   Gateway startup/model discovery may be automated, but real gateway authorization is explicit and
-  human-owned. Source after the 2026-11-04 dogfood additionally refuses unauthenticated Copilot turns
-  before chat dispatch and does not let a slow normal-browser open block gateway model discovery.
+  human-owned. Source after the 2026-11-04 dogfood additionally refuses first-time Copilot turns
+  with no known account before chat dispatch, while allowing expired known accounts to refresh;
+  a slow normal-browser open no longer blocks gateway model discovery.
   Treat those fixes as source-only until a later packaged/installed candidate proves byte equality.
 
 ## Before packaging or installing
