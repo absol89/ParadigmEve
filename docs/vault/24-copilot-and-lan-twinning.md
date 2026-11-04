@@ -24,11 +24,15 @@ The safe default is therefore:
 
 ## Microsoft Copilot: current C7 development path
 
-Copilot uses Microsoft Edge only, because Edge is the browser locked-down government and enterprise
-machines allow. Eve no longer opens `copilot.com` in the selected browser.
+The Windows gateway uses a **private Microsoft Edge profile** for Microsoft sign-in; it does
+not use whichever browser profile ChatGPT's Companion owns. Edge may be standard on managed
+machines, but that does **not** prove compatibility with a particular organization's Edge policy.
+Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as its provider path.
 
-1. Edge opens in two cases only: choosing Copilot in the chat picker, and choosing Copilot in Setup,
-   which works before any ChatGPT account exists. An account the gateway already holds opens nothing.
+1. Edge opens for an explicit gateway authorization action: **Use Microsoft Copilot in Edge** in
+   Setup (which works before any ChatGPT account exists), or **Sign in to Copilot in Edge** in the
+   chat picker. Merely selecting the Copilot provider checks health/models; it does **not** launch
+   a normal browser chat. An account the gateway already holds needs no new login window.
 2. ParadigmEve does **not** read any browser profile's cookies, Microsoft tokens, password store or
    debugging state. Sign-in uses a gateway-owned private Edge profile.
 3. The qualified provider path is the optional CopilotEve gateway on `127.0.0.1:8000`.
@@ -51,11 +55,52 @@ the send is refused rather than silently dropping them. Copilot uses the same du
 and remote provider-switch consent as other alternate providers, but it does not inherit ChatGPT's
 browser conversation identity or Compact & Resume authority.
 
-The C7 gateway fork explicitly launches its private Edge authentication window with Chromium
-sandboxing enabled. A unit test checks the Playwright launch arguments, while packaged and live
-Edge-process verification remain necessary before treating the security fix as accepted. This does
+The C7 gateway fork explicitly requests `chromium_sandbox=True` when launching its private Edge
+authentication window. A unit test checks the Playwright launch arguments; **the real installed
+C7 Edge command line has not yet been observed**. Package/installation identity and live
+Edge-process verification are necessary before treating the security fix as accepted. This does
 not establish compatibility with organizational policy blocking remote debugging or automation;
 any Microsoft human-verification challenge stays with the account holder.
+
+### Latest C6 installed observations versus C7 source
+
+- **Observed in C6:** following explicit gateway sign-in, the user reported CopilotEve health as
+  authenticated, and the temporary private Edge login window closed. The user separately reported
+  success comparing the local Archive before/after syncing a Copilot chat and reloading Archive.
+  Preserve the distinction between that user's observations and a saved, independently inspected
+  byte-for-byte C7 install or a repeated end-to-end C7 answer.
+- **Not implemented:** the Copilot gateway remains **text-only**. Asking it to read `%how`,
+  `/paradigmeve-eveal/EVEAL.md`, execute MCP tools or save an Eve Plan only produces a language
+  response; this is not an Eve tool invocation. A Microsoft-service action is not an Eve receipt.
+- **Unverified in installed C7:** the launched Edge process actually lacks `--no-sandbox`, live
+  Microsoft sign-in succeeds under the sandbox-enabled fork, selected model produces an Eve reply,
+  user text and error status persist across restart, and a managed organization permits the
+  gateway's browser automation. Do not convert C6 observations or a C7 unit test into these claims.
+
+### C7 installed acceptance checklist
+
+Complete this **after installing C7**, recording the installer SHA-256, installed
+`resources/app.asar` SHA-256, source commit, gateway provenance/`CopilotEveGateway.exe` hash,
+and application version first. An installed version label alone is not proof of C7 bytes.
+Record `PASS`, `FAIL` or `NOT PROVEN` and the minimal evidence for each row; update the
+claims above and [current-state page](10-current-state-and-acceptance.md) only when proof exists.
+
+| Check | Safe acceptance procedure | Required evidence / stop condition |
+| --- | --- | --- |
+| Installed C7 identity | Compare installed `app.asar` to the **exact C7 package**, and gateway executable to its package manifest. Confirm source revision and local process. | Matching SHA-256 and version; **do not** reinstall on an ambiguous result. |
+| Private Edge sandbox | Start a **deliberate** Copilot gateway login when the human is present, and inspect only the launched test-owned Edge process command line. | Actual Edge command line has no `--no-sandbox`; observe whether `--disable-web-security` or other unexpected security reductions are present. A source test alone = `NOT PROVEN`. Do not copy credentials or URLs containing tokens into logs. |
+| Explicit sign-in | From first-run Setup (Copilot-only) or the established model picker, choose Copilot and authorize in gateway-owned Edge; let the human handle MFA and any Microsoft verification. | Gateway `/health` reports `authenticated:true` **after** login settles, selected model is advertised, and no normal-browser profile was imported. Never bypass a human challenge. |
+| Already authorized | Switch away, then back to Copilot in an existing Eve chat. | A healthy known account does not open an unnecessary new Edge login. Confirm actual selected model and no silent provider fallback. |
+| One real Eve Copilot answer | In a disposable **new Eve chat**, send a harmless unique prompt and wait for a finished reply. | Same session archives user message + completed model answer + provider/model metadata; no message disappears or duplicates. Ordinary `copilot.com` answers do not count. |
+| Authentication failure and draft | On an isolated unauthenticated test profile, attempt a send without completing sign-in. | Eve retains the draft and offers clear authorization; no mysterious empty chat, unauthorized request or switch to ChatGPT. Do not sign out/erase the user's real gateway session to stage this test. |
+| Archive after sync and restart | Reopen/rebuild local Archive after a disposable Copilot reply; compare exact recorded local chat before/after. Restart only via an independently owned, authorized update path. | Original user text and answer survive reload/restart once; archived Copilot session is not presented as a ChatGPT Companion identity. |
+| Tool boundary | Ask Copilot what `%how` or `/paradigmeve-eveal/EVEAL.md` is **without** pasting secrets or relying on it to call tools. | No Eve MCP tool receipts or Eve Plan creation attributed to Copilot; UI/manual plainly says text-only. Do not claim a tool invocation from model prose. |
+| Managed-device restrictions | If a real authorized organization can test, try its sanctioned Edge configuration and review Microsoft usage/security requirements. | Report exact policy block or success. An ordinary developer machine does **not** qualify an enterprise/government deployment. |
+
+If any item fails, record candidate hash, sanitized app/gateway error and exact reproduction in
+a local evidence note (or release acceptance page). Fix the source first, then repeat the failing
+test on a newly verified package. **Do not overwrite this table's `NOT PROVEN` with `PASS` because
+someone said a build was installed.**
 
 ### Copilot acceptance matrix
 
@@ -122,11 +167,10 @@ The full source `npm run verify:ci` also passed on November 4: 6,357 main tests,
 Computer Use tests and 2 MCP shutdown tests, with 44 main-suite skips. Simulated gateway replies
 and mocked refresh eligibility remain source tests, not authenticated live account acceptance.
 
-These fixes are **not installed merely because the installed app is C2/2.4.7**. They belong to the
-post-C2 `release/2.4.7` source commits (`d8f3af97` for the Copilot fixes and `a2465f52` for
-`%twinning`) until a later candidate is packaged and its installed bytes are proven equal.
-Real Microsoft gateway authorization and an authenticated end-to-end reply remain human-bound live
-acceptance.
+These were historical **C2** results, not the current C7 source state. Subsequent C6 local
+installed testing established a separate gateway authorization and user-reported Archive sync,
+as distinguished above. Real C7 Edge-sandbox and end-to-end provider acceptance remain separate
+human-bound checks; never infer them merely because an app reports version 2.4.7.
 
 ## Existing debug LAN substrate
 
@@ -302,11 +346,12 @@ onboarding and verify an exact harmless tool call. If the provider/account canno
 the custom connector, report that limitation instead of silently switching accounts or plans.
 See OpenAI's [current sign-in help](https://help.openai.com/en/articles/7426629-why-cant-i-log-in-to-chatgpt).
 
-**Personal Microsoft Copilot:** open [Copilot](https://copilot.com/) and let the human sign in with
-a supported personal identity. Then select Microsoft Copilot in Eve and separately launch **Authorize
-local Copilot gateway**. The gateway has an independent auth profile; ordinary-browser sign-in alone
-does not authenticate it. Require gateway `/health` account evidence, advertised model availability,
-and an end-to-end fresh Eve chat before marking this provider ready.
+**Personal Microsoft Copilot:** choose **Use Microsoft Copilot in Edge** in Eve Setup, or its
+Copilot model-picker sign-in control in an existing Eve chat. The human completes sign-in in the
+gateway's private Edge profile; an ordinary [Copilot browser chat](https://copilot.com/) may be
+used separately but is neither required nor synchronized. Require gateway `/health` account
+evidence, advertised model availability, and an end-to-end fresh Eve chat before marking this
+provider ready.
 
 **Work/school Copilot:** use an existing organization-authorized Microsoft Entra identity, not a
 newly invented consumer identity. The user or organization admin owns account provisioning, license

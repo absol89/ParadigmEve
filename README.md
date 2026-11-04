@@ -4,8 +4,8 @@
 
 <h1 align="center">ParadigmEve</h1>
 
-<p align="center"><strong>Make ChatGPT useful for work beyond a single chat.</strong><br />
-Eve connects a ChatGPT conversation to real files, local tools, durable Plans, and ongoing work on your computer—so projects survive interruptions and the assistant can help finish them.</p>
+<p align="center"><strong>Make AI useful for work beyond a single chat.</strong><br />
+Eve connects supported ChatGPT conversations to real files, local tools, durable Plans and ongoing work on your computer. You can also choose an independent local Microsoft Copilot gateway for text conversations—with different capabilities and authorization.</p>
 
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
@@ -42,6 +42,7 @@ In our hands-on use, **GPT-5.6 Sol Medium and GPT-6 High workflows have seemed m
 - **Finish software and file work:** inspect and edit approved project files, run terminal commands and tests, coordinate steps through Plans, and audit the actual results.
 - **Keep complicated tasks moving:** delegate separate pieces to reusable helper chats, preserve the main Eve conversation as coordinator, and pick up after a restart or a long-chat handoff.
 - **Choose how helpers work:** **ChatGPT workers** keep individually reviewable helper chats; **Native subagents** work inside an active ChatGPT Work conversation and return to its parent without a separate Eve worker chat; **OpenRouter** and **Ollama** use an explicitly configured provider/model. Native subagents have not yet been proven as an unattended Eve worker/heartbeat executor, so Eve must hold such work for a verified parent instead of silently switching modes or claiming it finished.
+- **Choose Microsoft Copilot separately:** Windows development builds offer an optional CopilotEve gateway for text chat. Eve starts a local gateway on demand; the human explicitly authorizes sign-in through its **private Microsoft Edge profile**. An existing `copilot.com` browser login is not gateway authorization, and those browser conversations do not sync into Eve. The model picker shows **Copilot - Auto / Quick / Think**. Copilot cannot currently call Eve's tools, read `%how` or `/paradigmeve-eveal`, or create Eve Plans; it is not a substitute for ChatGPT's tool-capable Companion workflow.
 - **Notice when ChatGPT itself needs you:** the Companion can detect a current-turn tool approval card even when ChatGPT has collapsed it under **Previous activity**, record the wait, and surface a native notification. Eve does not click or auto-approve the provider card, and disappearance alone is not proof of approval.
 - **Remember useful context on purpose:** save Pins in Threads, create reusable prompts in the `%instructions` category (invoke an individual one by its exact `%name`), group Threads into Quilts (`#name`), and review locally recorded conversation evidence.
 - **Run local and scheduled workflows:** set up routines, use a bounded read-only heartbeat to review recorded requests and Plans, and optionally enable Goal/Loop continuation. The heartbeat reviews; it does **not** autonomously execute discoveries.
@@ -54,9 +55,9 @@ None of these capabilities require you to enable *every* permission.
 
 1. Choose an available package on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) and open ParadigmEve.
 2. In **Settings → Workspace → Folders → Add**, approve a folder for Eve to work in; review **Permissions**, especially **Run commands**.
-3. In **Settings → Setup**, configure the connection and add/pair the browser Companion as guided.
-4. At [chatgpt.com/plugins](https://chatgpt.com/plugins), choose **Add → Add custom MCP server** and connect Eve; review its ChatGPT action permissions. Your account must support custom MCP apps.
-5. Give Eve a concrete job. Select your preferred model when offered; Eve must not silently switch it.
+3. In **Settings → Setup**, choose the provider you intend to use. **ChatGPT:** configure its connection and pair the Companion. **Copilot (Windows development builds):** choose **Use Microsoft Copilot in Edge**, complete the human-owned sign-in in the gateway's separate Edge profile and wait for verified gateway authentication; no ChatGPT connection is required for Copilot-only text chat.
+4. For **ChatGPT tool calling**, at [chatgpt.com/plugins](https://chatgpt.com/plugins), choose **Add → Add custom MCP server** and connect Eve; review its ChatGPT action permissions. Your account must support custom MCP apps. This step does not give Copilot tool access.
+5. Give Eve a concrete job within your chosen provider's capabilities. Select your preferred model explicitly; Eve must not silently switch it.
 
 See the [setup reference](docs/setup.md) for detailed connection and platform instructions, or [2.4.7 notes](docs/release-notes/v2.4.7.md) for the current development source and acceptance limitations.
 
@@ -66,11 +67,11 @@ See the [setup reference](docs/setup.md) for detailed connection and platform in
 
 Files require approved folders, and Computer use is opt-in. **Run commands is enabled by default** but executes under your operating-system user account, **not** inside a sandbox restricted to approved folders. Disable it in Workspace permissions until needed if you want a narrower starting point. Protect important files with backups and read tool receipts instead of trusting an assistant's assertion alone. [Security details](SECURITY.md).
 
-ParadigmEve requires an eligible ChatGPT account and Chrome/Chromium, Edge, or Brave for its Companion workflow. Supported desktop targets include Windows 10/11, macOS 13+, and current Linux; Windows x64 has the most live installed test coverage. Other platforms, cloud providers, GPU availability, editing tools, and account features vary.
+The **ChatGPT Companion workflow** requires an eligible ChatGPT account and a supported Chrome/Chromium, Edge, or Brave browser. Optional **Copilot-only text chat** uses separate Microsoft account authorization through the Windows CopilotEve gateway, not ChatGPT's connector. Supported desktop targets include Windows 10/11, macOS 13+, and current Linux; Windows x64 has the most live installed test coverage. Copilot packaging, platform support, GPU availability, editing tools, and account features vary.
 
 ## Release status
 
-**2.4.7 development source (November 3, 2026):** the next line builds on 2.4.6 with a broader multilingual UI and additional Goal/Loop and plugin-refresh hardening. Ten new partial UI catalogs translate reviewed shared strings while falling back to English for Eve-specific copy; Swedish and Latin-American Spanish remain the complete non-English catalogs, and Guided setup stays English/Swedish/Spanish until its security-sensitive instructions are fully reviewed. Goal helpers use reasoning-aware request deadlines and recover from oversized helper replies by explicitly asking for a shorter next answer. See [2.4.7 development notes](docs/release-notes/v2.4.7.md) for candidate evidence and boundaries. Public 2.4.6 remains the preceding release line until a separate tag/publish step.
+**2.4.7 development source (November 4, 2026):** the current `release/2.4.7` line builds on 2.4.6 with partial multilingual UI expansion, Goal/Loop and plugin-refresh hardening, a more accessible Thread editor, and an optional Windows CopilotEve text provider. Copilot-only setup, explicit Edge gateway sign-in, and the independent model picker have local test coverage. In the **installed C6** dogfood build, the user observed authenticated gateway sign-in and successful archive synchronization; these observations do not prove Eve tool calling through Copilot. **C7 source** enables Chromium sandboxing for the private Edge login, but its real launched-process flags and managed-device compatibility still require installed acceptance. Ten new language catalogs remain partial and fall back to English for Eve-specific strings; guided setup remains English, Swedish and Spanish. See [2.4.7 development notes](docs/release-notes/v2.4.7.md) and the [Copilot acceptance guide](docs/vault/24-copilot-and-lan-twinning.md) for the precise boundaries. Public 2.4.6 remains the preceding release line until separately approved tag/publication.
 
 ## Build and contribute
 

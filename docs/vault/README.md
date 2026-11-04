@@ -3,16 +3,17 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current source/manual line:** 2.4.6 release source on `main` / `v2.4.6`.
+> **Current development source/manual line:** `release/2.4.7` (C7 implementation checkpoint `e0c2e637`, 2026-11-04; later documentation commits may advance HEAD). The preceding public release line is 2.4.6; this Vault describes later **unpublished** development as well.
 > **Bridge protocol:** 15
-> **Release evidence:** the 2.4.6 source passes the complete release CI gate, including the full main suite, Computer Use tests and MCP shutdown tests. Source/tag publication and downloadable installer publication remain separate evidence. Only assets actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) are public downloads.
+> **Evidence boundary:** the installed Windows C6 bundle has user-observed gateway authentication and Copilot archive-sync evidence. C7 adds sandbox-enabled Edge login in source; **C7 installation, real Edge process flags, sign-in, and managed-device acceptance remain unverified**. Tests, source, installer, installed bytes, real account operation and a public GitHub release are separate claims. Only assets actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) are public downloads.
 
 This folder is the fast, linked operational manual for how the current ParadigmEve source fits together. It is
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
 the Vault always teaches the behavior, names and operating model that are true now.
 
-The [2.4.6 release notes](../release-notes/v2.4.6.md) summarize the current
-provider/model, local-agent, setup-recovery and release-verification behavior.
+The [2.4.7 development notes](../release-notes/v2.4.7.md) summarize the current
+source-level provider/model, Copilot, localization and release-verification changes. For older
+shipped evidence, see [2.4.6 release notes](../release-notes/v2.4.6.md).
 The current pre-Send pickup timeout recovery is
 **Force Send only when the original user outbox row is provably untouched**;
 an ambiguous browser claim offers manual composer restoration instead.
@@ -26,7 +27,7 @@ state lives, and what to check when something breaks**. See [Self-reliant AI and
 
 ## Historical 2.4.1 / 2.4.0 acceptance snapshot — not the current release
 
-The entries below describe earlier tagged source and Windows self-testing. Do not present them as evidence that a current 2.4.6 installation has passed live acceptance. Check the running app version and current release notes instead.
+The entries below describe earlier tagged source and Windows self-testing. Do not present them as evidence that the current C7 source or a C7 installation has passed live acceptance. Check the running app's exact packaged hash and current release notes instead.
 
 - **2.4.1 source:** `package.json` and the Companion manifest declare `2.4.1` on `release/2.4.1`: onboarding fixes on top of 2.4.0 (see [2.4.1 notes](../release-notes/v2.4.1.md)). Tagged `v2.4.1` on `main` after Windows x64 self-testing.
 - **Tagged source:** tag `v2.4.0` marks the final 2.4.0 commit. This identifies source, **not** the state of a user's installed application or a published installer.
@@ -67,12 +68,12 @@ The entries below describe earlier tagged source and Windows self-testing. Do no
 | [13 — Schedule workspace and Eve routines](13-schedules-and-routines.md) | How do Schedule, `#schedule`, `#myweek`, `#routines`, `%schedule`, `%evecron` and evidence-backed Started/Done fit together? |
 | [14 — Coding skills](14-coding-skills.md) | Which checklist should Eve open for a code review, a bug, a refactor, security, performance, a dependency upgrade, docs, accessibility or SQL? |
 | [15 — Desktop pets and Eve avatars](15-desktop-pets-and-avatars.md) | How does Eve make a desktop pet or a human avatar of herself that the user can import on the Pets page? |
-| [16 — Languages, localization and aliases](16-languages-localization-and-aliases.md) | How do the three app languages, the agent's own name, the setup guide and localized `%`/`#` names work? |
+| [16 — Languages, localization and aliases](16-languages-localization-and-aliases.md) | How do the fully supported English/Swedish/Latin-American Spanish catalogs, ten additional partial UI locales, the setup guide and localized `%`/`#` names work? |
 | [17 — Dynamic Skills and local transcription](17-dynamic-skills-and-local-transcription.md) | How are reusable Skills selected, and how do local CPU/GPU or cloud speech recognition, microphone/system capture and local diarization work? |
 | [18 — Worker tool authority and provenance](18-worker-tool-authority-and-provenance.md) | How will durable Eve-local grants, independent worker tools, exact chat attribution and approval-block recovery be implemented and tested? This is an implementation spec, not an installed feature. |
 | [22 — Native Desktop control](22-native-desktop-control.md) | How do Windows and macOS desktop tools observe and act on native apps, and what keeps that control safe? |
 | [23 — `%eveal`: the EVE-Al Quick reveal](23-eveal-quick-reveal.md) | How does `%eveal` run a short offline agent check from the read-only `/paradigmeve-eveal` suite, and why do its answer keys never ship? |
-| [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How does the C2 Copilot gateway differ from browser sign-in, and how can authenticated debug Eve/Eva peers grow into safe read-only Twin Queries? |
+| [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How do C6 Copilot sign-in and C7 sandbox checks differ from ordinary browser chat, why is Copilot text-only, and how can authenticated debug Eve/Eva peers eventually exchange safe read-only Twin Queries? Includes the post-C7 installed-acceptance checklist. |
 | [Full feature maturity and copy-best-bits audit spec](../best-bits-audit-spec.md) | How do four concurrent read-only auditors compare every CoS/Eve feature without orphaning Plans, Schedule, the archive, the file broker or localized onboarding? |
 | [26 October 2026 comparison ledger and phased plan](../best-bits-audit-ledger-2026-10-26.md) | Which source-backed features are stronger in CoS or Eve, what is worth adapting, and what remains unverified before any implementation? |
 | [Native ChatGPT subagents: supported boundary and Eve design](../native-chatgpt-subagents-design-2026-10-26.md) | What can Eve genuinely control in hosted Work subagents, what remains Prime-mediated, and what prevents an unsafe c17-derived install? |

@@ -293,7 +293,17 @@ for the mechanics.
   installs that will never revisit onboarding. First-time unauthenticated Copilot sends retain
   the user's draft; known expired accounts may refresh inside the gateway. Do not mistake
   separate copilot.com browser chat content for synchronized Eve chat history.
-  Treat C6 as source-only until packaging, installed byte equality and live provider acceptance.
+  **Evidence as of November 4:** the C6 package was installed, and the user reported gateway
+  `authenticated: true` after completing Microsoft login (the private Edge window then closed).
+  The user also reported that rebuilding/reloading the local Archive after Copilot chat sync
+  succeeded. Those observations support C6's gateway-authentication and archive-update paths;
+  they do **not** prove arbitrary tool calling, Eve Plan execution, unattended login, or
+  enterprise-policy compatibility. C7 source at `e0c2e637` adds the CopilotEve fork's
+  `chromium_sandbox=True` Edge launch setting and a launch-argument regression test. The
+  private Edge process flags, authentication, a fresh Copilot answer, error recovery and
+  real managed-device policies must be rechecked **after C7 is installed**, rather than
+  inherited from C6. The precise post-install checklist lives in [24 — Copilot and LAN
+  twinning](24-copilot-and-lan-twinning.md#c7-installed-acceptance-checklist).
 
 ## Before packaging or installing
 
