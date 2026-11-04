@@ -2691,7 +2691,7 @@ describe('sandbox enforcement through the tool layer', () => {
       arguments: { paths: ['/paradigmeve-manual/README.md'] }
     });
     expect(failed(readme), textOf(readme)).toBe(false);
-    expect(textOf(readme)).toContain('Current source/manual line');
+    expect(textOf(readme)).toContain('Current development source/manual line');
 
     const glob = await core('tools/call', {
       name: 'read',
