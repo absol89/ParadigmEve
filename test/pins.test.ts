@@ -106,13 +106,13 @@ it('ships %how as a question-first helper that consults the current manual quiet
   expect(how.prompt).not.toContain('Chrome tab');
 });
 
-it('creates the seven empty default Threads, including the #Eve how/appdata/claude starters, Plans and %eveal, on a pristine install', async () => {
+it('creates the eight empty default Threads, including the #Eve how/appdata/claude/twinning starters, Plans and %eveal, on a pristine install', async () => {
   await initializeDefaultThreads();
 
   const snapshot = await pinsLibrary();
   expect(snapshot.pins).toEqual([]);
   expect(snapshot.collections).toEqual([expect.objectContaining({ name: 'Eve' })]);
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'twinning']);
   const eve = snapshot.collections[0]!;
   const how = snapshot.quilts.find(thread => thread.title === 'how')!;
   const appdata = snapshot.quilts.find(thread => thread.title === 'appdata%')!;
@@ -176,7 +176,7 @@ it('creates the seven empty default Threads, including the #Eve how/appdata/clau
 
   resetDurableForTests();
   initDurableStore(directory);
-  expect((await pinsLibrary()).quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal']);
+  expect((await pinsLibrary()).quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'twinning']);
 });
 
 it('adds a starter generation to an older Pins library without rewriting its existing Threads', async () => {
@@ -193,7 +193,8 @@ it('adds a starter generation to an older Pins library without rewriting its exi
     'organize',
     'plans',
     'claude',
-    'eveal'
+    'eveal',
+    'twinning'
   ]);
   expect(snapshot.pins).toEqual([]);
 });
@@ -304,7 +305,7 @@ it('adopts a legacy custom starter reference without duplicating it and restores
   const how = snapshot.quilts.find(thread => thread.id === customHow.id)!;
   expect(how).toMatchObject({ title: '%HOW', prompt: 'My own help prompt', collectionIds: [] });
   expect(snapshot.quilts.filter(thread => /^%?how$/i.test(thread.title))).toHaveLength(1);
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['%HOW', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['%HOW', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'twinning']);
 });
 
 it('upgrades an untouched legacy empty expenses starter into the shipped prompt', async () => {
@@ -353,7 +354,7 @@ it('recreates a shipped starter missing from an already-applied legacy generatio
   const restored = snapshot.quilts.filter(thread => thread.title === 'how');
   expect(restored).toHaveLength(1);
   expect(restored[0]).toMatchObject({ prompt: DEFAULT_THREAD_DEFINITIONS.find(thread => thread.title === 'how')!.prompt });
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'how']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'twinning', 'how']);
 });
 
 it('updates an untouched old shipped how prompt but preserves a later explicitly saved prompt', async () => {
@@ -414,7 +415,7 @@ it('keeps a current shipped starter idempotent and follows a user rename by dura
     description: 'My own help card description.'
   });
   expect(renamed.quilts.filter(thread => thread.title === 'how')).toHaveLength(0);
-  expect(renamed.quilts).toHaveLength(7);
+  expect(renamed.quilts).toHaveLength(8);
 });
 
 it('upgrades untouched shipped expenses and legacy organizer prompts while preserving the Thread id and Pins', async () => {
@@ -1234,7 +1235,7 @@ it('does not let the legacy preview migration admit any other invalid Pin field'
 
 it('ships a short %eveal starter that points at the read-only suite instead of pasting it', async () => {
   const eveal = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'eveal')!;
-  expect(eveal).toMatchObject({ title: 'eveal', introducedIn: DEFAULT_THREAD_GENERATION });
+  expect(eveal).toMatchObject({ title: 'eveal', introducedIn: 5 });
   expect(eveal.quiltNames).toBeUndefined();
   // Changing this prompt is a shipped-prompt revision: keep the old fingerprint in
   // supersededPromptSha256 so untouched copies upgrade, then update this one.
@@ -1259,6 +1260,18 @@ it('ships a short %eveal starter that points at the read-only suite instead of p
   await initializeDefaultThreads();
   const thread = (await pinsLibrary()).quilts.find(item => item.title === 'eveal')!;
   expect(thread).toMatchObject({ state: 'pinned', prompt: eveal.prompt, collectionIds: [] });
+});
+
+it('ships %twinning as the current starter generation with knowledge-only peer authority', () => {
+  const twinning = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'twinning')!;
+  expect(twinning).toMatchObject({ title: 'twinning', introducedIn: DEFAULT_THREAD_GENERATION });
+  expect(twinning.quiltNames).toEqual(['Eve']);
+  expect(twinning.prompt).toContain('Presence is not authority');
+  expect(twinning.prompt).toContain('quoted knowledge only');
+  expect(twinning.prompt).toContain('one request and at most one read-only response');
+  expect(twinning.prompt).toContain('must not create accounts');
+  expect(twinning.prompt).toContain('evade rate limits');
+  expect(twinning.prompt).toContain('request identity, origin peer identity, hop count');
 });
 
 it('ships a generic %claude starter that reaches Claude by CLI, shared file or the Claude app', () => {

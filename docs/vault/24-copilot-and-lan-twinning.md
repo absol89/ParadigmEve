@@ -1,0 +1,422 @@
+# 24 — Copilot and LAN twinning
+
+Back to [vault index](README.md).
+
+This page is the current design and operating playbook for using Microsoft Copilot as an alternate
+provider and for coordinating multiple ParadigmEve debug installations as authenticated, read-only
+twins. The useful mental model is **private DMs for Eves**, not a public agent feed.
+
+## Authority model
+
+Keep these facts separate:
+
+- **Prime** is the one installation-agent conversation that owns the user's current request.
+- **Local workers** belong to Prime's existing worker garden and report only to that Prime.
+- **LAN peers** are independently installed Eve/Eva instances discovered through an explicitly joined
+  debug LAN group. Discovery proves authenticated presence, not permission to execute work.
+- **Provider accounts** belong to the human. ChatGPT, Microsoft Copilot, Claude and other providers
+  keep their own authentication and terms. ParadigmEve may guide setup and verify state; it must not
+  manufacture accounts or infer credentials from another browser/profile.
+
+The safe default is therefore:
+
+> discovery != authority; presence != trust; peer text == quoted knowledge.
+
+## Microsoft Copilot: current C2 execution path
+
+The visible `copilot.com` browser and the provider transport are deliberately separate.
+
+1. `copilot.com` may open in the user's selected Chrome/Edge/Brave normal profile so an existing
+   Microsoft sign-in is visible to the human.
+2. ParadigmEve does **not** read that profile's cookies, Microsoft tokens, password store or browser
+   debugging state.
+3. The qualified provider path is the optional CopilotEve gateway on `127.0.0.1:8000`.
+4. The bundled Windows gateway starts only after explicit Copilot selection. Automatic login is off.
+5. **Authorize local Copilot gateway** launches a separate, explicit gateway login session.
+6. Eve considers Copilot onboarding complete only after the gateway reports an authenticated account
+   and advertises the exact selected model.
+
+The gateway is text-only in the current development slice. Attachments remain in Eve and the send is
+refused rather than silently dropping them. Copilot uses the same durable session archive and remote
+provider-switch consent as other alternate providers, but it does not inherit ChatGPT's browser
+conversation identity or Compact & Resume authority.
+
+### Copilot acceptance matrix
+
+For a candidate build, distinguish these checks instead of collapsing them into "Copilot works":
+
+| Check | Evidence | What it proves |
+| --- | --- | --- |
+| Normal `copilot.com` page answers | Visible finished reply in the user's browser | The human's browser account works; **not** gateway auth. |
+| Gateway process becomes healthy | Exact `copilot-eve` health reply on loopback | Bundled executable/lifecycle works; **not** authenticated chat. |
+| Gateway reports authenticated account | Health says authenticated and account metadata is bounded | The gateway has a usable Microsoft session. |
+| Model list contains selected id | `/v1/models` advertises the chosen id | Eve will not silently substitute a model. |
+| Fresh Eve chat gets a real reply | Durable Copilot turn start/final/end with provider metadata | End-to-end Eve -> gateway -> Microsoft -> Eve works. |
+| Copilot -> ChatGPT -> Copilot switch | Explicit remote-destination consent plus correct route each turn | Provider isolation and no silent fallback. |
+| Gateway unavailable during a turn | Visible provider failure; no alternate provider answer | Failure isolation. |
+| Restart then fresh Copilot chat | Selected provider/model restored only where documented | Persistence without route invention. |
+| Attachment attempt | Refused while attachment stays local | No silent privacy/data loss. |
+
+Do not use a high-value existing Prime session for first gateway tests. Start a fresh local chat so its
+archive contains only the harmless acceptance prompt intended for Microsoft.
+
+### 2026-11-04 C2 dogfood evidence
+
+Prime exercised the installed Windows C2 candidate without restarting or repurposing the active
+ChatGPT Prime tab.
+
+Observed live facts:
+
+- before Copilot selection, no gateway process was running and `127.0.0.1:8000` was closed;
+- selecting **Microsoft Copilot** in a fresh Eve composer launched the bundled
+  `CopilotEveGateway.exe` on demand;
+- `/health` reported `service=copilot-eve`, `status=ok`, `authenticated=false`,
+  `auth_status=sign_in_required`, with baseline Auto / Quick response / Think deeper modes;
+- `/v1/models` returned those same three modes immediately;
+- the ordinary `copilot.com` browser was already independently usable on the user's personal
+  Microsoft account, proving again that browser auth and gateway auth are separate facts;
+- a direct unauthenticated `/v1/chat/completions` probe did not return within ten seconds because the
+  gateway's auth recovery path may attempt its own session recovery before failing. ParadigmEve must
+  therefore not rely on that endpoint itself to provide the first unauthenticated guard.
+
+The installed C2 renderer also exposed a product-side false wait: after selecting Copilot, its picker
+remained on **Loading models…** even though the gateway and `/v1/models` were already healthy. Source
+inspection showed that `loadCopilotModels(true)` awaited the ordinary-browser open/ack before asking
+the gateway for models. A slow or ambiguous browser-open acknowledgement could therefore freeze model
+discovery.
+
+Two source fixes were added after this live observation:
+
+1. the normal-browser open is fire-and-observe rather than a prerequisite for gateway model discovery;
+2. before an Eve Copilot turn reaches `/v1/chat/completions`, Eve checks gateway health and fails fast
+   with an explicit **gateway is not signed in** error when `authenticated=false`.
+
+Focused source verification after those fixes:
+
+- renderer Copilot tests: 3 passed;
+- Copilot provider/session tests: 3 passed;
+- `%twinning` / starter migration tests: 58 passed;
+- TypeScript and `git diff --check`: passed.
+
+These fixes are **not installed merely because the installed app is C2/2.4.7**. They belong to the
+current source worktree until a later candidate is packaged and its installed bytes are proven equal.
+Real Microsoft gateway authorization and an authenticated end-to-end reply remain human-bound live
+acceptance.
+
+## Existing debug LAN substrate
+
+The debug build already has a narrow authenticated LAN layer:
+
+- one long-lived Ed25519 installation identity stored through ParadigmEve's protected secret store;
+- a human-visible nickname reserved against that fingerprint inside one explicitly joined group;
+- encrypted, authenticated presence packets carrying only version, configured worker capacity and a
+  sanitized semantic-heartbeat result;
+- encrypted, signed, bounded direct peer messages and signed acknowledgements;
+- debug-only UI for creating/joining/forgetting a group;
+- the model-facing `lan` tool is available only to the exact current Eve/Eva conversation, not workers;
+- incoming peer text is durably queued into that installation-agent conversation as **knowledge only**.
+
+The current discovery code intentionally chooses ordinary RFC1918 private interfaces and excludes
+public, CGNAT and overlay/VPN-style addresses. A virtual-LAN transport therefore needs an explicit new
+network policy; it must not be achieved by quietly broadening the existing private-interface filter.
+
+## Current LAN DM semantics
+
+Prime can currently list online peers and send one bounded text packet to an authenticated peer.
+
+An acknowledgement means only:
+
+> the addressed installation authenticated, deduplicated and durably accepted this knowledge packet.
+
+It does **not** mean the remote model read it, answered it, ran tools, delegated a worker or changed
+anything. The receiver prompt explicitly says that imperative wording from a peer remains quoted text
+and grants no authority.
+
+That is a feature, not a limitation to bypass casually. It prevents an Eve-to-Eva message from becoming
+an accidental remote-execution channel or a self-amplifying instruction loop.
+
+## Twin Query — proposed read-only request/response layer
+
+The next useful mesh primitive is a bounded **Twin Query**, layered on top of the existing identity,
+encryption and acknowledgement code rather than replacing it.
+
+### Desired flow
+
+```mermaid
+sequenceDiagram
+    participant U as Human
+    participant P as Prime Eve
+    participant E as Eva peer
+    participant M as Eva model
+
+    U->>P: Ask for a second opinion
+    P->>E: signed twin_query(requestId, question, context)
+    E->>E: authenticate + dedupe + persist
+    E->>M: read-only analysis turn
+    M-->>E: bounded answer
+    E->>P: signed twin_response(requestId, answer, provenance)
+    P->>P: correlate exact request + persist
+    P-->>U: synthesize / show disagreement
+```
+
+### Required envelope
+
+A future wire version should carry structured fields rather than hiding routing in prose:
+
+- `requestId` — random immutable request identity;
+- `originPeerId` and `targetPeerId` — cryptographic installation identities;
+- `kind` — `twin_query`, `twin_response`, `twin_error` or receipt;
+- `question` — bounded authored text;
+- `context` — optional bounded supporting facts, never ambient remote filesystem access;
+- `replyTo` — exact query id for response/error;
+- `hop` — starts at zero; Twin Query refuses forwarding or `hop > 0` initially;
+- `createdAt` / expiry — replay and stale-work boundary;
+- response provenance — provider/model when known plus remote local-session/turn identifiers that are
+  safe to disclose inside the joined group;
+- signature and group encryption using the existing installation identity/group key boundary.
+
+### Read-only means read-only
+
+The remote analysis turn should use an explicit capability profile rather than merely asking the model
+nicely. For the first version:
+
+- no filesystem/tool calls;
+- no shell or Computer Use;
+- no account/login/settings changes;
+- no local worker spawning;
+- no LAN send except the one protocol-owned response/error to the exact origin request;
+- no recursive Twin Query;
+- no publishing, purchases, external messages or other side effects;
+- one model turn plus one bounded final response.
+
+If a question requires live local evidence, the peer should return `needs-local-authority` with what it
+would need. Prime can show that to the human, who may explicitly authorize a separate task on that peer.
+
+### Delivery semantics
+
+Use separate receipts for separate truths:
+
+1. **packet accepted** — remote installation durably stored the query;
+2. **analysis started** — an exact remote read-only turn owns it;
+3. **response final** — final response persisted and signed;
+4. **response accepted** — origin Prime durably correlated it.
+
+Retries are idempotent by `requestId`; an ambiguous delivery must not automatically create another
+remote model turn. A response arriving after cancellation/expiry remains audit evidence but does not
+become current advice without Prime explicitly surfacing it as late.
+
+## Topology: private mesh, Prime-owned responsibility
+
+Several installations may be online, but task authority should remain a star for each user request:
+
+```text
+                    Eva-laptop
+                       ^
+                       |
+Eve-desktop <------ Prime request ------> Eva-VM
+                       |
+                       v
+                  Eve-workstation
+```
+
+Prime may query several twins and compare their answers. A twin does not forward the query onward.
+This gives "echolocation" without recursive fan-out: Prime emits several individually addressed probes,
+then correlates all echoes by request id and peer identity.
+
+Useful selection signals may include app version, online freshness, worker capacity and sanitized
+heartbeat health already present in discovery. Do not advertise account cookies, email addresses,
+subscription details, project names, open chats, raw Plan text or filesystem inventory in presence.
+
+## Virtual LAN / remote sites
+
+The existing discovery filter deliberately excludes Radmin-style/overlay addresses. If a future debug
+lab supports a virtual LAN, make that a separate explicit transport mode with:
+
+- an allowlisted interface or subnet chosen by the human;
+- the same group encryption and installation signatures;
+- no assumption that virtual-LAN membership means trust;
+- replay/TTL/rate bounds suitable for a routed network;
+- clear UI showing `Local LAN` versus `Virtual LAN`;
+- no use for evading provider rate limits, account restrictions, regional controls or network policy.
+
+Multi-machine routing is valuable for locality, resilience, hardware diversity and access to resources
+the human intentionally configured on each machine. It is not a mechanism for disguising one user's
+traffic as unrelated people or bypassing provider controls.
+
+## Provisioning another Eve/Eva
+
+For a legitimate second installation:
+
+1. Install the reviewed ParadigmEve build on the other machine/user profile.
+2. Let that installation generate its own cryptographic identity; never copy another installation's
+   secret state just to clone an Eve.
+3. Give it a distinct nickname such as `Eva-laptop` if several peers may coexist.
+4. The human signs into whichever provider accounts they intentionally want that installation to use.
+   Account creation, terms acceptance, MFA and credential entry remain human actions.
+5. In a debug build, create a LAN group on one installation, copy the one-time join key through a
+   human-approved channel, join it on the other installation, then enable discovery on both.
+6. Verify both sides see the expected nickname **and** stable fingerprint before trusting the name.
+7. Use a harmless LAN knowledge packet with a unique tag and verify one authenticated ACK.
+8. For Copilot, separately verify gateway health, explicit gateway authorization and one fresh-chat
+   reply. Browser Copilot sign-in alone is not gateway proof.
+
+Do not automate creation of fleets of provider accounts. A mesh may coordinate provider sessions the
+human legitimately owns or is authorized to use; it must not be an account-farming system.
+
+### Provider setup matrix for a new installation
+
+The installation may be useful with ChatGPT, Copilot, or both. Keep the human-auth boundary visible:
+
+| Desired setup | Human-owned step | Eve may automate after that | Proof before calling it ready |
+| --- | --- | --- | --- |
+| ChatGPT only | Create/sign into the intended ChatGPT/OpenAI account, accept terms/MFA as needed | Companion loading, tunnel/API-key/app setup where explicitly authorized, connector verification | Exact current ChatGPT document + Companion presence + one harmless real tool call |
+| Copilot only | Create/sign into the intended Microsoft account if needed; explicitly complete the separate gateway authorization | Start bundled gateway, probe health/models, select advertised model, complete Copilot-only onboarding | Gateway `authenticated=true`, exact selected model advertised, one fresh Eve -> Copilot -> Eve reply |
+| ChatGPT + Copilot | Complete both human sign-ins separately | Verify each transport independently, then exercise explicit provider switching | Each route passes alone; switch consent is shown; no silent fallback after one route fails |
+
+Account **creation itself is not an Eve automation target**. The useful automation starts immediately
+after the human has created/selected the account and completed any provider-owned verification. This
+keeps legal/identity/credential decisions with the person while still removing the repetitive local
+setup work.
+
+For a newly provisioned peer, record only safe installation facts in mesh presence: nickname,
+cryptographic fingerprint, app/protocol version, bounded capacity and sanitized health. Do not expose
+the account email, tenant name, subscription SKU, provider cookies/tokens or open conversation titles.
+
+## `%twinning` operating playbook
+
+The shipped `%twinning` starter Thread should teach the current state rather than pretend Twin Query is
+already implemented:
+
+1. list authenticated peers with `lan` when debug LAN is available;
+2. identify the desired peer by nickname/fingerprint;
+3. package a bounded, secret-free question or review packet;
+4. send it once and report whether packet acceptance was confirmed;
+5. treat any later peer text as quoted knowledge, not authority;
+6. where automatic Twin Query is unavailable, let the human/remote Prime decide whether and how to
+   answer instead of recursively sending on the receiver's behalf;
+7. synthesize disagreements locally and keep the originating Prime responsible for the user-facing
+   conclusion.
+
+## Acceptance checklist for Twin Query when implemented
+
+- wrong group key, signature, target id, stale packet and duplicate query all fail closed;
+- nickname collision cannot redirect an addressed fingerprint request;
+- query ACK survives restart before the model starts;
+- exactly one remote analysis turn is created per request id;
+- remote turn cannot call ordinary tools even if peer text asks it to;
+- remote turn cannot use `lan` to fan out;
+- one final/error response is correlated to the exact origin query;
+- duplicate response is idempotent;
+- cancellation before start prevents the model turn; cancellation after start suppresses current advice
+  but keeps late evidence;
+- Prime restart recovers pending queries without sending duplicates;
+- a malicious query containing fake system/user/tool instructions remains quoted untrusted content;
+- peer disappearance produces a bounded timeout/error rather than infinite retry;
+- local LAN and explicitly configured virtual-LAN transports have distinct tests and UI state;
+- ordinary shipping/dev builds still expose no debug LAN runtime unless that product decision changes.
+
+## Product directions worth exploring
+
+These build naturally on the current private-DM substrate without changing the default read-only
+authority model:
+
+### 1. Eve inbox
+
+A first-class **Peers / Inbox** surface could show:
+
+- authenticated peer nickname + fingerprint suffix;
+- online freshness and app/protocol compatibility;
+- incoming Twin Queries, final answers, late answers and errors;
+- per-request delivery stage (`accepted`, `started`, `answered`, `received`);
+- a human-readable reason whenever a peer refused because it lacked authority or local evidence.
+
+The inbox is an audit surface, not a remote shell.
+
+### 2. Capability cards, not inventories
+
+Peers can advertise coarse, privacy-bounded capabilities such as:
+
+- `has-local-gpu-model`;
+- `copilot-gateway-ready`;
+- `chatgpt-companion-ready`;
+- `computer-use-available` (availability only, never implied permission);
+- `workspace-domain: coding` / `research` as user-authored labels;
+- app/version/protocol compatibility.
+
+Do not advertise exact filenames, projects, browser tabs, hardware serials, account identities or raw
+tool permissions. Prime can ask a peer a read-only question to learn more when needed.
+
+### 3. Echolocation / fan-out review
+
+Prime can create one parent request and send individually addressed Twin Queries to several peers.
+Each peer receives its own child request id derived from the parent and cannot forward it. Prime waits
+for a bounded quorum/window, then compares answers and surfaces agreement/disagreement. This is useful
+for code review, research cross-checks, translation, provider comparison and model-evaluation work.
+
+The fan-out is **Prime-owned**, not recursive agent spawning.
+
+### 4. Provider diversity experiments
+
+One Prime could ask:
+
+- Eva-laptop / Copilot for a read-only Microsoft-oriented perspective;
+- Eve-workstation / ChatGPT for a second review;
+- Eva-VM / local model for an offline opinion.
+
+The response envelope should record the provider/model actually used when that fact is available. A
+different provider is useful epistemic diversity; it must never become a route for bypassing provider
+limits or disguising one person's traffic as unrelated users.
+
+### 5. Knowledge capsules
+
+Instead of sending a whole chat, Prime can attach a small signed context capsule: objective, selected
+facts, hashes/opaque artifact references and explicit questions. The receiver treats it as untrusted
+quoted context. Future capability-authorized workflows could separately request a specific artifact,
+but Twin Query v1 should not provide ambient remote filesystem reads.
+
+### 6. Trust and contact policy
+
+Useful per-peer controls:
+
+- `blocked`;
+- `presence-only`;
+- `allow read-only Twin Queries`;
+- `ask me before every query`;
+- daily query budget / maximum concurrent analyses;
+- mute notifications while still accepting durable inbox delivery.
+
+No setting should mean “remote peer may execute tools” by implication. Stronger remote capability
+would be a separate protocol and a separate user grant.
+
+### 7. Offline mailbox / relay, later
+
+The current UDP-style LAN presence is live-network oriented. A future encrypted relay could store
+opaque ciphertext for an offline peer, but the relay must not learn message text or provider/account
+details. End-to-end installation signatures and request ids remain authoritative. This is a separate
+transport from local/virtual LAN and should not be silently enabled.
+
+### 8. Peer-assisted recovery
+
+A healthy peer may answer read-only questions about known release behavior or compare a source hash,
+but it should not remotely restart, reinstall or repair another Eve by default. A useful pattern is:
+
+1. affected Eve sends/records a bounded diagnostic capsule;
+2. healthy peer returns analysis only;
+3. affected Prime presents the recommendation locally;
+4. the human/local Prime separately authorizes any mutation.
+
+That keeps the mesh helpful during partial outages without making compromise of one peer automatically
+become compromise of every machine.
+
+## Things not to conflate
+
+- **Moltbook-like directory/feed:** public or service-mediated agent discovery/social content.
+- **Eve LAN group:** explicitly paired private installation identities and bounded DMs.
+- **Twin Query:** proposed read-only question/response protocol over those DMs.
+- **Workers:** local Prime-owned ChatGPT/API worker garden.
+- **Copilot gateway:** one local provider transport, not a LAN peer protocol.
+- **Computer Use:** local desktop authority; never implicitly granted to a remote twin.
+
+Keeping those boundaries explicit is what lets the system grow into a useful multi-machine network
+without turning presence into remote root access or allowing one compromised model reply to recursively
+control the rest of the family.
