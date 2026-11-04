@@ -2331,6 +2331,33 @@ it('does not auto-authorize Copilot from the normal browser and offers explicit 
   expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('authorization window was launched');
 });
 
+it('does not let a hung normal-browser open block Copilot gateway model discovery', async () => {
+  const opened = vi.fn(() => new Promise(() => undefined));
+  const listed = vi.fn(async () => ({ ok: true as const, data: [
+    { id: 'copilot', name: 'Auto' },
+    { id: 'quick', name: 'Quick response' },
+    { id: 'think-deeper', name: 'Think deeper' }
+  ] }));
+  const mounted = await mountChat({}, [], {
+    openCopilot: opened,
+    listCopilotModels: listed
+  });
+  const doc = mounted.window.document;
+  const button = doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!;
+  button.click();
+  await settle();
+  await settle();
+
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(listed).toHaveBeenCalledTimes(1);
+  expect(doc.getElementById('ollamaModelStatus')?.textContent).not.toContain('Loading models');
+  expect([...doc.querySelectorAll('#ollamaModelChoices .model-choice')].map(row => row.textContent)).toEqual([
+    'Autocopilot',
+    'Quick responsequick',
+    'Think deeperthink-deeper'
+  ]);
+});
+
 it('keeps ChatGPT verification open after connector discovery until Core receives a tool call', async () => {
   const now = Date.now();
   const mounted = await mountChat({

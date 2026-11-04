@@ -73,8 +73,13 @@ const rendererEvent = { sender: rendererWebContents };
 const realFetch = globalThis.fetch;
 const ollamaRequests: Array<{ url: string; body: any; headers: Record<string, string> }> = [];
 const llamaCppRequests: Array<{ url: string; body: any; headers: Record<string, string> }> = [];
+const copilotRequests: Array<{ url: string; body: any }> = [];
 const LFM3 = 'LiquidAI/LFM3-1.7B-GGUF:Q4_K_M';
 let replyText = 'Hello from Ollama';
+let copilotReply = 'Hello from Copilot';
+let copilotAuthenticated = false;
+let copilotKnownAccount = false;
+let copilotRefreshable = false;
 let visionModels = new Set<string>(['llava']);
 let pulled: string[] = [];
 let agentReplies: unknown[] = [];
@@ -98,6 +103,24 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
     throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
   }
   if (url.startsWith('https://openrouter.ai/api/v1/')) return openRouterFetch(url, init);
+  if (url.startsWith('http://127.0.0.1:8000/')) {
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    copilotRequests.push({ url, body });
+    if (url.endsWith('/health')) return Response.json({
+      service: 'copilot-eve', status: 'ok', authenticated: copilotAuthenticated,
+      account_type: copilotAuthenticated || copilotKnownAccount ? 'consumer' : 'unknown',
+      tenant: copilotAuthenticated || copilotKnownAccount ? 'consumers' : null,
+      license_type: null, scenario: null, discovery_complete: copilotAuthenticated,
+      models: [{ id: 'copilot', label: 'Auto' }]
+    });
+    if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'copilot', name: 'Auto' }] });
+    if (url.endsWith('/v1/chat/completions')) {
+      return copilotAuthenticated || copilotRefreshable
+        ? Response.json({ choices: [{ message: { role: 'assistant', content: copilotReply } }] })
+        : Response.json({ error: { message: 'sign in required' } }, { status: 401 });
+    }
+    return new Response('not found', { status: 404 });
+  }
   if (url === 'http://127.0.0.1:8080/props') return Response.json({ default_generation_settings: { n_ctx: 16384 } });
   if (url.startsWith('http://127.0.0.1:8080/v1/')) {
     const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -209,8 +232,13 @@ beforeEach(async () => {
   input.resetInputForTests();
   ollamaRequests.length = 0;
   llamaCppRequests.length = 0;
+  copilotRequests.length = 0;
   routerRequests.length = 0;
   routerReply = 'Hello from OpenRouter';
+  copilotReply = 'Hello from Copilot';
+  copilotAuthenticated = false;
+  copilotKnownAccount = false;
+  copilotRefreshable = false;
   pulled = [];
   agentReplies = [];
   replyText = 'Hello from Ollama';
@@ -734,7 +762,7 @@ async function sendAndFinish(fields: Record<string, unknown>) {
   expect(accepted.ok, accepted.error).toBe(true);
   await inputSent(id);
   const sessionId = (await input.listInputs()).find((row) => row.id === id)!.deliveredSessionId!;
-  await finished(sessionId, `ollama-turn:${id}`);
+  await finished(sessionId, `${fields.provider === 'copilot' ? 'copilot-turn' : 'ollama-turn'}:${id}`);
   return sessionId;
 }
 
@@ -893,6 +921,71 @@ it('treats Microsoft Copilot as a remote provider route and keeps it out of loca
   expect(preview).toMatchObject({ switching: true, to: 'copilot', toLabel: 'Microsoft Copilot' });
   const unconsented = await send({ id: randomUUID(), sessionId, provider: 'copilot', model: 'copilot', text: 'Go to Copilot' });
   expect(unconsented.ok).toBe(false);
+});
+
+it('fails a Copilot turn fast when the gateway is not authenticated and never calls chat completions', async () => {
+  const id = randomUUID();
+  expect((await send({ id, provider: 'copilot', model: 'copilot', text: 'Hello Copilot' })).ok).toBe(true);
+  await inputSent(id);
+  const sessionId = (await input.listInputs()).find((row) => row.id === id)!.deliveredSessionId!;
+  const events = await finished(sessionId, `copilot-turn:${id}`);
+  expect(events.find((event) => event.kind === 'chat_error')).toMatchObject({
+    message: { text: expect.stringContaining('Copilot gateway has no known signed-in account') }
+  });
+  expect(events.filter((event) => event.kind === 'turn_end').at(-1)).toMatchObject({ outcome: 'failed' });
+  expect(copilotRequests.some((request) => request.url.endsWith('/health'))).toBe(true);
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(false);
+});
+
+it('allows CopilotEve to refresh a previously signed-in account even when its access token has expired', async () => {
+  copilotKnownAccount = true;
+  copilotRefreshable = true;
+  copilotReply = 'COPILOT_REFRESH_OK';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'Hello after token expiry' });
+  const events = await readEvents(sessionId, { kinds: ['assistant_message', 'turn_end'] });
+  expect(events.find((event) => event.kind === 'assistant_message')).toMatchObject({
+    provider: { id: 'copilot', model: 'copilot' }, message: { text: 'COPILOT_REFRESH_OK' }
+  });
+  expect(events.find((event) => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
+});
+
+it('answers an authenticated Copilot turn through the gateway and archives provider provenance', async () => {
+  copilotAuthenticated = true;
+  copilotReply = 'COPILOT_E2E_OK';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'Reply with COPILOT_E2E_OK' });
+  const rows = await readEvents(sessionId, { kinds: ['assistant_message', 'turn_end'] });
+  expect(rows.find((event) => event.kind === 'assistant_message')).toMatchObject({
+    final: true,
+    provider: { id: 'copilot', model: 'copilot', transport: 'gateway' },
+    message: { text: 'COPILOT_E2E_OK' }
+  });
+  expect(rows.find((event) => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+  expect(copilotRequests.some((request) => request.url.endsWith('/health'))).toBe(true);
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/models'))).toBe(true);
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
+});
+
+it('keeps a Copilot attachment local and fails before gateway chat dispatch', async () => {
+  copilotAuthenticated = true;
+  const { stageInputAttachment } = await import('../src/main/session/input-attachments.js');
+  const attachment = await stageInputAttachment({ text: 'PRIVATE_ATTACHMENT_BYTES' }, new Set());
+  const id = randomUUID();
+  expect((await send({
+    id,
+    provider: 'copilot',
+    model: 'copilot',
+    text: 'Please inspect the attachment',
+    attachments: [attachment]
+  })).ok).toBe(true);
+  await inputSent(id);
+  const sessionId = (await input.listInputs()).find((row) => row.id === id)!.deliveredSessionId!;
+  const events = await finished(sessionId, `copilot-turn:${id}`);
+  expect(events.find((event) => event.kind === 'chat_error')).toMatchObject({
+    message: { text: expect.stringContaining('cannot receive Eve attachments yet') }
+  });
+  expect(events.filter((event) => event.kind === 'turn_end').at(-1)).toMatchObject({ outcome: 'failed' });
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(false);
 });
 
 it('activates %eveal for a local Ollama chat: its prompt, the suite location and the steps reach the model on every turn', async () => {

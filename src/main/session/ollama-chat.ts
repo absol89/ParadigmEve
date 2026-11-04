@@ -30,7 +30,7 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
-import { copilotChat, listCopilotModels } from '../copilot-client.js';
+import { copilotChat, copilotHealth, listCopilotModels } from '../copilot-client.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import type { ToolContext } from '../mcp/kernel.js';
@@ -279,6 +279,13 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail: `${providerName(provider)} · ${provider.model}` });
     changed();
     if (provider.id === 'copilot') {
+      const health = await copilotHealth();
+      // /health reports whether the *cached access token* is fresh, not whether an older
+      // account can refresh itself. Preserve that gateway-owned recovery path for known
+      // accounts; refuse only a completely unknown, unsigned-in installation promptly.
+      if (!health.authenticated && health.accountType === 'unknown') {
+        throw new ProviderCapabilityError('Microsoft Copilot gateway has no known signed-in account. Authorize the local Copilot gateway, then send again.');
+      }
       const models = await listCopilotModels();
       if (!models.some((row) => row.id === provider.model)) {
         throw new ProviderCapabilityError('This Microsoft Copilot model is not available from the local gateway. Open Copilot, refresh the model list, and choose one of the advertised models.');

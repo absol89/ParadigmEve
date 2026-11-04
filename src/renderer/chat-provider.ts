@@ -265,7 +265,10 @@ async function loadCopilotModels(openBrowser = false): Promise<void> {
   copilotError = '';
   paint();
   if (openBrowser) {
-    await window.api.openCopilot().catch(() => null);
+    // The ordinary browser is only a visible account surface. Its launch/ack must not gate the
+    // provider transport: the local CopilotEve gateway owns model discovery and can already be
+    // healthy while Windows/browser startup is slow or ambiguous.
+    void window.api.openCopilot().catch(() => null);
   }
   const reply = await window.api.listCopilotModels().catch((error: Error) => ({ ok: false as const, error: error.message }));
   if (reply.ok) {
