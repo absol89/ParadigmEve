@@ -22,7 +22,7 @@ The safe default is therefore:
 
 > discovery != authority; presence != trust; peer text == quoted knowledge.
 
-## Microsoft Copilot: current C6 execution path
+## Microsoft Copilot: current C7 development path
 
 Copilot uses Microsoft Edge only, because Edge is the browser locked-down government and enterprise
 machines allow. Eve no longer opens `copilot.com` in the selected browser.
@@ -43,10 +43,19 @@ machines allow. Eve no longer opens `copilot.com` in the selected browser.
    passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
    authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
 
-The gateway is text-only in the current development slice. Attachments remain in Eve and the send is
-refused rather than silently dropping them. Copilot uses the same durable session archive and remote
-provider-switch consent as other alternate providers, but it does not inherit ChatGPT's browser
-conversation identity or Compact & Resume authority.
+The gateway is text-only in the current development slice. It does not pass Eve tool schemas or
+execute Eve tool calls, even if Microsoft Copilot reports invoking its own Microsoft-service tools.
+This means Copilot cannot currently read `/paradigmeve-manual` or create an Eve Plan. Never substitute
+Microsoft Planner for Eve Plans or a chat checklist for a saved Plan. Attachments remain in Eve and
+the send is refused rather than silently dropping them. Copilot uses the same durable session archive
+and remote provider-switch consent as other alternate providers, but it does not inherit ChatGPT's
+browser conversation identity or Compact & Resume authority.
+
+The C7 gateway fork explicitly launches its private Edge authentication window with Chromium
+sandboxing enabled. A unit test checks the Playwright launch arguments, while packaged and live
+Edge-process verification remain necessary before treating the security fix as accepted. This does
+not establish compatibility with organizational policy blocking remote debugging or automation;
+any Microsoft human-verification challenge stays with the account holder.
 
 ### Copilot acceptance matrix
 
