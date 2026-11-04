@@ -2081,6 +2081,24 @@ it('omits the selected worker identity but retains a different sender', async ()
   expect(w.document.querySelector('.timeline')?.textContent ?? w.document.body.textContent).toContain('Own reply');
 });
 
+it('names Copilot as the actual provider for messages and a provider-neutral failure', async () => {
+  const provider = { id: 'copilot' as const, model: 'copilot' };
+  const events: SessionEvent[] = [
+    { seq: 1, time: T0, source: 'app', kind: 'user_message',
+      message: text('Start the EVE-Al run'), provider },
+    { seq: 2, time: T0 + 1, source: 'app', kind: 'assistant_message',
+      message: text('Checking the instructions'), provider, final: true },
+    { seq: 3, time: T0 + 2, source: 'app', kind: 'chat_error',
+      message: text('Microsoft Copilot daily limit reached') }
+  ];
+  const { w } = await boot(events);
+  expect(w.document.querySelector('.ev-user_message .provider-tag')?.textContent).toContain('to Microsoft Copilot · copilot');
+  expect(w.document.querySelector('.ev-assistant_message .said > b')?.textContent).toBe('Microsoft Copilot · copilot');
+  expect(w.document.querySelector('.chat-error-notice strong')?.textContent).toBe('AI provider reported a problem');
+  expect(w.document.querySelector('.chat-error-notice')?.textContent).toContain('Microsoft Copilot daily limit reached');
+  expect(w.document.querySelector('.chat-error-notice')?.textContent).not.toContain('ChatGPT reported a problem');
+});
+
 it('docks recent app repair progress without hiding authored lookalikes', async () => {
   const events: SessionEvent[] = [
     { seq: 1, time: Date.now(), source: 'app', kind: 'progress', progressId: 'browser-repair:test', message: text('Restored the browser connection') },
@@ -2479,6 +2497,37 @@ it('follows the accepted New Chat receipt while preserving a typed follow-up', a
   await append([]);
   expect(w.document.querySelector('#sessionList [data-id].is-sel')?.getAttribute('data-id')).toBe(established.id);
   expect(composer.value).toBe('Follow-up while delivery is pending');
+});
+
+it('follows a Copilot New Chat receipt only after its exact session provider is proven', async () => {
+  const established = summary([]);
+  const copilot = { ...established, selectedModel: undefined, provider: { id: 'copilot' as const, model: 'copilot' } };
+  const { w, live, append } = await boot([], false, [], [], { sessions: [established] });
+  const api = (w as any).api;
+  let authoritative: SessionSummary = { ...established, selectedModel: undefined, provider: { id: 'openrouter', model: 'copilot' } };
+  api.getSession = vi.fn(async () => ({ ok: true, data: { summary: authoritative, events: [], total: 0, nextFrom: 0 } }));
+  const composer = w.document.getElementById('chatInput') as HTMLTextAreaElement;
+  composer.value = 'First message to Copilot';
+  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await settle();
+  expect(live.sent).toHaveLength(1);
+  expect(live.sent[0]!.sessionId).toBeNull();
+  composer.value = 'Follow-up to Copilot';
+  composer.dispatchEvent(new w.Event('input'));
+  live.inputs = live.inputs.map(row => ({ ...row, state: 'sent', provider: 'copilot', model: 'copilot',
+    conversationId: established.conversationId, deliveredSessionId: established.id,
+    deliveredAt: T0 + 50_000, messageId: 'copilot-opening' }));
+
+  // A same-ID session without the recorded provider cannot steal the New Chat composer.
+  await append([]);
+  expect(w.document.querySelector('#sessionList [data-id].is-sel')).toBeNull();
+  expect(composer.value).toBe('Follow-up to Copilot');
+
+  authoritative = copilot;
+  await append([]);
+  expect(w.document.querySelector('#sessionList [data-id].is-sel')?.getAttribute('data-id')).toBe(copilot.id);
+  expect(composer.value).toBe('Follow-up to Copilot');
+  expect(live.sent).toHaveLength(1);
 });
 
 it('applies Off to the exact accepted New Chat opening while preserving an unrelated composer draft', async () => {

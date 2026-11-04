@@ -1859,6 +1859,7 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
       if (event.provider) you.append(el('span', 'provider-tag', () =>
         event.provider!.id === 'llamacpp' ? t('to llama.cpp · {0}', [event.provider!.model])
           : event.provider!.id === 'openrouter' ? t('to OpenRouter · {0}', [event.provider!.model])
+          : event.provider!.id === 'copilot' ? t('to Microsoft Copilot · {0}', [event.provider!.model])
           : t('to Ollama · {0}', [event.provider!.model])));
       box.append(you);
       const attachments = el('div', 'message-attachments');
@@ -1906,6 +1907,8 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
           ? event.final ? t("OpenRouter · {0}", [event.provider.model]) : t("OpenRouter · {0} (partial)", [event.provider.model])
           : event.provider.id === 'llamacpp'
             ? event.final ? t("llama.cpp · {0}", [event.provider.model]) : t("llama.cpp · {0} (partial)", [event.provider.model])
+            : event.provider.id === 'copilot'
+              ? event.final ? t("Microsoft Copilot · {0}", [event.provider.model]) : t("Microsoft Copilot · {0} (partial)", [event.provider.model])
             : event.final ? t("Ollama · {0}", [event.provider.model]) : t("Ollama · {0} (partial)", [event.provider.model])
         : event.final ? 'ChatGPT' : t("ChatGPT (partial)")));
       // A GPT-6 reply can first arrive as only a reference to its words; never show the pointer as them.
@@ -1968,7 +1971,9 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
     case 'chat_error': {
       const notice = el('div', 'chat-error-notice');
       notice.setAttribute('role', 'status');
-      const title = el('strong', '', () => t("ChatGPT reported a problem"));
+      // A chat_error can come from ChatGPT or any separately selected provider.
+      // The originating route is already named in the failure text where known.
+      const title = el('strong', '', () => t("AI provider reported a problem"));
       notice.append(title, textBlock('msg', event.message.text, event.message.truncated, event.message.chars));
       return notice;
     }
@@ -3819,8 +3824,8 @@ async function refreshInputQueue(): Promise<void> {
     let summary = sessions.find((entry) => entry.id === delivered.deliveredSessionId);
     const reflectsReceipt = (candidate: SessionSummary | undefined): boolean => {
       if (!candidate || !delivered.deliveredAt || candidate.conversationId !== delivered.conversationId) return false;
-      // An Ollama turn has no browser model receipt; the session's provider is its proof.
-      if (delivered.provider === 'ollama' || delivered.provider === 'llamacpp' || delivered.provider === 'openrouter') return candidate.provider?.id === delivered.provider && candidate.provider.model === delivered.model;
+      // Non-ChatGPT routes have no ChatGPT browser model receipt; the session's exact provider is their proof.
+      if (delivered.provider === 'ollama' || delivered.provider === 'llamacpp' || delivered.provider === 'openrouter' || delivered.provider === 'copilot') return candidate.provider?.id === delivered.provider && candidate.provider.model === delivered.model;
       if (delivered.model !== null) {
         const observed = candidate.selectedModel;
         return observed?.conversationId === candidate.conversationId && observed.model === delivered.model &&
