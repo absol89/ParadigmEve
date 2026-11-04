@@ -11,7 +11,12 @@ const base = () => ({
   goalReplies: [] as any[],
   bridge: { commands: [] as any[] },
   identity: { conversationId: 'chat-b' },
-  swarm: { currentAgentConversationId: 'chat-b' },
+  swarm: {
+    version: 7,
+    currentAgentConversationId: 'chat-b',
+    activeRuns: [{ primeConversationId: 'chat-b' }],
+    dormantRuns: [] as Array<{ primeConversationId: string }>
+  },
   running: null
 });
 const warnings = (state: ReturnType<typeof base>) =>
@@ -25,7 +30,7 @@ describe('eve-doctor', () => {
     expect(warnings(state)).toEqual([]);
   });
 
-  it('flags stuck rows, deleted sessions, open tickets and a split identity pointer', () => {
+  it('flags stuck rows, deleted sessions, open tickets and an unowned broker selection', () => {
     const state = base();
     state.input.push({ id: 'old', state: 'browser', sessionId: 's1', mode: 'auto', createdAt: now - 900_000 });
     state.input.push({ id: 'fresh', state: 'queued', sessionId: 's1', mode: 'auto', createdAt: now - 1_000 });
@@ -39,13 +44,33 @@ describe('eve-doctor', () => {
     expect(found[1]).toMatch(/^sessions: input rows reference 1 deleted session\(s\): gone/);
     expect(found[2]).toMatch(/^compact: open ticket in "awaiting-summary"/);
     expect(found[3]).toMatch(/^compact: committed ticket moved session s1 to chat-z/);
-    expect(found[4]).toMatch(/^identity: swarm.json points at chat-a/);
+    expect(found[4]).toMatch(/^workers: swarm.json selects broker family chat-a, which no active or dormant family owns/);
   });
 
   it('flags an identity pointer no session owns', () => {
     const state = base();
     state.identity = { conversationId: 'chat-x' };
     state.swarm.currentAgentConversationId = 'chat-x';
-    expect(warnings(state)).toEqual(['identity: identity points at chat chat-x, which no session owns']);
+    expect(warnings(state)).toEqual([
+      'identity: identity points at chat chat-x, which no session owns',
+      'workers: swarm.json selects broker family chat-x, which no active or dormant family owns'
+    ]);
+  });
+
+  it('does not conflate a valid dormant worker-family selection with installation identity', () => {
+    const state = base();
+    state.swarm.activeRuns = [];
+    state.swarm.dormantRuns = [{ primeConversationId: 'chat-a' }];
+    state.swarm.currentAgentConversationId = 'chat-a';
+    expect(warnings(state)).toEqual([]);
+  });
+
+  it('flags broker selection after its final selected family is actually gone', () => {
+    const state = base();
+    state.swarm.activeRuns = [];
+    state.swarm.dormantRuns = [];
+    expect(warnings(state)).toEqual([
+      'workers: swarm.json selects broker family chat-b, which no active or dormant family owns'
+    ]);
   });
 });

@@ -93,8 +93,19 @@ export function diagnose(state, { now = Date.now(), stuckMs = 10 * 60_000 } = {}
     const owner = sessionOfChat.get(pointer);
     if (!owner) add('warn', 'identity', `identity points at chat ${pointer}, which no session owns`);
     else add(owner.endedAt ? 'warn' : 'info', 'identity', `identity -> ${pointer} in session ${owner.id} "${owner.title}"${owner.endedAt ? ' (session ended)' : ''}${owner.conversationId !== pointer ? ` (session's current chat is ${owner.conversationId})` : ''}`);
-    const swarmPointer = state.swarm?.currentAgentConversationId;
-    if (swarmPointer && swarmPointer !== pointer) add('warn', 'identity', `swarm.json points at ${swarmPointer}, agent-identity.json at ${pointer}`);
+  }
+  // The installation's singular human-facing identity and the worker broker's selected Prime
+  // *family* are independent authorities. A parked historical family may legitimately remain
+  // selected while Compact & Resume moves the installation identity elsewhere. Never treat that
+  // as a split identity. For current v7 broker snapshots, check the broker's own ownership instead.
+  const swarm = state.swarm;
+  const selected = swarm?.currentAgentConversationId;
+  if (swarm?.version === 7 && typeof selected === 'string' && selected.length > 0) {
+    const active = Array.isArray(swarm.activeRuns) ? swarm.activeRuns : [];
+    const parked = Array.isArray(swarm.dormantRuns) ? swarm.dormantRuns : [];
+    if (![...active, ...parked].some(family => family?.primeConversationId === selected)) {
+      add('warn', 'workers', `swarm.json selects broker family ${selected}, which no active or dormant family owns`);
+    }
   }
   return findings;
 }
