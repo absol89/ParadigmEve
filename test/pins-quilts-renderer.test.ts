@@ -1315,10 +1315,17 @@ it('edits a Thread title, description, optional Link destination, and Quilt name
   expect(description.rows).toBe(1);
   const stylesheet = readFileSync(path.join(process.cwd(), 'src', 'renderer', 'pins-quilts.css'), 'utf8');
   expect(stylesheet).toMatch(/\.quilt-metadata-description textarea\s*\{[\s\S]*?height:\s*36px;[\s\S]*?min-height:\s*36px;[\s\S]*?\}/u);
-  expect(stylesheet).toMatch(/\.quilt-metadata-form \.quilt-archive-button,[\s\S]*?\.quilt-metadata-form \.quilt-delete-button\s*\{[\s\S]*?min-height:\s*36px;[\s\S]*?white-space:\s*nowrap;/u);
+  expect(stylesheet).toMatch(/\.quilt-metadata-controls\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/u);
+  expect(stylesheet).toMatch(/\.quilt-metadata-sort-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/u);
+  expect(stylesheet).toMatch(/\.quilt-metadata-form \.quilt-metadata-sort-actions > \.quilt-archive-button,[\s\S]*?\.quilt-metadata-form \.quilt-metadata-sort-actions > \.quilt-delete-button\s*\{[^}]*white-space:\s*normal;/u);
   expect(link.closest('.quilt-metadata-link')).not.toBeNull();
   expect(collections.closest('.quilt-metadata-collections')).not.toBeNull();
   const form = root.querySelector<HTMLFormElement>('.quilt-metadata-form')!;
+  const controls = form.querySelector<HTMLElement>('.quilt-metadata-controls')!;
+  expect(controls.querySelector('.quilt-metadata-collections')).not.toBeNull();
+  expect(controls.querySelector('.quilt-metadata-link')).not.toBeNull();
+  expect(controls.querySelector('.quilt-metadata-sort-actions .quilt-sort-select')).not.toBeNull();
+  expect(controls.querySelector('.quilt-metadata-sort-actions .quilt-archive-button')).not.toBeNull();
   const focusable = [...form.querySelectorAll<HTMLElement>('input, textarea, select, button')];
   expect(focusable.slice(0, 9).map(node => {
     if (node === title) return 'title';

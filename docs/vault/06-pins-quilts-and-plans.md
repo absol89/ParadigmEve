@@ -195,6 +195,23 @@ does not expose Thread-prompt editing or Thread deletion; those remain separate 
 The library currently bounds itself to 2,000 Threads, 10,000 Pins and 200 Quilts. The persisted schema still uses
 legacy `collections`/`collectionIds` field names internally; those names are implementation compatibility, not UI language.
 
+### Thread editor layout (2.4.7 C4 source)
+
+The editable Thread metadata form must fit its own panel regardless of language or browser text size.
+The title/description row uses shrinkable grid tracks; the action row wraps instead of imposing six
+hard minimum-width columns. **Quilts** gets the flexible horizontal space, and its multiline input
+grows with long names up to a bounded height. **Sort by** stays content-sized; direction and
+Archive/Delete can wrap without crossing the right margin. The optional destination Link remains
+full-width. Keyboard tab order is intentionally unchanged: name, description, save, chat, Link,
+Quilts, sort, direction, Archive/Delete. The fresh-create form retains Link at narrow widths.
+
+The 2026-11-04 C4 source acceptance exercised the real DOM and CSS in isolated Chromium across
+13 shipped UI languages, eight widths from 320 to 1506 px, and browser zoom at 100–200% (1,248
+cases), plus five widths at text-only scaling from 100–200% (780 cases). All **2,028** layout
+checks found zero off-panel controls, overlapping controls, or clipped action labels. This is
+source-level browser evidence, **not** proof that an earlier installed C3 has the change; test the
+packaged and installed candidate separately.
+
 ## Direct context references
 
 Fresh Eve conversations can explicitly bring durable Pins context forward from the library:

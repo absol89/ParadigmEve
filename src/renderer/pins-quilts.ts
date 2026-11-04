@@ -1198,10 +1198,15 @@ export function createQuiltDetail(props: QuiltDetailProps): HTMLElement {
       field.addEventListener('input', paintMetadataDirtyState);
     }
     paintMetadataDirtyState();
-    // DOM order is the intended keyboard workflow: title, description, save,
-    // start chat, optional destination link, Quilts, sort, direction, then archive/delete.
-    form.append(titleField, descriptionField, save, startChat, linkField, collectionsField, sort, direction);
-    if (threadStateAction) form.append(threadStateAction);
+    // Keep the established keyboard workflow while allowing localized button labels and enlarged
+    // text to wrap without forcing the six old grid columns beyond the Thread panel's right edge.
+    // The link stays before Quilts in tab order but appears on its own full-width visual line.
+    const controls = el('div', 'quilt-metadata-controls');
+    const sortActions = el('div', 'quilt-metadata-sort-actions');
+    sortActions.append(sort, direction);
+    if (threadStateAction) sortActions.append(threadStateAction);
+    controls.append(save, startChat, linkField, collectionsField, sortActions);
+    form.append(titleField, descriptionField, controls);
     form.addEventListener('submit', event => {
       event.preventDefault();
       const metadata = readMetadataDraft();

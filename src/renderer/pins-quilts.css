@@ -884,6 +884,7 @@
 
 .quilt-detail-intro {
   min-width: 0;
+  container-type: inline-size;
 }
 
 .quilt-detail-title-block {
@@ -916,20 +917,14 @@
 
 .quilt-metadata-form {
   display: grid;
-  grid-template-columns:
-    minmax(190px, .78fr)
-    minmax(210px, .88fr)
-    minmax(100px, .42fr)
-    minmax(150px, .68fr)
-    auto
-    auto;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr);
   grid-template-areas:
-    "title description description description description description"
-    "save chat collections sort direction state"
-    "link link link link link link";
+    "title description"
+    "controls controls";
   align-items: end;
   gap: 10px 12px;
   width: 100%;
+  min-width: 0;
   margin-top: 20px;
 }
 
@@ -948,6 +943,7 @@
 .quilt-metadata-field {
   display: grid;
   gap: 5px;
+  min-width: 0;
   color: var(--pins-faint);
   font-size: 10.5px;
   font-weight: 600;
@@ -1000,6 +996,8 @@
 
 .quilt-metadata-collections textarea {
   min-height: 36px;
+  max-height: 160px;
+  field-sizing: content;
 }
 
 .quilt-metadata-field input:focus,
@@ -1042,27 +1040,72 @@
 }
 
 .quilt-metadata-form .quilt-detail-chat-button {
-  grid-area: chat;
   justify-self: start;
   width: auto;
   min-width: 0;
   white-space: nowrap;
 }
 
-.quilt-metadata-form .quilt-sort-field {
-  grid-area: sort;
+.quilt-metadata-controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.quilt-metadata-form .quilt-sort-direction {
-  grid-area: direction;
-  white-space: nowrap;
+.quilt-metadata-controls > .quilt-metadata-collections {
+  flex: 1 1 270px;
+  min-width: min(100%, 210px);
 }
 
-.quilt-metadata-form .quilt-archive-button,
-.quilt-metadata-form .quilt-delete-button {
-  grid-area: state;
+.quilt-metadata-controls > .quilt-metadata-link {
+  order: 1;
+  flex: 1 1 100%;
+}
+
+.quilt-metadata-sort-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.quilt-metadata-sort-actions > .quilt-sort-field {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.quilt-metadata-sort-actions .quilt-sort-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.quilt-metadata-controls > .quilt-metadata-save,
+.quilt-metadata-form .quilt-metadata-controls > .quilt-detail-chat-button,
+.quilt-metadata-sort-actions > .quilt-sort-direction,
+.quilt-metadata-sort-actions > .quilt-archive-button,
+.quilt-metadata-sort-actions > .quilt-delete-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.quilt-metadata-form .quilt-metadata-sort-actions > .quilt-archive-button,
+.quilt-metadata-form .quilt-metadata-sort-actions > .quilt-delete-button {
   min-height: 36px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .quilt-metadata-save:disabled {
@@ -1108,6 +1151,26 @@
 
 .quilt-sort-direction:hover {
   background: var(--pins-hover);
+}
+
+@container (max-width: 620px) {
+  .quilt-metadata-form:not(.pins-create-form) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "description" "controls";
+  }
+
+  .pins-create-form {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "description" "save" "collections" "link";
+  }
+
+  .quilt-metadata-controls > .quilt-metadata-collections {
+    flex-basis: 100%;
+  }
+
+  .quilt-metadata-sort-actions {
+    flex-basis: 100%;
+  }
 }
 
 .quilt-archive-button,
@@ -1708,24 +1771,24 @@
   }
 
   .quilt-metadata-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "description"
+      "controls";
+  }
+
+  .pins-create-form {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "title"
       "description"
       "save"
-      "chat"
       "collections"
-      "sort"
-      "direction"
-      "state";
+      "link";
   }
 
-  .quilt-metadata-save,
-  .quilt-metadata-form .quilt-detail-chat-button,
-  .quilt-metadata-form .quilt-sort-select,
-  .quilt-metadata-form .quilt-sort-direction,
-  .quilt-metadata-form .quilt-archive-button,
-  .quilt-metadata-form .quilt-delete-button {
+  .pins-create-form .quilt-metadata-save {
     width: 100%;
   }
 
@@ -1740,6 +1803,10 @@
   .quilt-sort-select,
   .quilt-sort-direction {
     width: 100%;
+  }
+
+  .quilt-metadata-sort-actions > .quilt-sort-direction {
+    width: auto;
   }
 }
 
