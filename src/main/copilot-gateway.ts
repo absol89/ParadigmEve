@@ -13,7 +13,7 @@ import { app } from 'electron';
 import { copilotHealth } from './copilot-client.js';
 
 let starting: Promise<void> | null = null;
-let authorizing = false;
+let authorizing: Promise<void> | null = null;
 
 function gatewayExecutable(): string {
   return path.join(process.resourcesPath, 'copilot-gateway', 'CopilotEveGateway.exe');
@@ -29,6 +29,9 @@ function gatewayEnvironment(home: string): NodeJS.ProcessEnv {
     HOST: '127.0.0.1',
     PORT: '8000',
     COPILOT_AUTO_LOGIN: '0',
+    // Copilot is Microsoft-owned regardless of Eve's ChatGPT/browser preference.
+    // Keep a private gateway profile; never reuse an ordinary Edge profile.
+    COPILOT_BROWSER_CHANNEL: 'msedge',
     COPILOT_SESSION_DIR: path.join(home, 'session')
   };
 }
@@ -69,30 +72,38 @@ export function ensureCopilotGateway(): Promise<void> {
   return starting;
 }
 
-/** Explicitly authorized, isolated gateway login. Never attaches to an ordinary
- * personal Edge/Chrome profile or claims sign-in succeeded merely by launching. */
-export async function authorizeCopilotGateway(): Promise<void> {
+/** The same Edge-only sign-in serves onboarding and the established chat picker.
+ * Do not report success until the gateway actually captured an authenticated account. */
+async function runCopilotAuthorization(): Promise<void> {
   await ensureCopilotGateway();
-  if (authorizing) throw new Error('A Copilot gateway sign-in window is already opening.');
+  // Choosing Copilot again must not open Edge over an account the gateway already holds.
+  if ((await copilotHealth()).authenticated) return;
   const executable = gatewayExecutable();
   if (process.platform !== 'win32' || !existsSync(executable)) {
     throw new Error('CopilotEve authorization requires the bundled Windows gateway.');
   }
-  authorizing = true;
-  try {
-    const home = gatewayHome();
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(executable, ['--login'], {
-        cwd: home,
-        env: gatewayEnvironment(home),
-        windowsHide: false,
-        detached: true,
-        stdio: 'ignore'
-      });
-      child.once('error', reject);
-      child.once('spawn', () => { child.unref(); resolve(); });
+  const home = gatewayHome();
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(executable, ['--login'], {
+      cwd: home,
+      env: gatewayEnvironment(home),
+      windowsHide: false,
+      detached: true,
+      stdio: 'ignore'
     });
-  } finally {
-    authorizing = false;
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error('Copilot Edge sign-in was not completed. Check that Microsoft Edge is installed, then choose Copilot again to retry.'));
+    });
+  });
+  const health = await copilotHealth();
+  if (!health.authenticated) throw new Error('Copilot Edge sign-in finished without an authorized gateway account.');
+}
+
+export function authorizeCopilotGateway(): Promise<void> {
+  if (!authorizing) {
+    authorizing = runCopilotAuthorization().finally(() => { authorizing = null; });
   }
+  return authorizing;
 }

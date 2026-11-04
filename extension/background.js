@@ -3667,11 +3667,17 @@ async function performBrowserRepairs(repairs, policy) {
     if (hold === 'status-unknown' || hold === 'conversation-changed') continue;
     if (hold) {
       if (reason === 'assistant-error') {
-        // Reading the page is not a mutation. A failure ChatGPT has already recovered from on its
+        // Reading the page is not a mutation. Waiting on a chat ChatGPT cannot load would promise a
+        // reload that only makes it worse, so that verdict is reported instead of a hold.
+        // A failure ChatGPT has already recovered from on its
         // own retires here without waiting for the human to leave the tab; anything still broken
         // keeps waiting, and no Stop or Continue is pressed on a page the human holds.
         const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
         const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
+        if (status?.ok === true && status.conversationId === conversationId && status.assistantErrorKind === 'conversation-unavailable') {
+          await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=blocked&why=conversation-unavailable`);
+          continue;
+        }
         if (status?.ok === true && status.conversationId === conversationId && status.streaming !== true &&
             status.assistantError === false && status.assistantErrorKind !== 'conversation-unavailable') {
           const why = typeof status.assistantErrorWhy === 'string' ? status.assistantErrorWhy.slice(0, 24) : '';

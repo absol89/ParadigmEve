@@ -1103,7 +1103,7 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
       entry.transportIntent === 'browser' && (entry.purpose === undefined || entry.purpose === 'user') &&
       deliveryHooks?.browserRouteRecovering?.(entry.conversationId) === true
     ) {
-      throw new Error('This ChatGPT conversation is still recovering in Eve Browser. Your message was not queued; retry after the conversation loads again.');
+      throw new Error('This ChatGPT conversation is still recovering in Eve Browser. Your message was not queued. If its tab is selected, switch to another tab or press Stop in that chat, then send again.');
     }
     if (finishOwner && !(await finishInputCurrent(entry))) throw new Error('The automatic follow-up no longer belongs to an active turn');
     // User input supersedes only automatic work that has never been handed out.

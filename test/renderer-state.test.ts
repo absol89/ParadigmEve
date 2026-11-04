@@ -2303,44 +2303,107 @@ it('boots directly to chat with the explicitly selected Copilot provider and no 
   expect(doc.getElementById('updateText')?.textContent ?? '').not.toContain('Eve Browser setup is not finished');
 });
 
-it('does not auto-authorize Copilot from the normal browser and offers explicit gateway sign-in', async () => {
-  const opened = vi.fn(async () => ({ ok: true, data: true }));
+it('authorizes Copilot in Edge from onboarding and completes setup after sign-in without a second click', async () => {
   const authorized = vi.fn(async () => ({ ok: true, data: true }));
+  let healthCalls = 0;
   const mounted = await mountChat({}, [], {
-    openCopilot: opened,
     copilotHealth: async () => ({ ok: true, data: {
-      service: 'copilot-eve', status: 'ok', authenticated: false,
+      service: 'copilot-eve', status: 'ok', authenticated: ++healthCalls > 1,
+      accountType: 'consumer',
       models: [{ id: 'copilot', name: 'Auto' }]
     } }),
-    authorizeCopilotGateway: authorized
+    authorizeCopilotGateway: authorized,
+    listCopilotModels: async () => ({ ok: true, data: [{ id: 'copilot', name: 'Auto' }] }),
+    completeCopilotSetup: async () => ({ ok: true, data: null })
   });
   const doc = mounted.window.document;
   const choose = doc.getElementById('setupChooseCopilot') as HTMLButtonElement;
-  const auth = doc.getElementById('setupAuthorizeCopilot') as HTMLButtonElement;
-  expect(auth.hidden).toBe(true);
+  const indicator = doc.getElementById('setupCopilotAuthIndicator') as HTMLElement;
+  expect(choose.textContent).toBe('Use Microsoft Copilot in Edge');
+  expect(doc.getElementById('setupAuthorizeCopilot')).toBeNull();
+  expect(indicator.dataset.state).toBe('unverified');
   choose.click();
   await settle();
   await settle();
-  expect(opened).toHaveBeenCalledTimes(1);
-  expect(authorized).not.toHaveBeenCalled();
-  expect(auth.hidden).toBe(false);
-  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('separate gateway authorization');
-  auth.click();
   await settle();
   expect(authorized).toHaveBeenCalledTimes(1);
-  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('authorization window was launched');
+  expect(indicator.dataset.state).toBe('authorized');
+  expect(indicator.getAttribute('aria-label')).toBe('Copilot gateway authorization verified');
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('Microsoft Copilot is ready');
 });
 
-it('does not let a hung normal-browser open block Copilot gateway model discovery', async () => {
-  const opened = vi.fn(() => new Promise(() => undefined));
+it('passively reports an authorized Copilot gateway in Setup without starting sign-in', async () => {
+  const peek = vi.fn(async () => ({ ok: true, data: {
+    status: 'ok', authenticated: true, accountType: 'consumer', models: []
+  } }));
+  const health = vi.fn();
+  const authorize = vi.fn();
+  const mounted = await mountChat({}, [], {
+    peekCopilotGateway: peek, copilotHealth: health, authorizeCopilotGateway: authorize
+  });
+  await settle();
+  const indicator = mounted.window.document.getElementById('setupCopilotAuthIndicator') as HTMLElement;
+  expect(peek).toHaveBeenCalledTimes(1);
+  expect(health).not.toHaveBeenCalled();
+  expect(authorize).not.toHaveBeenCalled();
+  expect(indicator.dataset.state).toBe('authorized');
+});
+
+it('keeps a warning after cancelled Edge sign-in and never marks Copilot setup complete', async () => {
+  const complete = vi.fn();
+  const mounted = await mountChat({}, [], {
+    peekCopilotGateway: async () => ({ ok: true, data: null }),
+    copilotHealth: async () => ({ ok: true, data: {
+      status: 'ok', authenticated: false, accountType: 'unknown', models: []
+    } }),
+    authorizeCopilotGateway: async () => ({ ok: false, error: 'Sign-in cancelled' }),
+    completeCopilotSetup: complete
+  });
+  const doc = mounted.window.document;
+  (doc.getElementById('setupChooseCopilot') as HTMLButtonElement).click();
+  await settle();
+  await settle();
+  const indicator = doc.getElementById('setupCopilotAuthIndicator') as HTMLElement;
+  expect(indicator.dataset.state).toBe('unverified');
+  expect(indicator.getAttribute('aria-label')).toBe('Copilot gateway authorization not verified');
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('does not let a stale passive gateway probe replace successful Edge authorization', async () => {
+  let finishProbe!: (value: any) => void;
+  const peek = vi.fn(() => new Promise(resolve => { finishProbe = resolve; }));
+  const mounted = await mountChat({}, [], {
+    peekCopilotGateway: peek,
+    copilotHealth: async () => ({ ok: true, data: {
+      status: 'ok', authenticated: true, accountType: 'consumer', models: []
+    } }),
+    listCopilotModels: async () => ({ ok: true, data: [{ id: 'copilot', name: 'Auto' }] }),
+    completeCopilotSetup: async () => ({ ok: true, data: null })
+  });
+  const doc = mounted.window.document;
+  expect(peek).toHaveBeenCalledTimes(1);
+  (doc.getElementById('setupChooseCopilot') as HTMLButtonElement).click();
+  await settle();
+  await settle();
+  finishProbe({ ok: true, data: { authenticated: false } });
+  await settle();
+  expect((doc.getElementById('setupCopilotAuthIndicator') as HTMLElement).dataset.state).toBe('authorized');
+});
+
+it('discovers Copilot models while the Edge sign-in remains open and keeps provider controls in chat', async () => {
+  const authorized = vi.fn(() => new Promise(() => undefined));
   const listed = vi.fn(async () => ({ ok: true as const, data: [
     { id: 'copilot', name: 'Auto' },
     { id: 'quick', name: 'Quick response' },
     { id: 'think-deeper', name: 'Think deeper' }
   ] }));
   const mounted = await mountChat({}, [], {
-    openCopilot: opened,
-    listCopilotModels: listed
+    authorizeCopilotGateway: authorized,
+    listCopilotModels: listed,
+    copilotHealth: async () => ({ ok: true, data: {
+      service: 'copilot-eve', status: 'ok', authenticated: false,
+      accountType: 'unknown', models: []
+    } })
   });
   const doc = mounted.window.document;
   const button = doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!;
@@ -2348,14 +2411,47 @@ it('does not let a hung normal-browser open block Copilot gateway model discover
   await settle();
   await settle();
 
-  expect(opened).toHaveBeenCalledTimes(1);
+  expect(authorized).toHaveBeenCalledTimes(1);
   expect(listed).toHaveBeenCalledTimes(1);
   expect(doc.getElementById('ollamaModelStatus')?.textContent).not.toContain('Loading models');
   expect([...doc.querySelectorAll('#ollamaModelChoices .model-choice')].map(row => row.textContent)).toEqual([
-    'Autocopilot',
-    'Quick responsequick',
-    'Think deeperthink-deeper'
+    'Copilot - Auto', 'Copilot - Quick', 'Copilot - Think'
   ]);
+  expect(doc.getElementById('composerModelLabel')?.textContent).toBe('Copilot - Auto');
+  const providerButtons = [...doc.querySelectorAll('#composerProvider [data-provider]')];
+  expect(providerButtons.map(button => button.textContent)).toEqual(['ChatGPT', 'Ollama', 'llama.cpp', 'OpenRouter', 'Copilot']);
+  expect(providerButtons.map(button => button.getAttribute('data-provider'))).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot']);
+  expect(doc.getElementById('copilotGatewayControls')?.hasAttribute('hidden')).toBe(false);
+  expect(doc.getElementById('copilotGatewayState')?.textContent).toContain('Complete Microsoft sign-in in Edge');
+  button.click(); // Repeated provider selection must not open a second Edge profile window.
+  await settle();
+  expect(authorized).toHaveBeenCalledTimes(1);
+  const choices = doc.querySelectorAll<HTMLButtonElement>('#ollamaModelChoices .model-choice');
+  choices[1]!.click();
+  expect(doc.getElementById('composerModelLabel')?.textContent).toBe('Copilot - Quick');
+  choices[2]!.click();
+  expect(doc.getElementById('composerModelLabel')?.textContent).toBe('Copilot - Think');
+});
+
+it('keeps the Copilot Edge login action available in chat for an already-onboarded ChatGPT user', async () => {
+  const original = await mountChat();
+  const config = structuredClone(original.state.config) as any;
+  config.onboarding = { complete: true, provider: 'chatgpt' };
+  original.window.close(); dom = null; vi.resetModules();
+  const authorized = vi.fn(async () => ({ ok: false as const, error: 'Microsoft sign-in cancelled' }));
+  const restored = await mountChat({ config }, [], {
+    authorizeCopilotGateway: authorized,
+    copilotHealth: async () => ({ ok: true, data: { status: 'ok', authenticated: false, accountType: 'unknown', models: [] } }),
+    listCopilotModels: async () => ({ ok: true, data: [{ id: 'copilot', name: 'Auto' }] })
+  });
+  const doc = restored.window.document;
+  expect(doc.querySelector<HTMLElement>('.app')?.dataset.screen).toBe('chat');
+  doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!.click();
+  await settle();
+  await settle();
+  expect(authorized).toHaveBeenCalledTimes(1);
+  expect(doc.getElementById('copilotGatewayState')?.textContent).toContain('Microsoft sign-in cancelled');
+  expect(doc.getElementById('copilotGatewayControls')?.hasAttribute('hidden')).toBe(false);
 });
 
 it('keeps ChatGPT verification open after connector discovery until Core receives a tool call', async () => {

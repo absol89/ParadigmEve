@@ -23,7 +23,6 @@ import { listLlamaCppModels } from './llamacpp-client.js';
 import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
-import { openInPreferredBrowser, selectedChatBrowser } from './browser.js';
 import { isDirectProviderConversation } from '../shared/session.js';
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { usageOverview } from './session/usage.js';
@@ -1661,15 +1660,11 @@ export function registerIpc(
     await ensureCopilotGateway();
     return copilotHealth();
   });
-  handle('copilot:open', async () => {
-    // This explicit provider action may start the bundled gateway, but its
-    // sign-in remains separate; never attach to the user's browser profile.
-    const gateway = ensureCopilotGateway().catch(() => undefined);
-    await openInPreferredBrowser('https://copilot.com/', { browser: selectedChatBrowser() });
-    await gateway;
-    return true;
-  });
+  // Configuration may display authorization status without implicitly launching Copilot.
+  handle('copilot:peek', async () => copilotHealth().catch(() => null));
   handle('copilot:authorize', async () => {
+    // Every Eve Copilot entry point uses the same gateway-owned Microsoft Edge
+    // profile, never the selected ChatGPT browser or a personal browser session.
     await authorizeCopilotGateway();
     return true;
   });

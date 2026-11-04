@@ -36,6 +36,10 @@ let routerHasKey = false;
 let copilotModels: CopilotChoice[] = [];
 let copilotState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let copilotError = '';
+let copilotGatewayState: 'idle' | 'checking' | 'ready' | 'refreshable' | 'sign-in-required' | 'login-window' | 'error' = 'idle';
+let copilotGatewayError = '';
+let copilotAuthFailure: string | null = null;
+let copilotAuthorization: Promise<void> | null = null;
 let scope: string | null = null;
 /** Per chat (null = New chat): the provider picked for the next turn. */
 const choices = new Map<string | null, ChatProvider | null>();
@@ -107,6 +111,14 @@ const routeLabel = (route: Route | null): string =>
           : route === 'copilot' ? 'Microsoft Copilot'
             : '';
 
+/** Friendly UI labels; keep gateway model identifiers unchanged on the wire and in the archive. */
+function copilotModelLabel(id: string): string {
+  if (id === 'copilot') return 'Auto';
+  if (id === 'quick') return 'Quick';
+  if (id === 'think-deeper') return 'Think';
+  return copilotModels.find(row => row.id === id)?.name ?? id;
+}
+
 /** The provider the composer will send the next turn to (null = ChatGPT). */
 export function composerProvider(): ChatProvider | null {
   return current();
@@ -117,7 +129,7 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   const selectedScope = scope, selected = choices.get(scope);
   await preferenceSave;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) await loadModels();
-  if (selected?.id === 'copilot' && copilotState !== 'ready') await loadCopilotModels(false);
+  if (selected?.id === 'copilot' && copilotState !== 'ready') await loadCopilotModels();
   if (scope !== selectedScope || choices.get(scope) !== selected) return false;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) {
     toast(modelsError || t("Choose a provider model, then send again."));
@@ -126,6 +138,18 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   if (selected?.id === 'copilot' && !copilotModels.some((entry) => entry.id === selected.model)) {
     toast(copilotError || t("Choose a provider model, then send again."));
     return false;
+  }
+  if (selected?.id === 'copilot') {
+    // A normal copilot.com login is unrelated. Check *before* the composer is acknowledged/cleared.
+    // A known account may refresh an expired cached token inside CopilotEve at request time.
+    await checkCopilotGateway();
+    if (scope !== selectedScope || choices.get(scope) !== selected) return false;
+    if (copilotGatewayState !== 'ready' && copilotGatewayState !== 'refreshable') {
+      $<HTMLDetailsElement>('modelMenu').open = true;
+      positionModelPopover();
+      toast(t('Authorize the local Copilot gateway before sending. Your draft is still here.'));
+      return false;
+    }
   }
   return current();
 }
@@ -259,17 +283,61 @@ async function loadLlamaCppModels(): Promise<void> {
   paint();
 }
 
-async function loadCopilotModels(openBrowser = false): Promise<void> {
+async function checkCopilotGateway(): Promise<void> {
+  copilotGatewayState = 'checking';
+  copilotGatewayError = '';
+  paint();
+  const reply = await window.api.copilotHealth().catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (!reply.ok || !reply.data) {
+    copilotGatewayState = 'error';
+    copilotGatewayError = !reply.ok ? reply.error : 'Copilot gateway returned no status.';
+  } else if (reply.data.authenticated) {
+    copilotAuthFailure = null;
+    copilotGatewayState = 'ready';
+  } else if (copilotAuthFailure) {
+    // A slower model-discovery health check cannot erase a failed login receipt.
+    copilotGatewayState = 'error';
+    copilotGatewayError = copilotAuthFailure;
+  } else if (copilotAuthorization) {
+    copilotGatewayState = 'login-window';
+  } else if (reply.data.accountType === 'unknown') {
+    copilotGatewayState = 'sign-in-required';
+  } else {
+    copilotGatewayState = 'refreshable';
+  }
+  paint();
+}
+
+/** Chat and its existing installations use the same explicit Edge gateway login as setup.
+ * The gateway call settles after sign-in completes, not when the window merely opens. */
+function authorizeCopilotFromChat(): Promise<void> {
+  if (copilotAuthorization) return copilotAuthorization;
+  copilotAuthFailure = null;
+  copilotGatewayState = 'login-window';
+  copilotGatewayError = '';
+  paint();
+  copilotAuthorization = (async () => {
+    const reply = await window.api.authorizeCopilotGateway().catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (!reply.ok) {
+      copilotAuthFailure = reply.error;
+      copilotGatewayState = 'error';
+      copilotGatewayError = reply.error;
+      paint();
+      return;
+    }
+    await checkCopilotGateway();
+  })().finally(() => {
+    copilotAuthorization = null;
+    paint();
+  });
+  return copilotAuthorization;
+}
+
+async function loadCopilotModels(): Promise<void> {
   if (copilotState === 'loading') return;
   copilotState = 'loading';
   copilotError = '';
   paint();
-  if (openBrowser) {
-    // The ordinary browser is only a visible account surface. Its launch/ack must not gate the
-    // provider transport: the local CopilotEve gateway owns model discovery and can already be
-    // healthy while Windows/browser startup is slow or ambiguous.
-    void window.api.openCopilot().catch(() => null);
-  }
   const reply = await window.api.listCopilotModels().catch((error: Error) => ({ ok: false as const, error: error.message }));
   if (reply.ok) {
     copilotModels = reply.data;
@@ -281,11 +349,12 @@ async function loadCopilotModels(openBrowser = false): Promise<void> {
     copilotError = reply.error;
   }
   paint();
+  await checkCopilotGateway();
 }
 
-/** Setup shortcut: open the user's normal Copilot browser and make an advertised model the next new-chat provider. */
-export async function selectCopilotForNewChat(openBrowser = true): Promise<CopilotChoice | null> {
-  await loadCopilotModels(openBrowser);
+/** Setup shortcut: select the isolated gateway, never open an unrelated browser chat. */
+export async function selectCopilotForNewChat(): Promise<CopilotChoice | null> {
+  await loadCopilotModels();
   if (copilotState !== 'ready' || !copilotModels.length) return null;
   const selected = copilotModels.find((model) => model.id === lastCopilotModel) ?? copilotModels[0]!;
   choices.set(null, { id: 'copilot', model: selected.id, transport: 'gateway' });
@@ -394,7 +463,7 @@ function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
     node.type = 'button';
     node.dataset.keepMenu = 'true';
     node.setAttribute('aria-pressed', provider?.id === 'copilot' && provider.model === choice.id ? 'true' : 'false');
-    node.append(el('span', '', choice.name), el('span', 'route-badge', choice.id));
+    node.append(el('span', '', `Copilot - ${copilotModelLabel(choice.id)}`));
     node.onclick = (event) => { event.preventDefault(); event.stopPropagation(); choose({ id: 'copilot', model: choice.id, transport: 'gateway' }); };
     return node;
   });
@@ -413,6 +482,24 @@ function paint(): void {
   const router = provider?.id === 'openrouter';
   const llamaCpp = provider?.id === 'llamacpp';
   const copilot = provider?.id === 'copilot';
+  $('copilotGatewayControls').hidden = !copilot;
+  if (copilot) {
+    $('copilotGatewayState').textContent = copilotGatewayState === 'ready'
+      ? t('Microsoft Edge sign-in authorized the local Copilot gateway.')
+      : copilotGatewayState === 'refreshable'
+        ? t('Known Microsoft account: the gateway can attempt refreshing its expired sign-in.')
+        : copilotGatewayState === 'sign-in-required'
+          ? t('Sign in through the Copilot Edge window to authorize Eve.')
+          : copilotGatewayState === 'login-window'
+            ? t('Complete Microsoft sign-in in Edge. Eve will recognize authorization automatically.')
+            : copilotGatewayState === 'checking'
+              ? t('Checking the local Copilot gateway…')
+              : copilotGatewayState === 'error'
+                ? copilotGatewayError
+                : t('Copilot uses a private Microsoft Edge gateway profile, independent of Eve Browser.');
+    $<HTMLButtonElement>('copilotGatewayAuthorize').hidden = copilotGatewayState === 'ready' || copilotGatewayState === 'refreshable';
+    $<HTMLButtonElement>('copilotGatewayAuthorize').disabled = copilotAuthorization !== null;
+  }
   $('ollamaThinkRow').hidden = provider?.id !== 'ollama' || routeOfProvider(provider) !== 'ollama-local';
   $<HTMLInputElement>('ollamaThink').checked = provider?.think !== false;
   $('ollamaContextRow').hidden = provider?.id !== 'ollama' || routeOfProvider(provider) !== 'ollama-local';
@@ -509,6 +596,7 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
   setComposerLabelOverride(() => {
     const provider = current();
     if (!provider) return null;
+    if (provider.id === 'copilot') return `Copilot - ${copilotModelLabel(provider.model)}`;
     const route = routeLabel(routeOfProvider(provider));
     return route ? `${provider.model} · ${route}` : provider.model;
   });
@@ -538,16 +626,25 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
         }
         const model = current()?.id === 'copilot' ? current()!.model : lastCopilotModel ?? 'copilot';
         choose({ id: 'copilot', model, transport: 'gateway' });
-        if (copilotState !== 'ready') void loadCopilotModels(true);
+        // An explicit Copilot choice opens its private Edge authorization surface,
+        // never the user-selected ChatGPT browser. Model discovery stays independent.
+        void authorizeCopilotFromChat();
+        if (copilotState !== 'ready') void loadCopilotModels();
+        else void checkCopilotGateway();
       } else choose(null);
     });
   }
   $('refreshOllamaModels').addEventListener('click', () => {
-    if (current()?.id === 'copilot') void loadCopilotModels(false);
+    if (current()?.id === 'copilot') void loadCopilotModels();
     else if (current()?.id === 'openrouter') void loadRouterModels();
     else if (current()?.id === 'llamacpp') void loadLlamaCppModels();
     else void loadModels();
   });
+  $('copilotGatewayCheck').addEventListener('click', () => {
+    copilotAuthFailure = null;
+    void checkCopilotGateway();
+  });
+  $<HTMLButtonElement>('copilotGatewayAuthorize').addEventListener('click', () => void authorizeCopilotFromChat());
   $<HTMLInputElement>('ollamaModelSearch').addEventListener('input', () => {
     modelSearch = $<HTMLInputElement>('ollamaModelSearch').value;
     paint();

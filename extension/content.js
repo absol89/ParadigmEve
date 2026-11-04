@@ -458,6 +458,9 @@
    * dismissed banner stops being tracked when the page drops it.
    */
   const seenErrors = new WeakMap();
+  // ChatGPT refused to resume this page's stream; see lostStreamCurrent().
+  let lostStream = null;
+  const LOST_STREAM_MS = 60_000;
   /** The generation an error node was first seen in, so an old banner cannot fail a later turn. */
   const errorFirstSeen = new WeakMap();
   /** The last label sent for each identified ChatGPT-native tool row of this generation. */
@@ -2845,6 +2848,13 @@
         // app a provider access limit was identified without the app re-reading the prose.
         blocking: error.blocking === true
       });
+    }
+
+    if (lostStreamCurrent() && !lostStream.reported) {
+      lostStream.reported = true;
+      const failed = generating ? turnId : undefined;
+      if (generating) finishGeneration(quietTurn || turn, { outcome: userStopped ? 'stopped' : 'failed', detail: 'Resume stream unavailable.' });
+      emit({ kind: 'chat_error', text: 'Resume stream unavailable.', turnId: failed, recoverable: true, blocking: false });
     }
 
     // Last, so the next generation's idea of "what was already on the page" is this tick's
@@ -8900,6 +8910,34 @@
    * the click, and a document that died there may or may not have sent. That state ends at
    * ChatGPT's own marker or at an explicit cancel, never at a second Send.
    */
+  function lastTurnMark() {
+    const turns = document.querySelectorAll(TURN_SECTION);
+    return turns.length ? `${turns.length}|${sectionMark(turns[turns.length - 1])}` : '0';
+  }
+
+  window.addEventListener('message', (event) => {
+    if (!alive || event.source !== window || event.origin !== location.origin || event.data?.type !== 'cos-stream-lost') return;
+    if (lostStream || !conversationId || temporaryPlannerPage() || !CLF_DOM.generating()) return;
+    lostStream = { at: Date.now(), conversationId, mark: lastTurnMark(), reported: false };
+  });
+
+  /**
+   * Whether ChatGPT refused to resume this stream and the page has shown nothing since.
+   *
+   * The 404 alone is not enough: the answer can still land through ChatGPT's polling. A minute with
+   * Stop still up and the last turn unchanged is the failure a card would have named. Any change to
+   * that turn, or a new one, retires it. Stop itself flickers during polling, so its absence at one
+   * moment only says "not now".
+   */
+  function lostStreamCurrent() {
+    if (!lostStream) return false;
+    if (lostStream.conversationId !== conversationId || lostStream.mark !== lastTurnMark()) {
+      lostStream = null;
+      return false;
+    }
+    return Date.now() - lostStream.at >= LOST_STREAM_MS && CLF_DOM.generating();
+  }
+
   /** The current generation's still-visible recoverable transport error. */
   function currentAssistantError() {
     return assistantErrorDiagnosis().current;
@@ -8915,6 +8953,7 @@
    * page had recovered, so the browser kept the broken page instead of reloading it (2026-10-13).
    */
   function assistantErrorDiagnosis() {
+    if (lostStreamCurrent()) return { current: true, why: null };
     let why = 'none';
     for (const error of CLF_DOM.errors()) {
       if (error.recoverable !== true) continue;

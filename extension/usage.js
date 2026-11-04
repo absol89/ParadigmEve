@@ -11,7 +11,7 @@
  */
 (() => {
   'use strict';
-  const OBSERVER_VERSION = 2;
+  const OBSERVER_VERSION = 3;
   const prior = window.__cosUsageObserver;
   // The pre-version observer owns anonymous listeners that cannot be removed. Let its
   // document finish normally; layering another owner would grow competing fetch wrappers.
@@ -222,6 +222,18 @@
     } catch { /* A missing stream observation leaves the existing Fiber path in charge. */ }
     finally { readers.delete(reader); originReaders.delete(reader); clearTimeout(timer); void reader.cancel().catch(() => {}); }
   }
+  /**
+   * ChatGPT answering "nothing to resume" for a stream. Installed c5, 2026-11-04: after this 404 the
+   * page kept Stop up and polled for hours with no failure card, so nothing on screen named it.
+   * Status and path only; the content script decides whether the page ever moved on.
+   */
+  const reportLostStream = (response, observedAt) => {
+    if (response.status !== 404) return;
+    let url;
+    try { url = new URL(response.url); } catch { return; }
+    if (url.origin !== location.origin || !/^\/backend-api\/(?:f\/)?conversation\/resume$/.test(url.pathname)) return;
+    post({ type: 'cos-stream-lost', observedAt }, location.origin);
+  };
   let observedFetch = null;
   const inspectedResponses = new WeakSet();
   const installFetchObserver = () => {
@@ -239,6 +251,7 @@
         if (inspectedResponses.has(response)) return;
         inspectedResponses.add(response);
         void inspect(response, observedAt, order).catch(() => {});
+        reportLostStream(response, observedAt);
         let method = 'GET';
         try {
           const explicit = args[1] && typeof args[1].method === 'string' ? args[1].method : null;

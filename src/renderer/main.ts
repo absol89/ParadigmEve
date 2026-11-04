@@ -456,6 +456,7 @@ function showTab(name: string): void {
   // Settings view, so labelling Setup/Home as "settings" mutates the hidden composer
   // while onboarding is open and makes its next layout depend on that offscreen state.
   document.querySelector<HTMLElement>('.app')!.dataset.screen = name;
+  if (name === 'setup') void refreshSetupCopilotAuthorization();
   $('workspaceSettings').hidden = settings;
   $('pinsDestination').classList.toggle('is-active', name === 'pins');
   $('plansDestination').classList.toggle('is-active', name === 'plans');
@@ -2552,40 +2553,61 @@ $('companionBrowserAction').addEventListener('click', async () => {
 $('connectBtn').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
 $('setupChooseChatGpt').addEventListener('click', () => $<HTMLButtonElement>('guidedSetup').click());
-$('setupAuthorizeCopilot').addEventListener('click', async () => {
-  const button = $<HTMLButtonElement>('setupAuthorizeCopilot');
+let copilotSetupAttempt: Promise<void> | null = null;
+let copilotAuthorizationRevision = 0;
+function paintSetupCopilotAuthorization(authorized: boolean, message: string): void {
+  const indicator = $('setupCopilotAuthIndicator');
+  indicator.dataset.state = authorized ? 'authorized' : 'unverified';
+  indicator.title = t(message);
+  indicator.setAttribute('aria-label', t(message));
+}
+async function refreshSetupCopilotAuthorization(): Promise<void> {
+  if (copilotSetupAttempt) return;
+  const revision = ++copilotAuthorizationRevision;
+  // Passive probe: looking at Configuration must never launch the Copilot gateway or Edge.
+  const reply = await api.peekCopilotGateway().catch(() => null);
+  if (revision !== copilotAuthorizationRevision || copilotSetupAttempt) return;
+  paintSetupCopilotAuthorization(
+    reply?.ok === true && reply.data?.authenticated === true,
+    reply?.ok === true && reply.data?.authenticated === true
+      ? 'Copilot gateway authorization verified'
+      : 'Copilot gateway authorization not verified'
+  );
+}
+function beginCopilotSetup(): Promise<void> {
+  if (copilotSetupAttempt) return copilotSetupAttempt;
+  const choose = $<HTMLButtonElement>('setupChooseCopilot');
   const status = $('setupAiChoiceStatus');
-  if (button.disabled) return;
-  button.disabled = true;
-  try {
-    await run(api.authorizeCopilotGateway());
-    status.textContent = t('The local gateway authorization window was launched. Sign in there, then choose Use Microsoft Copilot again. Your normal browser profile is not read.');
-  } catch (error) {
-    status.textContent = (error as Error).message;
-  } finally {
-    button.disabled = false;
-  }
-});
-$('setupChooseCopilot').addEventListener('click', async () => {
-  const button = $<HTMLButtonElement>('setupChooseCopilot');
-  const status = $('setupAiChoiceStatus');
-  if (button.disabled) return;
-  button.disabled = true;
-  status.textContent = t('Opening Microsoft Copilot and checking the local gateway…');
-  try {
-    await run(api.openCopilot());
-    const health = await run(api.copilotHealth());
+  let authorized = false;
+  ++copilotAuthorizationRevision; // An older passive probe cannot overwrite a completed sign-in.
+  choose.disabled = true;
+  paintSetupCopilotAuthorization(false, 'Checking Copilot gateway authorization…');
+  copilotSetupAttempt = (async () => {
+    status.textContent = t('Checking the Microsoft Copilot gateway…');
+    let health = await run(api.copilotHealth());
     if (!health) {
-      status.textContent = t('Microsoft Copilot opened in your normal browser profile, but CopilotEve is not running on this computer.');
+      status.textContent = t('The local Copilot gateway is unavailable.');
+      paintSetupCopilotAuthorization(false, 'Copilot gateway authorization not verified');
       return;
     }
     if (!health.authenticated) {
-      $<HTMLButtonElement>('setupAuthorizeCopilot').hidden = false;
-      status.textContent = t('CopilotEve is running but needs separate gateway authorization. Your normal browser sign-in is preserved; choose Authorize local Copilot gateway to sign in explicitly.');
-      return;
+      status.textContent = t('Microsoft Edge is opening for Copilot sign-in. Eve will recognize it automatically when complete.');
+      const signedIn = await run(api.authorizeCopilotGateway());
+      if (!signedIn) {
+        status.textContent = t('Copilot Edge sign-in was not completed. Choose Use Microsoft Copilot in Edge to retry.');
+        paintSetupCopilotAuthorization(false, 'Copilot gateway authorization not verified');
+        return;
+      }
+      health = await run(api.copilotHealth());
+      if (!health?.authenticated) {
+        status.textContent = t('Copilot sign-in finished, but the local gateway is not authorized. Try again.');
+        paintSetupCopilotAuthorization(false, 'Copilot gateway authorization not verified');
+        return;
+      }
     }
-    $<HTMLButtonElement>('setupAuthorizeCopilot').hidden = true;
-    const model = await selectCopilotForNewChat(false);
+    authorized = true;
+    paintSetupCopilotAuthorization(true, 'Copilot gateway authorization verified');
+    const model = await selectCopilotForNewChat();
     if (!model) {
       status.textContent = t('CopilotEve is signed in, but it did not advertise a usable model. Refresh its model discovery and try again.');
       return;
@@ -2594,12 +2616,16 @@ $('setupChooseCopilot').addEventListener('click', async () => {
     if (updated) apply(updated);
     const account = health.accountType === 'organization' ? t('organization account') : health.accountType === 'consumer' ? t('personal account') : t('account');
     status.textContent = t('Microsoft Copilot is ready for the next new chat: {0} · {1}', [model.name, account]);
-  } catch (error) {
-    status.textContent = (error as Error).message;
-  } finally {
-    button.disabled = false;
-  }
-});
+  })().catch((error: Error) => {
+    status.textContent = error.message;
+    paintSetupCopilotAuthorization(authorized, authorized ? 'Copilot gateway authorization verified' : 'Copilot gateway authorization not verified');
+  }).finally(() => {
+    choose.disabled = false;
+    copilotSetupAttempt = null;
+  });
+  return copilotSetupAttempt;
+}
+$('setupChooseCopilot').addEventListener('click', () => void beginCopilotSetup());
 $('guidedSetup').addEventListener('click', async () => {
   if (guidedSetup?.running === true) {
     const next = await run(api.stopGuidedSetup());

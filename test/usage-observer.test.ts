@@ -111,6 +111,11 @@ function harness() {
     },
     ready: () => { document.readyState = 'interactive'; dispatch('DOMContentLoaded', {}); },
     resumeSend: () => dispatch('cos-resume-send-observer', {}),
+    notFound: async (url: string) => {
+      response = { url, status: 404, ok: false, headers: { get: () => '' } };
+      await window.fetch(url, { method: 'POST' });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    },
     pagehide: () => dispatch('pagehide', {}),
     currentFetch: () => window.fetch,
     holdNextBody: () => { let release = () => {}; nextBodyGate = new Promise<void>(resolve => { release = resolve; }); return () => release(); },
@@ -131,14 +136,24 @@ describe('MAIN-world usage projection', () => {
     const h = harness();
     const old = await h.openSse();
     h.replaceFetch(true);
-    h.inject(script.replace('OBSERVER_VERSION = 2', 'OBSERVER_VERSION = 3'));
+    h.inject(script.replace('OBSERVER_VERSION = 3', 'OBSERVER_VERSION = 4'));
     expect(old.cancelled()).toBe(true);
     const current = h.currentFetch();
-    h.inject(script.replace('OBSERVER_VERSION = 2', 'OBSERVER_VERSION = 3'));
+    h.inject(script.replace('OBSERVER_VERSION = 3', 'OBSERVER_VERSION = 4'));
     expect(h.currentFetch()).toBe(current);
     await h.feed({ model_limits: [{ model_slug: 'new-model', remaining: 2 }] });
     expect(h.posts).toHaveLength(1);
     h.request();
+    expect(h.posts).toHaveLength(2);
+  });
+
+  it('reports only a 404 from the exact resume routes as a lost stream', async () => {
+    const h = harness();
+    await h.notFound('https://chatgpt.com/backend-api/f/conversation/resume?x=1');
+    await h.notFound('https://chatgpt.com/backend-api/conversation/resume');
+    expect(h.posts.map(post => post.type)).toEqual(['cos-stream-lost', 'cos-stream-lost']);
+    await h.notFound('https://chatgpt.com/backend-api/conversations/resume');
+    await h.notFound('https://example.com/backend-api/f/conversation/resume');
     expect(h.posts).toHaveLength(2);
   });
 

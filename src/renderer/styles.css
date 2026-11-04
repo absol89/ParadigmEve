@@ -1758,6 +1758,26 @@ main {
   margin-top: 10px;
 }
 
+.copilot-use-control { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.copilot-use-control .btn { min-width: 0; white-space: normal; }
+
+.copilot-auth-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+  color: var(--red);
+  border: 1px solid currentColor;
+}
+.copilot-auth-indicator .ico { width: 17px; height: 17px; }
+.copilot-auth-indicator .copilot-auth-check { display: none; }
+.copilot-auth-indicator[data-state='authorized'] { color: var(--green); }
+.copilot-auth-indicator[data-state='authorized'] .copilot-auth-check { display: block; }
+.copilot-auth-indicator[data-state='authorized'] .copilot-auth-warning { display: none; }
+
 .setup-option {
   display: flex;
   align-items: flex-start;
@@ -3320,6 +3340,11 @@ select option { background: var(--card); color: var(--ink); }
 .model-menu #chatgptModelPanel { overflow-y: auto; min-height: 0; }
 .model-menu #ollamaModelPanel { display: flex; flex-direction: column; min-height: 0; }
 .model-menu #ollamaModelPanel[hidden] { display: none; }
+.copilot-gateway-controls { display: grid; gap: 8px; padding: 9px 8px 12px; border-bottom: 1px solid var(--edge); }
+.copilot-gateway-controls[hidden] { display: none; }
+.copilot-gateway-controls p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
+.copilot-gateway-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.copilot-gateway-buttons .btn { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; }
 .model-menu .model-reload { display: flex; width: 28px; height: 28px; min-height: 28px; padding: 5px; justify-content: center; }
 #composerModelStatus { font-size: 12px; padding: 4px 10px; line-height: 1.5; }
 .power-header { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; gap: 8px; margin-bottom: 17px; }
@@ -3466,11 +3491,11 @@ select option { background: var(--card); color: var(--ink); }
 .queue-delivery { flex-shrink: 0; font-size: 11px; padding: 3px 7px; }
 .queue-delivery[aria-pressed="true"] { color: var(--text); border-color: var(--soft); }
 
-/* Provider per turn: the chat owns its history, the provider only answers. */
-.provider-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; flex: none; }
+/* Five equal columns: every provider stays visible, including Copilot at the end of the row. */
+.provider-switch { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 8px; flex: none; min-width: 0; }
 .ollama-header { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ollama-header .model-reload { grid-column: 3; }
-.provider-switch button { min-width: 0; padding: 7px 5px; white-space: nowrap; font-size: 12px; }
+.provider-switch button { min-width: 0; min-height: 36px; padding: 7px 3px; white-space: normal; overflow-wrap: anywhere; font-size: 11px; line-height: 1.2; }
 .ollama-controls-row { display: flex; align-items: center; gap: 18px; min-width: 0; flex: none; margin-bottom: 6px; }
 .composer-popover .ollama-controls-row .ollama-local-only { padding: 4px 0; white-space: nowrap; }
 .composer-popover .ollama-controls-row .ollama-context-control { display: flex; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; padding: 4px 0; margin-left: auto; white-space: nowrap; }

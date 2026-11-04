@@ -281,12 +281,19 @@ for the mechanics.
   remains evidence/fallback and normal continuation starts a fresh Thread-context chat.
 - Finishing the high-level Plan checklist means implementation complete / Ready to archive. The user
   remains the final high-level Plan signoffer; `update_plan` must not archive or manufacture signoff.
-- Microsoft Copilot C2 acceptance distinguishes ordinary-browser sign-in from the local gateway.
-  Gateway startup/model discovery may be automated, but real gateway authorization is explicit and
-  human-owned. Source after the 2026-11-04 dogfood additionally refuses first-time Copilot turns
-  with no known account before chat dispatch, while allowing expired known accounts to refresh;
-  a slow normal-browser open no longer blocks gateway model discovery.
-  Treat those fixes as source-only until a later packaged/installed candidate proves byte equality.
+- Microsoft Copilot C6 chooses **Microsoft Edge** for all Eve-owned Copilot authorization,
+  regardless of the ChatGPT/Eve Browser preference. The gateway launches installed Edge with
+  one *gateway-owned private profile*, never imports another profile's cookies/tokens, and
+  exposes only local loopback transport to Eve. Both first-run setup and the established chat
+  model picker use this same authorization owner, and nothing else opens Edge: an account the
+  gateway already holds opens no window. A successful browser launch is not a login
+  receipt: wait for the gateway login process to finish and verify authenticated health before
+  reporting ready or completing setup. A cancelled login remains retryable, and a slower model
+  discovery check must not erase its error. The chat picker exposes Edge sign-in to existing
+  installs that will never revisit onboarding. First-time unauthenticated Copilot sends retain
+  the user's draft; known expired accounts may refresh inside the gateway. Do not mistake
+  separate copilot.com browser chat content for synchronized Eve chat history.
+  Treat C6 as source-only until packaging, installed byte equality and live provider acceptance.
 
 ## Before packaging or installing
 

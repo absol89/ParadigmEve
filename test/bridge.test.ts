@@ -92,7 +92,8 @@ const {
   sweepStaleSwarm,
   noteRecoverySweepTick,
   WAKE_GRACE_MS,
-  unpair
+  unpair,
+  reconcileOrphanedRepairRow
 } = await import('../src/main/bridge.js');
 const { flushDurable, initDurableStore, readDurable, writeDurableNow, writeDurableSoon } = await import('../src/main/durable.js');
 const { noteTunnelClientConnected, resetRouteSettleForTests } = await import('../src/main/tunnel/route-settle.js');
@@ -8025,6 +8026,37 @@ describe('unattributed activity recovery', () => {
     await events(PRIME, [{ kind: 'chat_error', time: Date.now() + 2, turnId: 'unclaimed-next',
       text: 'Message delivery timed out. Please try again.', recoverable: true }]);
     expect((await maintenance())?.conversationId).toBe(PRIME);
+  });
+
+  it('keeps a chat on the silence clock after a stalled turn, not after a completed one', async () => {
+    await pair();
+    const { sessionActivityExpiresAt } = await import('../src/main/bridge.js');
+    const end = async (conversationId: string, outcome: string) => {
+      const reply = await events(conversationId, [openTurn('watched-turn')]);
+      const sessionId = reply.body.sessionId as string;
+      await events(conversationId, [{ kind: 'turn_end', time: Date.now(), turnId: 'watched-turn', outcome }]);
+      return sessionActivityExpiresAt((await getSession(sessionId))!);
+    };
+    expect(await end('aaaaaaaa-1111-4ccc-8ddd-eeeeeeeeeeee', 'stalled')).not.toBeNull();
+    expect(await end('aaaaaaaa-2222-4ccc-8ddd-eeeeeeeeeeee', 'completed')).toBeNull();
+  });
+
+  it('closes a recovery row an earlier process left open, and only that kind of row', async () => {
+    await pair();
+    const reply = await events(PRIME, [openTurn('orphan-turn')]);
+    const sessionId = reply.body.sessionId as string;
+    const row = `browser-repair:${PRIME}:orphan`;
+    const text = async () => foldProgress((await readEvents(sessionId)).filter(
+      (event): event is Extract<SessionEvent, { kind: 'progress' }> => event.kind === 'progress' && event.progressId === row))
+      .map(event => event.kind === 'progress' ? event.message.text : '');
+
+    await recordProgress(sessionId, row, 'Reloaded chat to recover an interrupted response.');
+    await reconcileOrphanedRepairRow(PRIME, sessionId);
+    expect(await text()).toEqual(['Reloaded chat to recover an interrupted response.']);
+
+    await recordProgress(sessionId, row, 'Waiting to recover an interrupted response: this chat has an unsent draft.');
+    await reconcileOrphanedRepairRow(PRIME, sessionId);
+    expect(await text()).toEqual([expect.stringContaining('Eve restarted before this recovery finished')]);
   });
 
   it('keeps a repair the browser explicitly held for the human queued without spending unclaimed offers', async () => {

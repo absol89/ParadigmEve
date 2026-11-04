@@ -138,6 +138,15 @@ held page without mutating it: a failure ChatGPT already recovered from retires 
 anything still broken waits, and no Stop, Continue or reload touches a page the human holds. A
 transport failure reported for a turn that a newer turn has already followed is ignored.
 
+Repairs live in the app process and their rows are durable, so the first observation after a restart
+closes any "Waiting to recover" or "Trying to reload" row with no repair behind it.
+
+A `/backend-api/f/conversation/resume` 404 is ChatGPT refusing to resume a stream. The page can keep
+Stop up and poll with no failure card (measured 2026-11-04, and a reload returned to the same state).
+With Stop still up and the last turn unchanged a minute later, the page reports `Resume stream
+unavailable.` and takes the ordinary `assistant-error` path. A turn that ends `stalled` stays on the
+silence clock like a `failed` one.
+
 App-owned command pages carry explicit markers, and browser repair rechecks the exact request at
 the last claim before acting. If the current tab or composer no longer matches, leave it alone;
 do not open a second copy of an active conversation or resend an uncertain message. See

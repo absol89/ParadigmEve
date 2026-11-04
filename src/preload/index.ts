@@ -203,7 +203,7 @@ const api = {
   listOpenRouterModels: () => call<{ models: Array<{ id: string; name: string; route: 'openrouter'; vision: boolean; tools: boolean; contextLength: number | null; free: boolean }>; hasKey: boolean }>('openrouter:models'),
   listCopilotModels: () => call<Array<{ id: string; name: string }>>('copilot:models'),
   copilotHealth: () => call<import('../main/copilot-client.js').CopilotHealth>('copilot:health'),
-  openCopilot: () => call<boolean>('copilot:open'),
+  peekCopilotGateway: () => call<import('../main/copilot-client.js').CopilotHealth | null>('copilot:peek'),
   providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot'; model: string } | null, traceId?: string) =>
     call<ProviderSwitchPreview>('sessions:providerPreview', { id, provider, ...(traceId ? { traceId } : {}) }),
   providerSwitchMark: (id: string, step: string, ms: number) => call<boolean>('diagnostics:providerSwitchMark', { id, step, ms }),

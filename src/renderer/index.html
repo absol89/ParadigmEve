@@ -78,6 +78,7 @@
         <g id="i-retry"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" /></g>
         <g id="i-send"><path d="m21 3-7.6 18-3.1-7.3L3 10.6Z" /><path d="M21 3 10.3 13.7" /></g>
         <g id="i-check"><path d="M5 12.5 10 17.5 19 7" /></g>
+        <g id="i-warning"><path d="M12 3 22 20H2Z" /><path d="M12 9v5M12 17.5h.01" /></g>
         <g id="i-clock"><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></g>
         <g id="i-chev"><path d="M9.5 5.5 16 12l-6.5 6.5" /></g>
         <g id="i-out"><path d="M13 5h6v6" /><path d="M19 5 11 13" /><path d="M18 14.5V19H5V6h4.5" /></g>
@@ -453,11 +454,16 @@
             <div class="lede">
               <div class="setup-ai-choice" role="group" aria-labelledby="setupAiChoiceTitle">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sparkles" /></svg>
-                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve's dedicated browser and Companion. Microsoft Copilot opens in your selected browser's normal profile so an existing Microsoft 365 sign-in can be reused; CopilotEve keeps model requests on a local gateway.</small></span>
+                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve Browser and Companion. Microsoft Copilot always signs in through a private Edge profile, regardless of the Eve Browser setting. The same gateway authorization works from setup and chat.</small></span>
                 <div class="step-actions">
                   <button class="btn" id="setupChooseChatGpt" type="button">Set up ChatGPT</button>
-                  <button class="btn btn-solid" id="setupChooseCopilot" type="button">Use Microsoft Copilot</button>
-                  <button class="btn" id="setupAuthorizeCopilot" type="button" hidden>Authorize local Copilot gateway</button>
+                  <span class="copilot-use-control">
+                    <button class="btn btn-solid" id="setupChooseCopilot" type="button">Use Microsoft Copilot in Edge</button>
+                    <span class="copilot-auth-indicator" id="setupCopilotAuthIndicator" data-state="unverified" role="status" aria-live="polite" aria-label="Copilot gateway authorization not verified" title="Copilot gateway authorization not verified">
+                      <svg class="ico copilot-auth-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check" /></svg>
+                      <svg class="ico copilot-auth-warning" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warning" /></svg>
+                    </span>
+                  </span>
                 </div>
                 <span class="chosen" id="setupAiChoiceStatus" role="status"></span>
               </div>
@@ -1238,10 +1244,17 @@
                       <button type="button" role="radio" aria-checked="false" data-provider="ollama" data-keep-menu="true">Ollama</button>
                       <button type="button" role="radio" aria-checked="false" data-provider="llamacpp" data-keep-menu="true">llama.cpp</button>
                       <button type="button" role="radio" aria-checked="false" data-provider="openrouter" data-keep-menu="true">OpenRouter</button>
-                      <button type="button" role="radio" aria-checked="false" data-provider="copilot" data-keep-menu="true">Microsoft Copilot</button>
+                      <button type="button" role="radio" aria-checked="false" data-provider="copilot" data-keep-menu="true" aria-label="Microsoft Copilot">Copilot</button>
                     </div>
                     <div id="ollamaModelPanel" hidden>
                       <div class="ollama-header"><div class="power-caption"><strong>Ollama model</strong><span id="ollamaModelStatus">Not loaded yet</span></div><button class="btn model-reload" id="refreshOllamaModels" data-keep-menu="true" type="button" title="Reload Ollama models" aria-label="Reload Ollama models"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh" /></svg></button></div>
+                      <div id="copilotGatewayControls" class="copilot-gateway-controls" hidden>
+                        <p id="copilotGatewayState" role="status">Microsoft Copilot signs in through a private Edge profile.</p>
+                        <div class="copilot-gateway-buttons">
+                          <button class="btn" id="copilotGatewayAuthorize" type="button" data-keep-menu="true">Sign in to Copilot in Edge</button>
+                          <button class="btn" id="copilotGatewayCheck" type="button" data-keep-menu="true">Check gateway sign-in</button>
+                        </div>
+                      </div>
                       <div class="ollama-controls-row">
                         <label class="ollama-local-only" title="Show only models running on this computer"><input type="checkbox" id="ollamaLocalOnly" data-keep-menu="true" /> <span>Local</span></label>
                         <label class="ollama-local-only" id="ollamaThinkRow" hidden title="Uncheck to send think: false. Check to send think: true. Before you change it, a checked box leaves the model's default unchanged. Local Ollama models only."><input type="checkbox" id="ollamaThink" data-keep-menu="true" checked /> <span>Think</span></label>

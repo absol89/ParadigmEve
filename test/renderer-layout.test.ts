@@ -649,7 +649,7 @@ describe('provider adoption in the composer', () => {
     expect(context.max).toBe('1048576');
     expect(rule('.model-menu .composer-popover')).toContain('width: min(600px, calc(100vw - 24px))');
     expect(rule('.model-menu .composer-popover')).toContain('position: fixed');
-    expect(rule('.provider-switch')).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))');
+    expect(rule('.provider-switch')).toContain('grid-template-columns: repeat(5, minmax(0, 1fr))');
     expect(rule('#ollamaModelChoices')).toContain('overflow-x: hidden');
     expect(rule('#ollamaModelChoices')).toContain('overflow-y: auto');
     const provider = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'chat-provider.ts'), 'utf8');

@@ -7619,6 +7619,65 @@ describe('a stop button that goes missing while the turn is still running', () =
     expect(await live.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({ assistantErrorKind: 'conversation-unavailable' });
   });
 
+  describe('a stream ChatGPT refused to resume', () => {
+    const lost = () => live!.window.dispatchEvent(new live!.window.MessageEvent('message', {
+      source: live!.window as unknown as Window, origin: 'https://chatgpt.com', data: { type: 'cos-stream-lost' }
+    }));
+    const reported = () => emitted(live!.sent, 'chat_error').map(entry => entry.event.text);
+    async function stuckPage() {
+      live = await harness();
+      userTurn(live.document, 'turn-lost-user', 'do the long thing');
+      startGenerating(live.document);
+      assistantTurn(live.document, 'turn-lost', []);
+      live.hook.observe();
+      await settle();
+    }
+
+    it('fails the answer only once Stop stays up and the turn stays unchanged for a minute', async () => {
+      await stuckPage();
+      lost();
+      live!.hook.observe();
+      await settle();
+      expect(reported()).toEqual([]);
+      expect(await live!.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({ assistantError: false });
+
+      live!.advance(60_001);
+      live!.hook.observe();
+      await settle();
+      expect(reported()).toEqual(['Resume stream unavailable.']);
+      expect(emitted(live!.sent, 'chat_error').at(-1)!.event.recoverable).toBe(true);
+      expect(await live!.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({
+        assistantError: true, assistantErrorKind: 'stream-interrupted'
+      });
+      live!.hook.observe();
+      await settle();
+      expect(reported()).toHaveLength(1);
+    });
+
+    it('stands down when the answer arrives through polling', async () => {
+      await stuckPage();
+      lost();
+      assistantTurn(live!.document, 'turn-lost-arrived', ['The answer landed after all.']);
+      live!.advance(60_001);
+      live!.hook.observe();
+      await settle();
+      expect(reported()).toEqual([]);
+    });
+
+    it('ignores a 404 on a page that is not generating', async () => {
+      live = await harness();
+      userTurn(live.document, 'turn-idle-user', 'hello');
+      assistantTurn(live.document, 'turn-idle', ['Done.']);
+      live.hook.observe();
+      await settle();
+      lost();
+      live.advance(60_001);
+      live.hook.observe();
+      await settle();
+      expect(reported()).toEqual([]);
+    });
+  });
+
   it('reports a stalled live turn but leaves recovery authority with the app', async () => {
     live = await harness();
     userTurn(live.document, 'turn-stalled-user', 'do the long thing');

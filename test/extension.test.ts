@@ -5277,7 +5277,8 @@ it.each([
   ['recovered on its own', { ok: true, streaming: false, assistantError: false, assistantErrorKind: null }, 'repaired'],
   ['still broken', { ok: true, streaming: false, assistantError: true, assistantErrorKind: 'stream-interrupted' }, 'held'],
   ['answering again', { ok: true, streaming: true, assistantError: false }, 'held'],
-  ['another chat', { ok: true, streaming: false, assistantError: false, conversationId: 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'held']
+  ['another chat', { ok: true, streaming: false, assistantError: false, conversationId: 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'held'],
+  ['cannot load', { ok: true, streaming: false, assistantError: false, assistantErrorKind: 'conversation-unavailable' }, 'blocked']
 ])('reads but never touches a selected tab for an interrupted response that %s', async (_label, page, outcome) => {
   const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const tab = { id: 76, active: true, url: `https://chatgpt.com/c/${conversationId}` };
@@ -5301,7 +5302,9 @@ it.each([
   expect(reported.some(url => url.includes('/browser-repair/claim'))).toBe(false);
   expect(reported).toEqual([outcome === 'repaired'
     ? '/status?repaired=selected-error&repairAction=preserved'
-    : '/status?repairFailed=selected-error&repairAction=held&why=tab-active']);
+    : outcome === 'blocked'
+      ? '/status?repaired=selected-error&repairAction=blocked&why=conversation-unavailable'
+      : '/status?repairFailed=selected-error&repairAction=held&why=tab-active']);
 });
 
 describe('exact Prime restart tab recovery', () => {

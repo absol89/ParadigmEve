@@ -7270,6 +7270,25 @@ function noteRecoveryActivity(conversationId: string): void {
   deleteBrowserRepair(conversationId, held);
 }
 
+/**
+ * Closes a recovery row an earlier app process left open.
+ *
+ * Repairs live in this process and their rows are durable, so a restart mid-hold left "Waiting to
+ * recover…" in the chat with nothing waiting (installed c5, 2026-11-04). Nothing is re-queued: the
+ * row only stops claiming work that no longer exists.
+ */
+export async function reconcileOrphanedRepairRow(conversationId: string, sessionId: string): Promise<void> {
+  if (repairsInFlight.has(conversationId)) return;
+  const prefix = `browser-repair:${conversationId}:`;
+  const rows = await readRecentEvents(sessionId, 32, { kinds: ['progress'] }).catch(() => []);
+  const last = rows.filter(row => row.kind === 'progress' && row.progressId?.startsWith(prefix)).at(-1);
+  if (last?.kind !== 'progress' || !/^(?:Waiting to recover|Trying to reload)\b/.test(last.message.text)) return;
+  await recordProgress(sessionId, last.progressId!,
+    'Eve restarted before this recovery finished, so nothing is recovering this chat now. If it still looks stuck, press Stop.',
+    { seq: last.origin ?? last.seq, time: last.time }, last.turnId ?? null);
+}
+const repairRowsReconciled = new Set<string>();
+
 /** Applies one accepted observation batch to the recovery episode, after it is durable. */
 async function noteRecoveryObservations(
   conversationId: string,
@@ -7277,6 +7296,10 @@ async function noteRecoveryObservations(
   observations: readonly ChatObservation[],
   activity: { meaningful: boolean; working: boolean; terminal: boolean; at?: number; toolStartedAt?: number; endedTurnId?: string }
 ): Promise<void> {
+  if (sessionId && !repairRowsReconciled.has(conversationId)) {
+    repairRowsReconciled.add(conversationId);
+    await reconcileOrphanedRepairRow(conversationId, sessionId);
+  }
   // A genuinely new user-authored turn is the boundary after which a prior unattributed reload
   // must not suppress this turn's own independent provider error. Reloaded/replayed history does
   // not carry authoredNow and therefore cannot erase the recovery floor by merely re-rendering.
@@ -7335,6 +7358,8 @@ async function noteRecoveryObservations(
       grantActivity(conversationId, sessionId, Math.min(Date.now(), activity.at ?? Date.now()), CHAT_SILENCE_MS, turn);
     }
   }
+  // `stalled` is the same question: nothing proved that turn finished. On 2026-11-04 a chat closed
+  // as stalled and then sat 33 minutes with nothing watching it, Stop still on screen.
   // A turn that ended *failed* is not a chat that has stopped: the model behind the dead stream
   // is usually still running, and a reload shows the answer it has meanwhile finished. So a
   // failure restarts the two-minute watch instead of spending it — the same chat-level question
@@ -7352,7 +7377,7 @@ async function noteRecoveryObservations(
     if (proTerminal) endActivity(conversationId);
     else if (lastEnd === 'unknown' && sessionId && await extendedSilenceWindowFor(conversationId, sessionId)) {
       // Loss of browser completion evidence does not change the last meaningful-work clock.
-    } else if (lastEnd === 'failed' && sessionId) grantActivity(conversationId, sessionId, Math.min(Date.now(), activity.at ?? Date.now()));
+    } else if ((lastEnd === 'failed' || lastEnd === 'stalled') && sessionId) grantActivity(conversationId, sessionId, Math.min(Date.now(), activity.at ?? Date.now()));
     else endActivity(conversationId);
   }
 
@@ -8822,7 +8847,7 @@ type RepairAction = 'reloaded' | 'reopened' | 'resumed' | 'preserved' | 'continu
  * (or an app-owned composer transaction) holding the exact page; none is a failed repair.
  */
 const REPAIR_HOLDS: Readonly<Record<string, string>> = {
-  'tab-active': 'you are viewing this chat. Eve will not reload the tab in front of you',
+  'tab-active': 'this chat is the selected tab in its browser window, so Eve will not touch it. Switch to another tab to let Eve recover it, or press Stop in this chat',
   'human-typing': 'you are typing in this chat. Eve will not reload it under you',
   'human-draft': 'this chat has an unsent draft. Eve will not reload it until the box is empty',
   'stale-draft': 'this chat\'s message box still holds text. Eve will not reload it until the box is empty',

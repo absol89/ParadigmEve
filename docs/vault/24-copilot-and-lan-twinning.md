@@ -22,19 +22,26 @@ The safe default is therefore:
 
 > discovery != authority; presence != trust; peer text == quoted knowledge.
 
-## Microsoft Copilot: current C2 execution path
+## Microsoft Copilot: current C6 execution path
 
-The visible `copilot.com` browser and the provider transport are deliberately separate.
+Copilot uses Microsoft Edge only, because Edge is the browser locked-down government and enterprise
+machines allow. Eve no longer opens `copilot.com` in the selected browser.
 
-1. `copilot.com` may open in the user's selected Chrome/Edge/Brave normal profile so an existing
-   Microsoft sign-in is visible to the human.
-2. ParadigmEve does **not** read that profile's cookies, Microsoft tokens, password store or browser
-   debugging state.
+1. Edge opens in two cases only: choosing Copilot in the chat picker, and choosing Copilot in Setup,
+   which works before any ChatGPT account exists. An account the gateway already holds opens nothing.
+2. ParadigmEve does **not** read any browser profile's cookies, Microsoft tokens, password store or
+   debugging state. Sign-in uses a gateway-owned private Edge profile.
 3. The qualified provider path is the optional CopilotEve gateway on `127.0.0.1:8000`.
 4. The bundled Windows gateway starts only after explicit Copilot selection. Automatic login is off.
-5. **Authorize local Copilot gateway** launches a separate, explicit gateway login session.
+5. The sign-in is one gateway login session, with `COPILOT_BROWSER_CHANNEL=msedge`; it settles when
+   that login finishes, not when its window opens.
 6. Eve considers Copilot onboarding complete only after the gateway reports an authenticated account
    and advertises the exact selected model.
+7. Setup has one permanent **Use Microsoft Copilot in Edge** action. Its adjacent green check means
+   the local gateway reported `authenticated: true`; the warning means authorization is not verified,
+   including when the gateway is stopped or sign-in was cancelled. Opening Configuration makes only a
+   passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
+   authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
 
 The gateway is text-only in the current development slice. Attachments remain in Eve and the send is
 refused rather than silently dropping them. Copilot uses the same durable session archive and remote
