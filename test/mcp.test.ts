@@ -326,6 +326,23 @@ beforeEach(async () => {
 // ------------------------------------------------------------------- tests
 
 describe('endpoint hardening', () => {
+  it('extends a browser-proven request over real HTTP using host provider session metadata', async () => {
+    const first = 'wfr_provider_http_anchor';
+    const next = 'wfr_provider_http_second';
+    const meta = { 'openai/session': 'provider-http-session', 'openai/subject': 'provider-http-subject' };
+    const makeCall = (requestId: string) => rawPost(endpoint.urls.core, JSON.stringify({
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call',
+      params: { name: 'read', arguments: { paths: ['/workspace/src/app.ts'] }, _meta: meta }
+    }), { 'x-request-id': `${requestId}/hop`, 'x-openai-session': meta['openai/session'],
+      'x-openai-subject': meta['openai/subject'] });
+    observeRequestCorrelation({ requestId: first, conversationId: 'conv-provider-http',
+      sessionId: '2026-11-05-http-session', messageId: 'msg-provider-http', tool: 'read', observedAt: Date.now() });
+    expect((await makeCall(first)).status).toBe(200);
+    expect((await makeCall(next)).status).toBe(200);
+    expect(requestCorrelation(next)).toMatchObject({ conversationId: 'conv-provider-http',
+      sessionId: '2026-11-05-http-session', providerSessionAnchor: first });
+  });
+
   it('waits for late exact Companion proof in work_context even when account-wide unattributed calls are allowed', async () => {
     const previous = getConfig();
     const requestId = 'wfr_work_context_late_exact';

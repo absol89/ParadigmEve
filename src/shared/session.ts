@@ -220,6 +220,8 @@ export interface ToolCallRecord {
   conversationId: string | null;
   /** Deterministic placement outcome for current, unresolved, or deliberately retired callers. */
   attributionMethod: 'request_id' | 'unattributed' | 'superseded' | 'installation_prime';
+  /** Native request independently proving a host provider-session correlation. */
+  providerSessionAnchor?: string;
   /** Exact arguments as JSON. Cut inline past the cap, with the whole text in an asset. */
   args: StoredText;
   result: StoredText;
@@ -630,6 +632,8 @@ export interface SessionSummary {
   events: number;
   userMessages: number;
   toolCalls: number;
+  /** Proven calls extended by a host provider session, not browser-native request ids. */
+  providerSessionToolCalls?: number;
   /** Start time of the newest exact attributed tool call, independent of later page noise. */
   lastToolCallAt: number | null;
   /** Observation time of the newest stable final assistant message. */

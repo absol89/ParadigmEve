@@ -768,6 +768,7 @@ async function rebuildSummaryFromHistory(
         events: rebuilt.events,
         userMessages: rebuilt.userMessages,
         toolCalls: rebuilt.toolCalls,
+        providerSessionToolCalls: rebuilt.providerSessionToolCalls ?? 0,
         lastToolCallAt: rebuilt.lastToolCallAt,
         lastAssistantFinalAt: rebuilt.lastAssistantFinalAt,
         lastTurnEndAt: rebuilt.lastTurnEndAt,
@@ -952,6 +953,7 @@ function applyToSummary(summary: SessionSummary, event: SessionEvent): void {
   if (event.kind === 'user_message') summary.userMessages += 1;
   if (event.kind === 'tool_call') {
     summary.toolCalls += 1;
+    if (event.call.providerSessionAnchor) summary.providerSessionToolCalls = (summary.providerSessionToolCalls ?? 0) + 1;
     summary.lastToolCallAt = Math.max(summary.lastToolCallAt ?? 0, event.time);
     if (event.call.endsActivity === true) {
       summary.lastFinishReportAt = Math.max(summary.lastFinishReportAt ?? 0, event.time);
@@ -1835,6 +1837,7 @@ export async function rewriteUnattributedToolCalls(
       events: 0,
       userMessages: 0,
       toolCalls: 0,
+      providerSessionToolCalls: 0,
       lastToolCallAt: null,
       lastAssistantFinalAt: null,
       lastTurnEndAt: null,

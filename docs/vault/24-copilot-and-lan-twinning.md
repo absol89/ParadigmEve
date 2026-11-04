@@ -22,7 +22,18 @@ The safe default is therefore:
 
 > discovery != authority; presence != trust; peer text == quoted knowledge.
 
-## Microsoft Copilot: current C7 development path
+## Microsoft Copilot: installed C9, C10 source in development
+
+The Windows C9 debug installer and installed `app.asar` were verified as matching
+before C10 work began. C9 contains sandbox-enabled private Edge sign-in, explicit
+gateway authorization state, and a New Chat delivery-receipt navigation fix:
+the first Copilot send should switch to the exact new local conversation instead
+of appearing to disappear while a sidebar row is created. The current Copilot
+quota limit prevents claiming a successful live reply or post-send navigation;
+the one-time acceptance test after quota reset remains a separate obligation.
+C10's provider-session attribution work affects **ChatGPT connector tool calls**,
+not Copilot's text-only tool boundary. The C7 notes below remain historical
+acceptance checkpoints, not the installed-candidate version.
 
 The Windows gateway uses a **private Microsoft Edge profile** for Microsoft sign-in; it does
 not use whichever browser profile ChatGPT's Companion owns. Edge may be standard on managed
@@ -62,7 +73,7 @@ Edge-process verification are necessary before treating the security fix as acce
 not establish compatibility with organizational policy blocking remote debugging or automation;
 any Microsoft human-verification challenge stays with the account holder.
 
-### Latest C6 installed observations versus C7 source
+### Historical C6 observations and C7 source boundaries
 
 - **Observed in C6:** following explicit gateway sign-in, the user reported CopilotEve health as
   authenticated, and the temporary private Edge login window closed. The user separately reported
@@ -77,7 +88,7 @@ any Microsoft human-verification challenge stays with the account holder.
   user text and error status persist across restart, and a managed organization permits the
   gateway's browser automation. Do not convert C6 observations or a C7 unit test into these claims.
 
-### C7 installed acceptance checklist
+### Historical C7 installed acceptance checklist
 
 Complete this **after installing C7**, recording the installer SHA-256, installed
 `resources/app.asar` SHA-256, source commit, gateway provenance/`CopilotEveGateway.exe` hash,

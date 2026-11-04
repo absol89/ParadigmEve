@@ -44,6 +44,8 @@ export interface CallEvidence {
  * recorder writes down on purpose.
  */
 export interface CallCaller {
+  /** Native request anchoring a verified host provider-session binding. */
+  providerSessionAnchor?: string;
   transportKey: string | null;
   /**
    * ChatGPT's own id for this request, from the `x-request-id` header the connector

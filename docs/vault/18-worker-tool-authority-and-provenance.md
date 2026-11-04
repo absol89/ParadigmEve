@@ -67,6 +67,25 @@ summary logs; the app's existing exact tool records can retain protected
 details under their normal policy. Audit metadata must survive restart and
 be searchable by operation, chat, session, worker and request id.
 
+### C10 provider-session extension of native proof
+
+The direct `x-request-id` ↔ Companion page-request join remains the initial
+authority. The local 2.4.7 C10 code can receive host `openai/session` and
+`openai/subject` metadata. These values must agree with any matching HTTP
+headers; the pair is hashed with the Setup tunnel profile and connector surface.
+Raw provider metadata is never written into the ownership ledger.
+
+Only a request already independently proved in the native page can teach the
+registry its metadata key. Subsequent requests using that key inherit the
+same conversation/session and retain the native request id as their anchor.
+Unknown metadata cannot select Prime or a worker; contradictory native owners
+disable the alias. Derived proof stays unreadable until its durable commit,
+cannot teach new aliases, and cannot survive without its native anchor. A
+changed proof during an effect fences delivery with a no-replay error. Never
+import an upstream correlation-entry eviction cap: Eve retains all native
+proofs beyond 50,000 requests. This is an adaptation of upstream PR #2036,
+not yet live ChatGPT worker/Plan acceptance evidence.
+
 ## Independent execution and recovery
 
 - A worker's tool request goes directly to an Eve-owned broker/executor using

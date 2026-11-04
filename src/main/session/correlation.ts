@@ -5,8 +5,9 @@
  *   - HTTP `x-request-id` on the MCP request (normalised at ingress), and
  *   - `message.metadata.request_id` on the connector request in the page model.
  *
- * Nothing else is ownership evidence. In particular, tool names, timestamps, rendered
- * connector rows, the active tab and "the only chat generating" never enter this registry.
+ * A host's conversation-scoped openai/session plus openai/subject metadata can extend
+ * one independently proven native request to subsequent MCP calls. Unknown metadata,
+ * tool names, timestamps, and foreground tabs never establish an initial owner.
  *
  * Once that exact join has been proved it is permanent. `request_id` names one ChatGPT
  * workflow, and the MCP side may keep issuing calls after the page that originally exposed the
@@ -25,6 +26,7 @@
  */
 
 import { readDurable, writeDurableNow, writeDurableSnapshotSoon } from '../durable.js';
+import { logInfo, logWarn } from '../logger.js';
 import { indexedSessions, readRecentEvents } from './store.js';
 
 export interface RequestCorrelation {
@@ -35,6 +37,11 @@ export interface RequestCorrelation {
   messageId: string;
   tool: string;
   observedAt: number;
+  /** Hashed provider metadata admitted on a native-proven request. */
+  providerSessionKeys?: string[];
+  /** Native request anchoring a provider-derived owner, if not directly page-proven. */
+  providerSessionAnchor?: string;
+  providerSessionKey?: string;
 }
 
 const CORRELATIONS_STATE = 'request-correlations';
@@ -47,9 +54,16 @@ const CORRELATIONS_STATE = 'request-correlations';
  * read the owner out of the wrapper when one is there, and let a forgotten id be proved again
  * by exact evidence or by the recorded history reconciled below.
  */
-const CORRELATIONS_STATE_VERSION = 6;
+const CORRELATIONS_STATE_VERSION = 7;
 
 const byRequest = new Map<string, RequestCorrelation>();
+const byProviderSession = new Map<string, string | null>();
+const pendingProviderSessions = new Map<string, Set<string>>();
+const uncommittedProviderRequests = new Set<string>();
+const MAX_PROVIDER_KEYS_PER_REQUEST = 16;
+const MAX_PENDING_PROVIDER_REQUESTS = 2_000;
+const PROVIDER_KEY = /^[a-f0-9]{64}$/;
+const listeners = new Set<(owner: RequestCorrelation) => void>();
 const waiters = new Map<string, Set<() => void>>();
 /**
  * Evidence grace belongs to the request, not each tool call in its workflow. All callers
@@ -63,6 +77,7 @@ const evidenceWindowStarts = new Map<string, number>();
 const MAX_EVIDENCE_WINDOWS = 2_000;
 let restored = false;
 let restoring: Promise<void> | null = null;
+let providerAdmission: Promise<unknown> = Promise.resolve();
 
 interface PersistedCorrelations {
   version: number;
@@ -78,11 +93,25 @@ function wake(requestId: string): void {
   for (const resolve of held) resolve();
 }
 
+/** Called after a request acquires an owner, including async provider-derived proof. */
+export function onRequestCorrelation(listener: (owner: RequestCorrelation) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function publish(owner: RequestCorrelation): void {
+  for (const listener of listeners) {
+    try { listener({ ...owner }); }
+    catch (error) { logWarn(`request correlation observer failed: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+}
+
 function snapshot(): PersistedCorrelations {
   return {
     version: CORRELATIONS_STATE_VERSION,
     complete: true,
-    entries: [...byRequest.values()].map((owner) => ({ ...owner }))
+    entries: [...byRequest.values()].map((owner) => ({ ...owner,
+      ...(owner.providerSessionKeys ? { providerSessionKeys: [...owner.providerSessionKeys] } : {}) }))
   };
 }
 
@@ -116,7 +145,14 @@ function validCorrelation(value: unknown): value is RequestCorrelation {
     typeof item.sessionId === 'string' && /^[0-9a-z-]{8,64}$/i.test(item.sessionId) &&
     typeof item.messageId === 'string' && item.messageId.length > 0 && item.messageId.length <= 300 &&
     typeof item.tool === 'string' && item.tool.length <= 100 &&
-    typeof item.observedAt === 'number' && Number.isFinite(item.observedAt)
+    typeof item.observedAt === 'number' && Number.isFinite(item.observedAt) &&
+    (item.providerSessionKeys === undefined || Array.isArray(item.providerSessionKeys) &&
+      item.providerSessionKeys.length <= MAX_PROVIDER_KEYS_PER_REQUEST &&
+      item.providerSessionKeys.every(key => typeof key === 'string' && PROVIDER_KEY.test(key))) &&
+    (item.providerSessionAnchor === undefined && item.providerSessionKey === undefined ||
+      typeof item.providerSessionAnchor === 'string' && item.providerSessionAnchor.length > 0 &&
+      item.providerSessionAnchor.length <= 200 && typeof item.providerSessionKey === 'string' &&
+      PROVIDER_KEY.test(item.providerSessionKey) && item.providerSessionKeys === undefined)
   );
 }
 
@@ -129,7 +165,20 @@ function validCorrelation(value: unknown): value is RequestCorrelation {
  */
 function storedOwner(raw: unknown): RequestCorrelation | null {
   if (!raw || typeof raw !== 'object') return null;
-  const value = 'value' in (raw as Record<string, unknown>) ? (raw as { value: unknown }).value : raw;
+  let value = 'value' in (raw as Record<string, unknown>) ? (raw as { value: unknown }).value : raw;
+  if (value && typeof value === 'object') {
+    const candidate = { ...value } as Partial<RequestCorrelation>;
+    // Invalid auxiliary aliases must not destroy otherwise valid native ownership.
+    // Invalid derived owners, however, must be rejected rather than promoted to native.
+    if (!candidate.providerSessionAnchor && !candidate.providerSessionKey &&
+      candidate.providerSessionKeys !== undefined &&
+      (!Array.isArray(candidate.providerSessionKeys) ||
+        candidate.providerSessionKeys.length > MAX_PROVIDER_KEYS_PER_REQUEST ||
+        !candidate.providerSessionKeys.every(key => typeof key === 'string' && PROVIDER_KEY.test(key)))) {
+      delete candidate.providerSessionKeys;
+    }
+    value = candidate;
+  }
   return validCorrelation(value) ? { ...value } : null;
 }
 
@@ -147,10 +196,18 @@ function storedOwner(raw: unknown): RequestCorrelation | null {
  */
 function merge(input: RequestCorrelation): 'stored' | 'same' | 'refused' {
   const previous = byRequest.get(input.requestId);
+  if (previous?.providerSessionAnchor && !input.providerSessionAnchor) {
+    // A later direct page proof always outranks a provider derivation.
+    byRequest.set(input.requestId, { ...input, providerSessionKeys:
+      [...new Set([...(input.providerSessionKeys ?? []), previous.providerSessionKey!])].slice(0, MAX_PROVIDER_KEYS_PER_REQUEST) });
+    evidenceWindowStarts.delete(input.requestId);
+    wake(input.requestId);
+    return 'stored';
+  }
   if (!previous) {
     byRequest.set(input.requestId, { ...input });
     evidenceWindowStarts.delete(input.requestId);
-    wake(input.requestId);
+    if (!input.providerSessionAnchor || !uncommittedProviderRequests.has(input.requestId)) wake(input.requestId);
     return 'stored';
   }
 
@@ -188,7 +245,7 @@ async function restoreRequestCorrelationsOnce(): Promise<void> {
 
   const saved = await readDurable<PersistedCorrelations>(CORRELATIONS_STATE);
   let loaded = false;
-  const complete = saved?.version === CORRELATIONS_STATE_VERSION && saved.complete === true &&
+  const complete = (saved?.version === 6 || saved?.version === CORRELATIONS_STATE_VERSION) && saved.complete === true &&
     Array.isArray(saved.entries) && saved.entries.every((raw) => storedOwner(raw) !== null);
   if (saved && saved.version >= 3 && saved.version <= CORRELATIONS_STATE_VERSION && Array.isArray(saved.entries)) {
     for (const raw of saved.entries) {
@@ -197,6 +254,7 @@ async function restoreRequestCorrelationsOnce(): Promise<void> {
       merge(owner);
       loaded = true;
     }
+    for (const owner of byRequest.values()) if (!owner.providerSessionAnchor) indexProviderOwner(owner);
   }
 
   // Version 6 is committed before the browser receives correlation confirmation. It is the
@@ -234,7 +292,7 @@ async function restoreRequestCorrelationsOnce(): Promise<void> {
     })) {
       if (event.kind !== 'tool_call') continue;
       const call = event.call;
-      if (call.attributionMethod !== 'request_id' || !call.requestId || !call.conversationId) continue;
+      if (call.attributionMethod !== 'request_id' || call.providerSessionAnchor || !call.requestId || !call.conversationId) continue;
       merge({
         requestId: call.requestId,
         conversationId: call.conversationId,
@@ -290,6 +348,11 @@ export function observeRequestCorrelations(
   const results = inputs.map((input) => {
     const previousObservedAt = byRequest.get(input.requestId)?.observedAt;
     const result = merge(input);
+    const owner = byRequest.get(input.requestId);
+    if (result !== 'refused' && owner && !owner.providerSessionAnchor) {
+      if (learnProviderKeys(owner)) changed = true;
+      indexProviderOwner(owner);
+    }
     // A same-owner observation can still advance the durable diagnostic timestamp. Persist that
     // too; a refusal changes nothing and therefore writes nothing.
     if (result === 'stored' || (result === 'same' && previousObservedAt !== undefined && input.observedAt > previousObservedAt)) {
@@ -298,6 +361,15 @@ export function observeRequestCorrelations(
     return result;
   });
   if (changed) persist();
+  const notified = new Set<string>();
+  for (const [index, input] of inputs.entries()) {
+    if (results[index] === 'refused' || notified.has(input.requestId)) continue;
+    notified.add(input.requestId);
+    const owner = byRequest.get(input.requestId);
+    if (!owner) continue;
+    if (results[index] === 'stored') publish(owner);
+    if (!owner.providerSessionAnchor) for (const key of owner.providerSessionKeys ?? []) publishProviderRequests(key);
+  }
   return results;
 }
 
@@ -305,7 +377,128 @@ export function observeRequestCorrelations(
 export function requestCorrelation(requestId: string | null | undefined): RequestCorrelation | null {
   if (!requestId) return null;
   const held = byRequest.get(requestId);
-  return held ? { ...held } : null;
+  if (held?.providerSessionAnchor) {
+    if (uncommittedProviderRequests.has(requestId)) return null;
+    const anchor = byRequest.get(held.providerSessionAnchor);
+    const indexed = byProviderSession.get(held.providerSessionKey!);
+    const owner = indexed ? byRequest.get(indexed) : null;
+    if (!anchor || anchor.providerSessionAnchor || !owner || owner.providerSessionAnchor ||
+      anchor.sessionId !== held.sessionId || anchor.conversationId !== held.conversationId ||
+      owner.sessionId !== held.sessionId || owner.conversationId !== held.conversationId ||
+      !anchor.providerSessionKeys?.includes(held.providerSessionKey!)) return null;
+  }
+  return held ? { ...held, ...(held.providerSessionKeys ? { providerSessionKeys: [...held.providerSessionKeys] } : {}) } : null;
+}
+
+/** A provider alias is useful only while it identifies exactly one native owner. */
+function indexProviderOwner(owner: RequestCorrelation): void {
+  // Eve retains every proven request indefinitely; never import upstream's
+  // 50,000-row eviction cap here, even for the provider alias index.
+  for (const key of owner.providerSessionKeys ?? []) {
+    const priorRequestId = byProviderSession.get(key);
+    if (priorRequestId === null) continue; // Permanent conflict until a fresh setup ledger.
+    const prior = priorRequestId ? byRequest.get(priorRequestId) : null;
+    if (prior && (prior.conversationId !== owner.conversationId || prior.sessionId !== owner.sessionId)) {
+      byProviderSession.set(key, null);
+      logWarn(`provider session binding refused: conflicting native owners for ${key.slice(0, 16)}`);
+    } else {
+      byProviderSession.set(key, owner.requestId);
+      if (priorRequestId === undefined) logInfo(`provider session proof bound ${key.slice(0, 16)} to native request ${owner.requestId}`);
+    }
+  }
+}
+
+function learnProviderKeys(owner: RequestCorrelation): boolean {
+  const keys = new Set(owner.providerSessionKeys ?? []);
+  const before = keys.size;
+  for (const key of pendingProviderSessions.get(owner.requestId) ?? []) {
+    if (keys.size < MAX_PROVIDER_KEYS_PER_REQUEST) keys.add(key);
+  }
+  if (keys.size === before) return false;
+  owner.providerSessionKeys = [...keys];
+  return true;
+}
+
+/**
+ * Admission is serialized across concurrent connector requests. A native request first
+ * teaches us its host metadata; later requests with the same metadata may inherit that
+ * exact owner after a durable write. Unknown metadata cannot choose any conversation.
+ */
+export function observeProviderSessionRequest(requestId: string, providerKey: string): Promise<'known' | 'unbound' | 'refused'> {
+  if (!requestId || requestId.length > 200 || !PROVIDER_KEY.test(providerKey)) return Promise.resolve('unbound');
+  const direct = byRequest.get(requestId);
+  if (direct && !direct.providerSessionAnchor && direct.providerSessionKeys?.includes(providerKey)) return Promise.resolve('known');
+  const work = providerAdmission.then(() => observeProviderSessionRequestNow(requestId, providerKey));
+  providerAdmission = work.catch(() => undefined);
+  return work;
+}
+
+async function observeProviderSessionRequestNow(requestId: string, providerKey: string): Promise<'known' | 'unbound' | 'refused'> {
+  const candidates = pendingProviderSessions.get(requestId) ?? new Set<string>();
+  const alreadyObserved = candidates.has(providerKey);
+  if (candidates.size < MAX_PROVIDER_KEYS_PER_REQUEST) candidates.add(providerKey);
+  pendingProviderSessions.delete(requestId);
+  pendingProviderSessions.set(requestId, candidates);
+  while (pendingProviderSessions.size > MAX_PENDING_PROVIDER_REQUESTS) {
+    pendingProviderSessions.delete(pendingProviderSessions.keys().next().value!);
+  }
+  const direct = byRequest.get(requestId);
+  if (direct && !direct.providerSessionAnchor) {
+    if (learnProviderKeys(direct)) {
+      indexProviderOwner(direct);
+      await commitRequestCorrelations();
+      publishProviderRequests(providerKey);
+    }
+    return 'known';
+  }
+  const anchorRequestId = byProviderSession.get(providerKey);
+  const anchor = anchorRequestId ? byRequest.get(anchorRequestId) : undefined;
+  if (!anchor || anchor.providerSessionAnchor) return anchorRequestId === null ? 'refused' : 'unbound';
+  if (direct && (direct.sessionId !== anchor.sessionId || direct.conversationId !== anchor.conversationId)) {
+    if (!alreadyObserved) logWarn(`provider session refused for ${requestId}: native request owner disagrees with anchor`);
+    return 'refused';
+  }
+  if (!direct) {
+    const { providerSessionKeys: _keys, ...proof } = anchor;
+    const derived: RequestCorrelation = { ...proof, requestId, observedAt: Date.now(),
+      providerSessionAnchor: anchor.requestId, providerSessionKey: providerKey };
+    uncommittedProviderRequests.add(requestId);
+    merge(derived);
+    const installed = byRequest.get(requestId);
+    try {
+      await commitRequestCorrelations();
+    } catch (error) {
+      if (byRequest.get(requestId) === installed) byRequest.delete(requestId);
+      persist();
+      throw error;
+    } finally {
+      uncommittedProviderRequests.delete(requestId);
+    }
+    const current = byRequest.get(requestId);
+    const latestAnchorId = byProviderSession.get(providerKey);
+    const latestAnchor = latestAnchorId ? byRequest.get(latestAnchorId) : undefined;
+    if (!latestAnchor || latestAnchor.sessionId !== anchor.sessionId || latestAnchor.conversationId !== anchor.conversationId) {
+      wake(requestId);
+      return 'refused';
+    }
+    if (current !== installed) {
+      wake(requestId);
+      return current?.sessionId === anchor.sessionId && current?.conversationId === anchor.conversationId ? 'known' : 'refused';
+    }
+    wake(requestId);
+    publish(derived);
+    logInfo(`provider session request ${requestId} attributed to ${derived.conversationId} via native request ${anchor.requestId}`);
+  }
+  return 'known';
+}
+
+function publishProviderRequests(providerKey: string): void {
+  if (!byProviderSession.get(providerKey)) return;
+  for (const [requestId, keys] of pendingProviderSessions) {
+    if (!keys.has(providerKey) || byRequest.has(requestId)) continue;
+    void observeProviderSessionRequest(requestId, providerKey).catch(error =>
+      logWarn(`provider session correlation could not commit: ${error instanceof Error ? error.message : String(error)}`));
+  }
 }
 
 /**
@@ -347,6 +540,10 @@ export async function awaitRequestCorrelation(requestId: string | null | undefin
 /** A conversation being closed cannot invalidate an already issued request. */
 export function resetCorrelationRegistryForTests(): void {
   byRequest.clear();
+  byProviderSession.clear();
+  pendingProviderSessions.clear();
+  uncommittedProviderRequests.clear();
+  providerAdmission = Promise.resolve();
   evidenceWindowStarts.clear();
   restored = false;
   restoring = null;

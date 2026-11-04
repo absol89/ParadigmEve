@@ -27,6 +27,8 @@ import { logError, logInfo, logWarn } from '../logger.js';
 import type { PluginToolSchema } from '../../shared/plugin-refresh.js';
 import { buildServer, resetToolClock, type ToolContext } from './tools.js';
 import { CORE_CONNECTOR_NAME, SURFACE_IDS, surfaceDefinition, type SurfaceId } from './surfaces.js';
+import { providerSessionKey } from './provider-session.js';
+import { observeProviderSessionRequest } from '../session/correlation.js';
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
@@ -265,6 +267,9 @@ export function forgetExposedSurface(): void {
 }
 
 export async function startMcpServer(getContext: () => ToolContext): Promise<McpEndpoint> {
+  // This install has one Setup profile. Its configured tunnel is the stable local
+  // boundary for host session metadata; surface ids separate its connector routes.
+  const providerProfileId = getConfig().tunnel.tunnelId || null;
   // A per-session token in the path is what authorises callers. It is regenerated on
   // every app start, so a URL that leaks stops working when the app restarts.
   requestSeenAt = null;
@@ -443,7 +448,23 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     // The tool dispatch reads this back to join the call to the page request that issued
     // it; see inbound.ts for why it cannot be taken from the MCP call context.
     const requestId = requestIdFromHeader(req.headers['x-request-id']);
-    if (req.method === 'POST' && declaredHeader === undefined) {
+    const dispatch = async (body?: unknown): Promise<void> => {
+      if (!selfTest && !tunnelProbe && requestId &&
+          (body as { method?: unknown } | undefined)?.method === 'tools/call') {
+        const key = providerSessionKey(route.id, providerProfileId, req.headers, body);
+        if (key) {
+          try {
+            // Identity storage crosses its durable barrier before executing a tool.
+            await observeProviderSessionRequest(requestId, key);
+          } catch (error) {
+            logWarn(`provider session proof could not commit for request ${requestId}; falling back to native request evidence only: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+      if (res.destroyed) return;
+      withInboundRequestId(requestId, () => void route.handler(req, res, body), timing, publication, !selfTest && !tunnelProbe);
+    };
+    if (req.method === 'POST') {
       void readBoundedJsonBody(req).then((parsed) => {
         if (parsed.error === 'payload_too_large') {
           jsonError(res, 413, 'payload_too_large');
@@ -453,23 +474,11 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
           jsonError(res, 400, 'invalid_json');
           return;
         }
-        withInboundRequestId(
-          requestId,
-          () => void route.handler(req, res, parsed.body),
-          timing,
-          publication,
-          !selfTest && !tunnelProbe
-        );
+        void dispatch(parsed.body);
       });
       return;
     }
-    withInboundRequestId(
-      requestId,
-      () => void route.handler(req, res),
-      timing,
-      publication,
-      !selfTest && !tunnelProbe
-    );
+    void dispatch();
   });
 
   // Reject slow or oversized bodies rather than holding sockets open indefinitely.

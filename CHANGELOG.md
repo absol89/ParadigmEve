@@ -31,6 +31,17 @@ helper deadlines and ChatGPT plugin refresh behavior.
   retaining the stricter ParadigmEve-owned tool-name contract.
 - Slow ChatGPT plugin settings hydration can remain pending for up to one minute
   without authorizing a Refresh click before exact connector/schema evidence exists.
+- CopilotEve's optional Windows gateway uses a private Microsoft Edge profile
+  with sandbox-enabled sign-in, explicit authorization state and text-only access;
+  it does not receive Eve MCP tools or share the ChatGPT tunnel credentials.
+- C8 requires an unchanged interrupted-response card for a minute before repair.
+  Installed C9 follows the first Copilot New Chat delivery receipt into its
+  new exact local session and labels Copilot provider errors correctly.
+- C10 development adapts provider-session attribution from upstream
+  Chat-on-Steroids PR #2036. Only hashed host conversation metadata anchored by
+  independent native request proof can extend later tool-call ownership.
+  Conflicts fail closed; Eve's proven request ledger keeps its no-eviction rule.
+  This source integration is not a claim that upstream 2.1.51 is released.
 
 ## [2.4.6] — Twinning model integrity and EVE-Al local-agent reliability
 

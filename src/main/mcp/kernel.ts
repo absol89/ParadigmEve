@@ -290,6 +290,7 @@ function setCallerConversation(context: CallContext, conversationId: string | nu
   context.caller.conversationId = conversationId;
   const exact = conversationId ? requestCorrelation(context.caller.requestId) : null;
   context.caller.sessionId = exact?.conversationId === conversationId ? exact.sessionId : null;
+  context.caller.providerSessionAnchor = exact?.conversationId === conversationId ? exact.providerSessionAnchor : undefined;
 }
 
 /** The only SDK handler context field this layer consumes; request identity comes from ingress ALS. */
@@ -932,6 +933,19 @@ async function dispatchTracked(
         : invokeHandler()
   );
   markTiming('handler');
+  // A native request may supersede a provider-derived owner while an async effect
+  // runs. Never deliver a result, inbox or acknowledgement to the displaced chat;
+  // the operation might already have happened, so instruct the caller not to retry.
+  if (context.caller.providerSessionAnchor) {
+    const current = requestCorrelation(requestId);
+    if (!current || current.conversationId !== context.caller.conversationId ||
+        current.sessionId !== context.caller.sessionId ||
+        current.providerSessionAnchor !== context.caller.providerSessionAnchor) {
+      logWarn(`provider session delivery fenced for request ${requestId}; caller proof changed during ${name}`);
+      return fail('CALLER_IDENTITY_CHANGED: provider session proof changed while the operation ran. ' +
+        'The result was withheld; the operation may have completed. Do not repeat it to repair attribution.');
+    }
+  }
   // Identity, once, from this call's own evidence — see callerConversation. `agents` has
   // already established its own inside the call and adopted it, and re-reading here would
   // only be able to disagree with the stronger answer it waited for.
@@ -1055,6 +1069,7 @@ async function dispatchTracked(
     conversationId: context.caller.conversationId,
     attributionSource: context.caller.attributionSource,
     sessionId: context.caller.sessionId ?? null,
+    ...(context.caller.providerSessionAnchor ? { providerSessionAnchor: context.caller.providerSessionAnchor } : {}),
     // Connector calls come from ChatGPT; an in-process loop that did not name its route stays unknown.
     contentRoute: context.caller.contentRoute ?? (context.caller.localPrincipal ? null : 'chatgpt'),
     endsActivity: isFinish && !result.isError

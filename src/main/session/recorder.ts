@@ -68,6 +68,7 @@ import {
 } from './store.js';
 import {
   awaitRequestCorrelation,
+  onRequestCorrelation,
   observeRequestCorrelations,
   requestCorrelation,
   resetCorrelationRegistryForTests,
@@ -787,6 +788,12 @@ function scheduleAttributionRepair(requestId: string): void {
   attributionRepairTimer.unref?.();
 }
 
+// Provider proof may arrive after a call was filed in the unattributed stream.
+// Reuse the same deterministic request-id repair owner as native page evidence.
+onRequestCorrelation(owner => {
+  if (owner.providerSessionAnchor) scheduleAttributionRepair(owner.requestId);
+});
+
 /**
  * Feeds the one request-correlation registry.
  *
@@ -1090,7 +1097,10 @@ export async function repairDeterministicAttribution(affected?: ReadonlySet<stri
               ...event.call,
               attribution: 'request_id',
               conversationId,
-              attributionMethod: 'request_id'
+              attributionMethod: 'request_id',
+              ...(event.call.requestId && requestCorrelation(event.call.requestId)?.providerSessionAnchor
+                ? { providerSessionAnchor: requestCorrelation(event.call.requestId)!.providerSessionAnchor }
+                : {})
             },
             ...(event.agent ? { agent: event.agent } : {}),
             ...(event.turnId ? { turnId: event.turnId } : {})
@@ -1396,6 +1406,8 @@ export interface ToolContentPart {
 }
 
 export interface ToolCallInput {
+  /** Native request anchoring provider metadata at dispatch admission. */
+  providerSessionAnchor?: string;
   tool: string;
   args: unknown;
   content: readonly ToolContentPart[];
@@ -1477,6 +1489,13 @@ export function recordToolCall(input: ToolCallInput): Promise<ToolCallRecord | n
       attribution: input.attributionSource ?? 'request_id',
       turnId: input.attributionSource ? null : live?.turnId ?? null
     };
+    if (input.providerSessionAnchor &&
+        (correlation?.providerSessionAnchor !== input.providerSessionAnchor ||
+         correlation?.conversationId !== input.conversationId ||
+         correlation?.sessionId !== target.sessionId)) {
+      logWarn(`provider-session recording refused for request ${input.requestId}: admission proof changed`);
+      return Promise.resolve(null);
+    }
     if (input.bind) bindAgentConversation(input.bind, input.conversationId);
     attributing = Promise.resolve(target);
   } else if (input.sessionId && input.agent) {
@@ -1633,6 +1652,8 @@ async function fileToolCall(input: ToolCallInput, target: Target): Promise<ToolC
           : target.conversationId && input.requestId
             ? 'request_id'
             : 'unattributed'),
+      ...(input.providerSessionAnchor && target.attribution === 'request_id'
+        ? { providerSessionAnchor: input.providerSessionAnchor } : {}),
       args: await storeText(sessionId, redactCredentialText(safeJson(redactArgs(input.tool, input.args))), MAX_TOOL_ARGS_CHARS),
       result: await storeText(sessionId, resultText, MAX_TOOL_RESULT_CHARS),
       outcome: input.outcome,
@@ -1644,6 +1665,14 @@ async function fileToolCall(input: ToolCallInput, target: Target): Promise<ToolC
       ...(input.endsActivity === true ? { endsActivity: true as const } : {})
     };
 
+    if (call.providerSessionAnchor) {
+      const latest = requestCorrelation(input.requestId);
+      if (!latest || latest.providerSessionAnchor !== call.providerSessionAnchor ||
+          latest.sessionId !== sessionId || latest.conversationId !== target.conversationId) {
+        logWarn(`provider session proof changed before recording request ${input.requestId}; result was not misfiled`);
+        return null;
+      }
+    }
     await appendEvent(sessionId, {
       time: input.startedAt,
       source: 'mcp',
