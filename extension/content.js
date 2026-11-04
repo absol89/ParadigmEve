@@ -461,6 +461,9 @@
   // ChatGPT refused to resume this page's stream; see lostStreamCurrent().
   let lostStream = null;
   const LOST_STREAM_MS = 60_000;
+  // A transient transport card is not proof that ChatGPT has stopped making progress.
+  // Only a stable card on an unchanged turn earns the background Stop-and-Continue path.
+  let currentErrorEpisode = null;
   /** The generation an error node was first seen in, so an old banner cannot fail a later turn. */
   const errorFirstSeen = new WeakMap();
   /** The last label sent for each identified ChatGPT-native tool row of this generation. */
@@ -8953,7 +8956,11 @@
    * page had recovered, so the browser kept the broken page instead of reloading it (2026-10-13).
    */
   function assistantErrorDiagnosis() {
-    if (lostStreamCurrent()) return { current: true, why: null };
+    if (lostStreamCurrent()) {
+      currentErrorEpisode = null;
+      // The rejected-resume path already waited for an unchanged turn for one minute.
+      return { current: true, why: null, ageMs: Math.max(0, Date.now() - lostStream.at) };
+    }
     let why = 'none';
     for (const error of CLF_DOM.errors()) {
       if (error.recoverable !== true) continue;
@@ -8961,9 +8968,16 @@
       const owner = localErrorGeneration(error);
       // Unknown ownership is conservative evidence that the current page is still broken.
       // Only a concrete different generation, outside the latest turn, proves an old failure.
-      if (!turnId || owner === null || owner === turnId || inLatestTurn(error.node)) return { current: true, why: null };
+      if (!turnId || owner === null || owner === turnId || inLatestTurn(error.node)) {
+        const signature = [conversationId, turnId, error.kind, error.text, lastTurnMark()].join('|');
+        if (currentErrorEpisode?.signature !== signature) {
+          currentErrorEpisode = { signature, at: Date.now() };
+        }
+        return { current: true, why: null, ageMs: Math.max(0, Date.now() - currentErrorEpisode.at) };
+      }
       why = 'older-generation';
     }
+    currentErrorEpisode = null;
     return { current: false, why };
   }
 
@@ -12479,6 +12493,8 @@
           ok: true,
           // Which recovery the visible failure admits; see assistantErrorKind().
           assistantErrorKind: assistantErrorKind(diagnosis),
+          // A newly appeared or advancing card is held before recovery may interrupt a live turn.
+          ...(assistantError ? { assistantErrorAgeMs: diagnosis.ageMs } : {}),
           // Which check set a reported error aside, so a kept broken page says why in the app log.
           ...(diagnosis.why ? { assistantErrorWhy: diagnosis.why } : {}),
           // ChatGPT's own account that a response is streaming right now, as opposed to the

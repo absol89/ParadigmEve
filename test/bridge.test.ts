@@ -8070,7 +8070,7 @@ describe('unattributed activity recovery', () => {
     const before = (await readEvents(sessionId)).reduce((seq, event) => Math.max(seq, event.seq), 0);
     let handout = await maintenance();
     expect(handout).toMatchObject({ conversationId: PRIME, reason: 'assistant-error' });
-    const holds = ['tab-active', 'human-draft', 'approval-waiting', 'voice-active'];
+    const holds = ['tab-active', 'human-draft', 'approval-waiting', 'voice-active', 'transient-card'];
     for (let pass = 0; pass < 14; pass++) {
       const held = await request('GET',
         `/status?repairFailed=${encodeURIComponent(handout!.token)}&repairAction=held&why=${holds[pass % holds.length]}`);

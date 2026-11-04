@@ -7605,10 +7605,25 @@ describe('a stop button that goes missing while the turn is still running', () =
     const turn = assistantTurn(live.document, 'turn-kind', []);
     live.hook.observe(); await settle();
     const card = (text: string) => { const node = live!.document.createElement('div'); node.setAttribute('role', 'alert'); node.textContent = text; return node; };
+    const cardAge = async () => Number((await live!.runtimeMessage({ type: 'clf-page-status' }) as { assistantErrorAgeMs?: number }).assistantErrorAgeMs);
     turn.append(card('Connection interrupted. Waiting for the complete answer'));
     live.hook.observe(); await settle();
-    // ChatGPT still shows Stop: stop and continue in place.
-    expect(await live.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({ assistantError: true, assistantErrorKind: 'stream-interrupted' });
+    // A freshly rendered card must not trigger Stop while ChatGPT may still recover itself.
+    expect(await live.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({
+      assistantError: true, assistantErrorKind: 'stream-interrupted', assistantErrorAgeMs: 0
+    });
+    live.advance(55_000);
+    live.hook.observe(); await settle();
+    expect(await cardAge()).toBeLessThan(60_000);
+    live.advance(10_000);
+    live.hook.observe(); await settle();
+    expect(await cardAge()).toBeGreaterThanOrEqual(60_000);
+    const freshAnswer = live.document.createElement('span');
+    freshAnswer.textContent = 'A new bit of the answer';
+    turn.append(freshAnswer);
+    live.hook.observe(); await settle();
+    // A changed last turn starts a fresh observation interval, even if the card remains.
+    expect(await cardAge()).toBe(0);
     stopGenerating(live.document);
     live.hook.observe(); await settle();
     // The turn already ended on the failure.
@@ -7647,8 +7662,10 @@ describe('a stop button that goes missing while the turn is still running', () =
       expect(reported()).toEqual(['Resume stream unavailable.']);
       expect(emitted(live!.sent, 'chat_error').at(-1)!.event.recoverable).toBe(true);
       expect(await live!.runtimeMessage({ type: 'clf-page-status' })).toMatchObject({
-        assistantError: true, assistantErrorKind: 'stream-interrupted'
+        assistantError: true, assistantErrorKind: 'stream-interrupted',
+        assistantErrorAgeMs: expect.any(Number)
       });
+      expect(Number((await live!.runtimeMessage({ type: 'clf-page-status' }) as { assistantErrorAgeMs?: number }).assistantErrorAgeMs)).toBeGreaterThanOrEqual(60_000);
       live!.hook.observe();
       await settle();
       expect(reported()).toHaveLength(1);

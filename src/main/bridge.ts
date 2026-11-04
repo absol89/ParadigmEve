@@ -8847,6 +8847,7 @@ type RepairAction = 'reloaded' | 'reopened' | 'resumed' | 'preserved' | 'continu
  * (or an app-owned composer transaction) holding the exact page; none is a failed repair.
  */
 const REPAIR_HOLDS: Readonly<Record<string, string>> = {
+  'transient-card': 'ChatGPT has shown an interrupted-response card for less than a minute, or the turn is still changing. Eve will check it again before stopping anything',
   'tab-active': 'this chat is the selected tab in its browser window, so Eve will not touch it. Switch to another tab to let Eve recover it, or press Stop in this chat',
   'human-typing': 'you are typing in this chat. Eve will not reload it under you',
   'human-draft': 'this chat has an unsent draft. Eve will not reload it until the box is empty',

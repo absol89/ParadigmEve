@@ -3787,6 +3787,13 @@ async function performBrowserRepairs(repairs, policy) {
           }
           if (status.assistantErrorKind === 'conversation-unavailable') { await blocked('conversation-unavailable'); continue; }
           if (status.assistantErrorKind === 'stream-interrupted') {
+            // A brief "Connection interrupted" card may clear while ChatGPT is polling or
+            // streaming. Recheck later and never Stop the answer solely on a fresh card.
+            // A resume 404 already passed this same 60-second unchanged-turn fence in content.js.
+            if (!Number.isFinite(status.assistantErrorAgeMs) || status.assistantErrorAgeMs < 60_000) {
+              await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=held&why=transient-card`);
+              continue;
+            }
             // ChatGPT still shows Stop: the app files one durable Continue for this exact turn,
             // and its delivery stops the answer first. Nothing here navigates or sends.
             await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=continued`);

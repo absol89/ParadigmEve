@@ -5406,11 +5406,23 @@ describe('interrupted-response recovery by page failure kind', () => {
     ({ ok: true, conversationId, assistantError: kind === 'stream-interrupted' || kind === 'stream-failed', streaming: kind === 'stream-interrupted', assistantErrorKind: kind, ...extra });
 
   it('continues an interrupted live answer in place: no reload, one continued receipt', async () => {
-    const { run, reload, call } = harness(page('stream-interrupted'));
+    const { run, reload, call } = harness(page('stream-interrupted', { assistantErrorAgeMs: 60_001 }));
     await run();
     expect(reload).not.toHaveBeenCalled();
     expect(reported(call).filter(url => url.includes('repairAction=continued'))).toHaveLength(1);
   });
+
+  it.each([0, 30_000, 59_999, undefined])(
+    'holds a transient or unproven interrupted card aged %s without stopping the turn',
+    async (age) => {
+      const { run, reload, call } = harness(page('stream-interrupted',
+        age === undefined ? {} : { assistantErrorAgeMs: age }));
+      await run();
+      expect(reload).not.toHaveBeenCalled();
+      expect(reported(call).some(url => url.includes('repairAction=continued'))).toBe(false);
+      expect(reported(call).some(url => url.includes('repairAction=held&why=transient-card'))).toBe(true);
+    }
+  );
 
   it('keeps the one reload for a current failure on an already-ended turn', async () => {
     const { run, reload, call } = harness(page('stream-failed'));
