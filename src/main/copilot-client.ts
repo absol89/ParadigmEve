@@ -14,6 +14,8 @@ const MAX_REPLY_BYTES = 2 * 1024 * 1024;
 export interface CopilotModel { id: string; name: string }
 export interface CopilotHealth {
   status: string;
+  /** Prevent C14 from mistakenly using an older detached gateway. */
+  gatewayBuild: string | null;
   authenticated: boolean;
   accountType: 'consumer' | 'organization' | 'unknown';
   /** Stable opaque account scope, never a token, OID or login address. */
@@ -85,6 +87,7 @@ export async function copilotHealth(fetchImpl: typeof fetch = localModelFetch): 
       : []) : [];
   return {
     status: typeof value?.status === 'string' ? value.status : 'unknown',
+    gatewayBuild: typeof value?.gateway_build === 'string' ? value.gateway_build : null,
     authenticated: value?.authenticated === true,
     accountType,
     accountFingerprint: typeof value?.account_fingerprint === 'string' && /^[a-f0-9]{64}$/.test(value.account_fingerprint)

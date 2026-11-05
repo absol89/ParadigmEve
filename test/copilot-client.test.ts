@@ -104,6 +104,7 @@ it('passes an exact Microsoft conversation and account scope, requiring an ident
 it('reports account and entitlement state without refreshing or reading browser credentials', async () => {
   const fetcher: typeof fetch = vi.fn(async () => Response.json({
     status: 'ok',
+    gateway_build: 'c14',
     service: 'copilot-eve',
     authenticated: true,
     account_fingerprint: 'a'.repeat(64),
@@ -116,6 +117,7 @@ it('reports account and entitlement state without refreshing or reading browser 
   }));
   expect(await copilotHealth(fetcher)).toEqual({
     status: 'ok',
+    gatewayBuild: 'c14',
     authenticated: true,
     accountFingerprint: 'a'.repeat(64),
     accountType: 'organization',
