@@ -69,6 +69,8 @@ export interface CallCaller {
   sessionId?: string | null;
   /** App-owned local worker identity; absent for every external MCP transport call. */
   localPrincipal?: LocalAgentExecutionPrincipal | null;
+  /** An app-issued in-process chat loop, never supplied by external MCP HTTP. */
+  appChatPrincipal?: LocalAgentExecutionPrincipal | null;
   /**
    * Chat-provider route that receives this call's result, set by the in-process model loop that
    * issued it. Absent means the call arrived over the MCP connector, whose caller is ChatGPT.

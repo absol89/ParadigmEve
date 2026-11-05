@@ -24,6 +24,11 @@ for 40 minutes with a hard stop at 55. `%eve-al` routes to the same Thread.
   says so and stops; add one under **Settings → Workspace → Folders** first.
 - Activation adds a short `# EVE-Al suite` block naming `/paradigmeve-eveal`. On ChatGPT that is all;
   the model reads `EVEAL.md` itself.
+- **C11 Copilot source under test:** the optional text-only Microsoft gateway has no native tool
+  API. Eve's JSON decision adapter offers a bounded Core tool set and uses the same
+  app-owned `/eveal-run` output root and read-only suite mount as local models.
+  A mocked tool loop passing does not establish that real Copilot will issue usable
+  tool requests or finish an EVE-Al run; verify those in a new, consented live session.
 - **Ollama and OpenRouter chats** get the same Thread activation from their opening message (it rides in
   the system prompt on every turn, so trimming long history never drops it), plus `EVEAL.md` itself,
   because a local model may have a small context or no tools. A model on this computer (Ollama local)

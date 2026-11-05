@@ -58,13 +58,30 @@ Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as it
    passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
    authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
 
-The gateway is text-only in the current development slice. It does not pass Eve tool schemas or
-execute Eve tool calls, even if Microsoft Copilot reports invoking its own Microsoft-service tools.
-This means Copilot cannot currently read `/paradigmeve-manual` or create an Eve Plan. Never substitute
+Installed C10's gateway is text-only. C11 **development source**, not yet accepted in an
+installed Copilot conversation, adds a text-protocol adapter inside Eve. Its bounded
+tool catalog comes from Eve's existing Core registrar; Copilot returns an exact JSON
+request with a permitted tool name and object arguments, and Eve validates/executes
+it using an app-issued, turn-scoped principal. The real result is sent to Copilot for
+the next decision; a prose claim, Microsoft service tool, or fabricated result is not
+an Eve receipt. Unrecognized tool names, malformed requests, lost principals and
+call/turn limits fail closed. The gateway itself gains no direct filesystem or
+plan authority, and the installed C10 still cannot read the packaged manual through
+Copilot or create a Plan through it. Never substitute
 Microsoft Planner for Eve Plans or a chat checklist for a saved Plan. Attachments remain in Eve and
 the send is refused rather than silently dropping them. Copilot uses the same durable session archive
 and remote provider-switch consent as other alternate providers, but it does not inherit ChatGPT's
 browser conversation identity or Compact & Resume authority.
+
+The in-process local-chat principal also distinguishes a newly created
+`copilot-` conversation from a ChatGPT Work parent. A Native Work research lock
+still applies to a ChatGPT-owned conversation even after its model is switched
+to Copilot; it must not be defeated by the selected provider label alone. The
+mock C11 acceptance covers real Core `read` and `update_plan` invocations, recorded
+with the exact Copilot content recipient, and refuses a first-turn `%eveal`
+completion that never successfully read the suite guide. Live Microsoft quota,
+model compliance with JSON decisions, cancellation, and a complete EVE-Al score
+remain unverified independently.
 
 The C7 gateway fork explicitly requests `chromium_sandbox=True` when launching its private Edge
 authentication window. A unit test checks the Playwright launch arguments; **the real installed

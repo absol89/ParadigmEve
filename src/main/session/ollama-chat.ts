@@ -30,7 +30,8 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
-import { copilotChat, copilotHealth, listCopilotModels } from '../copilot-client.js';
+import { copilotHealth, listCopilotModels } from '../copilot-client.js';
+import { copilotReadEvealGuide, createCopilotAgentModelRuntime } from '../copilot-agent-runtime.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import type { ToolContext } from '../mcp/kernel.js';
@@ -58,6 +59,13 @@ const SYSTEM_PROMPT_BASE =
   'messages may have been written by ChatGPT or by other models; treat them as this conversation\'s own history. ';
 
 const evealRunRoots = new Map<string, Root>();
+
+/** CopilotEve carries JSON decisions in text. Send a bounded, useful subset of
+ * the normal Core catalog; execution still uses the original Core validators. */
+const COPILOT_TOOL_NAMES = new Set([
+  'work_context', 'read', 'find', 'view_image', 'apply_patch',
+  'exec_command', 'write_stdin', 'update_plan', 'file_action', 'pins'
+]);
 
 function chatToolContext(sessionId?: string): ToolContext {
   const config = getConfig();
@@ -113,9 +121,10 @@ async function openingContext(sessionId: string, entry: InputEntry, route: Retur
   let expanded = !activated ? '' : await expandLocalOpeningContext(activated, {
     inline: true,
     fileTools: toolNames.includes('read'),
-    nativePath: route === 'ollama-local' || route === 'llamacpp-local'
+    nativePath: route === 'ollama-local' || route === 'llamacpp-local' || route === 'copilot'
   });
-  if (expanded.includes('# EVE-Al suite') && (route === 'ollama-local' || route === 'llamacpp-local')) {
+  if (toolNames.includes('read') && expanded.includes('# EVE-Al suite') &&
+      (route === 'ollama-local' || route === 'llamacpp-local' || route === 'copilot')) {
     const session = await getSession(sessionId);
     const run = session ? await ensureEvealRunDirectory(sessionId, session.startedAt) : null;
     if (run) {
@@ -296,13 +305,59 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       if (currentUser.images.length || currentUser.files.length) {
         throw new ProviderCapabilityError('Microsoft Copilot gateway text chat cannot receive Eve attachments yet. The files stay in this chat; remove them or use ChatGPT/Ollama for this turn.');
       }
-      const opening = await openingContext(sessionId, entry, 'copilot', []);
-      const messages = turns.map((turn) => ({ role: turn.role, content: turn.text })) as Array<{ role: 'user' | 'assistant'; content: string }>;
-      if (opening) {
-        const lastUser = messages.map((row) => row.role).lastIndexOf('user');
-        if (lastUser >= 0) messages[lastUser] = { role: 'user', content: opening + '\n\n' + messages[lastUser]!.content };
+      // The gateway itself has no function calling. Eve owns the tool catalog,
+      // execution principal and finite call/turn loop; Copilot only chooses a
+      // validated structured request and receives the verified result.
+      const principal = issueLocalAgentExecutionPrincipal({
+        backend: 'custom', runId: `chat:${sessionId}`, agentId: turnId
+      });
+      try {
+        let readEvealGuide = false;
+        const tools = (await localChatCoreTools({
+          getContext: () => chatToolContext(sessionId),
+          getRelativeReadRoot: () => evealRunRoots.has(sessionId) ? '/paradigmeve-eveal' : null,
+          principal,
+          sessionId,
+          conversationId: (await getSession(sessionId))?.conversationId ?? null,
+          route: 'copilot',
+          mode: 'direct'
+        })).filter(tool => COPILOT_TOOL_NAMES.has(tool.name)).map(tool =>
+          tool.name !== 'read' ? tool : {
+            ...tool,
+            invoke: async (args: unknown, toolPrincipal: typeof principal) => {
+              const result = await tool.invoke(args, toolPrincipal);
+              if (copilotReadEvealGuide(args, result)) readEvealGuide = true;
+              return result;
+            }
+          });
+        const opening = await openingContext(sessionId, entry, 'copilot', tools.map(tool => tool.name));
+        const system = await chatSystemPrompt(true, true);
+        const messages: LocalAgentMessage[] = [
+          { role: 'system', content: opening ? `${system}\n\n${opening}` : system },
+          ...turns.map(turn => ({ role: turn.role, content: turn.text } as LocalAgentMessage))
+        ];
+        const result = await runLocalAgent({
+          backend: 'custom',
+          principal,
+          endpoint: 'http://127.0.0.1:8000',
+          model: provider.model,
+          system: '',
+          task: '',
+          initialMessages: messages,
+          tools,
+          runtime: createCopilotAgentModelRuntime(),
+          signal: controller.signal,
+          allowNoTools: true
+        });
+        if (opening.includes('# EVE-Al suite') && !turns.some(turn => turn.role === 'assistant') &&
+            !readEvealGuide) {
+          throw new ProviderCapabilityError('Copilot did not successfully read EVEAL.md through Eve. EVE-Al was not started or completed; try again when tool calling is available.');
+        }
+        reply = result.final;
+        logInfo(`session ${sessionId}: Copilot used ${result.toolCalls} verified Eve tool call(s)`);
+      } finally {
+        revokeLocalAgentExecutionPrincipal(principal);
       }
-      reply = await copilotChat(provider.model, messages, controller.signal);
       if (!reply.trim()) throw new Error(provider.model + ' returned an empty reply.');
       await write('final');
       await appendEvent(sessionId, { time: Date.now(), source: 'app', kind: 'turn_end', turnId, outcome: 'completed' });

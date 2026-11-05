@@ -50,7 +50,7 @@ vi.mock('../src/main/browser.js', () => ({ openInPreferredBrowser: async () => '
 const { defaultConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
 const { initSecretsPath, setSecret, clearSecret } = await import('../src/main/secrets.js');
 const { initDurableStore, flushDurable, resetDurableForTests, writeDurableNow } = await import('../src/main/durable.js');
-const { createSession, flushSessions, getSession, initSessionStore, readAsset, readEvents, resetSessionStoreForTests,
+const { createSession, flushSessions, getSession, initSessionStore, readAsset, readEvents, readSessionPlan, resetSessionStoreForTests,
   upsertMessageEvent, writeAsset } = await import('../src/main/session/store.js');
 const { ArchiveRuntime } = await import('../src/main/archive/archive-runtime.js');
 const { registerIpc } = await import('../src/main/ipc.js');
@@ -77,6 +77,7 @@ const copilotRequests: Array<{ url: string; body: any }> = [];
 const LFM3 = 'LiquidAI/LFM3-1.7B-GGUF:Q4_K_M';
 let replyText = 'Hello from Ollama';
 let copilotReply = 'Hello from Copilot';
+let copilotReplies: string[] = [];
 let copilotAuthenticated = false;
 let copilotKnownAccount = false;
 let copilotRefreshable = false;
@@ -116,7 +117,7 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
     if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'copilot', name: 'Auto' }] });
     if (url.endsWith('/v1/chat/completions')) {
       return copilotAuthenticated || copilotRefreshable
-        ? Response.json({ choices: [{ message: { role: 'assistant', content: copilotReply } }] })
+        ? Response.json({ choices: [{ message: { role: 'assistant', content: copilotReplies.shift() ?? copilotReply } }] })
         : Response.json({ error: { message: 'sign in required' } }, { status: 401 });
     }
     return new Response('not found', { status: 404 });
@@ -236,6 +237,7 @@ beforeEach(async () => {
   routerRequests.length = 0;
   routerReply = 'Hello from OpenRouter';
   copilotReply = 'Hello from Copilot';
+  copilotReplies = [];
   copilotAuthenticated = false;
   copilotKnownAccount = false;
   copilotRefreshable = false;
@@ -964,6 +966,87 @@ it('answers an authenticated Copilot turn through the gateway and archives provi
   expect(copilotRequests.some((request) => request.url.endsWith('/health'))).toBe(true);
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/models'))).toBe(true);
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
+});
+
+it('executes a genuine Eve Core read from a mocked Copilot tool request and returns its result to Copilot', async () => {
+  copilotAuthenticated = true;
+  copilotReplies = [
+    '{"kind":"tool_calls","calls":[{"id":"read-guide","name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}',
+    '{"kind":"final","content":"I received Eve’s verified file-reading result."}'
+  ];
+  const sessionId = await sendAndFinish({
+    provider: 'copilot', model: 'copilot', text: 'Read /paradigmeve-eveal/EVEAL.md with Eve.'
+  });
+  const events = await readEvents(sessionId, { kinds: ['tool_call', 'assistant_message', 'turn_end'] });
+  const calls = events.filter(event => event.kind === 'tool_call').map(event => event.call);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ tool: 'read', contentRecipient: 'copilot', conversationId: expect.stringMatching(/^copilot-/) });
+  expect(copilotRequests.filter(request => request.url.endsWith('/v1/chat/completions'))).toHaveLength(2);
+  const prompts = copilotRequests.filter(request => request.url.endsWith('/v1/chat/completions'))
+    .map(request => JSON.stringify(request.body));
+  expect(prompts[1]).toContain('EVE VERIFIED TOOL RESULT');
+  expect(events.find(event => event.kind === 'assistant_message')).toMatchObject({
+    message: { text: 'I received Eve’s verified file-reading result.' }
+  });
+  expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+});
+
+it('starts %eveal through Copilot only after the real Eve EVEAL.md read succeeds', async () => {
+  const { initializeDefaultThreads } = await import('../src/main/pins.js');
+  await initializeDefaultThreads();
+  const base = defaultConfig();
+  await saveConfig({
+    ...base,
+    capabilities: { ...base.capabilities, read: true, browse: true, create: true, edit: true },
+    goal: { ...base.goal, enabled: false }
+  });
+  copilotAuthenticated = true;
+  copilotReplies = [
+    '{"kind":"tool_calls","calls":[{"name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}',
+    '{"kind":"final","content":"The Eve file-read result is available."}'
+  ];
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: '%eveal' });
+  const events = await readEvents(sessionId, { kinds: ['tool_call', 'turn_end'] });
+  expect(events.filter(event => event.kind === 'tool_call').map(event => event.call.tool)).toContain('read');
+  expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+  const prompts = copilotRequests.filter(request => request.url.endsWith('/v1/chat/completions'))
+    .map(request => JSON.stringify(request.body));
+  expect(prompts[0]).toContain('# This EVE-Al run output');
+  expect(prompts[0]).toContain('/eveal-run');
+  expect(prompts[1]).toContain('EVE VERIFIED TOOL RESULT');
+});
+
+it('persists a real Eve Plan when Copilot requests update_plan instead of displaying a checklist', async () => {
+  copilotAuthenticated = true;
+  copilotReplies = [
+    '{"kind":"tool_calls","calls":[{"name":"update_plan","arguments":{"plan":[{"step":"Read EVEAL.md","status":"in_progress"},{"step":"Write EVE-Al artifacts","status":"pending"}]}}]}',
+    '{"kind":"final","content":"I saved the Plan through Eve."}'
+  ];
+  const sessionId = await sendAndFinish({
+    provider: 'copilot', model: 'copilot', text: 'Create a durable Eve Plan with two steps'
+  });
+  const plan = await readSessionPlan(sessionId);
+  expect(plan).not.toBeNull();
+  expect(JSON.stringify(plan)).toContain('Read EVEAL.md');
+  expect(JSON.stringify(plan)).toContain('Write EVE-Al artifacts');
+  const events = await readEvents(sessionId, { kinds: ['tool_call', 'turn_end'] });
+  expect(events.filter(event => event.kind === 'tool_call').map(event => event.call))
+    .toEqual([expect.objectContaining({ tool: 'update_plan', contentRecipient: 'copilot' })]);
+  expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+});
+
+it('does not mark a first-turn Copilot %eveal answer complete when no Eve file tool actually ran', async () => {
+  const { initializeDefaultThreads } = await import('../src/main/pins.js');
+  await initializeDefaultThreads();
+  copilotAuthenticated = true;
+  copilotReply = 'I completed EVE-Al and saved the results.';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: '%eveal' });
+  const events = await readEvents(sessionId, { kinds: ['chat_error', 'turn_end', 'tool_call'] });
+  expect(events.filter(event => event.kind === 'tool_call')).toHaveLength(0);
+  expect(events.find(event => event.kind === 'chat_error')).toMatchObject({
+    message: { text: expect.stringContaining('did not successfully read EVEAL.md') }
+  });
+  expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'failed' });
 });
 
 it('keeps a Copilot attachment local and fails before gateway chat dispatch', async () => {

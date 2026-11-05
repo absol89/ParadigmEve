@@ -1,6 +1,8 @@
 import { offerToolInput, acknowledgeToolInput, TOOL_INPUT_HEADER, HEARTBEAT_TOOL_HEADER } from '../session/input.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { nativeDelegationBlocksTool, settleNativeDelegationHolds } from '../native-delegation.js';
+import { localAgentExecutionPrincipalIssued } from '../local-agent-runtime.js';
+import { COPILOT_CONVERSATION_PREFIX, OLLAMA_CONVERSATION_PREFIX } from '../../shared/session.js';
 import { debugReliabilityEvent } from '../reliability-debug-events.js';
 import { pluginManager } from '../plugins/manager.js';
 import { WINDOWS_COMPUTER_STATE_INPUT_METHODS } from '../../shared/windows-computer.js';
@@ -792,7 +794,21 @@ async function dispatchTracked(
   // An unproven caller is conservatively denied while any parent is locked.
   // A close made inside a turn holds the lock until that turn ends: the child may have made it.
   await settleNativeDelegationHolds();
-  const nativeEffectLocked = nativeDelegationBlocksTool(
+  // Native Work research locks protect the ChatGPT host parent's ambiguous child
+  // identity. An independent app-owned Copilot/Ollama conversation is not that
+  // parent. Exempt it only when Eve itself issued the active turn principal and
+  // that principal is bound to this exact session. Never exempt a ChatGPT UUID
+  // merely because the user switched its provider to Copilot during a lock.
+  const appChatPrincipal = context.caller.appChatPrincipal;
+  const independentlyOwnedAppChat = !!appChatPrincipal &&
+    localAgentExecutionPrincipalIssued(appChatPrincipal) &&
+    appChatPrincipal.runId === `chat:${context.caller.sessionId}` &&
+    context.caller.requestId === null &&
+    (context.caller.contentRoute === 'copilot' &&
+      context.caller.conversationId?.startsWith(COPILOT_CONVERSATION_PREFIX) ||
+     context.caller.contentRoute !== 'chatgpt' && context.caller.contentRoute !== 'copilot' &&
+      context.caller.conversationId?.startsWith(OLLAMA_CONVERSATION_PREFIX));
+  const nativeEffectLocked = !independentlyOwnedAppChat && nativeDelegationBlocksTool(
     name, args, effectful, context.caller.conversationId ?? null, context.caller.sessionId ?? null
   );
   if (nativeEffectLocked) debugReliabilityEvent('native-caller-unproven', {
@@ -823,7 +839,7 @@ async function dispatchTracked(
     // This is a second admission check after asynchronous request bookkeeping.
     // A research lock prepared while attribution or receipts were pending must
     // still veto the effect before the handler can run.
-    if (nativeDelegationBlocksTool(
+    if (!independentlyOwnedAppChat && nativeDelegationBlocksTool(
       name, args, effectful, context.caller.conversationId ?? null, context.caller.sessionId ?? null
     )) return fail(nativeLockRefusal);
     let receiptId: string | null = null;

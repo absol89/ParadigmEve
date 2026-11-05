@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { copilotReadEvealGuide, createCopilotAgentModelRuntime, parseCopilotDecision } from '../src/main/copilot-agent-runtime.js';
+import {
+  issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal,
+  runLocalAgent, type LocalAgentTool
+} from '../src/main/local-agent-runtime.js';
+
+describe('CopilotEve structured tool decisions', () => {
+  const names = new Set(['read', 'update_plan']);
+
+  it('accepts only whole-response JSON for permitted tools and object arguments', () => {
+    const decision = parseCopilotDecision('{"kind":"tool_calls","calls":[{"id":"r1","name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}', names);
+    expect(decision).toMatchObject({ type: 'tool_calls', calls: [{ id: 'r1', name: 'read' }] });
+    expect(parseCopilotDecision('Here is JSON: {"kind":"tool_calls","calls":[{"name":"read","arguments":{}}]}', names))
+      .toMatchObject({ type: 'final' });
+    expect(() => parseCopilotDecision('{"kind":"tool_calls","calls":[{"name":"exec_command","arguments":{}}]}', names))
+      .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+    expect(() => parseCopilotDecision('{"kind":"tool_calls","calls":[{"name":"read","arguments":[]},{"name":"read","arguments":{}}]}', names))
+      .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+  });
+
+  it('requires an actual successful Eve read of EVEAL.md, not a model claim or a different path', () => {
+    expect(copilotReadEvealGuide({ paths: ['/paradigmeve-eveal/EVEAL.md'] }, { content: 'suite' })).toBe(true);
+    expect(copilotReadEvealGuide({ paths: ['/paradigmeve-eveal/EVEAL.md:1-25'] }, { content: 'suite' })).toBe(true);
+    expect(copilotReadEvealGuide({ paths: ['/paradigmeve-eveal/EVEAL.md'] }, { content: 'TOOL_REJECTED', isError: true })).toBe(false);
+    expect(copilotReadEvealGuide({ paths: ['/paradigmeve-eveal/tasks/pitfalls.md'] }, { content: 'task' })).toBe(false);
+    expect(copilotReadEvealGuide({ paths: ['C:\\temp\\EVEAL.md'] }, { content: 'wrong file' })).toBe(false);
+  });
+
+  it('actually invokes a bounded Eve read, feeds the verified result to Copilot and returns the final response', async () => {
+    const seen: string[] = [];
+    const tools: LocalAgentTool[] = [{
+      name: 'read', description: 'Read an authorized file',
+      inputSchema: { type: 'object', properties: { paths: { type: 'array' } } },
+      async invoke(args) {
+        seen.push(JSON.stringify(args));
+        return { content: 'EVEAL.md contents were read from the authorized fixture', isError: false };
+      }
+    }];
+    let rounds = 0;
+    const runtime = createCopilotAgentModelRuntime(async (_model, messages) => {
+      const prompt = messages[0]?.content ?? '';
+      if (++rounds === 1) {
+        expect(prompt).toContain('Available Eve tools');
+        return '{"kind":"tool_calls","calls":[{"id":"read-1","name":"read","arguments":{"paths":["/paradigme-eveal/EVEAL.md"]}}]}';
+      }
+      expect(prompt).toContain('EVE VERIFIED TOOL RESULT');
+      expect(prompt).toContain('EVEAL.md contents were read');
+      return '{"kind":"final","content":"I read the file using Eve."}';
+    });
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:test', agentId: 'copilot-turn:test' });
+    try {
+      const result = await runLocalAgent({
+        backend: 'custom', principal, model: 'copilot', endpoint: 'http://127.0.0.1:8000',
+        system: '', task: 'Read EVEAL', tools, runtime, maxTurns: 3, maxToolCalls: 3
+      });
+      expect(result).toEqual({ final: 'I read the file using Eve.', turns: 2, toolCalls: 1 });
+      expect(seen).toHaveLength(1);
+    } finally {
+      revokeLocalAgentExecutionPrincipal(principal);
+    }
+  });
+
+  it('can create a real Plan only by invoking the returned update_plan tool', async () => {
+    let accepted = 0;
+    const tools: LocalAgentTool[] = [{
+      name: 'update_plan', description: 'Update Eve Plan',
+      inputSchema: { type: 'object' },
+      async invoke(args) {
+        expect(args).toMatchObject({ plan: [{ step: 'Read EVE-Al instructions', status: 'in_progress' }] });
+        accepted++;
+        return { content: 'Eve Plan saved with durable revision 42', isError: false };
+      }
+    }];
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:plan', agentId: 'copilot-turn:plan' });
+    let turn = 0;
+    try {
+      const runtime = createCopilotAgentModelRuntime(async () => ++turn === 1
+        ? '{"kind":"tool_calls","calls":[{"name":"update_plan","arguments":{"plan":[{"step":"Read EVE-Al instructions","status":"in_progress"}]}}]}'
+        : '{"kind":"final","content":"Eve saved the Plan."}');
+      const result = await runLocalAgent({
+        backend: 'custom', principal, model: 'copilot', endpoint: 'http://127.0.0.1:8000',
+        system: '', task: 'Make a Plan', tools, runtime
+      });
+      expect(result.toolCalls).toBe(1);
+      expect(accepted).toBe(1);
+    } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+
+  it('cannot exceed the tool budget or turn a denied tool into success', async () => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:limit', agentId: 'copilot-turn:limit' });
+    let count = 0;
+    const tools: LocalAgentTool[] = [{ name: 'read', description: '', inputSchema: { type: 'object' },
+      invoke: async () => { count++; return { content: 'TOOL_REJECTED', isError: true }; }
+    }];
+    try {
+      const runtime = createCopilotAgentModelRuntime(async () =>
+        '{"kind":"tool_calls","calls":[{"name":"read","arguments":{}}]}');
+      await expect(runLocalAgent({
+        backend: 'custom', principal, model: 'copilot', endpoint: 'http://127.0.0.1:8000',
+        system: '', task: 'Try again', tools, runtime, maxTurns: 2, maxToolCalls: 2
+      })).rejects.toThrow(/COPILOT_TOOL_PROTOCOL_REJECTED|LOCAL_AGENT_TURN_LIMIT|LOCAL_AGENT_TOOL_LIMIT/);
+      expect(count).toBe(2);
+    } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+});

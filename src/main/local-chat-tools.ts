@@ -138,7 +138,8 @@ async function waitForWorker(conversationId: string, workerId: string): Promise<
   });
 }
 
-function parentContext(sessionId: string, conversationId: string | null, contentRoute: ChatProviderRoute): CallContext {
+function parentContext(sessionId: string, conversationId: string | null, contentRoute: ChatProviderRoute,
+  appChatPrincipal: LocalAgentExecutionPrincipal): CallContext {
   return {
     startedAt: Date.now(),
     transportKey: null,
@@ -149,6 +150,7 @@ function parentContext(sessionId: string, conversationId: string | null, content
       conversationId,
       sessionId,
       localPrincipal: null,
+      appChatPrincipal,
       contentRoute
     },
     outcome: null,
@@ -196,7 +198,7 @@ export async function localChatCoreTools(input: {
         }
         const live = createRegistrar(null, input.getContext(), 'core');
         await registerSurface(live);
-        return localResult(await live.invokeNested(definition.name, args, parentContext(input.sessionId, input.conversationId, input.route)));
+        return localResult(await live.invokeNested(definition.name, args, parentContext(input.sessionId, input.conversationId, input.route, input.principal)));
       }
     }));
     if (!initial.agentTools || !input.conversationId) return skillTools;
@@ -227,7 +229,7 @@ export async function localChatCoreTools(input: {
         const spawned = await live.invokeNested('agents', {
           action: 'spawn',
           workers: [{ label, task }]
-        }, parentContext(input.sessionId, input.conversationId, input.route));
+        }, parentContext(input.sessionId, input.conversationId, input.route, input.principal));
         if (spawned.isError) return localResult(spawned);
         const structured = spawned.structuredContent as { workers?: Array<{ id?: unknown }> } | undefined;
         const workerId = structured?.workers?.[0]?.id;
@@ -266,7 +268,7 @@ export async function localChatCoreTools(input: {
       return localResult(await live.invokeNested(
         definition.name,
         normalizeHarnessReadArgs(definition.name, args),
-        parentContext(input.sessionId, input.conversationId, input.route)
+        parentContext(input.sessionId, input.conversationId, input.route, input.principal)
       ));
     }
   }));

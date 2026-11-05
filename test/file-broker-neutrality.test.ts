@@ -85,11 +85,11 @@ async function viaCore(conversationId: string): Promise<string[]> {
   return out;
 }
 
-async function viaLocalChat(backend: 'ollama' | 'openrouter', route: 'ollama-local' | 'openrouter'): Promise<{ texts: string[]; sessionId: string }> {
+async function viaLocalChat(backend: 'ollama' | 'openrouter' | 'copilot', route: 'ollama-local' | 'openrouter' | 'copilot'): Promise<{ texts: string[]; sessionId: string }> {
   resetFileProviderConsentForTests('win32-x64');
   const conversationId = `ollama-neutral-${backend}`;
   const sessionId = (await sessionForConversation(conversationId))!;
-  const principal = issueLocalAgentExecutionPrincipal({ backend: 'ollama', runId: `chat:${sessionId}`, agentId: `turn-${backend}` });
+  const principal = issueLocalAgentExecutionPrincipal({ backend: backend === 'copilot' ? 'custom' : 'ollama', runId: `chat:${sessionId}`, agentId: `turn-${backend}` });
   const tools = await localChatCoreTools({ getContext: context, principal, sessionId, conversationId, route, mode: 'direct' });
   const texts: string[] = [];
   for (const step of SCRIPT) {
@@ -101,7 +101,7 @@ async function viaLocalChat(backend: 'ollama' | 'openrouter', route: 'ollama-loc
 }
 
 describe('provider-neutral file broker', () => {
-  it('runs the same script with the same results on ChatGPT Core, local Ollama and OpenRouter, recording each route', async () => {
+  it('runs the same script with the same results on ChatGPT Core, Ollama, OpenRouter and Copilot, recording each route', async () => {
     const core = await viaCore('chatgpt-neutral');
     expect(core[0]).toContain('provider_offer: GridCraft (artcraft.gridcraft)');
     expect(core[1]).toContain('Rent\t1200');
@@ -109,7 +109,7 @@ describe('provider-neutral file broker', () => {
     expect(core[3]).toMatch(/PROVIDER_NOT_READY/);
     expect(core[4]).toContain('provider_next_step: When the user wants to watch the edit');
 
-    for (const [backend, route] of [['ollama', 'ollama-local'], ['openrouter', 'openrouter']] as const) {
+    for (const [backend, route] of [['ollama', 'ollama-local'], ['openrouter', 'openrouter'], ['copilot', 'copilot']] as const) {
       const local = await viaLocalChat(backend, route);
       expect(local.texts, backend).toEqual(core);
       await flushRecorder();

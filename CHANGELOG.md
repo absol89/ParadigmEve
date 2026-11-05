@@ -15,6 +15,12 @@ operation.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 
+- C11 development: Copilot's text-only gateway now has an Eve-owned, bounded
+  JSON decision adapter that lets the model request authorized Core tools without
+  giving the gateway direct filesystem authority. Tool results come back through
+  the app-owned local-agent loop. This source work still needs live Copilot and
+  EVE-Al acceptance; installed C10 does not contain this feature.
+
 **Development source (2026-11-03):** 2.4.7 starts the next dogfood line from the
 cumulative 2.4.6 source. It expands the app UI into ten additional major languages
 with explicit English fallback for Eve-specific copy, while hardening Goal/Loop
