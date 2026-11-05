@@ -16,6 +16,8 @@ export interface CopilotHealth {
   status: string;
   authenticated: boolean;
   accountType: 'consumer' | 'organization' | 'unknown';
+  /** Stable opaque account scope, never a token, OID or login address. */
+  accountFingerprint: string | null;
   tenant: string | null;
   licenseType: string | null;
   scenario: string | null;
@@ -85,6 +87,8 @@ export async function copilotHealth(fetchImpl: typeof fetch = localModelFetch): 
     status: typeof value?.status === 'string' ? value.status : 'unknown',
     authenticated: value?.authenticated === true,
     accountType,
+    accountFingerprint: typeof value?.account_fingerprint === 'string' && /^[a-f0-9]{64}$/.test(value.account_fingerprint)
+      ? value.account_fingerprint : null,
     tenant: typeof value?.tenant === 'string' ? value.tenant : null,
     licenseType: typeof value?.license_type === 'string' ? value.license_type : null,
     scenario: typeof value?.scenario === 'string' ? value.scenario : null,
@@ -93,19 +97,24 @@ export async function copilotHealth(fetchImpl: typeof fetch = localModelFetch): 
   };
 }
 
-export async function copilotChat(
+async function sendCopilotRequest(
   model: string,
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   signal: AbortSignal,
-  fetchImpl: typeof fetch = localModelFetch
-): Promise<string> {
+  identity: { conversationId: string | null; accountFingerprint: string } | null,
+  fetchImpl: typeof fetch
+): Promise<{ text: string; conversationId: string | null }> {
   let response: Response;
   try {
     response = await fetchImpl(COPILOT_GATEWAY + '/v1/chat/completions', {
       method: 'POST',
       redirect: 'error',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false }),
+      body: JSON.stringify({
+        model, messages, stream: false,
+        ...(identity ? { conversation_id: identity.conversationId,
+          expected_account_fingerprint: identity.accountFingerprint } : {})
+      }),
       signal
     });
   } catch (error) {
@@ -121,5 +130,34 @@ export async function copilotChat(
   }
   const text = parsed?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new Error('Copilot returned an empty reply');
-  return text;
+  const conversationId = typeof parsed?.conversation_id === 'string' ? parsed.conversation_id : null;
+  return { text, conversationId };
+}
+
+/** The C12 route requires a returned Microsoft id on every successful request. */
+export async function copilotChatWithIdentity(
+  model: string,
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  signal: AbortSignal,
+  identity: { conversationId: string | null; accountFingerprint: string },
+  fetchImpl: typeof fetch = localModelFetch
+): Promise<{ text: string; conversationId: string }> {
+  const result = await sendCopilotRequest(model, messages, signal, identity, fetchImpl);
+  if (!result.conversationId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.conversationId)) {
+    throw new Error('COPILOT_UPSTREAM_ID_MISSING: gateway response has no valid Microsoft conversation_id.');
+  }
+  if (identity.conversationId && result.conversationId.toLowerCase() !== identity.conversationId.toLowerCase()) {
+    throw new Error('COPILOT_UPSTREAM_ID_CHANGED: gateway returned a different Microsoft conversation.');
+  }
+  return { text: result.text, conversationId: result.conversationId };
+}
+
+/** Legacy direct text API retained for bounded plain-chat clients and unit tests. */
+export async function copilotChat(
+  model: string,
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  signal: AbortSignal,
+  fetchImpl: typeof fetch = localModelFetch
+): Promise<string> {
+  return (await sendCopilotRequest(model, messages, signal, null, fetchImpl)).text;
 }

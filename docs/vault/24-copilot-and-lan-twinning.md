@@ -22,7 +22,7 @@ The safe default is therefore:
 
 > discovery != authority; presence != trust; peer text == quoted knowledge.
 
-## Microsoft Copilot: installed C9, C10 source in development
+## Microsoft Copilot: installed C11, C12 source in development
 
 The Windows C9 debug installer and installed `app.asar` were verified as matching
 before C10 work began. C9 contains sandbox-enabled private Edge sign-in, explicit
@@ -58,20 +58,36 @@ Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as it
    passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
    authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
 
-Installed C10's gateway is text-only. C11 **development source**, not yet accepted in an
-installed Copilot conversation, adds a text-protocol adapter inside Eve. Its bounded
+Installed C11's gateway is text-only. C11 added a text-protocol adapter inside
+Eve. Its bounded
 tool catalog comes from Eve's existing Core registrar; Copilot returns an exact JSON
 request with a permitted tool name and object arguments, and Eve validates/executes
 it using an app-issued, turn-scoped principal. The real result is sent to Copilot for
 the next decision; a prose claim, Microsoft service tool, or fabricated result is not
 an Eve receipt. Unrecognized tool names, malformed requests, lost principals and
 call/turn limits fail closed. The gateway itself gains no direct filesystem or
-plan authority, and the installed C10 still cannot read the packaged manual through
-Copilot or create a Plan through it. Never substitute
+plan authority. The installed C11 proved six real suite reads but not a
+completed EVE-Al run or persistent Plan in the personal account. Never substitute
 Microsoft Planner for Eve Plans or a chat checklist for a saved Plan. Attachments remain in Eve and
 the send is refused rather than silently dropping them. Copilot uses the same durable session archive
 and remote provider-switch consent as other alternate providers, but it does not inherit ChatGPT's
 browser conversation identity or Compact & Resume authority.
+
+### C12: one Microsoft chat per Eve chat, including tool rounds
+
+C11 did not send the gateway's supported `conversation_id` field and dropped its
+response ID. Every tool round and later Eve follow-up therefore created another
+Microsoft Copilot chat, despite staying in one Eve session. C12 binds the actual
+upstream UUID to the Eve session and conversation ID in a strict, atomic ledger;
+it reuses that UUID for every subsequent decision and sends only new turns/tool
+results rather than reprinting the entire previous conversation. The signed-in
+Microsoft account is represented by a local hash, not raw tenant/OID/token.
+Both Eve and CopilotEve reject a mismatched account; a missing/changed ID,
+uncommitted first send or ambiguous owner requires a fresh chat, not replay.
+Already-created C11 Microsoft conversations cannot be joined reliably after
+the fact. After C12 install, run a *new* Eve Copilot chat and verify the browser
+shows exactly one new Microsoft chat after multiple tool rounds and a later
+human follow-up. Verify durable identity after an independently owned restart.
 
 The in-process local-chat principal also distinguishes a newly created
 `copilot-` conversation from a ChatGPT Work parent. A Native Work research lock

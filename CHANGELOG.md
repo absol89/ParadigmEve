@@ -15,11 +15,20 @@ operation.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 
+- C12 development: fix Copilot multi-turn identity. Each accepted gateway response
+  returns a Microsoft conversation ID, now committed to durable Eve state before
+  another tool round. Later requests reuse that exact ID instead of spawning a
+  new Copilot chat and send only new content, not duplicate transcript history.
+  A first-send uncertainty, missing/changed upstream ID, or changed account
+  fails closed rather than guessing a conversation. The companion CopilotEve
+  gateway also exposes a non-secret account fingerprint and enforces it on sends.
+  C11-created Microsoft chats cannot be retroactively merged.
 - C11 development: Copilot's text-only gateway now has an Eve-owned, bounded
   JSON decision adapter that lets the model request authorized Core tools without
   giving the gateway direct filesystem authority. Tool results come back through
   the app-owned local-agent loop. This source work still needs live Copilot and
-  EVE-Al acceptance; installed C10 does not contain this feature.
+  EVE-Al acceptance; installed C11 contains this feature and its first live
+  run proved six `read` calls but no completed evaluation artifacts.
 
 **Development source (2026-11-03):** 2.4.7 starts the next dogfood line from the
 cumulative 2.4.6 source. It expands the app UI into ten additional major languages

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { COPILOT_GATEWAY, copilotChat, copilotHealth, listCopilotModels } from '../src/main/copilot-client.js';
+import { COPILOT_GATEWAY, copilotChat, copilotChatWithIdentity, copilotHealth, listCopilotModels } from '../src/main/copilot-client.js';
 
 it('discovers only bounded Copilot gateway models on loopback and deduplicates ids', async () => {
   const seen: Array<{ url: string; init?: RequestInit }> = [];
@@ -66,11 +66,47 @@ it('surfaces a bounded gateway error rather than falling back to another provide
   )).rejects.toThrow('Copilot account needs sign-in');
 });
 
+it('passes an exact Microsoft conversation and account scope, requiring an identical returned id', async () => {
+  const microsoft = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const account = 'a'.repeat(64);
+  const bodies: any[] = [];
+  const fetcher: typeof fetch = vi.fn(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    bodies.push(body);
+    return Response.json({
+      conversation_id: microsoft,
+      choices: [{ message: { role: 'assistant', content: 'same Microsoft chat' } }]
+    });
+  });
+  const options = { conversationId: microsoft, accountFingerprint: account };
+  expect(await copilotChatWithIdentity('copilot', [{ role: 'user', content: 'Continue' }],
+    new AbortController().signal, options, fetcher)).toEqual({
+    conversationId: microsoft, text: 'same Microsoft chat'
+  });
+  expect(bodies[0]).toMatchObject({
+    conversation_id: microsoft,
+    expected_account_fingerprint: account
+  });
+  expect(JSON.stringify(bodies[0])).not.toContain('access_token');
+  const altered: typeof fetch = vi.fn(async () => Response.json({
+    conversation_id: 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+    choices: [{ message: { role: 'assistant', content: 'wrong chat' } }]
+  }));
+  await expect(copilotChatWithIdentity('copilot', [{ role: 'user', content: 'Continue' }],
+    new AbortController().signal, options, altered)).rejects.toThrow('COPILOT_UPSTREAM_ID_CHANGED');
+  const missing: typeof fetch = vi.fn(async () => Response.json({
+    choices: [{ message: { role: 'assistant', content: 'unbound reply' } }]
+  }));
+  await expect(copilotChatWithIdentity('copilot', [{ role: 'user', content: 'Continue' }],
+    new AbortController().signal, options, missing)).rejects.toThrow('COPILOT_UPSTREAM_ID_MISSING');
+});
+
 it('reports account and entitlement state without refreshing or reading browser credentials', async () => {
   const fetcher: typeof fetch = vi.fn(async () => Response.json({
     status: 'ok',
     service: 'copilot-eve',
     authenticated: true,
+    account_fingerprint: 'a'.repeat(64),
     account_type: 'organization',
     tenant: 'work-tenant',
     license_type: 'Premium',
@@ -81,6 +117,7 @@ it('reports account and entitlement state without refreshing or reading browser 
   expect(await copilotHealth(fetcher)).toEqual({
     status: 'ok',
     authenticated: true,
+    accountFingerprint: 'a'.repeat(64),
     accountType: 'organization',
     tenant: 'work-tenant',
     licenseType: 'Premium',

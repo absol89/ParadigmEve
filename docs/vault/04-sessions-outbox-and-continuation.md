@@ -44,8 +44,16 @@ chooses a different provider. See [llama.cpp LFM3 setup](../local-llamacpp-lfm3.
 
 Microsoft Copilot is a remote privacy destination even when Eve reaches it through the optional
 CopilotEve loopback gateway. The gateway binds only to 127.0.0.1:8000, advertises the models/modes
-available to its signed-in Microsoft account and receives the selected model id plus archived text
-history. Eve never receives Copilot browser cookies or access tokens. A Copilot-started session uses
+available to its signed-in Microsoft account and receives selected model turns.
+From C12, its Microsoft-side conversation ID is a separate durable binding under
+`state/copilot-conversations.json` keyed by the Eve session and an opaque hash
+of the signed-in account (tenant + OID). A first send is marked pending before
+network dispatch; a returned ID is committed before another tool request.
+Unknown results never trigger automatic replay. After the binding exists, Eve
+reuses it across tool rounds and later turns, sending only the new conversation
+delta. An account switch, changed Microsoft UUID, or missing native binding
+refuses continuation; an old C11 chat cannot be retroactively joined because
+C11 never recorded its upstream IDs. Eve never receives Copilot browser cookies or access tokens. A Copilot-started session uses
 an app-owned copilot-prefixed conversation identity until it is explicitly moved to a real ChatGPT
 conversation, so browser recovery and Compact & Resume cannot mistake it for ChatGPT.
 

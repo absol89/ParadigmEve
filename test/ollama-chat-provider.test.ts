@@ -81,6 +81,8 @@ let copilotReplies: string[] = [];
 let copilotAuthenticated = false;
 let copilotKnownAccount = false;
 let copilotRefreshable = false;
+let copilotAccountFingerprint = 'a'.repeat(64);
+let copilotNextConversation = 1;
 let visionModels = new Set<string>(['llava']);
 let pulled: string[] = [];
 let agentReplies: unknown[] = [];
@@ -109,6 +111,7 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
     copilotRequests.push({ url, body });
     if (url.endsWith('/health')) return Response.json({
       service: 'copilot-eve', status: 'ok', authenticated: copilotAuthenticated,
+      account_fingerprint: copilotAuthenticated || copilotKnownAccount ? copilotAccountFingerprint : null,
       account_type: copilotAuthenticated || copilotKnownAccount ? 'consumer' : 'unknown',
       tenant: copilotAuthenticated || copilotKnownAccount ? 'consumers' : null,
       license_type: null, scenario: null, discovery_complete: copilotAuthenticated,
@@ -116,8 +119,15 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
     });
     if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'copilot', name: 'Auto' }] });
     if (url.endsWith('/v1/chat/completions')) {
+      if (body?.expected_account_fingerprint && body.expected_account_fingerprint !== copilotAccountFingerprint) {
+        return Response.json({ error: { message: 'COPILOT_ACCOUNT_CHANGED' } }, { status: 502 });
+      }
       return copilotAuthenticated || copilotRefreshable
-        ? Response.json({ choices: [{ message: { role: 'assistant', content: copilotReplies.shift() ?? copilotReply } }] })
+        ? Response.json({
+          conversation_id: body?.conversation_id ||
+            `00000000-0000-4000-8000-${(copilotNextConversation++).toString(16).padStart(12, '0')}`,
+          choices: [{ message: { role: 'assistant', content: copilotReplies.shift() ?? copilotReply } }]
+        })
         : Response.json({ error: { message: 'sign in required' } }, { status: 401 });
     }
     return new Response('not found', { status: 404 });
@@ -241,6 +251,9 @@ beforeEach(async () => {
   copilotAuthenticated = false;
   copilotKnownAccount = false;
   copilotRefreshable = false;
+  copilotAccountFingerprint = 'a'.repeat(64);
+  copilotNextConversation = 1;
+  await writeDurableNow('copilot-conversations', { version: 1, entries: [] });
   pulled = [];
   agentReplies = [];
   replyText = 'Hello from Ollama';
@@ -989,6 +1002,62 @@ it('executes a genuine Eve Core read from a mocked Copilot tool request and retu
     message: { text: 'I received Eve’s verified file-reading result.' }
   });
   expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
+  const requests = copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'));
+  expect(requests.map(row => row.body.conversation_id)).toEqual([
+    null, '00000000-0000-4000-8000-000000000001'
+  ]);
+  expect(requests.every(row => row.body.expected_account_fingerprint === copilotAccountFingerprint)).toBe(true);
+});
+
+it('continues the same Microsoft chat on the next Eve turn without replaying prior user/assistant messages', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Copilot confirmed."}';
+  const sessionId = await sendAndFinish({
+    provider: 'copilot', model: 'copilot', text: 'UNIQUE_FIRST_MESSAGE_NOT_FOR_REPLAY'
+  });
+  const id = randomUUID();
+  expect((await send({ id, sessionId, provider: 'copilot', model: 'copilot',
+    text: 'Please continue the same Microsoft conversation.' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${id}`);
+  const requests = copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'));
+  expect(requests).toHaveLength(2);
+  expect(requests.map(row => row.body.conversation_id)).toEqual([
+    null, '00000000-0000-4000-8000-000000000001'
+  ]);
+  expect(JSON.stringify(requests[1]!.body)).not.toContain('UNIQUE_FIRST_MESSAGE_NOT_FOR_REPLAY');
+  expect(JSON.stringify(requests[1]!.body)).toContain('Please continue the same Microsoft conversation.');
+});
+
+it('refuses to reuse a Copilot session when the gateway account changed, before sending its next chat', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"From the first account."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'First account' });
+  copilotAccountFingerprint = 'b'.repeat(64);
+  const id = randomUUID();
+  expect((await send({ id, sessionId, provider: 'copilot', model: 'copilot',
+    text: 'Do not send to the new Microsoft account.' })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${id}`);
+  expect(events.find(event => event.kind === 'chat_error')).toMatchObject({
+    message: { text: expect.stringContaining('COPILOT_ACCOUNT_OR_SESSION_CHANGED') }
+  });
+  expect(copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'))).toHaveLength(1);
+});
+
+it('does not silently create another Microsoft chat when an earlier Eve/C11 Copilot answer has no saved upstream ID', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"First Copilot answer."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'A first answer' });
+  // Models an existing C11 chat: its archived assistant text survived, but its
+  // Microsoft conversation id was never retained in Eve's durable state.
+  await writeDurableNow('copilot-conversations', { version: 1, entries: [] });
+  const id = randomUUID();
+  expect((await send({ id, sessionId, provider: 'copilot', model: 'copilot',
+    text: 'Continue my existing C11 Microsoft chat' })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${id}`);
+  expect(events.find(event => event.kind === 'chat_error')).toMatchObject({
+    message: { text: expect.stringContaining('COPILOT_LEGACY_THREAD_ID_LOST') }
+  });
+  expect(copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'))).toHaveLength(1);
 });
 
 it('starts %eveal through Copilot only after the real Eve EVEAL.md read succeeds', async () => {

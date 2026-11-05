@@ -8,6 +8,43 @@ import {
 describe('CopilotEve structured tool decisions', () => {
   const names = new Set(['read', 'update_plan']);
 
+  it('reuses one Microsoft conversation across tool rounds and sends only new transcript content', async () => {
+    const microsoftId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const sent: Array<{ id: string | null; prompt: string }> = [];
+    const commits: Array<[string | null, string]> = [];
+    let turn = 0;
+    const runtime = createCopilotAgentModelRuntime(undefined, {
+      conversationId: null, accountFingerprint: 'a'.repeat(64),
+      async send(_model, messages, _signal, identity) {
+        sent.push({ id: identity.conversationId, prompt: messages[0]!.content });
+        return {
+          conversationId: microsoftId,
+          text: ++turn === 1
+            ? '{"kind":"tool_calls","calls":[{"name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}'
+            : '{"kind":"final","content":"Done."}'
+        };
+      },
+      async commit(requestedId, returnedId) { commits.push([requestedId, returnedId]); }
+    });
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:identity', agentId: 'turn:identity' });
+    try {
+      const result = await runLocalAgent({
+        backend: 'custom', principal, model: 'copilot', endpoint: 'http://127.0.0.1:8000',
+        system: '', task: 'FIRST_ONLY_DISTINCT_TASK_MARKER',
+        tools: [{ name: 'read', description: 'Read', inputSchema: { type: 'object' },
+          invoke: async () => ({ content: 'VERIFIED_FROM_EVE_ONLY', isError: false }) }],
+        runtime
+      });
+      expect(result.toolCalls).toBe(1);
+      expect(sent.map(row => row.id)).toEqual([null, microsoftId]);
+      expect(commits).toEqual([[null, microsoftId], [microsoftId, microsoftId]]);
+      expect(sent[0]!.prompt).toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
+      expect(sent[1]!.prompt).not.toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
+      expect(sent[1]!.prompt).toContain('VERIFIED_FROM_EVE_ONLY');
+      expect(sent[1]!.prompt).toContain('Available Eve tools');
+    } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+
   it('accepts only whole-response JSON for permitted tools and object arguments', () => {
     const decision = parseCopilotDecision('{"kind":"tool_calls","calls":[{"id":"r1","name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}', names);
     expect(decision).toMatchObject({ type: 'tool_calls', calls: [{ id: 'r1', name: 'read' }] });

@@ -30,8 +30,9 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
-import { copilotHealth, listCopilotModels } from '../copilot-client.js';
+import { copilotChatWithIdentity, copilotHealth, listCopilotModels } from '../copilot-client.js';
 import { copilotReadEvealGuide, createCopilotAgentModelRuntime } from '../copilot-agent-runtime.js';
+import { beginCopilotConversation, bindCopilotConversation } from '../copilot-conversations.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import type { ToolContext } from '../mcp/kernel.js';
@@ -299,12 +300,20 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       if (!models.some((row) => row.id === provider.model)) {
         throw new ProviderCapabilityError('This Microsoft Copilot model is not available from the local gateway. Open Copilot, refresh the model list, and choose one of the advertised models.');
       }
+      if (!health.accountFingerprint) {
+        throw new ProviderCapabilityError('COPILOT_IDENTITY_UNVERIFIED: the gateway did not prove which Microsoft account owns this chat. Update the Copilot gateway before continuing.');
+      }
       const turns = await archivedTurns(sessionId);
       const currentUser = [...turns].reverse().find((turn) => turn.role === 'user');
       if (!currentUser) throw new ProviderCapabilityError('This Copilot chat has no user message to answer.');
       if (currentUser.images.length || currentUser.files.length) {
         throw new ProviderCapabilityError('Microsoft Copilot gateway text chat cannot receive Eve attachments yet. The files stay in this chat; remove them or use ChatGPT/Ollama for this turn.');
       }
+      const eveConversationId = (await getSession(sessionId))?.conversationId;
+      if (!eveConversationId) throw new ProviderCapabilityError('This Copilot chat has no durable Eve conversation identity.');
+      // Existing C11 chats cannot be joined safely: those builds discarded every
+      // Microsoft id. Never claim that a fresh upstream chat continues an old one.
+      const legacyCopilotTurn = turns.some(turn => turn.role === 'assistant' && turn.route === 'copilot');
       // The gateway itself has no function calling. Eve owns the tool catalog,
       // execution principal and finite call/turn loop; Copilot only chooses a
       // validated structured request and receives the verified result.
@@ -332,9 +341,22 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           });
         const opening = await openingContext(sessionId, entry, 'copilot', tools.map(tool => tool.name));
         const system = await chatSystemPrompt(true, true);
+        // Stage the first provider send as late as possible: local tool catalog
+        // and prompt construction must succeed before the uncertain-send barrier.
+        const upstreamId = await beginCopilotConversation(
+          sessionId, eveConversationId, health.accountFingerprint, !legacyCopilotTurn
+        ).catch(error => { throw new ProviderCapabilityError((error as Error).message); });
+        // Once Microsoft owns the thread, do not re-send every previously
+        // delivered user/assistant message. Include the newest user and only
+        // intervening turns Microsoft has not yet seen after provider switches.
+        // The newest user row belongs to this turn. An earlier Copilot *user*
+        // row may already have reached Microsoft even if its answer failed, so
+        // never replay it just because no assistant response was archived.
+        const lastPreviouslySentToCopilot = turns.slice(0, -1).findLastIndex(turn => turn.route === 'copilot');
+        const toSend = upstreamId ? turns.slice(lastPreviouslySentToCopilot + 1) : turns;
         const messages: LocalAgentMessage[] = [
           { role: 'system', content: opening ? `${system}\n\n${opening}` : system },
-          ...turns.map(turn => ({ role: turn.role, content: turn.text } as LocalAgentMessage))
+          ...toSend.map(turn => ({ role: turn.role, content: turn.text } as LocalAgentMessage))
         ];
         const result = await runLocalAgent({
           backend: 'custom',
@@ -345,7 +367,13 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           task: '',
           initialMessages: messages,
           tools,
-          runtime: createCopilotAgentModelRuntime(),
+          runtime: createCopilotAgentModelRuntime(undefined, {
+            conversationId: upstreamId,
+            accountFingerprint: health.accountFingerprint,
+            send: copilotChatWithIdentity,
+            commit: (requested, returned) =>
+              bindCopilotConversation(sessionId, eveConversationId, health.accountFingerprint!, requested, returned)
+          }),
           signal: controller.signal,
           allowNoTools: true
         });
