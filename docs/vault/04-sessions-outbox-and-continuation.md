@@ -57,6 +57,18 @@ C11 never recorded its upstream IDs. Eve never receives Copilot browser cookies 
 an app-owned copilot-prefixed conversation identity until it is explicitly moved to a real ChatGPT
 conversation, so browser recovery and Compact & Resume cannot mistake it for ChatGPT.
 
+The Copilot gateway is text-only, so the app sends the authorized tool catalog
+with bounded argument schemas in its message. Copilot returns strict JSON
+**only to request tools** (at most eight calls in a decision); Eve validates
+and executes them through Core, then sends back verified tool results. A
+normal final answer is natural prose, not a JSON envelope; legacy
+`{"kind":"final","content":"..."}` responses remain accepted. Invalid or
+oversized tool-call JSON must fail visibly without executing calls or
+presenting that protocol object as a successful user answer. The app sends
+only new transcript content to the same bound Microsoft conversation across
+tool rounds and later user turns; schemas and safety rules remain available
+on each request.
+
 Choosing Copilot in Setup opens copilot.com in the saved browser family's normal profile, without
 creating an Eve-owned Edge/Chrome profile. This makes an existing Outlook/Microsoft 365 browser login
 visible to the user and is also the future native-browser execution surface. It does not currently

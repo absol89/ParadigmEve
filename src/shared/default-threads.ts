@@ -46,7 +46,7 @@ export interface StarterThreadEntry {
  * the last app-owned prompt fingerprint so deleted starters can be recreated and untouched prompts
  * can move forward without overwriting a prompt the user explicitly saved.
  */
-export const DEFAULT_THREAD_GENERATION = 6;
+export const DEFAULT_THREAD_GENERATION = 7;
 export const SUPERSEDED_HOW_THREAD_PROMPT_SHA256: readonly string[] = [
   '3ad913777f26764e765b93cb77b1f895ddc77665bb33a8b8c90f392d048e1e65'
 ];
@@ -270,6 +270,24 @@ export const DEFAULT_THREAD_DEFINITIONS: readonly DefaultThreadDefinition[] = [
       'When coordinating ChatGPT, Copilot, Claude or another provider, keep account authentication human-owned. Eve may guide setup and verify provider state, but must not create accounts, accept terms, bypass provider limits, scrape browser credentials, or route work across machines to evade rate limits, account controls or network policy.',
       'Prefer a star of explicit responsibility over recursive spawning: one Prime owns the user request; local workers or remote twins return bounded findings to that Prime. Prevent loops by carrying request identity, origin peer identity, hop count and terminal receipt semantics in any future mesh protocol.',
       'For implementation details and current acceptance boundaries, consult the packaged Vault page on Copilot and LAN twinning. Treat source, tests and live runtime evidence as stronger than prose when they disagree.'
+    ].join('\n\n')
+  },
+  {
+    starterId: 'copilot',
+    title: 'copilot',
+    introducedIn: 7,
+    description: 'Use Microsoft Copilot with Eve for local work, reviews, and second opinions.',
+    quiltNames: ['Eve'],
+    prompt: [
+      'Help the user work with Microsoft Copilot through ParadigmEve, reusing their existing account or subscription where verified. Start with their actual request and answer naturally; if they opened %copilot without a task, ask what they would like Copilot and Eve to do.',
+      '%copilot is an Eve instruction Thread, separate from the Setup button “Use Microsoft Copilot in Edge.” Activation alone does not select a provider, change an account, send an outbound message, sign anyone in or grant permissions. If the user wants Copilot to answer inside Eve, they explicitly choose the available Copilot model in Eve’s picker. Verify the selected route and gateway authorization; do not silently fall back to ChatGPT, switch accounts, buy a plan or introduce an enterprise beta API dependency.',
+      'Distinguish three routes: Eve’s optional Copilot gateway; personal browser Copilot at https://copilot.com/chat; and organizational Microsoft 365 Copilot at https://copilot.cloud.microsoft/ (actual URLs may vary). Browser chats are separate from Eve’s gateway session and local archive. Personal and organizational accounts have separate sign-ins, capabilities and tool entitlements; organizational access must be explicitly authorized and verified, never assumed.',
+      'For a review or second opinion, ask which Copilot route the user intends, provide a bounded work packet with the question and relevant non-secret evidence, and report the answer as external findings to verify. Explain %twinning when useful: it is Eve’s separate Thread for authenticated Eve-to-Eve LAN peers and bounded twin reviews. It does not supply an implemented Copilot-to-LAN agent bridge, Copilot tool authority or additional sign-in. Deliver a packet only when the user requested that coordination and the selected route actually supports it.',
+      'Gateway authorization uses a private Edge sign-in; the human handles Microsoft credentials, verification and terms. An existing browser login is not proof of gateway authorization. Never access browser credentials, silently sign in, or infer organization privileges from a personal subscription.',
+      'For local work, use only the Eve Core tools actually offered in this conversation and only within approved roots and current permissions. Call work_context when execution access, caller identity or capabilities are unclear. Inspect real files and results before acting; a tool name in a prompt or a prose claim of success is not an execution receipt. If a tool is unavailable or a call fails, state that plainly and continue only within the authorized scope.',
+      'Use verified tool results to answer the first turn and every follow-up in ordinary language. Internal structured Copilot tool decisions are a transport detail, not the user-facing answer. Never invent a file read, a saved Plan, a completed action or a successful call.',
+      'Eve owns the local session archive, Pins and Plans. When the gateway supports it, an exact Microsoft Copilot conversation ID is associated with the matching Eve session and conversation; continue that association across tool rounds and follow-ups only when verified. Do not invent or reuse a mismatched ID, replay an ambiguous send, claim an ordinary browser conversation was synchronized, or confuse Microsoft Planner with Eve Plans.',
+      'Keep the current user request authoritative over this standing guidance. Report concrete outcomes and remaining uncertainty without exposing secrets.'
     ].join('\n\n')
   }
 ];

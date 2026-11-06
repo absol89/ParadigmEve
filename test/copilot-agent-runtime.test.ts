@@ -54,6 +54,41 @@ describe('CopilotEve structured tool decisions', () => {
       .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
     expect(() => parseCopilotDecision('{"kind":"tool_calls","calls":[{"name":"read","arguments":[]},{"name":"read","arguments":{}}]}', names))
       .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+    const nineCalls = JSON.stringify({ kind: 'tool_calls', calls: Array.from({ length: 9 }, () => ({
+      name: 'read', arguments: { paths: ['/paradigmeve-manual'] }
+    })) });
+    expect(() => parseCopilotDecision(nineCalls, names)).toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+    expect(() => parseCopilotDecision('{"kind":"tool_calls","calls":[{"name":"read","arguments":{"paths":["x"]}}],}', names))
+      .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+    expect(() => parseCopilotDecision('{"kind":"final","content":""}', names))
+      .toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+    expect(parseCopilotDecision('{"kind":"final","content":"A natural answer."}', names))
+      .toEqual({ type: 'final', content: 'A natural answer.' });
+    expect(parseCopilotDecision('I located the manual in Eve.', names))
+      .toEqual({ type: 'final', content: 'I located the manual in Eve.' });
+  });
+
+  it('asks for natural first-turn replies, preserves exact tool schemas, and trims verbose descriptions', async () => {
+    let prompt = '';
+    const runtime = createCopilotAgentModelRuntime(async (_model, messages) => {
+      prompt = messages[0]?.content ?? '';
+      return 'The file is in the approved installers folder.';
+    });
+    const result = await runtime.complete({
+      endpoint: 'http://127.0.0.1:8000', model: 'copilot',
+      messages: [{ role: 'system', content: 'Follow the user.' }, { role: 'user', content: 'Where is the file?' }],
+      tools: [{
+        name: 'read', description: 'Verbose intro ' + 'extra detail '.repeat(120),
+        inputSchema: { type: 'object', properties: { paths: { type: 'array', description: 'Allowed paths are exact.' } } }
+      }]
+    });
+    expect(result).toEqual({ type: 'final', content: 'The file is in the approved installers folder.' });
+    expect(prompt).toContain('Where is the file?');
+    expect(prompt).toContain('answer normally as helpful prose, not JSON');
+    expect(prompt).toContain('Request at most 8 calls');
+    expect(prompt).toContain('Allowed paths are exact.');
+    expect(prompt).not.toContain('Reply with ONE JSON object');
+    expect(prompt).not.toContain('extra detail '.repeat(120));
   });
 
   it('requires an actual successful Eve read of EVEAL.md, not a model claim or a different path', () => {
@@ -83,7 +118,7 @@ describe('CopilotEve structured tool decisions', () => {
       }
       expect(prompt).toContain('EVE VERIFIED TOOL RESULT');
       expect(prompt).toContain('EVEAL.md contents were read');
-      return '{"kind":"final","content":"I read the file using Eve."}';
+      return 'I read the file using Eve.';
     });
     const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:test', agentId: 'copilot-turn:test' });
     try {
@@ -96,6 +131,23 @@ describe('CopilotEve structured tool decisions', () => {
     } finally {
       revokeLocalAgentExecutionPrincipal(principal);
     }
+  });
+
+  it('does not execute any tool or show raw JSON when a first turn asks for nine tools in one batch', async () => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:oversize', agentId: 'turn:oversize' });
+    let actualCalls = 0;
+    const runtime = createCopilotAgentModelRuntime(async () => JSON.stringify({
+      kind: 'tool_calls', calls: Array.from({ length: 9 }, () => ({ name: 'read', arguments: { paths: ['/paradigmeve-manual'] } }))
+    }));
+    try {
+      await expect(runLocalAgent({
+        backend: 'custom', principal, endpoint: 'http://127.0.0.1:8000', model: 'copilot',
+        system: '', task: 'Use every Core tool', runtime,
+        tools: [{ name: 'read', description: 'Read', inputSchema: { type: 'object' },
+          invoke: async () => { actualCalls++; return { content: 'read' }; } }]
+      })).rejects.toThrow('COPILOT_TOOL_PROTOCOL_REJECTED');
+      expect(actualCalls).toBe(0);
+    } finally { revokeLocalAgentExecutionPrincipal(principal); }
   });
 
   it('can create a real Plan only by invoking the returned update_plan tool', async () => {

@@ -22,18 +22,61 @@ The safe default is therefore:
 
 > discovery != authority; presence != trust; peer text == quoted knowledge.
 
-## Microsoft Copilot: installed C11, C12 source in development
+## Microsoft Copilot in Eve: user workflow and current evidence
 
-The Windows C9 debug installer and installed `app.asar` were verified as matching
-before C10 work began. C9 contains sandbox-enabled private Edge sign-in, explicit
-gateway authorization state, and a New Chat delivery-receipt navigation fix:
-the first Copilot send should switch to the exact new local conversation instead
-of appearing to disappear while a sidebar row is created. The current Copilot
-quota limit prevents claiming a successful live reply or post-send navigation;
-the one-time acceptance test after quota reset remains a separate obligation.
-C10's provider-session attribution work affects **ChatGPT connector tool calls**,
-not Copilot's text-only tool boundary. The C7 notes below remain historical
-acceptance checkpoints, not the installed-candidate version.
+**As of 6 November 2026:** installed Windows **C11** produced six real
+Eve Core suite `read` receipts in its earlier EVE-Al experiment; that did
+not complete the suite. In a **separate, newer user-observed personal-account
+test** (installed candidate not independently established here), a plain-English
+follow-up found a named file through an Eve tool and the reply reached the
+*same* Microsoft conversation. The first upstream message exposed the
+structured tool-request JSON while Eve's own chat showed the user-facing
+answer. C12 upstream-ID persistence and C15 first-reply prose / `%copilot`
+starter work are source changes requiring package, installed-byte and live
+acceptance before being called installed. The work/school account tool route
+and corporate automation remain unverified. Earlier C6/C7/C9 checkpoints
+below are dated history.
+
+### Start with `%copilot` and an ordinary request
+
+In a 2.4.7 build containing the new starter, open `%copilot` or begin a chat from
+that Thread. Then **explicitly select Microsoft Copilot** and an advertised
+model in Eve's picker. The Thread gives Copilot/Eve operating guidance; it does
+not sign in, grant file permissions, change an existing chat's provider, or
+silently route a request to a different Microsoft account. On an earlier build
+without the starter, use the Copilot picker directly.
+
+Ask for the result in natural language, for example: “Find `README.md` in my
+shared project and explain what it says.” A follow-up such as “Now find the file
+named `release-notes.md`” can use the same Eve session. Copilot may request a
+permitted Eve tool; Eve executes it and returns its actual result. The answer
+in Eve should address the request, not print the JSON request format or a catalog
+of tools. A model saying “I read the file” without a successful Eve `read`/`find`
+receipt is not proof. If the tool is unavailable, the answer should say so.
+
+This path uses the user's **existing Copilot account/subscription** through the
+optional local CopilotEve gateway. It does not require buying a new business
+subscription or enrolling in an enterprise beta API. Microsoft account sign-in
+and provider service limits still apply.
+
+### Personal and organizational Microsoft Copilot are distinct account routes
+
+| Route | Human entry point | Evidence and boundary |
+| --- | --- | --- |
+| Personal Microsoft account | [Copilot chat](https://copilot.com/chat) | User confirmed real personal-account Eve Core tool use and a later follow-up in one Microsoft conversation. This does not prove all personal models, actions or account states. |
+| Work/school Microsoft Entra account | [Microsoft Copilot app](https://copilot.cloud.microsoft/) | Organizational response/first-message routing was previously uncertain or rejected; no completed Eve-tool acceptance is established for this account route. Licensing, admin policy, available data and tools may differ. |
+
+These links are examples, **not a security boundary inferred from the URL**:
+Microsoft may redirect or consolidate web routes, and the Copilot app can offer
+both personal and work sign-in. Inspect the actual signed-in account and its
+permissions. Microsoft documents that personal and work chats, files and
+protections are account-separated; see its
+[Copilot app administration guidance](https://learn.microsoft.com/copilot/manage-copilot-chat).
+The local gateway's private Edge profile also has its own sign-in, separate
+from a regular `copilot.com` browser tab. Never treat a working personal route
+as proof that a tenant-authorized organizational route works, or vice versa.
+
+### Sign in and choose the route deliberately
 
 The Windows gateway uses a **private Microsoft Edge profile** for Microsoft sign-in; it does
 not use whichever browser profile ChatGPT's Companion owns. Edge may be standard on managed
@@ -58,22 +101,38 @@ Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as it
    passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
    authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
 
-Installed C11's gateway is text-only. C11 added a text-protocol adapter inside
-Eve. Its bounded
-tool catalog comes from Eve's existing Core registrar; Copilot returns an exact JSON
-request with a permitted tool name and object arguments, and Eve validates/executes
-it using an app-issued, turn-scoped principal. The real result is sent to Copilot for
-the next decision; a prose claim, Microsoft service tool, or fabricated result is not
-an Eve receipt. Unrecognized tool names, malformed requests, lost principals and
-call/turn limits fail closed. The gateway itself gains no direct filesystem or
-plan authority. The installed C11 proved six real suite reads but not a
-completed EVE-Al run or persistent Plan in the personal account. Never substitute
-Microsoft Planner for Eve Plans or a chat checklist for a saved Plan. Attachments remain in Eve and
-the send is refused rather than silently dropping them. Copilot uses the same durable session archive
-and remote provider-switch consent as other alternate providers, but it does not inherit ChatGPT's
-browser conversation identity or Compact & Resume authority.
+### Which Eve tools Copilot can actually request
 
-### C12: one Microsoft chat per Eve chat, including tool rounds
+The gateway speaks text; it has no native OpenAI-style function-calling authority.
+Since C11, **Eve itself bridges a bounded structured request to the existing
+Core registrar and validates it**. Current source's allowlist is `work_context`,
+`read`, `find`, `view_image`, `apply_patch`, `exec_command`,
+`write_stdin`, `update_plan`, `file_action` and `pins`, further narrowed by
+the Core catalog, approved roots, read-only setting, tool permissions and the
+exact app-issued turn principal. This is the tool surface offered to the model,
+not a promise that every call is authorized or succeeds. A provider's own
+Microsoft 365 actions are separate from Eve Core receipts. LAN messaging,
+worker delegation, browser control, Schedule and arbitrary Microsoft 365
+automation are not part of that Copilot Core allowlist.
+
+Copilot requests a tool in exact machine-readable form only **for that
+intermediate tool decision**. Eve rejects malformed/unknown calls, executes
+authorized ones, records the result under the exact local session/turn and
+passes that result back for Copilot's next decision. A final response is ordinary
+prose matching the newest request. Source C15's instruction adjustment addresses
+the observed first-reply JSON blurb; verify it in an installed build before
+marking the behavior fixed in production. A request printed in the upstream
+Microsoft conversation is an audit-visible proposal, not execution proof;
+Eve's local tool receipt is the proof. Never substitute Microsoft Planner for
+an Eve Plan or a chat checklist for a saved `update_plan` result.
+
+Attachments remain in Eve; an unsupported Copilot attachment send is refused
+instead of silently losing files. Copilot uses the ordinary durable Eve session
+archive and explicit remote provider-switch consent. The archive preserves
+actual user turns, provider attribution and verified tool outcomes; it does not
+convert a Copilot thread into a ChatGPT browser conversation.
+
+### Upstream identity and continuity: C12 source contract
 
 C11 did not send the gateway's supported `conversation_id` field and dropped its
 response ID. Every tool round and later Eve follow-up therefore created another
@@ -106,6 +165,26 @@ Edge-process verification are necessary before treating the security fix as acce
 not establish compatibility with organizational policy blocking remote debugging or automation;
 any Microsoft human-verification challenge stays with the account holder.
 
+### `%copilot` and `%twinning`: second opinions are different from LAN peers
+
+Use `%copilot` to ask the **selected Microsoft provider** for an answer or a
+second opinion through this Eve chat, subject to the Copilot account and Core
+tools just described. Use `%twinning` to discover or coordinate **another
+authenticated Eve/Eva installation** on an explicitly joined debug LAN. Its
+current `lan` tool sends bounded knowledge packets; a signed delivery ACK proves
+receipt, not that the remote model ran, answered or used tools. The proposed
+Twin Query protocol later in this page would add one bounded read-only
+question/response with exact provenance; it is not a deployed automatic bridge.
+
+For coordinated work, Prime first decides which kind of second opinion the user
+requested. A Copilot reply can be quoted as evidence or incorporated into a
+review packet, but it does not automatically become a LAN request, confer
+authority on a peer, or authorize a provider/account switch. The other Eve/Eva
+is a separate installation with separate permissions and human-controlled
+provider choice. For current LAN behavior and future Twin Query design, see
+[Current LAN DM semantics](#current-lan-dm-semantics) and
+[Twin Query](#twin-query--proposed-read-only-requestresponse-layer).
+
 ### Historical C6 observations and C7 source boundaries
 
 - **Observed in C6:** following explicit gateway sign-in, the user reported CopilotEve health as
@@ -113,9 +192,10 @@ any Microsoft human-verification challenge stays with the account holder.
   success comparing the local Archive before/after syncing a Copilot chat and reloading Archive.
   Preserve the distinction between that user's observations and a saved, independently inspected
   byte-for-byte C7 install or a repeated end-to-end C7 answer.
-- **Not implemented:** the Copilot gateway remains **text-only**. Asking it to read `%how`,
-  `/paradigmeve-eveal/EVEAL.md`, execute MCP tools or save an Eve Plan only produces a language
-  response; this is not an Eve tool invocation. A Microsoft-service action is not an Eve receipt.
+- **Historical C7 limitation, superseded by the C11 Eve adapter:** the gateway had text
+  replies only; asking for `%how`, `/paradigmeve-eveal/EVEAL.md` or an Eve Plan
+  produced language without an Eve tool receipt. C11 added the guarded Eve Core
+  tool-request loop described above. The gateway itself remains text-only.
 - **Unverified in installed C7:** the launched Edge process actually lacks `--no-sandbox`, live
   Microsoft sign-in succeeds under the sandbox-enabled fork, selected model produces an Eve reply,
   user text and error status persist across restart, and a managed organization permits the
@@ -123,7 +203,8 @@ any Microsoft human-verification challenge stays with the account holder.
 
 ### Historical C7 installed acceptance checklist
 
-Complete this **after installing C7**, recording the installer SHA-256, installed
+This was the intended **historical C7** acceptance procedure. For an actual
+current candidate, use the later matrix and two-turn test below. At C7, record the installer SHA-256, installed
 `resources/app.asar` SHA-256, source commit, gateway provenance/`CopilotEveGateway.exe` hash,
 and application version first. An installed version label alone is not proof of C7 bytes.
 Record `PASS`, `FAIL` or `NOT PROVEN` and the minimal evidence for each row; update the
@@ -138,7 +219,7 @@ claims above and [current-state page](10-current-state-and-acceptance.md) only w
 | One real Eve Copilot answer | In a disposable **new Eve chat**, send a harmless unique prompt and wait for a finished reply. | Same session archives user message + completed model answer + provider/model metadata; no message disappears or duplicates. Ordinary `copilot.com` answers do not count. |
 | Authentication failure and draft | On an isolated unauthenticated test profile, attempt a send without completing sign-in. | Eve retains the draft and offers clear authorization; no mysterious empty chat, unauthorized request or switch to ChatGPT. Do not sign out/erase the user's real gateway session to stage this test. |
 | Archive after sync and restart | Reopen/rebuild local Archive after a disposable Copilot reply; compare exact recorded local chat before/after. Restart only via an independently owned, authorized update path. | Original user text and answer survive reload/restart once; archived Copilot session is not presented as a ChatGPT Companion identity. |
-| Tool boundary | Ask Copilot what `%how` or `/paradigmeve-eveal/EVEAL.md` is **without** pasting secrets or relying on it to call tools. | No Eve MCP tool receipts or Eve Plan creation attributed to Copilot; UI/manual plainly says text-only. Do not claim a tool invocation from model prose. |
+| Historical C7 tool boundary (superseded in C11) | Ask C7 Copilot what `%how` or `/paradigmeve-eveal/EVEAL.md` is without granting an Eve tool. | C7 had no Eve tool bridge. Do not apply this negative result to C11 or later. |
 | Managed-device restrictions | If a real authorized organization can test, try its sanctioned Edge configuration and review Microsoft usage/security requirements. | Report exact policy block or success. An ordinary developer machine does **not** qualify an enterprise/government deployment. |
 
 If any item fails, record candidate hash, sanitized app/gateway error and exact reproduction in
@@ -163,9 +244,41 @@ For a candidate build, distinguish these checks instead of collapsing them into 
 | Gateway unavailable during a turn | Visible provider failure; no alternate provider answer | Failure isolation. |
 | Restart then fresh Copilot chat | Selected provider/model restored only where documented | Persistence without route invention. |
 | Attachment attempt | Refused while attachment stays local | No silent privacy/data loss. |
+| Actual Eve tool result | Real `read`/`find`/`update_plan` result and exact recorded Core receipt, including a refusal where appropriate | Copilot's tool proposal reached Eve Core and obeyed the current permissions; prose or the upstream JSON alone proves nothing. |
+| One upstream Microsoft chat | The same bound upstream UUID across first send, tool round and later human follow-up; no extra Microsoft chats | C12+ continuity contract, subject to real installed-byte acceptance. |
+| Account isolation | Exact gateway account fingerprint remains stable and the selected personal or work route is shown correctly | Neither an account change nor provider switch silently joined an unrelated upstream chat. |
 
 Do not use a high-value existing Prime session for first gateway tests. Start a fresh local chat so its
 archive contains only the harmless acceptance prompt intended for Microsoft.
+
+### One-call, then follow-up smoke for a C15+ candidate
+
+Use an authorized, disposable **new Eve chat**, a harmless file in an approved
+test folder, and the account route under test. Record the package/installed
+hashes, selected provider/model, Eve session/conversation identity and sanitized
+Core tool receipts. Keep the Microsoft conversation UUID in local evidence
+without exposing sign-in tokens or unrelated personal content.
+
+1. Activate `%copilot`, explicitly select the advertised Copilot model, and ask
+   in plain language to locate the test filename and summarize it. Confirm one
+   actual Eve Core tool invocation/receipt, a useful natural reply in Eve, and
+   the single Microsoft upstream conversation ID. A JSON blurb in the first
+   *Eve user-facing* reply is a failure; raw protocol visible in the upstream
+   Copilot audit conversation is a separate observation.
+2. In that **same** Eve chat, ask a natural follow-up referencing the same file.
+   Confirm a new tool call only if needed, the same Microsoft conversation UUID,
+   correct contextual answer, and no duplicate upstream thread or replay of the
+   first request. Check local Archive after reopening it, then test restart
+   persistence only with an independently owned restart workflow.
+3. Repeat for the organizational account only when the organization authorizes
+   this exact gateway/account path. Report work/school sign-in, first-message
+   response and tool use separately. A personal-account PASS cannot be copied
+   to an organizational row; tenant licensing or policy rejection is evidence
+   of that route's boundary, not a reason to switch silently.
+
+Do not infer corporate email, Teams, Planner, Graph or file automation from
+Copilot's answer. Each action would need an advertised, authorized Eve tool
+and its own receipt; these organizational automations have not been qualified.
 
 ### 2026-11-04 C2 dogfood evidence
 
@@ -211,9 +324,9 @@ The full source `npm run verify:ci` also passed on November 4: 6,357 main tests,
 Computer Use tests and 2 MCP shutdown tests, with 44 main-suite skips. Simulated gateway replies
 and mocked refresh eligibility remain source tests, not authenticated live account acceptance.
 
-These were historical **C2** results, not the current C7 source state. Subsequent C6 local
+These were historical **C2** results, not the current 2.4.7 source state. Subsequent C6 local
 installed testing established a separate gateway authorization and user-reported Archive sync,
-as distinguished above. Real C7 Edge-sandbox and end-to-end provider acceptance remain separate
+as distinguished above. Real installed Edge-sandbox and end-to-end provider acceptance remain separate
 human-bound checks; never infer them merely because an app reports version 2.4.7.
 
 ## Existing debug LAN substrate

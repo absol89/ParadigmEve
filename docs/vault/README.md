@@ -3,9 +3,9 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current development source/manual line:** `release/2.4.7` (C7 implementation checkpoint `e0c2e637`, 2026-11-04; later documentation commits may advance HEAD). The preceding public release line is 2.4.6; this Vault describes later **unpublished** development as well.
+> **Current development source/manual line:** `release/2.4.7`. The C7 checkpoint `e0c2e637` (2026-11-04) is historical; subsequent Copilot Core tool integration, upstream conversation binding and `%copilot` starter work have advanced the source. The preceding public release line is 2.4.6; this Vault also covers **unpublished** 2.4.7 work.
 > **Bridge protocol:** 15
-> **Evidence boundary:** the installed Windows C6 bundle has user-observed gateway authentication and Copilot archive-sync evidence. C7 adds sandbox-enabled Edge login in source; **C7 installation, real Edge process flags, sign-in, and managed-device acceptance remain unverified**. Tests, source, installer, installed bytes, real account operation and a public GitHub release are separate claims. Only assets actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) are public downloads.
+> **Evidence boundary:** C6 yielded user-observed gateway sign-in/archive-sync evidence; C11 was installed and yielded six real Eve Core suite reads. A separate newer personal-account test showed a natural follow-up finding a file with an Eve tool in the same upstream Microsoft chat, without independently establishing that test's installed-candidate hash here. C12 identity binding and C15 first-reply prose/`%copilot` starter changes are source-level work pending installed acceptance. Organizational account tool use, real Edge process flags and enterprise-policy compatibility remain unverified. Source, installer, installed bytes, account behavior and public release are separate claims. Only assets actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) are public downloads.
 
 This folder is the fast, linked operational manual for how the current ParadigmEve source fits together. It is
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
@@ -27,7 +27,7 @@ state lives, and what to check when something breaks**. See [Self-reliant AI and
 
 ## Historical 2.4.1 / 2.4.0 acceptance snapshot — not the current release
 
-The entries below describe earlier tagged source and Windows self-testing. Do not present them as evidence that the current C7 source or a C7 installation has passed live acceptance. Check the running app's exact packaged hash and current release notes instead.
+The entries below describe earlier tagged source and Windows self-testing. Do not present them as evidence that the current 2.4.7 source or any later installed candidate has passed live acceptance. Check the running app's exact packaged hash and current release notes instead.
 
 - **2.4.1 source:** `package.json` and the Companion manifest declare `2.4.1` on `release/2.4.1`: onboarding fixes on top of 2.4.0 (see [2.4.1 notes](../release-notes/v2.4.1.md)). Tagged `v2.4.1` on `main` after Windows x64 self-testing.
 - **Tagged source:** tag `v2.4.0` marks the final 2.4.0 commit. This identifies source, **not** the state of a user's installed application or a published installer.
@@ -73,7 +73,7 @@ The entries below describe earlier tagged source and Windows self-testing. Do no
 | [18 — Worker tool authority and provenance](18-worker-tool-authority-and-provenance.md) | How will durable Eve-local grants, independent worker tools, exact chat attribution and approval-block recovery be implemented and tested? This is an implementation spec, not an installed feature. |
 | [22 — Native Desktop control](22-native-desktop-control.md) | How do Windows and macOS desktop tools observe and act on native apps, and what keeps that control safe? |
 | [23 — `%eveal`: the EVE-Al Quick reveal](23-eveal-quick-reveal.md) | How does `%eveal` run a short offline agent check from the read-only `/paradigmeve-eveal` suite, and why do its answer keys never ship? |
-| [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How do C6 Copilot sign-in and C7 sandbox checks differ from ordinary browser chat, why is Copilot text-only, and how can authenticated debug Eve/Eva peers eventually exchange safe read-only Twin Queries? Includes the post-C7 installed-acceptance checklist. |
+| [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How do `%copilot`, its guarded Eve Core tool requests, account routes and exact upstream conversation binding work? How is `%twinning` with authenticated Eve/Eva LAN peers distinct from a Microsoft provider second opinion? Includes source/installed evidence and historical C7 acceptance. |
 | [Full feature maturity and copy-best-bits audit spec](../best-bits-audit-spec.md) | How do four concurrent read-only auditors compare every CoS/Eve feature without orphaning Plans, Schedule, the archive, the file broker or localized onboarding? |
 | [26 October 2026 comparison ledger and phased plan](../best-bits-audit-ledger-2026-10-26.md) | Which source-backed features are stronger in CoS or Eve, what is worth adapting, and what remains unverified before any implementation? |
 | [Native ChatGPT subagents: supported boundary and Eve design](../native-chatgpt-subagents-design-2026-10-26.md) | What can Eve genuinely control in hosted Work subagents, what remains Prime-mediated, and what prevents an unsafe c17-derived install? |

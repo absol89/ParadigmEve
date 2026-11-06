@@ -62,7 +62,8 @@ if the rest of the user's message is written in it (a spelling shared by several
 Swedish and Spanish the Pins screen shows the starter under its localized name (for example
 `%utgifter`) while the stored title stays canonical.
 
-On a pristine install, ParadigmEve creates five empty starter Threads with Thread prompts and no Pins:
+On a pristine install of a qualifying 2.4.7 candidate, ParadigmEve creates these
+app-owned starter Threads with standing prompts and no Pins:
 
 - `%how` — question-first product help that consults the packaged current manual as needed, grouped in the `#Eve` Quilt;
 - `%appdata%` — ParadigmEve state, install location, startup and self-maintenance, grouped in the `#Eve` Quilt;
@@ -80,8 +81,16 @@ On a pristine install, ParadigmEve creates five empty starter Threads with Threa
   Create opens that Thread with the concrete onboarding request **“Make me a 3 step plan to get
   started with %plans”**, so the first conversation demonstrates the durable Plan workflow instead
   of asking the user to invent an outcome before they have seen it.
+- `%claude` helps the user coordinate with Claude through an installed Claude Code CLI, a shared
+  file or a deliberately selected Claude browser/app conversation, with checked delivery.
 - `%eveal` runs the EVE-Al Quick reveal from the read-only `/paradigmeve-eveal` suite. Its short prompt
   points at `EVEAL.md` instead of pasting it; see [23 — `%eveal`](23-eveal-quick-reveal.md).
+- `%twinning` coordinates other authenticated Eve/Eva installations on a debug LAN and frames
+  bounded second opinions; the proposed Twin Query is a separate future request/response protocol.
+- `%copilot` helps the user consult Microsoft Copilot through Eve, including file work, reviews
+  and second opinions, and belongs to `#Eve`. It is a user-first instruction Thread rather than
+  a hidden provider/account switch. This starter was added in the 2.4.7 C15 source line;
+  verify the installed bundle before telling someone it exists on their machine.
 
 Starter reconciliation uses a durable ownership ledger keyed by stable starter id. It remembers the
 concrete Thread id, the last app-owned prompt fingerprint, and whether the user explicitly saved a
@@ -100,6 +109,26 @@ Thread, Quilt, setting, or other product term is actually relevant to that quest
 `%how` consults the packaged current manual quietly when needed and uses ParadigmEve's local file
 tools to read the relevant manual page. If the current manual is unavailable in the chat, Eve says
 what cannot be verified instead of guessing or pretending it was read.
+
+The `%copilot` starter asks for the user's actual work request and, if needed,
+helps them select an available Copilot model and authorize the separate private
+Edge gateway. Opening the Thread does not itself send to Microsoft. A personal
+[Copilot browser chat](https://copilot.com/chat) and an organizational
+[Microsoft Copilot app chat](https://copilot.cloud.microsoft/) are illustrative
+web routes, not proof of which account is active: redirects and unified app
+entry points can serve either account type. Personal and work/school sign-ins,
+entitlements and acceptance evidence remain separate. Tool requests can reach
+only the Eve Core catalog allowed by current permissions, and any completed
+local action needs a real Eve receipt. For the source/installed evidence split,
+first-turn prose and exact Microsoft conversation continuity, see
+[24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md#microsoft-copilot-in-eve-user-workflow-and-current-evidence).
+
+For a second opinion, `%copilot` consults the selected Microsoft provider;
+`%twinning` addresses a different Eve/Eva installation through authenticated
+LAN peer messaging. Neither starter automatically bridges Copilot into the LAN,
+delegates to a remote agent or authorizes a new account route. The current LAN
+ACK confirms packet receipt only; the proposed Twin Query response is still a
+design. See [24 — Current LAN DM semantics](24-copilot-and-lan-twinning.md#current-lan-dm-semantics).
 
 Every Pin **must** have exactly one Thread destination. The current internal persistence field for
 that Thread id is `quiltId`; there is intentionally no global junk drawer.

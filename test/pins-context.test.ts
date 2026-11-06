@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { initDurableStore, resetDurableForTests, writeDurableNow } from '../src/main/durable.js';
-import { createCollection, createPin, createQuilt, initializeDefaultThreads, PINS_STATE, resetPinsForTests, setCollectionDescription, setQuiltPrompt, updateQuiltMetadata } from '../src/main/pins.js';
+import { createCollection, createPin, createQuilt, initializeDefaultThreads, pinsLibrary, PINS_STATE, resetPinsForTests, setCollectionDescription, setQuiltPrompt, updateQuiltMetadata } from '../src/main/pins.js';
 import { injectPinsContext } from '../src/main/pins-context.js';
 import { pinsContextReferences } from '../src/shared/pins-context.js';
 import { scheduleDeliveryText } from '../src/main/session/input.js';
@@ -45,6 +45,21 @@ it('keeps #expenses data-only and lets a real Quilt shadow the built-in alias', 
   const shadowed = await injectPinsContext('#expenses summarize its saved context.', { maxChars: 96_000, maxBytes: 128_000 });
   expect(shadowed).toContain('# Eve Quilt description missing · #expenses');
   expect(shadowed).not.toContain('# Eve Thread prompt · expenses');
+});
+
+it('activates %copilot in an ordinary opening request without changing the request or selecting it for unrelated text', async () => {
+  await initializeDefaultThreads();
+  const request = '%copilot review this local report and show what you verified.';
+  const injected = await injectPinsContext(request, { maxChars: 96_000, maxBytes: 128_000 });
+  expect(injected).toContain('# Eve Thread prompt · copilot');
+  expect(injected).toContain('Eve Core tools actually offered');
+  expect(injected).toContain('%twinning');
+  expect(injected.endsWith(request)).toBe(true);
+
+  const ordinary = 'Review this local report and show what you verified.';
+  expect(await injectPinsContext(ordinary, { maxChars: 96_000, maxBytes: 128_000 })).toBe(ordinary);
+  const snapshot = await pinsLibrary();
+  expect(snapshot.quilts.filter(thread => thread.title === 'copilot')).toHaveLength(1);
 });
 
 it('expands scheduled % instructions while keeping #expenses data-only in the fresh run opening', async () => {
