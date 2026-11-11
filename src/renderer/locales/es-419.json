@@ -2132,5 +2132,6 @@
   "Microsoft Copilot needs you to sign in again before your next message.": "Microsoft Copilot necesita que vuelvas a iniciar sesión antes de tu próximo mensaje.",
   "Send now": "Enviar ahora",
   "Reconnect Copilot": "Volver a conectar Copilot",
-  "Retry authentication check": "Volver a comprobar el inicio de sesión"
+  "Retry authentication check": "Volver a comprobar el inicio de sesión",
+  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Elige un modelo de ChatGPT y un nivel de razonamiento disponibles antes de transferir este chat. No se envió ningún mensaje."
 }

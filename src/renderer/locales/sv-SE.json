@@ -2138,5 +2138,6 @@
   "Microsoft Copilot needs you to sign in again before your next message.": "Microsoft Copilot behöver att du loggar in igen före ditt nästa meddelande.",
   "Send now": "Skicka nu",
   "Reconnect Copilot": "Återanslut Copilot",
-  "Retry authentication check": "Kontrollera inloggningen igen"
+  "Retry authentication check": "Kontrollera inloggningen igen",
+  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Välj en tillgänglig ChatGPT-modell och resoneringsnivå innan du lämnar över den här chatten. Inget meddelande skickades."
 }
