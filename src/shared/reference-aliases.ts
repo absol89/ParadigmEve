@@ -1,8 +1,8 @@
 /**
  * Localized aliases for the shipped starter references.
  *
- * `%how`, `%expenses`, `%organize`, `%eveal` and `#plans` are stored under their English names, because
- * the starter Threads are app-owned and Eve's standing prompts name them that way. A person who
+ * `%how`, `%expenses`, `%organize` and `%eveal` are stored under their English names, while
+ * `#plans` names the built-in Plans workspace shortcut. A person who
  * writes in Swedish or Spanish should be able to type `%utgifter` or `#planes` and reach the same
  * context, and see the localized name in the app. Aliases are accepted in every language, so a
  * Swedish alias works from an English UI too.
@@ -62,7 +62,7 @@ export const REFERENCE_ALIASES: readonly ReferenceAliasEntry[] = [
     display: { 'sv-SE': 'eveal', 'es-419': 'eveal' }
   },
   {
-    // `plan`, `plans`, `planer`, `planen` and `planes` all mean the one Plans Thread / #plans Concept.
+    // `plan`, `plans`, `planer`, `planen` and `planes` reach %plans or the #plans workspace shortcut.
     canonical: 'plans',
     aliases: { en: ['plan'], 'sv-SE': ['plan', 'planer', 'planen'], 'es-419': ['plan', 'planes'] },
     display: { 'sv-SE': 'planer', 'es-419': 'planes' }
@@ -148,6 +148,12 @@ export function canonicalReference(reference: string): string | null {
   const trailing = sigil === '%' && body.endsWith('%') ? '%' : '';
   const canonical = canonicalReferenceName(trailing ? body.slice(0, -1) : body);
   return canonical ? `${sigil}${canonical}${trailing}` : null;
+}
+
+/** The built-in, data-only Plans workspace reference, including its localized spellings. */
+export function isPlansWorkspaceReference(reference: string): boolean {
+  if (!reference.startsWith('#')) return false;
+  return (canonicalReference(reference) ?? reference).normalize('NFKC').toLocaleLowerCase() === '#plans';
 }
 
 /** The name to show for a stored starter name: `expenses` is `utgifter` in Swedish. */

@@ -361,9 +361,17 @@ export async function resolvePath(
     // The EVE-Al suite is mounted for the inspection tools only. "Unknown root" here read as
     // "the mount does not exist" and made a model that had just read from it give up on files.
     if (rootName === 'paradigmeve-eveal') {
+      // An %eveal chat that keeps retrying commands here (Nanbeige, ten times, until its 32-round limit)
+      // needs the exact next call, not a list of tools. Only virtual paths: a remote model may be reading.
+      const suitePath = `/${segments.join('/')}`;
+      const nextStep = roots.some((r) => r.name === 'eveal-run')
+        ? ` To list or read it, call read ${suitePath}. To copy it, run the command with workdir /eveal-run, ` +
+          `for example: Copy-Item -Recurse ${suitePath} <name>`
+        : '';
       throw new SandboxError(
         '/paradigmeve-eveal is the read-only EVE-Al suite: open its files with read, find or view_image as /paradigmeve-eveal/<path>. ' +
-          `Nothing can be written or run there; write your output folder with a full path inside an approved root: ${names}`
+          `Nothing can be written or run there; write your output folder with a full path inside an approved root: ${names}.` +
+          nextStep
       );
     }
     const suggestion = suggestApprovedSpelling(roots, segments.slice(1));

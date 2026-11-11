@@ -107,8 +107,11 @@ Tool names being visible is not itself execution authority.
 ### Pins / Threads / Quilts API
 
 When session tools are exposed, Core also registers `pins`. `list` may read the durable catalog without
-caller identity and can resolve only an exact `%Thread` or `#Quilt`; missing references remain missing
-and ambiguous names fail closed. Mutations require exact current session + conversation identity.
+caller identity and resolves exact `%Thread`, `#Quilt` and promptless `#Concept` references; missing
+references remain missing and ambiguous names fail closed. The built-in `#plans` workspace shortcut
+lists only Live Plans and Eve activity by default, with `scope:"done"` for explicitly requested archived
+or cancelled history. The unqualified catalog also defaults to Live Plans. A real matching Quilt or
+Concept wins over the shortcut. Mutations require exact current session + conversation identity.
 
 `pin` targets a durable Thread id and accepts only an exact recorded session event or Plan id as its
 source. `session read` supplies the recorded `E<number>` event reference used as `event_seq`; the Pins

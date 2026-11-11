@@ -125,15 +125,19 @@ surfaces; do not invent a model-facing schedule mutation tool from the app APIs 
 
 #### `pins` MCP tool
 
-`pins` has exactly five actions:
+`pins` supports these actions:
 
 | Action | Exact fields |
 | --- | --- |
-| `list` | `reference?: string` where an exact lookup begins with `%` for a Thread or `#` for a Quilt |
+| `list` | `reference?: string` for exact `%Thread`, `#Quilt` or `#Concept`; built-in `#plans` returns Live Plans and Eve activity. `scope?: 'live'|'done'` (default Live), `offset?: number` for paging |
 | `pin` | `thread_id: UUID`, `source: {kind:'session_event', session_id, event_seq}` or `source: {kind:'plan', plan_id}` |
 | `unpin` | `pin_id: UUID` |
 | `associate_quilt` | `thread_id: UUID`, `quilt_name: string`, `create_if_missing: boolean` |
-| `create_thread` | `title: string`, `description?: string`, `quilt_names?: string[]` (defaults to `[]`) |
+| `create_thread` | `title: string`, `description?: string`, `prompt?: string`, `quilt_names?: string[]` (defaults to `[]`) |
+| `set_thread_prompt` | `thread_id: UUID`, `prompt: string` (empty clears) |
+| `set_pin_sticky` | `pin_id: UUID`, `sticky: boolean` |
+| `create_concept` | `title: string`, `description: string` (only a promptless, zero-Pin Thread) |
+| `set_quilt_description` | `quilt_id: UUID`, `description: string` |
 
 For example, pinning an exact recorded event is:
 
@@ -150,15 +154,18 @@ For example, pinning an exact recorded event is:
 ```
 
 The `event_seq` number comes from the exact recorded `E<number>` event returned by `session read`.
-The wire value is the integer itself, not the string `"E824"`. `create_thread` does not accept a
-Thread prompt field; the model-facing create path returns a promptless Thread. `associate_quilt`
+The wire value is the integer itself, not the string `"E824"`. `create_thread` accepts an
+explicit approved Thread prompt; with no prompt or Pins the saved object is a Concept. `associate_quilt`
 may create the named Quilt only when `create_if_missing` is explicitly `true` after that exact
 creation was approved.
 
-With no reference, `list` returns a bounded catalog of Threads, Quilts and Plans. With a reference it
-accepts only `%Thread` or `#Quilt`, resolves names by normalized case-insensitive exact match, reports a
-missing reference without creating anything, and refuses ambiguous durable names. Reads can succeed
-without exact caller proof; every mutation requires exact current session + conversation identity.
+With no reference, `list` returns a bounded catalog of Threads, Quilts and **Live** Plans. With an exact
+reference it resolves `%Thread`, `#Quilt`, or a zero-Pin promptless `#Concept`, reports missing references
+without creating anything, and refuses ambiguous durable names. The special `#plans` reference is a
+read-only data shortcut to Live Plans and Eve activity; it does not activate `%plans`. A real exact
+user-authored Quilt or Concept takes precedence. `scope:'done'` retrieves archived/cancelled Plans only
+when the user explicitly brings them up. Reads can succeed without exact caller proof; every mutation
+requires exact current session + conversation identity.
 
 `pin` never accepts free-form content as its source. Recorded user messages become Prompt Pins,
 assistant messages become Message Pins, tool-call events become Result Pins, and an exact Plan id

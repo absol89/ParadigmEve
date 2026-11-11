@@ -11,6 +11,9 @@ import {
   setThreadDescription
 } from '../pins.js';
 import { listPlans } from '../plans.js';
+import { canonicalReference, isPlansWorkspaceReference } from '../../shared/reference-aliases.js';
+import { resolvePinsReference } from '../../shared/pins-context.js';
+import type { PlanView } from '../../shared/plans.js';
 import { getSession, readEvents } from '../session/store.js';
 import type { SessionEvent } from '../../shared/session.js';
 import type { CreatePinResult, Pin, Quilt, QuiltCollection } from '../../shared/pins.js';
@@ -24,7 +27,10 @@ const sessionId = z.string().min(8).max(64).regex(/^[0-9a-z-]+$/i);
 export const pinsToolSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('list'),
-    reference: z.string().trim().min(2).max(120).regex(/^[%#]/).optional()
+    reference: z.string().trim().min(2).max(120).regex(/^[%#]/).optional(),
+    // The default never exposes Done history; a user must explicitly request it.
+    scope: z.enum(['live', 'done']).optional(),
+    offset: z.number().int().min(0).max(5_000).optional()
   }).strict(),
   z.object({
     action: z.literal('pin'),
@@ -78,6 +84,25 @@ export const pinsToolSchema = z.discriminatedUnion('action', [
 
 const normalize = (value: string): string => value.normalize('NFKC').toLocaleLowerCase();
 const strip = (value: string, sigil: '%' | '#'): string => normalize(value.startsWith(sigil) ? value.slice(1) : value);
+const PLAN_PAGE_SIZE = 20;
+
+function planReviewView(plan: PlanView) {
+  return {
+    id: plan.id, title: plan.title, section: plan.section, audience: plan.audience,
+    updatedAt: plan.updatedAt, readyToArchive: plan.readyToArchive,
+    currentItemId: plan.currentItemId, nextItemId: plan.nextItemId,
+    items: plan.items.map(item => ({
+      id: item.id, text: item.text, status: item.status,
+      ...(item.details ? { details: item.details } : {}),
+      ...(item.priority ? { priority: item.priority } : {}),
+      ...(item.reminderAt ? { reminderAt: item.reminderAt } : {}),
+      ...(item.parentId ? { parentId: item.parentId } : {})
+    })),
+    ...(plan.provenance ? { provenance: plan.provenance } : {}),
+    ...(plan.worker ? { worker: plan.worker } : {}),
+    ...(plan.cancelledAt ? { cancelledAt: plan.cancelledAt } : {})
+  };
+}
 
 function threadView(thread: Quilt, quiltGroups: readonly QuiltCollection[], pins: readonly Pin[]) {
   const names = thread.collectionIds.flatMap(id => {
@@ -176,10 +201,10 @@ export function registerPinsTool(reg: SurfaceRegistrar): void {
   reg.register('pins', toolDeclaration('pins', () => ({
     title: 'Pins, Threads and Quilts',
     description:
-      'Pins. list exact %Thread/#Quilt. pin exact event/Plan to thread_id; unpin. create_thread: approved Thread+Quilts, optional approved ' +
-      'prompt (0 Pins+prompt=%Instruction). set_thread_prompt: set/clear (empty) exact Thread prompt, user-approved text only. ' +
-      'set_pin_sticky: Heart on exact Prompt/Message/Plan Pin. create_concept: exact 0-Pin promptless %Thread, no same-name Quilt. ' +
-      'set_quilt_description: approved Quilt text. associate_quilt: exact Thread/Quilt; create_if_missing only if approved. Never fuzzy-route.',
+      'Pins/Threads/Quilts. list exact %Thread/#Quilt/#Concept; #plans reads Live Plans/Eve activity with offset pages. ' +
+      'scope:"done" only on user request for archived/cancelled Plans. Pin/unpin exact sources. ' +
+      'Mutate only approved Threads, prompts, Quilts, Concepts and Pin Hearts; create_if_missing needs approval. ' +
+      '0-Pin prompted Thread = %Instruction; promptless = Concept. Never fuzzy-route.',
     inputSchema: pinsToolSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   })), args => guard('pins', async () => {
@@ -208,7 +233,10 @@ export function registerPinsTool(reg: SurfaceRegistrar): void {
           description: quilt.description ?? null
         }));
         const planLibrary = await listPlans();
-        const plans = [...planLibrary.live, ...planLibrary.done].slice(0, 100).map(plan => ({
+        const scope = args.scope ?? 'live';
+        const selected = planLibrary[scope];
+        const offset = args.offset ?? 0;
+        const plans = selected.slice(offset, offset + 100).map(plan => ({
           id: plan.id,
           title: plan.title,
           section: plan.section
@@ -217,22 +245,59 @@ export function registerPinsTool(reg: SurfaceRegistrar): void {
           threads,
           quilts,
           plans,
+          scope,
+          next_offset: offset + plans.length < selected.length ? offset + plans.length : null,
           threadCount: library.quilts.length,
           quiltCount: library.collections.length,
-          planCount: planLibrary.live.length + planLibrary.done.length,
+          planCount: selected.length,
           truncated: library.quilts.length > threads.length || library.collections.length > quilts.length ||
-            planLibrary.live.length + planLibrary.done.length > plans.length
+            selected.length > offset + plans.length
         }));
       }
       if (args.reference.startsWith('#')) {
-        const quilts = library.collections.filter(row => strip(row.name, '#') === strip(args.reference!, '#'));
-        if (quilts.length > 1) {
+        const canonical = canonicalReference(args.reference) ?? args.reference;
+        const exactQuilts = library.collections.filter(row => strip(row.name, '#') === strip(args.reference!, '#'));
+        const canonicalQuilts = exactQuilts.length ? exactQuilts
+          : library.collections.filter(row => strip(row.name, '#') === strip(canonical, '#'));
+        if (exactQuilts.length > 1 || canonicalQuilts.length > 1) {
           return fail(`Quilt ${args.reference} is ambiguous in durable Pins state. No Quilt was selected or created.`);
         }
-        return quilts.length === 1
-          ? ok(JSON.stringify({ status: 'resolved', quilt: quiltView(quilts[0]!, library.quilts) }))
-          : ok(JSON.stringify({ status: 'missing', kind: 'quilt', reference: args.reference, exact: true, created: false }));
+        const exactThreads = library.quilts.filter(row => strip(row.title, '%') === strip(args.reference!, '#'));
+        const canonicalThreads = exactThreads.length ? exactThreads
+          : library.quilts.filter(row => strip(row.title, '%') === strip(canonical, '#'));
+        if (exactThreads.length > 1 || canonicalThreads.length > 1) {
+          return fail(`Concept ${args.reference} is ambiguous in durable Pins state. No Concept was selected or created.`);
+        }
+        const resolved = resolvePinsReference(library, args.reference);
+        if (resolved?.kind === 'quilt') {
+          if (args.scope || args.offset !== undefined) return fail('Plan scope and offset do not apply to a saved Quilt.');
+          const quilt = library.collections.find(row => row.id === resolved.id)!;
+          return ok(JSON.stringify({ status: 'resolved', quilt: quiltView(quilt, library.quilts) }));
+        }
+        if (resolved?.kind === 'concept-thread') {
+          if (args.scope || args.offset !== undefined) return fail('Plan scope and offset do not apply to a saved Concept.');
+          const concept = library.quilts.find(row => row.id === resolved.id)!;
+          return ok(JSON.stringify({ status: 'resolved', concept: threadView(concept, library.collections, library.pins), alias: args.reference, data_only: true }));
+        }
+        if (isPlansWorkspaceReference(args.reference)) {
+          const scope = args.scope ?? 'live';
+          const offset = args.offset ?? 0;
+          const libraryPlans = await listPlans();
+          const selected = libraryPlans[scope];
+          const plans = selected.slice(offset, offset + PLAN_PAGE_SIZE).map(planReviewView);
+          return ok(JSON.stringify({
+            status: 'resolved', kind: 'plans_workspace', reference: '#plans', scope,
+            plans, total: selected.length, counts: {
+              human: selected.filter(plan => plan.audience === 'human').length,
+              eve: selected.filter(plan => plan.audience === 'eve').length
+            },
+            next_offset: offset + plans.length < selected.length ? offset + plans.length : null
+          }));
+        }
+        if (args.scope || args.offset !== undefined) return fail('Plan scope and offset apply only to the Plans catalog.');
+        return ok(JSON.stringify({ status: 'missing', kind: 'quilt', reference: args.reference, exact: true, created: false }));
       }
+      if (args.scope || args.offset !== undefined) return fail('Plan scope and offset apply only to the Plans catalog.');
       const threads = library.quilts.filter(row => strip(row.title, '%') === strip(args.reference!, '%'));
       if (threads.length > 1) {
         return fail(`Thread ${args.reference} is ambiguous in durable Pins state. No Thread was selected or created.`);

@@ -51,8 +51,10 @@ Prompt Pin, which is a saved authored user message with exact message provenance
 The starters are stored under their English names, and Eve's own prompts refer to them that way. The
 app also accepts localized spellings, in any UI language, and routes them to the canonical starter:
 `%utgifter` / `%gastos` reach `%expenses`, `%hur` / `%cómo` reach `%how`, `%organisera` / `%organizar`
-reach `%organize`, and `plan`, `plans`, `planer`, `planen` and `planes` all reach the one Plans Thread
-and the `#plans` Concept. Routing happens in the shared resolver (`src/shared/reference-aliases.ts`),
+reach `%organize`, and `plan`, `plans`, `planer`, `planen` and `planes` reach the Plans creation
+Thread through `%` or the built-in Live Plans workspace shortcut through `#`. The `#plans`
+shortcut is data-only, not a second same-name Concept in the Pins library. Routing happens in
+the shared resolver (`src/shared/reference-aliases.ts`),
 so context injection, the Expenses project binding and in-chat reference links all agree. An exact
 Thread or Quilt the user created with the alias name always wins, and a routed reference adds a short
 "localized reference aliases" note to the context Eve receives so the mapping is never silent. When the
@@ -176,9 +178,13 @@ Quilt creator/editor workflow.
 The Core `pins` tool is the model-facing catalog/mutation API when session recording is enabled. Its
 wire actions are deliberately narrow:
 
-- `list` reads the catalog or resolves one exact `%Thread` / `#Quilt`. Name matching is Unicode-normalized
-  and case-insensitive; missing references return an explicit missing result and ambiguous legacy names
-  fail instead of picking one. Catalog reads do not require current-chat identity proof.
+- `list` reads the catalog or resolves an exact `%Thread` / `#Quilt` / promptless `#Concept`. Name matching
+  is Unicode-normalized and case-insensitive; missing references return an explicit missing result and
+  ambiguous legacy names fail instead of picking one. Built-in `#plans` returns current **Live** human Plans
+  and Eve activity, including steps, current/next items, worker-report status and provenance. It pages at
+  20 Plans via `offset`; `scope:"done"` is for explicitly requested archived or cancelled history. The
+  unqualified catalog likewise defaults to Live Plans. A real same-name Quilt/Concept takes precedence.
+  Catalog reads do not require current-chat identity proof.
 - `pin` requires a durable `thread_id` plus either an exact recorded session event
   (`session_id + event_seq`, where `session read` exposes the event as `E<number>`) or an exact Plan id.
   User messages become Prompt Pins, assistant messages become Message Pins, tool calls become Result
@@ -198,8 +204,8 @@ wire actions are deliberately narrow:
   missing Quilt untouched; `create_if_missing=true` is reserved for the exact Quilt the user approved
   creating.
 
-Every mutating action requires exact current session + conversation identity. The model-facing tool
-does not expose Thread-prompt editing or Thread deletion; those remain separate app/UI operations.
+Every mutating action requires exact current session + conversation identity. The tool supports exact
+Thread prompt setting/clearing after approval; Thread deletion remains an app/UI operation.
 
 ## Threads and Quilts
 
@@ -365,6 +371,17 @@ history state. Because that opening already provides a concrete outcome, the sta
 the real three-step durable Plan immediately. If `%plans` is activated some other way without a clear
 outcome, the prompt may still ask one short question. A true editable Plans Create form remains
 deferred beyond this source line.
+
+### Plans Review (`#plans`)
+
+The header **Review #plans** opens the editable authored request `Review #plans with me.`.
+`#plans` is a built-in read-only reference to the Plans workspace, separate from the prompted `%plans`
+creation Thread. Context preparation recognizes it without a stored `#plans` Quilt or Concept,
+so it does not inject missing-Pins recovery instructions. An exact user-authored Quilt or promptless
+Concept takes precedence. Read Live Plans and Eve activity with `pins {action:"list",reference:"#plans"}`;
+the projection distinguishes human/Prime goals from worker execution and includes receipt evidence.
+Archived and cancelled Plans are excluded from default review and appear only through explicit
+`scope:"done"` when the user brings up history. The shortcut does not change Plan state.
 
 ## Plans versus Eve activity
 

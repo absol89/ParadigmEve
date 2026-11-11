@@ -1172,6 +1172,57 @@ it('keeps shipped Sol usable in an existing session when model discovery is unav
   expect(w.document.body.textContent).not.toContain('Model discovery could not confirm your selection');
 });
 
+it('hands a Copilot chat to ChatGPT with the explicitly selected GPT-6 High and the same Eve session', async () => {
+  const copilot: SessionSummary = {
+    ...summary([]), conversationId: 'copilot-12345678-1234-4234-8234-123456789abc',
+    provider: { id: 'copilot', model: 'copilot', transport: 'gateway' }
+  };
+  delete copilot.selectedModel;
+  const { w, live } = await boot([], true, [], [], {
+    sessions: [copilot], models: [{ id: 'gpt-6', label: 'GPT-6', efforts: ['high'] }]
+  });
+  const api = (w as any).api;
+  // Main owns the final privacy/consent fence; this test isolates renderer send intent.
+  api.providerPreview = vi.fn(async () => ({ ok: false, error: 'Test preview handled by main' }));
+  (w.document.querySelector('[data-provider="chatgpt"]') as HTMLButtonElement).click();
+  const slider = w.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
+  for (let step = 0; step <= Number(slider.max); step++) {
+    slider.value = String(step);
+    slider.dispatchEvent(new w.Event('input'));
+    if (w.document.getElementById('composerModelLabel')!.textContent === 'GPT-6 · High') break;
+  }
+  expect(w.document.getElementById('composerModelLabel')!.textContent).toBe('GPT-6 · High');
+  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
+  input.value = 'Continue reviewing #plans in ChatGPT';
+  (w.document.getElementById('chatSend') as HTMLButtonElement).click();
+  await settle();
+  expect(live.sent).toHaveLength(1);
+  expect(live.sent[0]).toMatchObject({
+    sessionId: copilot.id, text: 'Continue reviewing #plans in ChatGPT',
+    model: 'gpt-6', reasoningEffort: 'high'
+  });
+  expect(live.sent[0]).not.toHaveProperty('provider');
+  expect(live.sent[0]).not.toHaveProperty('conversationId');
+});
+
+it('holds a Copilot to ChatGPT handover if Plus has no confirmed native-default model', async () => {
+  const copilot: SessionSummary = {
+    ...summary([]), conversationId: 'copilot-12345678-1234-4234-8234-123456789abc',
+    provider: { id: 'copilot', model: 'copilot', transport: 'gateway' }
+  };
+  delete copilot.selectedModel;
+  const { w, live } = await boot([], true, [], [], { sessions: [copilot] });
+  (w.document.querySelector('[data-provider="chatgpt"]') as HTMLButtonElement).click();
+  (w.document.querySelector('#composerModelChoices button') as HTMLButtonElement).click();
+  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
+  input.value = 'Do not silently use ChatGPT default';
+  (w.document.getElementById('chatSend') as HTMLButtonElement).click();
+  await settle();
+  expect(live.sent).toHaveLength(0);
+  expect(input.value).toBe('Do not silently use ChatGPT default');
+  expect(w.document.body.textContent).toContain('Choose an available ChatGPT model and thinking effort');
+});
+
 it('cancelling Share a folder preserves the selected composer and creates no sidebar group', async () => {
   const { w } = await boot([], false);
   const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
@@ -1414,6 +1465,25 @@ it('uses a spaced action rail for pickup failures but never offers Force Send af
   expect(stylesheet).toMatch(/\.pending-message-actions\s*\{[^}]*display:\s*inline-flex;[^}]*gap:\s*6px;/u);
   expect(stylesheet).toMatch(/\.pending-message\.is-delivery-error \.pending-message-actions\s*\{[^}]*position:\s*static;/u);
   expect(stylesheet).toMatch(/\.pending-message \.pending-message-actions \.dock-action\s*\{[^}]*position:\s*static;/u);
+});
+
+it('never offers the impossible Force Send action for a queued Copilot-to-ChatGPT opening', async () => {
+  const copilot: SessionSummary = {
+    ...summary([]), conversationId: 'copilot-12345678-1234-4234-8234-123456789abc',
+    provider: { id: 'copilot', model: 'copilot', transport: 'gateway' }
+  };
+  const { w, live, append } = await boot([], true, [], [], { sessions: [copilot] });
+  live.inputs = [{
+    id: 'e1234567-1234-4234-8234-123456789abc', sessionId: copilot.id,
+    text: 'Review #plans with me', mode: 'auto', dueAt: T0,
+    model: 'gpt-6', reasoningEffort: 'high', state: 'queued', owner: null,
+    createdAt: T0, conversationId: null
+  }];
+  await append([]);
+  const queue = w.document.getElementById('inputQueue')!;
+  expect(queue.textContent).toContain('Review #plans with me');
+  expect(queue.querySelector('[aria-label="Force send"]')).toBeNull();
+  expect(queue.querySelector('[aria-label="Cancel delivery"]')).not.toBeNull();
 });
 
 it('does not steal a newer New Chat draft when an older queued send is acknowledged', async () => {

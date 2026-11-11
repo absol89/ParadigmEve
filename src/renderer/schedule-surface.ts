@@ -370,7 +370,12 @@ function temporarySummary(day: ScheduleDayView): HTMLElement | null {
 function desktopTimeline(day: ScheduleDayView, callbacks: ScheduleSurfaceCallbacks): HTMLElement {
   const wrap = el('section', 'schedule-desktop-day');
   const headings = el('div', 'schedule-lane-headings');
-  headings.append(el('span', 'schedule-ruler-heading', () => t('Time')), ownerHeading('user'), ownerHeading('eve'));
+  headings.append(
+    el('span', 'schedule-ruler-heading', () => t('Time')),
+    ownerHeading('user'),
+    ownerHeading('eve'),
+    el('span', 'schedule-ruler-heading is-right', () => t('Time'))
+  );
   wrap.append(headings);
 
   const range = rangeFor(day);
@@ -388,7 +393,10 @@ function desktopTimeline(day: ScheduleDayView, callbacks: ScheduleSurfaceCallbac
   for (let minute = tickStart; minute < range.end; minute += 120) {
     const tick = el('div', 'schedule-time-tick');
     place(tick, minute, minute + 1, range);
-    tick.append(el('span', '', minuteLabel(minute)));
+    tick.append(
+      el('span', 'is-left', minuteLabel(minute)),
+      el('span', 'is-right', minuteLabel(minute))
+    );
     stage.append(tick);
   }
   for (const overlap of day.overlaps) {
@@ -513,7 +521,6 @@ function paint(root: HTMLElement, view: ScheduleViewData, callbacks: ScheduleSur
   identityWrap.append(icon('i-schedule-workspace', 'schedule-library-icon'), identity);
   head.append(identityWrap);
   const tools = el('div', 'schedule-head-tools');
-  if (view.timeZoneLabel) tools.append(el('span', 'schedule-timezone', view.timeZoneLabel));
   if (callbacks.onEditSchedule) {
     const actions = el('div', 'schedule-edit-actions');
     actions.append(
@@ -564,6 +571,7 @@ function paint(root: HTMLElement, view: ScheduleViewData, callbacks: ScheduleSur
     body.append(overlapHero(view, callbacks));
     const dayHead = el('div', 'schedule-day-heading');
     dayHead.append(el('h2', '', () => dayHeading(view.detailDay)));
+    if (view.timeZoneLabel) dayHead.append(el('span', 'schedule-timezone', view.timeZoneLabel));
     const note = temporarySummary(view.detailDay);
     body.append(dayHead);
     if (note) body.append(note);

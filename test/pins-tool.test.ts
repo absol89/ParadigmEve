@@ -137,6 +137,59 @@ describe('model-facing Pins tool', () => {
     library = await pinsLibrary();
     expect(library.quilts).toHaveLength(1);
     expect(library.quilts[0]?.description).toBe('Updated architecture summary.');
+    const resolved = JSON.parse(text(await run({ action: 'list', reference: '#Architecture' })));
+    expect(resolved).toMatchObject({ status: 'resolved', concept: { reference: '%Architecture', prompt: null } });
+  });
+
+  it('reviews only Live Plans and Eve activity through #plans, with history explicitly scoped', async () => {
+    await run({ action: 'create_thread', title: 'plans', prompt: 'Create and refine Plans.', quilt_names: [] });
+    fixture.plans.live = [
+      {
+        id: '11111111-1111-4111-8111-111111111111', title: 'User release', audience: 'human', section: 'live',
+        updatedAt: 100, items: [{ id: 'step-1', text: 'Verify release', status: 'todo', details: 'Check receipts' }],
+        currentItemId: null, nextItemId: 'step-1', readyToArchive: false
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222222', title: 'Worker verification', audience: 'eve', section: 'live',
+        updatedAt: 101, items: [{ id: 'step-2', text: 'Check tool routing', status: 'in_progress' }],
+        currentItemId: 'step-2', nextItemId: null, readyToArchive: false,
+        worker: { id: 'worker-7', reportedToPrime: false }
+      }
+    ];
+    fixture.plans.done = [{
+      id: '33333333-3333-4333-8333-333333333333', title: 'Cancelled old initiative',
+      audience: 'human', section: 'done', updatedAt: 50, archivedAt: 99,
+      items: [{ id: 'old-step', text: 'Superseded task', status: 'todo' }]
+    }];
+
+    const activeResult = await run({ action: 'list', reference: '#plans' });
+    expect(activeResult.isError).not.toBe(true);
+    const active = JSON.parse(text(activeResult));
+    expect(active).toMatchObject({
+      status: 'resolved', kind: 'plans_workspace', reference: '#plans', scope: 'live',
+      total: 2, counts: { human: 1, eve: 1 }
+    });
+    expect(active.plans).toEqual([
+      expect.objectContaining({ title: 'User release', audience: 'human', nextItemId: 'step-1' }),
+      expect.objectContaining({ title: 'Worker verification', audience: 'eve', worker: { id: 'worker-7', reportedToPrime: false } })
+    ]);
+    expect(text(activeResult)).not.toContain('Cancelled old initiative');
+    expect(JSON.parse(text(await run({ action: 'list', reference: '#planer' }))).plans).toEqual(active.plans);
+    expect(JSON.parse(text(await run({ action: 'list' }))).plans.map((plan: { title: string }) => plan.title))
+      .toEqual(['User release', 'Worker verification']);
+
+    const archived = JSON.parse(text(await run({ action: 'list', reference: '#plans', scope: 'done' })));
+    expect(archived).toMatchObject({ scope: 'done', total: 1 });
+    expect(archived.plans.map((plan: { title: string }) => plan.title)).toEqual(['Cancelled old initiative']);
+    expect(JSON.stringify(archived)).not.toContain('User release');
+
+    await run({ action: 'create_thread', title: 'notes', quilt_names: ['#plans'] });
+    const quilt = JSON.parse(text(await run({ action: 'list', reference: '#plans' })));
+    expect(quilt).toMatchObject({ status: 'resolved', quilt: { reference: '#plans' } });
+    expect(quilt).not.toHaveProperty('plans');
+    const scopedQuilt = await run({ action: 'list', reference: '#plans', scope: 'done' });
+    expect(scopedQuilt.isError).toBe(true);
+    expect(text(scopedQuilt)).toContain('do not apply to a saved Quilt');
   });
 
   it('updates one exact wider Quilt description for user-approved enrichment', async () => {

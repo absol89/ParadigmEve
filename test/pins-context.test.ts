@@ -47,6 +47,32 @@ it('keeps #expenses data-only and lets a real Quilt shadow the built-in alias', 
   expect(shadowed).not.toContain('# Eve Thread prompt · expenses');
 });
 
+it('treats #plans as a Live Plans workspace shortcut, without activating the creation Thread', async () => {
+  await initializeDefaultThreads();
+  const limits = { maxChars: 96_000, maxBytes: 128_000 };
+  const request = 'Review #plans with me.';
+  const injected = await injectPinsContext(request, limits);
+  expect(injected).toContain('# Eve Plans workspace shortcut · #plans');
+  expect(injected).toContain('Live Plans and Eve activity');
+  expect(injected).toContain('archived or cancelled Plans only when the user explicitly requests');
+  expect(injected).not.toContain('unresolved Pins reference');
+  expect(injected).not.toContain('# Eve Thread prompt · plans');
+  expect(injected.endsWith(request)).toBe(true);
+
+  for (const [spelling, language] of [['#planer', 'Swedish'], ['#planes', 'Latin American Spanish']] as const) {
+    const localized = await injectPinsContext(`Review ${spelling} with me.`, limits);
+    expect(localized).toContain('# Eve Plans workspace shortcut');
+    expect(localized).toContain(`The alias is ${language}`);
+    expect(localized).not.toContain('unresolved Pins reference');
+    expect(localized).not.toContain('# Eve Thread prompt · plans');
+  }
+
+  await createCollection({ name: 'plans' });
+  const shadowed = await injectPinsContext(request, limits);
+  expect(shadowed).toContain('# Eve Quilt description missing · #plans');
+  expect(shadowed).not.toContain('# Eve Plans workspace shortcut');
+});
+
 it('activates %copilot in an ordinary opening request without changing the request or selecting it for unrelated text', async () => {
   await initializeDefaultThreads();
   const request = '%copilot review this local report and show what you verified.';

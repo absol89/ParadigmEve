@@ -3,6 +3,7 @@ import { selectPinsContext, type PinsContextOptions } from '../shared/pins-conte
 import { authoredPinsReferences } from '../shared/pins-intent.js';
 import {
   canonicalReference,
+  isPlansWorkspaceReference,
   PRODUCT_REFERENCE_WORD_PATTERN,
   REFERENCE_LANGUAGE_NAMES,
   referenceAliasLanguage,
@@ -136,8 +137,12 @@ export async function injectPinsContext(
       : [];
   });
   const scheduleAliasReferences = new Set(scheduleAliases.map(row => row.reference));
+  // Plans → Review is an app-owned workspace shortcut, not a missing Quilt or the
+  // prompted %plans creation Thread. A real Quilt/Concept still resolves above first.
+  const plansShortcuts = selected.unresolvedReferences.filter(isPlansWorkspaceReference);
+  const plansShortcutReferences = new Set(plansShortcuts);
   const unresolvedProductReferences = selected.unresolvedReferences.flatMap(reference => {
-    if (scheduleAliasReferences.has(reference)) return [];
+    if (scheduleAliasReferences.has(reference) || plansShortcutReferences.has(reference)) return [];
     if (reference.startsWith('%')) return [{ reference, sameNameThread: null }];
     const key = normalizedReferenceName(reference);
     const exactThread = snapshot.quilts.find(thread => normalizedThreadName(thread.title) === key) ?? null;
@@ -148,7 +153,7 @@ export async function injectPinsContext(
       : [];
   });
   if ((!selected.references.length || (!options.quiltId && !selected.pins.length && !hasActivatedThread && !hasSelectedQuilt && !hasDataOnlyThread && !selected.promptSuppressedThreads.length)) &&
-      unresolvedProductReferences.length === 0 && scheduleAliases.length === 0) return text;
+      unresolvedProductReferences.length === 0 && scheduleAliases.length === 0 && plansShortcuts.length === 0) return text;
 
   const sessionTitles = new Map<string, string>();
   const sourceTitle = async (sessionId: string): Promise<string | null> => {
@@ -161,6 +166,14 @@ export async function injectPinsContext(
   };
 
   const chunks: string[] = [];
+  if (plansShortcuts.length) chunks.push(
+    '# Eve Plans workspace shortcut · ' + plansShortcuts.join(', '),
+    'This is a built-in, data-only reference to the Plans workspace, not a missing Quilt/Concept and not the %plans creation Thread. ' +
+    'Read the current Live Plans and Eve activity through the read-only pins tool with {action:"list",reference:"#plans"}; ' +
+    'show progress, current/next steps, blockers, owners and verified worker reports. ' +
+    'Read archived or cancelled Plans only when the user explicitly requests them in the current conversation, using scope:"done". ' +
+    'A finished checklist remains Live until its proper archive transition. The authored request determines any action.'
+  );
   for (const unresolved of unresolvedProductReferences) {
     chunks.push(
       `# Eve unresolved Pins reference · ${unresolved.reference}`,
@@ -225,13 +238,18 @@ export async function injectPinsContext(
     chunks.push(EVEAL_CONTEXT_MARKER);
   }
   const aliasRows: Array<{ reference: string; canonical: string; language: ReturnType<typeof referenceAliasLanguage>; unresolved?: true }> =
-    [...selected.aliasedReferences, ...scheduleAliases];
+    [...selected.aliasedReferences, ...scheduleAliases,
+      ...plansShortcuts.filter(reference => canonicalReference(reference) !== null).map(reference => ({
+        reference, canonical: '#plans', language: referenceAliasLanguage(reference), unresolved: true as const
+      }))];
   if (aliasRows.length) chunks.push(
     '# Eve localized reference aliases · ' + aliasRows.map(row => row.reference).join(', '),
     aliasRows
       .map(row => {
         const base = row.unresolved
-          ? `${row.reference} is the user's spelling of the Schedule workspace shortcut ${row.canonical}; no Quilt with that name is needed. Treat it as that shortcut and follow your Schedule instructions.`
+          ? isPlansWorkspaceReference(row.canonical)
+            ? `${row.reference} is the user's spelling of the Plans workspace shortcut #plans; review its Live catalog through the pins tool. No Concept or Quilt needs creating.`
+            : `${row.reference} is the user's spelling of the Schedule workspace shortcut ${row.canonical}; no Quilt with that name is needed. Treat it as that shortcut and follow your Schedule instructions.`
           : `${row.reference} is the user's localized spelling of ${row.canonical}; it names the same Thread or Concept.`;
         if (!row.language) return base;
         // The spelling is evidence of the language the person chose to write this reference in.

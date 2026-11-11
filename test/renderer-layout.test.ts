@@ -678,13 +678,15 @@ describe('provider adoption in the composer', () => {
     expect(chat).toContain('{ ollamaNumCtx: provider.numCtx }');
   });
 
-  it('does not wait for existing-chat model discovery when an Ollama-born chat first switches to ChatGPT', async () => {
+  it('requires an explicit ChatGPT model for provider-born chats without discovering unrelated browser tabs', async () => {
     const chat = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'chat.ts'), 'utf8');
     const start = chat.indexOf('async function sendComposer');
     const end = chat.indexOf('// ------------------------------------------------------------------- wiring', start);
     const body = chat.slice(start, end);
     expect(body).toContain('isDirectProviderConversation(selectedSession?.conversationId)');
-    expect(body).toContain("? { model: null, reasoningEffort: null }");
+    expect(body).toContain('adoptingChatGpt ? confirmedHandoverChatModel()');
+    expect(body).not.toContain('adoptingChatGpt\n    ? { model: null, reasoningEffort: null }');
+    expect(body).toContain('No message was sent.');
     expect(body.indexOf('const adoptingChatGpt')).toBeLessThan(body.indexOf('await ensureComposerModel()'));
   });
 

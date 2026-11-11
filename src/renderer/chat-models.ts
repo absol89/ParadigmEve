@@ -458,6 +458,15 @@ export function confirmedComposerModel(): { model: string | null; reasoningEffor
   return null;
 }
 
+/** A provider-born chat has no ChatGPT conversation whose native model can be inherited.
+ * Its first ChatGPT turn must use the user's confirmed picker pair, except when the
+ * current account catalog explicitly offers Free/Go's native-default surface. */
+export function confirmedHandoverChatModel(): ReturnType<typeof confirmedComposerModel> {
+  const selected = confirmedComposerModel();
+  if (selected?.model) return selected;
+  return catalog.state === 'ready' && catalog.nativeDefault === true ? selected : null;
+}
+
 let composerLabelOverride: (() => string | null) | null = null;
 /** Another provider (Ollama) may own the composer label while it is selected. */
 export function setComposerLabelOverride(override: () => string | null): void { composerLabelOverride = override; }

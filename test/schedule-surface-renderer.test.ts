@@ -113,16 +113,31 @@ it('renders the accepted two-lane Today view with first-class overlap and eviden
   expect(host.querySelector("[data-entry-id='eve-question'] .schedule-status")?.textContent).toContain('Needs you');
 });
 
-it('keeps the Schedule header clean and places ruler times inside the rounded timeline', () => {
+it('keeps the main header slim, places the timezone beside Today, and mirrors the time ruler beside Eve', () => {
   const host = document.getElementById('host')!;
-  createScheduleSurface({ host, view: view() });
+  const controller = createScheduleSurface({ host, view: view() });
 
   const toolbarRule = scheduleCss.match(/\.schedule-toolbar\s*\{([^}]*)\}/)?.[1] ?? '';
   const tickLabelRule = scheduleCss.match(/\.schedule-time-tick span\s*\{([^}]*)\}/)?.[1] ?? '';
   expect(toolbarRule).not.toContain('border-top');
   expect(tickLabelRule).toContain('top: 6px');
-  expect([...host.querySelectorAll('.schedule-time-tick span')].map(node => node.textContent))
-    .toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00']);
+  expect(host.querySelector('.schedule-head .schedule-timezone')).toBeNull();
+  expect(host.querySelector('.schedule-day-heading h2 + .schedule-timezone')?.textContent).toBe('Europe/Stockholm');
+  expect([...host.querySelectorAll('.schedule-lane-headings > *')].map(node => node.textContent))
+    .toEqual(['Time', 'Your Schedule', 'Eve’s Schedule', 'Time']);
+  const times = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+  expect([...host.querySelectorAll('.schedule-time-tick span.is-left')].map(node => node.textContent)).toEqual(times);
+  expect([...host.querySelectorAll('.schedule-time-tick span.is-right')].map(node => node.textContent)).toEqual(times);
+  expect(scheduleCss).toContain('grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) 72px;');
+  expect(scheduleCss).toContain('.schedule-lane-backgrounds { position: absolute; inset: 0 72px;');
+  expect(scheduleCss).toContain('.schedule-overlap { position: absolute; top: var(--schedule-top); left: 72px; right: 72px;');
+
+  controller.update(view({ activeMode: 'week' }));
+  expect(host.querySelector('.schedule-timezone')).toBeNull();
+  controller.update(view({ activeMode: 'next7' }));
+  expect(host.querySelector('.schedule-timezone')).toBeNull();
+  controller.update(view({ timeZoneLabel: undefined }));
+  expect(host.querySelector('.schedule-timezone')).toBeNull();
 });
 
 it('never invents overlap or Started state from empty time or clock position', () => {

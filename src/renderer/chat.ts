@@ -1,5 +1,5 @@
 import { ui, t } from './i18n.js';
-import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
+import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, confirmedHandoverChatModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
 import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
@@ -4005,7 +4005,12 @@ async function refreshInputQueue(): Promise<void> {
     const pickupFailure = entry.state === 'failed' &&
       (entry.error?.startsWith('Not sent: the browser did not pick up this message') ||
         entry.error?.startsWith('Not sent: the browser did not connect'));
-    const canForce = (entry.state === 'queued' || pickupFailure) && entry.mode === 'auto' &&
+    // A Copilot/Ollama-born session has no ChatGPT conversation to Force Send into yet.
+    // Main correctly refuses that action; never advertise a misleading paper-plane.
+    const providerOpening = !!entry.sessionId && isDirectProviderConversation(
+      sessions.find(session => session.id === entry.sessionId)?.conversationId
+    );
+    const canForce = !providerOpening && (entry.state === 'queued' || pickupFailure) && entry.mode === 'auto' &&
       (entry.purpose === undefined || entry.purpose === 'user') && !entry.provider &&
       !entry.restartWake && !entry.recoveryTurnId && !entry.finishOwner &&
       entry.owner === null && entry.offeredAt === undefined &&
@@ -4200,21 +4205,21 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   if (provider === false) { clearPreparation(); return false; }
   if (provider && !provider.model) { clearPreparation(); toast(t("Choose a provider model, then send again.")); return false; }
   const selectedSession = selectedId ? sessions.find(row => row.id === selectedId) : null;
-  // A direct-provider-started chat has no ChatGPT conversation yet, so there is no existing ChatGPT picker
-  // state to discover or confirm. Its first ChatGPT turn opens a fresh provider conversation;
-  // leave that page on native/default and let the delivery receipt bind the real conversation id.
-  // Waiting on model discovery here can only inspect unrelated ChatGPT tabs and blocks the draft
-  // before durable enqueue if that discovery is slow or unavailable.
+  // A direct-provider-started chat has no ChatGPT conversation yet. Its first ChatGPT turn
+  // must carry the user's explicit model/thinking selection (Plus has no native/default),
+  // except for a genuinely advertised Free/Go native-default account. Do not discover a
+  // model by inspecting unrelated ChatGPT tabs. The exact receipt will bind this Eve session.
   const adoptingChatGpt = !provider && isDirectProviderConversation(selectedSession?.conversationId);
-  const modelSettings = adoptingChatGpt
-    ? { model: null, reasoningEffort: null }
-    : provider ? { model: provider.model, reasoningEffort: null } : confirmedComposerModel() ?? await ensureComposerModel();
+  const modelSettings = provider ? { model: provider.model, reasoningEffort: null }
+    : adoptingChatGpt ? confirmedHandoverChatModel()
+      : confirmedComposerModel() ?? await ensureComposerModel();
   // Discovery can outlive navigation or draft edits. Only the latest unchanged
   // authored send may continue; a second click must never send the same text twice.
   if (discoveryGeneration !== composerDiscoveryGeneration || discoverySelection !== selectionGeneration || discoverySession !== selectedId ||
       input.value !== discoveryDraft || (imageDrafts.get(key) ?? []).some((image, index) => image !== images[index]) ||
       (imageDrafts.get(key)?.length ?? 0) !== images.length) { clearPreparation(); return false; }
   if (!modelSettings && firstModelChoiceNeeded()) { clearPreparation(); askFirstModelChoice(); return false; }
+  if (!modelSettings && adoptingChatGpt) { clearPreparation(); toast(t("Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.")); return false; }
   if (!modelSettings) { clearPreparation(); toast(t("Model discovery could not confirm your selection. Choose an available model and thinking effort, then send again.")); return false; }
   const sessionId = selectedId;
   const generation = selectionGeneration;

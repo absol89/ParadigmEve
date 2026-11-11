@@ -39,6 +39,12 @@ scheduling domain; `%schedule` and `%evecron` are specialized Thread contexts; t
 is where the current durable state is viewed and explicitly edited.** Quilts remain context, not
 mutation authority.
 
+The Today detail header shows the projection's timezone beside its day title, rather than
+occupying space in the shared Schedule header. The desktop day timeline mirrors the same
+time ticks on the left of Your Schedule and the right of Eve's Schedule; both rulers use
+the owner's single projected time range. The recurring week and next-seven-day views do
+not repeat this Today-only timezone label.
+
 For Eve/Computer Use, prefer the visible edit controls for mutations rather than inferring that a
 chat shortcut is writable. After a save, verify the resulting Schedule projection or editor state;
 do not treat clicking Save, sending prose, or opening a Quilt as proof that durable schedule state

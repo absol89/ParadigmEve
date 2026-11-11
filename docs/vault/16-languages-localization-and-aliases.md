@@ -99,7 +99,7 @@ also accepts localized spellings, in any UI language, and routes them to the sto
 | `%utgifter`, `%gastos`, `%expense` | `%expenses` |
 | `%hur`, `%como`, `%cómo` | `%how` |
 | `%organisera`, `%organizar`, `%organiza`, `%organise` | `%organize` |
-| `plan`, `plans`, `planer`, `planen`, `planes` after `%` or `#` | the Plans Thread (`%`) or the `#plans` Concept (`#`) |
+| `plan`, `plans`, `planer`, `planen`, `planes` after `%` or `#` | the Plans creation Thread (`%`) or the Live Plans workspace shortcut (`#`) |
 | `#schedule`, `#schedules`, `#schema`, `#scheman`, `#agenda`, `#agendas` | the Schedule shortcut `#schedule` (the base name) |
 | `#myweek`, `#minvecka`, `#mi-semana` | `#myweek` |
 | `#routines`, `#routine`, `#rutiner`, `#rutinas` | `#routines` |
