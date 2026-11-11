@@ -2390,7 +2390,7 @@ it('does not let a stale passive gateway probe replace successful Edge authoriza
   expect((doc.getElementById('setupCopilotAuthIndicator') as HTMLElement).dataset.state).toBe('authorized');
 });
 
-it('discovers Copilot models while the Edge sign-in remains open and keeps provider controls in chat', async () => {
+it('discovers Copilot models while an explicitly requested Edge sign-in remains open and keeps provider controls in chat', async () => {
   const authorized = vi.fn(() => new Promise(() => undefined));
   const listed = vi.fn(async () => ({ ok: true as const, data: [
     { id: 'copilot', name: 'Auto' },
@@ -2411,8 +2411,11 @@ it('discovers Copilot models while the Edge sign-in remains open and keeps provi
   await settle();
   await settle();
 
-  expect(authorized).toHaveBeenCalledTimes(1);
+  expect(authorized).not.toHaveBeenCalled();
   expect(listed).toHaveBeenCalledTimes(1);
+  (doc.getElementById('copilotGatewayAuthorize') as HTMLButtonElement).click();
+  await settle();
+  expect(authorized).toHaveBeenCalledTimes(1);
   expect(doc.getElementById('ollamaModelStatus')?.textContent).not.toContain('Loading models');
   expect([...doc.querySelectorAll('#ollamaModelChoices .model-choice')].map(row => row.textContent)).toEqual([
     'Copilot - Auto', 'Copilot - Quick', 'Copilot - Think'
@@ -2449,9 +2452,34 @@ it('keeps the Copilot Edge login action available in chat for an already-onboard
   doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!.click();
   await settle();
   await settle();
+  expect(authorized).not.toHaveBeenCalled();
+  (doc.getElementById('copilotGatewayAuthorize') as HTMLButtonElement).click();
+  await settle();
   expect(authorized).toHaveBeenCalledTimes(1);
   expect(doc.getElementById('copilotGatewayState')?.textContent).toContain('Microsoft sign-in cancelled');
   expect(doc.getElementById('copilotGatewayControls')?.hasAttribute('hidden')).toBe(false);
+});
+
+it('shows an explicit same-account reconnect action on a healthy gateway without auto-opening Edge from the picker', async () => {
+  const authorized = vi.fn(async () => ({ ok: true as const, data: true }));
+  const mounted = await mountChat({}, [], {
+    authorizeCopilotGateway: authorized,
+    copilotHealth: async () => ({ ok: true, data: {
+      status: 'ok', authenticated: true, accountType: 'organization', models: [{ id: 'copilot', name: 'Auto' }]
+    } }),
+    listCopilotModels: async () => ({ ok: true, data: [{ id: 'copilot', name: 'Auto' }] })
+  });
+  const doc = mounted.window.document;
+  doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!.click();
+  await settle();
+  await settle();
+  expect(authorized).not.toHaveBeenCalled();
+  const reconnect = doc.getElementById('copilotGatewayAuthorize') as HTMLButtonElement;
+  expect(reconnect.hidden).toBe(false);
+  expect(reconnect.textContent).toContain('Reconnect Microsoft account in Edge');
+  reconnect.click();
+  await settle();
+  expect(authorized).toHaveBeenCalledTimes(1);
 });
 
 it('keeps ChatGPT verification open after connector discovery until Core receives a tool call', async () => {
@@ -3083,4 +3111,168 @@ it('edits a fresh Goal before first send and clears it on an independent New Cha
   (doc.getElementById('newChat') as HTMLButtonElement).click();
   await settle();
   expect(objective.value).toBe('');
+});
+
+/** A chat with Copilot selected and a draft typed, over a gateway whose sign-in the test controls. */
+async function copilotComposer(gateway: {
+  health: () => Record<string, unknown>;
+  renew?: () => unknown;
+  authorize?: () => unknown;
+  peek?: () => unknown;
+}) {
+  const sendInput = vi.fn(async (input: any) => ({ ok: false as const, error: `stop:${input.id}` }));
+  const renew = vi.fn(async () => gateway.renew?.() ?? { ok: true, data: 'ready' });
+  const authorize = vi.fn(async () => gateway.authorize?.() ?? { ok: true, data: true });
+  const mounted = await mountChat({}, [], {
+    sendInput,
+    renewCopilotAuth: renew,
+    authorizeCopilotGateway: authorize,
+    peekCopilotGateway: async () => gateway.peek?.() ?? { ok: true, data: null },
+    copilotHealth: async () => ({ ok: true, data: { status: 'ok', models: [], ...gateway.health() } }),
+    listCopilotModels: async () => ({ ok: true, data: [{ id: 'copilot', name: 'Auto' }] })
+  });
+  const doc = mounted.window.document;
+  (doc.getElementById('backToChat') as HTMLButtonElement).click();
+  await settle();
+  doc.querySelector<HTMLButtonElement>('[data-provider="copilot"]')!.click();
+  await settle();
+  await settle();
+  const input = doc.getElementById('chatInput') as HTMLTextAreaElement;
+  input.value = 'Continue where we stopped';
+  const submit = async () => {
+    doc.getElementById('composer')!.dispatchEvent(new mounted.window.Event('submit', { bubbles: true, cancelable: true }));
+    for (let turn = 0; turn < 6; turn += 1) await settle();
+  };
+  const strip = doc.getElementById('copilotReconnect') as HTMLElement;
+  const shown = (id: string) => !strip.hidden && !(doc.getElementById(id) as HTMLElement).hidden;
+  return { mounted, doc, input, submit, strip, shown, sendInput, renew, authorize };
+}
+
+it('renews an expired Copilot sign-in silently on Send and sends the message once, with no Edge window', async () => {
+  let authenticated = false;
+  const chat = await copilotComposer({
+    health: () => ({ authenticated, accountType: 'consumer', authState: authenticated ? 'ready' : 'refreshable' }),
+    renew: () => { authenticated = true; return { ok: true, data: 'ready' }; }
+  });
+  await chat.submit();
+  expect(chat.renew).toHaveBeenCalledTimes(1);
+  expect(chat.authorize).not.toHaveBeenCalled();
+  expect(chat.sendInput).toHaveBeenCalledTimes(1);
+  expect(chat.sendInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'Continue where we stopped' }));
+  expect(chat.strip.hidden).toBe(true);
+});
+
+it('opens one Edge sign-in from Send when Microsoft requires it, keeps the draft, and sends only on Send now', async () => {
+  let authenticated = false;
+  let finishSignIn!: (reply: unknown) => void;
+  const chat = await copilotComposer({
+    health: () => ({ authenticated, accountType: 'consumer', authState: authenticated ? 'ready' : 'refreshable' }),
+    renew: () => ({ ok: true, data: 'reauth_required' }),
+    authorize: () => new Promise(resolve => { finishSignIn = resolve; })
+  });
+  expect(chat.authorize).not.toHaveBeenCalled(); // choosing the provider is not a reason to open Edge
+  await chat.submit();
+  await chat.submit(); // an impatient second Send joins the same sign-in
+  expect(chat.authorize).toHaveBeenCalledTimes(1);
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.input.value).toBe('Continue where we stopped');
+  expect(chat.strip.hidden).toBe(false);
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('Reconnecting Microsoft Copilot');
+  expect(chat.shown('copilotReconnectAction')).toBe(false);
+
+  authenticated = true;
+  finishSignIn({ ok: true, data: true });
+  for (let turn = 0; turn < 6; turn += 1) await settle();
+  expect(chat.sendInput).not.toHaveBeenCalled(); // never sent on the person's behalf
+  expect(chat.input.value).toBe('Continue where we stopped');
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('has not been sent yet');
+  const sendNow = chat.doc.getElementById('copilotReconnectAction') as HTMLButtonElement;
+  expect(sendNow.textContent).toBe('Send now');
+  expect(chat.shown('copilotReconnectRetry')).toBe(false);
+
+  const form = chat.doc.getElementById('composer') as HTMLFormElement;
+  form.requestSubmit = () => { void chat.submit(); };
+  sendNow.click();
+  for (let turn = 0; turn < 8; turn += 1) await settle();
+  expect(chat.sendInput).toHaveBeenCalledTimes(1);
+  expect(chat.sendInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'Continue where we stopped' }));
+  expect(chat.authorize).toHaveBeenCalledTimes(1);
+  expect(chat.strip.hidden).toBe(true);
+});
+
+it('keeps the draft and says so when the Edge sign-in is cancelled, with reconnect, retry and cancel offered', async () => {
+  const chat = await copilotComposer({
+    health: () => ({ authenticated: false, accountType: 'consumer', authState: 'reauth_required' }),
+    authorize: () => ({ ok: false, error: 'Copilot Edge sign-in was not completed.' })
+  });
+  await chat.submit();
+  expect(chat.renew).not.toHaveBeenCalled(); // the gateway already knows silent renewal is over
+  expect(chat.authorize).toHaveBeenCalledTimes(1);
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.input.value).toBe('Continue where we stopped');
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('sign-in was not completed');
+  expect(['copilotReconnectAction', 'copilotReconnectRetry', 'copilotReconnectDismiss'].map(chat.shown)).toEqual([true, true, true]);
+  expect(chat.doc.getElementById('copilotReconnectAction')?.textContent).toBe('Reconnect Copilot');
+  (chat.doc.getElementById('copilotReconnectDismiss') as HTMLButtonElement).click();
+  expect(chat.strip.hidden).toBe(true);
+  expect(chat.input.value).toBe('Continue where we stopped');
+});
+
+it('tells an unreachable Microsoft apart from a lost sign-in and opens no window for it', async () => {
+  let authenticated = false;
+  let outcome = 'offline';
+  const chat = await copilotComposer({
+    health: () => ({ authenticated, accountType: 'consumer', authState: authenticated ? 'ready' : 'refreshable' }),
+    renew: () => { authenticated = outcome === 'ready'; return { ok: true, data: outcome }; }
+  });
+  await chat.submit();
+  expect(chat.authorize).not.toHaveBeenCalled();
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.input.value).toBe('Continue where we stopped');
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('could not reach Microsoft');
+  // Back online: the retry renews silently and still leaves the sending to the person.
+  outcome = 'ready';
+  (chat.doc.getElementById('copilotReconnectRetry') as HTMLButtonElement).click();
+  for (let turn = 0; turn < 6; turn += 1) await settle();
+  expect(chat.strip.hidden).toBe(true);
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.authorize).not.toHaveBeenCalled();
+});
+
+it('refuses a renewal that found a different Microsoft account, without opening Edge or sending', async () => {
+  const chat = await copilotComposer({
+    health: () => ({ authenticated: false, accountType: 'consumer', authState: 'refreshable' }),
+    renew: () => ({ ok: true, data: 'account_mismatch' })
+  });
+  await chat.submit();
+  expect(chat.authorize).not.toHaveBeenCalled();
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('different Microsoft account');
+});
+
+it('shows the reconnect strip in the chat when the person returns to an expired sign-in, before they send, and opens nothing by itself', async () => {
+  const chat = await copilotComposer({
+    health: () => ({ authenticated: false, accountType: 'consumer', authState: 'reauth_required' }),
+    peek: () => ({ ok: true, data: { authenticated: false, accountType: 'consumer', authState: 'reauth_required' } })
+  });
+  chat.mounted.window.dispatchEvent(new chat.mounted.window.Event('focus'));
+  for (let turn = 0; turn < 4; turn += 1) await settle();
+  expect(chat.strip.hidden).toBe(false);
+  expect(chat.doc.getElementById('copilotReconnectText')?.textContent).toContain('needs you to sign in again');
+  expect(chat.authorize).not.toHaveBeenCalled();
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.doc.getElementById('copilotGatewayState')?.textContent).toContain('this chat and its Copilot conversation are kept');
+  (chat.doc.getElementById('copilotReconnectAction') as HTMLButtonElement).click();
+  for (let turn = 0; turn < 4; turn += 1) await settle();
+  expect(chat.authorize).toHaveBeenCalledTimes(1);
+});
+
+it('still sends a never-signed-in Copilot user to the picker instead of opening Edge from Send', async () => {
+  const chat = await copilotComposer({ health: () => ({ authenticated: false, accountType: 'unknown' }) });
+  await chat.submit();
+  expect(chat.authorize).not.toHaveBeenCalled();
+  expect(chat.renew).not.toHaveBeenCalled();
+  expect(chat.sendInput).not.toHaveBeenCalled();
+  expect(chat.strip.hidden).toBe(true);
+  expect(chat.input.value).toBe('Continue where we stopped');
 });

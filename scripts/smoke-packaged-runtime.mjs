@@ -5,6 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { RIPGREP, TUNNEL_CLIENT } from './packaging-versions.mjs';
 import { normalizeArch, normalizePlatform, PLATFORM_INFO } from './packaging-targets.mjs';
+import { copilotGatewayTreeSha256 } from './copilot-gateway-tree.mjs';
 
 const repository = path.resolve(import.meta.dirname, '..');
 const releaseDir = path.join(repository, 'release');
@@ -115,10 +116,15 @@ if (targetPlatform === 'win32' && targetArch === 'x64') {
     throw new Error('Packaged CopilotEve gateway provenance is invalid');
   }
   const hash = createHash('sha256').update(readFileSync(gateway)).digest('hex');
-  if (hash !== manifest.executableSha256 || !statSync(path.join(resourcesDir, 'copilot-gateway', '_internal')).isDirectory()) {
-    throw new Error('Packaged CopilotEve gateway hash or onedir runtime is missing');
+  if (hash !== manifest.executableSha256 || !statSync(path.join(resourcesDir, 'copilot-gateway', '_internal')).isDirectory()
+      || copilotGatewayTreeSha256(path.join(resourcesDir, 'copilot-gateway')) !== manifest.treeSha256) {
+    throw new Error('Packaged CopilotEve gateway hash or onedir runtime does not match its manifest');
   }
   process.stdout.write('Verified bundled CopilotEve gateway ' + manifest.sourceCommit.slice(0, 8) + ' sha256=' + hash + '\n');
+}
+
+if (targetPlatform === 'win32' && targetArch !== 'x64' && existsSync(path.join(resourcesDir, 'copilot-gateway', 'CopilotEveGateway.exe'))) {
+  throw new Error('Windows ' + targetArch + ' must not ship the x64 CopilotEve gateway');
 }
 
 const sourceVaultDir = path.join(repository, 'docs', 'vault');

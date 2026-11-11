@@ -57,6 +57,15 @@ C11 never recorded its upstream IDs. Eve never receives Copilot browser cookies 
 an app-owned copilot-prefixed conversation identity until it is explicitly moved to a real ChatGPT
 conversation, so browser recovery and Compact & Resume cannot mistake it for ChatGPT.
 
+**C24 legacy fingerprint compatibility:** The authenticated gateway may prove
+that an older ledger fingerprint was constructed from its *current same user OID*
+and OAuth anchor tenant rather than the current Chathub route tenant. Resolution
+accepts only that verified alias, retains the stored fingerprint and original
+Microsoft conversation UUID, and uses the stored owner consistently for send
+preflight. An unrelated fingerprint or genuinely different account still fails
+before sending. Microsoft browser titles and the presence of other chats do not
+grant authority to rebind an Eve conversation.
+
 The Copilot gateway is text-only, so the app sends the authorized tool catalog
 with bounded argument schemas in its message. Copilot returns strict JSON
 **only to request tools** (at most eight calls in a decision); Eve validates
@@ -69,12 +78,12 @@ only new transcript content to the same bound Microsoft conversation across
 tool rounds and later user turns; schemas and safety rules remain available
 on each request.
 
-Choosing Copilot in Setup opens copilot.com in the saved browser family's normal profile, without
-creating an Eve-owned Edge/Chrome profile. This makes an existing Outlook/Microsoft 365 browser login
-visible to the user and is also the future native-browser execution surface. It does not currently
-copy that browser login into the gateway: gateway authentication remains a separate explicit session
-until a secure handoff is implemented. Do not bridge this by reading the user's normal browser
-credential store or attaching a debugging port.
+Choosing Copilot or opening its model picker does not launch a browser. Only
+an explicit **Use Microsoft Copilot in Edge**, **Sign in** or **Reconnect**
+authorization action launches the gateway-owned private Microsoft Edge profile.
+Its credentials remain separate from the user's normal browser, ChatGPT
+Companion and tunnel. The gateway never imports the user's daily browser
+credentials or attaches an external debugging port.
 
 Copilot-only first-run completion is persisted only after the bundled gateway reports a
 signed-in account and advertises the model actually selected. This bypasses only
@@ -150,6 +159,27 @@ Critical retry rule:
 - **browser send claimed but missing ACK** is ambiguous and is **not** automatically resent because ChatGPT may already have accepted it.
 
 The outbox is written through `writeDurableNow` before publication to live state.
+
+For an authorized **restart wake**, the content script observes the one native Send for up to
+90 seconds while a large restored ChatGPT thread mounts its exact user-message row. It
+scans at most every two seconds even during streaming mutations. The main-process claim
+has a 120-second receipt deadline measured from Send authorization. If the deadline
+still expires, the row remains ambiguous and is never replayed; only an exact later
+native message-ID ACK for that same timed-out wake can resolve it as sent. Explicit
+cancellations and ordinary sends do not acquire this late-resolution privilege.
+Companion input ACKs remain in the background's durable receipt journal until the app
+positively accepts them; an HTTP success carrying an application-level rejection does
+not discard a receipt.
+
+Restart-wake readiness also rejects a **current native `conversation-unavailable`** page,
+even if ChatGPT still exposes an apparently idle composer. The exact content script
+rechecks that error after claiming the outbox row and immediately before the one native
+Send authorization; a known unavailable page is a definite **pre-Send refusal**, not an
+ambiguous delivery or authority to reload the active tab. This gate cannot fix a provider
+conversation that fails after native Send, nor can it infer acceptance without the exact
+user-message receipt. The 9 November C26 recurrence in a roughly 990k-token Prime chat
+still lacks an ACK and remains unresent; the guard was added afterward and requires
+separate installed acceptance.
 
 ### Exact request identity and the send boundary
 

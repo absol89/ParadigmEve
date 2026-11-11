@@ -17,6 +17,32 @@ restarting automatic setup. The setup family, typecheck/diff-check, real-Chrome 
 requires a disposable Windows VM/account or another machine; do not manufacture that evidence by
 deleting the current user's AppData.
 
+## 2.4.7 C24 Copilot personal continuation — first live gate passed
+
+On 9 November 2026, the running Windows gateway's SHA-256 matched the packaged
+C24 build. A new follow-up in the previously blocked personal Copilot Eve session
+completed with `CONTINUITY PASS`; signed gateway metadata reported the same
+requested/returned upstream ID, and the user showed that response below an
+older marker in Microsoft's **original conversation**. The durable ledger still
+held the original account fingerprint and Microsoft UUID. This is live evidence
+for same-account recovery without replacing the chat. Overnight natural refresh
+*after* C24 installation, one human-controlled Eve restart, truly different-
+account refusal and organizational account behavior are still unverified.
+See [2.4.7 release notes](../release-notes/v2.4.7.md#c24-copilot-verified-legacy-account-alias--9-november-2026).
+
+## 2.4.7 C28 — installed private candidate, conversation continuity accepted
+
+On 11 November 2026 the C28 Windows x64 debug candidate was installed after
+independent installed/package byte checks. The human sent into the previously
+established personal Copilot chat after the update, and the response retained
+the earlier `C23-ORBIT-711` marker and C24 continuity exchange. C24/C28 signed
+gateway metadata matched the same account and upstream thread identity.
+This passes the live upgrade/continuity gate, **not** the still-pending idle
+refresh, sleep/wake, 24-hour expiry, reconnect-cancel, offline, different-account
+or organizational-account acceptance cases. C27 rollback copies remain available.
+The C28 gateway bundle was built from uncommitted external gateway source; the
+Eve source checkpoint alone cannot make the installer reproducible.
+
 ## Historical 2.4.1 product state (not current 2.4.6 installation evidence)
 
 - Current tagged source: **`v2.4.1`** on public `main` and `release/2.4.1` (2026-10-17; the

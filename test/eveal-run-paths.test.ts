@@ -27,3 +27,14 @@ it('does nothing without a run folder, or when its native path would need quotin
   const spaced = [{ name: 'eveal-run', path: path.join(path.parse(process.cwd()).root, 'Users', 'Eve Q', 'run') }];
   expect(translateEvealRunPaths('dir /eveal-run', spaced)).toBe('dir /eveal-run');
 });
+
+it('lets a command name the suite as a copy source, only in a chat with a run folder, quoted when needed', () => {
+  const suite = path.join(path.parse(process.cwd()).root, 'Users', 'eve', 'resources', 'eveal');
+  expect(translateEvealRunPaths('Copy-Item -Recurse /paradigmeve-eveal/fixtures/probe-kit probe/work', roots, suite))
+    .toBe(`Copy-Item -Recurse ${path.join(suite, 'fixtures', 'probe-kit')} probe/work`);
+  expect(translateEvealRunPaths('type /paradigmeve-eveal/../secrets.txt', roots, suite)).toBe('type /paradigmeve-eveal/../secrets.txt');
+  expect(translateEvealRunPaths('type /paradigmeve-eveal/EVEAL.md', roots.slice(0, 1), suite)).toBe('type /paradigmeve-eveal/EVEAL.md');
+  const spaced = path.join(path.parse(process.cwd()).root, 'Users', 'Eve Q', 'eveal');
+  expect(translateEvealRunPaths('Copy-Item /paradigmeve-eveal/a b', roots, spaced)).toBe(`Copy-Item '${path.join(spaced, 'a')}' b`);
+  expect(translateEvealRunPaths('Copy-Item "/paradigmeve-eveal/a" b', roots, spaced)).toBe(`Copy-Item "${path.join(spaced, 'a')}" b`);
+});

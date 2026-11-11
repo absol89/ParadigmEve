@@ -2102,6 +2102,7 @@
   "Copilot": "Copilot",
   "Microsoft Copilot signs in through a private Edge profile.": "Microsoft Copilot inicia sesión mediante un perfil privado de Edge.",
   "Sign in to Copilot in Edge": "Iniciar sesión en Copilot con Edge",
+  "Reconnect Microsoft account in Edge": "Volver a conectar la cuenta de Microsoft en Edge",
   "Check gateway sign-in": "Comprobar sesión de la puerta de enlace",
   "Authorize the local Copilot gateway before sending. Your draft is still here.": "Autoriza la puerta de enlace local de Copilot antes de enviar. Tu borrador sigue aquí.",
   "Microsoft Edge sign-in authorized the local Copilot gateway.": "El inicio de sesión en Microsoft Edge autorizó la puerta de enlace local de Copilot.",
@@ -2119,5 +2120,17 @@
   "Copilot gateway authorization verified": "Autorización de la puerta de enlace de Copilot verificada",
   "Copilot gateway authorization not verified": "Autorización de la puerta de enlace de Copilot sin verificar",
   "Checking Copilot gateway authorization…": "Comprobando la autorización de la puerta de enlace de Copilot…",
-  "Copilot Edge sign-in was not completed. Choose Use Microsoft Copilot in Edge to retry.": "No se completó el inicio de sesión de Copilot en Edge. Elige Usar Microsoft Copilot en Edge para reintentar."
+  "Copilot Edge sign-in was not completed. Choose Use Microsoft Copilot in Edge to retry.": "No se completó el inicio de sesión de Copilot en Edge. Elige Usar Microsoft Copilot en Edge para reintentar.",
+  "Eve’s Copilot Edge profile is signed in to a different Microsoft account. Reconnect with the original account to continue this chat.": "El perfil de Edge de Eve para Copilot tiene iniciada la sesión con otra cuenta de Microsoft. Vuelve a conectar con la cuenta original para continuar este chat.",
+  "Microsoft Copilot is reconnected.": "Microsoft Copilot se volvió a conectar.",
+  "Microsoft needs you to sign in again. Reconnect in Edge; this chat and its Copilot conversation are kept.": "Microsoft necesita que vuelvas a iniciar sesión. Vuelve a conectar en Edge; este chat y su conversación de Copilot se conservan.",
+  "Eve could not reach Microsoft to renew the Copilot sign-in. Check the connection, then retry.": "Eve no pudo contactar a Microsoft para renovar el inicio de sesión de Copilot. Revisa la conexión y vuelve a intentarlo.",
+  "Reconnecting Microsoft Copilot… If Edge asks, finish signing in there. Your draft is still here.": "Reconectando Microsoft Copilot… Si Edge lo pide, termina de iniciar sesión allí. Tu borrador sigue aquí.",
+  "Microsoft Copilot is reconnected. Your message has not been sent yet.": "Microsoft Copilot se volvió a conectar. Tu mensaje todavía no se envió.",
+  "Eve could not reach Microsoft to renew the Copilot sign-in. Nothing was sent; your draft is still here.": "Eve no pudo contactar a Microsoft para renovar el inicio de sesión de Copilot. No se envió nada; tu borrador sigue aquí.",
+  "Microsoft Copilot was not reconnected. Nothing was sent; your draft is still here.": "Microsoft Copilot no se volvió a conectar. No se envió nada; tu borrador sigue aquí.",
+  "Microsoft Copilot needs you to sign in again before your next message.": "Microsoft Copilot necesita que vuelvas a iniciar sesión antes de tu próximo mensaje.",
+  "Send now": "Enviar ahora",
+  "Reconnect Copilot": "Volver a conectar Copilot",
+  "Retry authentication check": "Volver a comprobar el inicio de sesión"
 }

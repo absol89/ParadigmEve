@@ -85,13 +85,23 @@ For each target it:
 8. prepares macOS desktop helper where applicable;
 9. runs electron-builder with publishing disabled.
 
-Windows x64 C2 packaging also requires the separately built CopilotEve PyInstaller onedir
-gateway. Set COPILOT_GATEWAY_BUNDLE_DIR to the verified dist/CopilotEveGateway directory
-and COPILOT_GATEWAY_SOURCE_COMMIT to its exact 40-character Git commit SHA. The packaging
-script stages the executable, its _internal dependencies, MIT license and source/hash
-manifest. Missing inputs cause a build failure. Windows ARM64 is not yet supported for
-the bundled gateway and fails rather than shipping an x64 binary under the wrong label.
-The packaged runtime smoke rechecks the included executable SHA-256.
+Windows x64 packaging also requires the CopilotEve PyInstaller onedir gateway, named by
+COPILOT_GATEWAY_BUNDLE_DIR and COPILOT_GATEWAY_SOURCE_COMMIT (its exact 40-character SHA). The
+release workflow gets both from `scripts/build-copilot-gateway.mjs`, which builds the commit in
+`scripts/copilot-gateway-pin.json` with that commit's `requirements-release.txt` and spec, and
+refuses a pin whose gateway build is not the one Eve requires. In CI, packaging refuses any
+other commit. A local candidate may supply its own build; its manifest then says `pinned: false`,
+which is not build provenance. Packaging stages the executable, `_internal`, MIT license and a
+manifest whose `treeSha256` covers every staged file; the packaged runtime smoke recomputes it.
+Missing inputs fail the build. Changing the gateway means committing and pushing it, updating the
+pin, and raising `REQUIRED_GATEWAY_BUILD`. Windows arm64 ships without the gateway and without
+Microsoft Copilot; the smoke test fails if an x64 gateway reaches that package.
+
+A local, explicitly uncommitted **C20–C22 debug** build may instead stage the gateway
+with `COPILOT_GATEWAY_LOCAL_CHANGES=1`; its manifest has `pinned:false`,
+`localChanges:true` and the actual package-tree digest. CI rejects that override.
+This permits private cross-machine diagnosis without pretending an unpublished
+working-tree snapshot is the remote pinned gateway commit or a releasable build.
 
 After an explicit Copilot choice Eve starts the gateway only on 127.0.0.1:8000, with
 its own app-data session directory, without opening a sign-in browser. The separate

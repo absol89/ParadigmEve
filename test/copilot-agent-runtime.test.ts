@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { CopilotNotDispatchedError } from '../src/main/copilot-client.js';
 import { copilotReadEvealGuide, createCopilotAgentModelRuntime, parseCopilotDecision } from '../src/main/copilot-agent-runtime.js';
 import {
   issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal,
   runLocalAgent, type LocalAgentTool
 } from '../src/main/local-agent-runtime.js';
+
+vi.mock('../src/main/secrets.js', () => ({ getSecret: async () => null, setSecret: async () => undefined }));
 
 describe('CopilotEve structured tool decisions', () => {
   const names = new Set(['read', 'update_plan']);
@@ -12,6 +15,7 @@ describe('CopilotEve structured tool decisions', () => {
     const microsoftId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     const sent: Array<{ id: string | null; prompt: string }> = [];
     const commits: Array<[string | null, string]> = [];
+    const stage = vi.fn(async () => undefined);
     let turn = 0;
     const runtime = createCopilotAgentModelRuntime(undefined, {
       conversationId: null, accountFingerprint: 'a'.repeat(64),
@@ -24,7 +28,9 @@ describe('CopilotEve structured tool decisions', () => {
             : '{"kind":"final","content":"Done."}'
         };
       },
-      async commit(requestedId, returnedId) { commits.push([requestedId, returnedId]); }
+      async commit(requestedId, returnedId) { commits.push([requestedId, returnedId]); },
+      stage,
+      unstage: async () => { throw new Error('nothing to undo'); }
     });
     const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:identity', agentId: 'turn:identity' });
     try {
@@ -38,11 +44,45 @@ describe('CopilotEve structured tool decisions', () => {
       expect(result.toolCalls).toBe(1);
       expect(sent.map(row => row.id)).toEqual([null, microsoftId]);
       expect(commits).toEqual([[null, microsoftId], [microsoftId, microsoftId]]);
+      expect(stage).toHaveBeenCalledTimes(1);
       expect(sent[0]!.prompt).toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
       expect(sent[1]!.prompt).not.toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
       expect(sent[1]!.prompt).toContain('VERIFIED_FROM_EVE_ONLY');
       expect(sent[1]!.prompt).toContain('Available Eve tools');
     } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+
+  const dispatchRuntime = (send: (...args: never[]) => Promise<{ conversationId: string; text: string }>) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      runtime: createCopilotAgentModelRuntime(undefined, {
+        conversationId: null, accountFingerprint: 'a'.repeat(64),
+        send: send as never,
+        commit: async () => { calls.push('commit'); },
+        stage: async () => { calls.push('stage'); },
+        unstage: async () => { calls.push('unstage'); }
+      })
+    };
+  };
+  const complete = (runtime: ReturnType<typeof dispatchRuntime>['runtime'], content: string) =>
+    runtime.complete({ model: 'copilot', messages: [{ role: 'user', content }], tools: [] } as never);
+
+  it('reaches no barrier when the prompt fails local validation, so nothing is marked uncertain', async () => {
+    const send = vi.fn(async () => ({ conversationId: 'x', text: 'no' }));
+    const { runtime, calls } = dispatchRuntime(send);
+    await expect(complete(runtime, 'x'.repeat(180_001))).rejects.toThrow('COPILOT_CONTEXT_LIMIT');
+    expect(calls).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('undoes the barrier only for a proven non-dispatch; an ambiguous failure stays fenced', async () => {
+    const refused = dispatchRuntime(async () => { throw new CopilotNotDispatchedError('rate limited'); });
+    await expect(complete(refused.runtime, 'hello')).rejects.toThrow('rate limited');
+    expect(refused.calls).toEqual(['stage', 'unstage']);
+    const ambiguous = dispatchRuntime(async () => { throw new Error('socket closed'); });
+    await expect(complete(ambiguous.runtime, 'hello')).rejects.toThrow('socket closed');
+    expect(ambiguous.calls).toEqual(['stage']);
   });
 
   it('accepts only whole-response JSON for permitted tools and object arguments', () => {

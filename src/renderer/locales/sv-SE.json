@@ -2108,6 +2108,7 @@
   "Copilot": "Copilot",
   "Microsoft Copilot signs in through a private Edge profile.": "Microsoft Copilot loggar in via en privat Edge-profil.",
   "Sign in to Copilot in Edge": "Logga in i Copilot via Edge",
+  "Reconnect Microsoft account in Edge": "Anslut Microsoft-kontot igen i Edge",
   "Check gateway sign-in": "Kontrollera gatewayinloggning",
   "Authorize the local Copilot gateway before sending. Your draft is still here.": "Auktorisera den lokala Copilot-gatewayen innan du skickar. Ditt utkast finns kvar.",
   "Microsoft Edge sign-in authorized the local Copilot gateway.": "Inloggningen i Microsoft Edge auktoriserade den lokala Copilot-gatewayen.",
@@ -2125,5 +2126,17 @@
   "Copilot gateway authorization verified": "Copilot-gatewayens auktorisering är verifierad",
   "Copilot gateway authorization not verified": "Copilot-gatewayens auktorisering är inte verifierad",
   "Checking Copilot gateway authorization…": "Kontrollerar Copilot-gatewayens auktorisering…",
-  "Copilot Edge sign-in was not completed. Choose Use Microsoft Copilot in Edge to retry.": "Copilot-inloggningen i Edge slutfördes inte. Välj Använd Microsoft Copilot i Edge för att försöka igen."
+  "Copilot Edge sign-in was not completed. Choose Use Microsoft Copilot in Edge to retry.": "Copilot-inloggningen i Edge slutfördes inte. Välj Använd Microsoft Copilot i Edge för att försöka igen.",
+  "Eve’s Copilot Edge profile is signed in to a different Microsoft account. Reconnect with the original account to continue this chat.": "Eves Edge-profil för Copilot är inloggad på ett annat Microsoft-konto. Återanslut med det ursprungliga kontot för att fortsätta den här chatten.",
+  "Microsoft Copilot is reconnected.": "Microsoft Copilot är återanslutet.",
+  "Microsoft needs you to sign in again. Reconnect in Edge; this chat and its Copilot conversation are kept.": "Microsoft behöver att du loggar in igen. Återanslut i Edge; den här chatten och dess Copilot-konversation finns kvar.",
+  "Eve could not reach Microsoft to renew the Copilot sign-in. Check the connection, then retry.": "Eve kunde inte nå Microsoft för att förnya Copilot-inloggningen. Kontrollera anslutningen och försök igen.",
+  "Reconnecting Microsoft Copilot… If Edge asks, finish signing in there. Your draft is still here.": "Återansluter Microsoft Copilot… Om Edge frågar, slutför inloggningen där. Ditt utkast finns kvar.",
+  "Microsoft Copilot is reconnected. Your message has not been sent yet.": "Microsoft Copilot är återanslutet. Ditt meddelande har inte skickats än.",
+  "Eve could not reach Microsoft to renew the Copilot sign-in. Nothing was sent; your draft is still here.": "Eve kunde inte nå Microsoft för att förnya Copilot-inloggningen. Inget skickades; ditt utkast finns kvar.",
+  "Microsoft Copilot was not reconnected. Nothing was sent; your draft is still here.": "Microsoft Copilot återanslöts inte. Inget skickades; ditt utkast finns kvar.",
+  "Microsoft Copilot needs you to sign in again before your next message.": "Microsoft Copilot behöver att du loggar in igen före ditt nästa meddelande.",
+  "Send now": "Skicka nu",
+  "Reconnect Copilot": "Återanslut Copilot",
+  "Retry authentication check": "Kontrollera inloggningen igen"
 }

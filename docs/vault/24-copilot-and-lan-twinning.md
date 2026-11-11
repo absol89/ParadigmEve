@@ -24,6 +24,29 @@ The safe default is therefore:
 
 ## Microsoft Copilot in Eve: user workflow and current evidence
 
+**C24 identity compatibility (9 November 2026, installed personal-account check):** A personal
+Copilot conversation remained visible under its original Microsoft UUID, but
+the C23 Eve continuation falsely reported an account change overnight. The
+same signed-in user OID produced different fingerprints when paired with the
+OAuth anchor tenant versus the Chathub route tenant. C24 adds a gateway-proven
+alias for the exact same-OID legacy fingerprint, keeping the original Eve
+ledger binding and Microsoft thread intact. Different user OIDs are refused.
+The installed C24 gateway's hash matched its packaged version. A new follow-up
+completed without an account-mismatch error; a user screenshot showed the reply
+following the older marker **in the exact original Microsoft conversation**. The
+durable account owner and upstream UUID remained unchanged. This accepts the
+first live recovery case, **not** a new C24 natural-refresh interval, app restart,
+different-account refusal or organizational route. For those remaining checks,
+send a **new** harmless follow-up rather than replaying any refused input. An
+ordinary browser tab is not Eve's gateway-owned Microsoft Edge authorization.
+
+**Browser title caveat:** Copilot can derive several identical-looking titles
+from Eve's first tool-protocol preamble rather than the user's question. The
+human removed unrelated generic-titled Microsoft chats after preserving the
+original C24 continuity thread. Never infer ownership or continuation from a
+title; use the exact Eve binding and Microsoft conversation UUID. Do not guess
+a replacement UUID for a Microsoft conversation that has been deleted.
+
 **As of 6 November 2026:** installed Windows **C11** produced six real
 Eve Core suite `read` receipts in its earlier EVE-Al experiment; that did
 not complete the suite. In a **separate, newer user-observed personal-account
@@ -64,7 +87,7 @@ and provider service limits still apply.
 | Route | Human entry point | Evidence and boundary |
 | --- | --- | --- |
 | Personal Microsoft account | [Copilot chat](https://copilot.com/chat) | User confirmed real personal-account Eve Core tool use and a later follow-up in one Microsoft conversation. This does not prove all personal models, actions or account states. |
-| Work/school Microsoft Entra account | [Microsoft Copilot app](https://copilot.cloud.microsoft/) | Organizational response/first-message routing was previously uncertain or rejected; no completed Eve-tool acceptance is established for this account route. Licensing, admin policy, available data and tools may differ. |
+| Work/school Microsoft Entra account | [Microsoft Copilot app](https://copilot.cloud.microsoft/) | Organizational response/first-message routing was previously uncertain or rejected; no completed Eve-tool acceptance is established for this account route. A named model is refused unless its route matches the license and scenario observed at sign-in. Licensing, admin policy, available data and tools may differ. |
 
 These links are examples, **not a security boundary inferred from the URL**:
 Microsoft may redirect or consolidate web routes, and the Copilot app can offer
@@ -75,6 +98,10 @@ protections are account-separated; see its
 The local gateway's private Edge profile also has its own sign-in, separate
 from a regular `copilot.com` browser tab. Never treat a working personal route
 as proof that a tenant-authorized organizational route works, or vice versa.
+
+For **C16** installed payload/hash and the user's newer Eva organizational-account
+observation, see the dated [C16 review dossier](25-c16-review-and-product-positioning.md).
+That report does not promote the observation to independently verified org tool execution.
 
 ### Sign in and choose the route deliberately
 
@@ -89,7 +116,8 @@ Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as it
    a normal browser chat. An account the gateway already holds needs no new login window.
 2. ParadigmEve does **not** read any browser profile's cookies, Microsoft tokens, password store or
    debugging state. Sign-in uses a gateway-owned private Edge profile.
-3. The qualified provider path is the optional CopilotEve gateway on `127.0.0.1:8000`.
+3. The qualified provider path is the optional CopilotEve gateway on `127.0.0.1:8000`, on Windows x64
+   only. See [Gateway authentication](#gateway-authentication).
 4. The bundled Windows gateway starts only after explicit Copilot selection. Automatic login is off.
 5. The sign-in is one gateway login session, with `COPILOT_BROWSER_CHANNEL=msedge`; it settles when
    that login finishes, not when its window opens.
@@ -100,6 +128,113 @@ Eve no longer opens ordinary `copilot.com` in the selected ChatGPT browser as it
    including when the gateway is stopped or sign-in was cancelled. Opening Configuration makes only a
    passive loopback probe, never starts the gateway/Edge or switches providers. The action verifies or
    authorizes Copilot without modifying the ChatGPT tunnel ID or encrypted OpenAI key.
+
+### Gateway authentication
+
+Loopback keeps other machines out, not other local programs or web pages. Eve keeps one random
+`copilotGatewayKey` in its encrypted secrets and gives it to the gateway's server process by
+environment; the sign-in process never gets it, and the server removes it from its own environment.
+The key never crosses the wire. Every request carries an HMAC over method, path, time, nonce and
+body hash, and is refused if stale or replayed. Every answer on every route carries an HMAC over
+that nonce, status and body hash. `copilotHealth` refuses an already-unproven listener before
+the send, and an unproven reply never reaches the tool loop. Health and chat POST are separate
+requests, so a listener swap *between* those requests is not ruled out by preflight alone; HMAC
+signatures do not encrypt the outgoing body. Eve refuses and
+does not spawn over an unproven Copilot gateway or a different `gateway_build`. The gateway refuses
+to start without a key. This does not defend against a program already running as the same Windows
+user, which could read that user's encrypted secrets and gateway session anyway.
+
+### C28 sign-in states, idle renewal and reconnect (private installed candidate; renewal acceptance pending)
+
+The gateway holds two Microsoft credentials for the signed-in account. The access token lasts about
+eight hours. The refresh token that renews it is capped by Microsoft at 24 hours from the browser
+sign-in that minted it; renewing does not move that cap. Past it only the signed-in private Edge
+profile can start a new chain.
+
+| `auth_state` | Meaning | What Eve does |
+| --- | --- | --- |
+| `ready` | Access token unexpired | Sends |
+| `refreshable` | Expired; silent renewal not ruled out | Renews before staging the send |
+| `reauth_required` | Silent renewal was tried for this sign-in and failed | Offers Reconnect Copilot; Send opens Edge |
+| `sign_in_required` | No account ever signed in here | Picker sign-in, as before |
+| `offline` (renewal result) | Token endpoint unreachable | Says so; no browser, no sign-in prompt |
+| `account_mismatch` (renewal result) | Profile holds another account or route | Refuses; snapshot unchanged |
+
+`POST /v1/auth/renew` is the only route the idle keeper (`src/main/copilot-auth-keeper.ts`) uses
+besides `/health`. It runs every five minutes while Eve is running and 20 seconds after a resume or
+unlock, backs off up to an hour while Microsoft is unreachable, and stops asking once the state is
+`reauth_required`. It never launches the gateway, sends a chat or opens Edge; `COPILOT_AUTO_LOGIN=0`
+is unchanged. The headless profile is tried at most once per sign-in, and only by this keeper: a
+Send or a click asks for the HTTP renewal alone, so a person never waits on a headless browser.
+
+A send is renewed first and refused before `stageCopilotSend` when renewal fails, so an expired
+sign-in can no longer leave a chat `pending` or uncertain. In the renderer the explicit Send is the
+only thing that opens Edge without a click on a sign-in button; the draft never leaves the composer
+and **Send now** submits it through the ordinary path, once.
+
+On 11 November C28 installed successfully and the human verified a live follow-up in the
+original personal-account Copilot conversation after the update; the original marker and
+continuity exchange remained in context. The idle-renewal and expired-auth recovery paths
+remain source/mock-tested, not yet live accepted. C28's bundled gateway uses uncommitted
+source and is not yet reproducible from the gateway pin; do not promote this private
+candidate through CI until the gateway is independently checkpointed and pinned.
+
+### C21 invariant timezone in the organizational request
+
+The gateway must serialize the current Windows **timezone ID**, not the OS-
+localized `StandardName`. The initial C20 comparison found `W. Europe Standard
+Time` on English Windows versus `Västeuropa, normaltid` on Swedish Windows;
+the latter is a display label, not an invariant ID. C21 gets the active Windows
+`TimeZoneKeyName`, verifies the corresponding Windows registry time-zone entry,
+and pairs it with the current UTC offset. It does not hardcode a region: European
+and non-European IDs and seasonal offsets follow that installation's settings.
+If no verified Windows ID is available, the gateway sends `UTC` and offset zero;
+outside Windows the prior location behavior is unchanged. A live Swedish laptop
+reply or rejection remains an acceptance test, not a promise that locale was
+the only cause of Microsoft's `invalid_request`.
+
+### C20 operator-armed upstream request capture
+
+For comparing a working Eva request with a rejected laptop request, only the Windows
+x64 debug-flavor gateway recognizes `capture-next-request.json` in its own session's
+`diagnostics` folder. The operator creates that one-shot marker with the C20
+`copilot-request-capture.ps1 -Arm` helper; it expires after ten minutes and is
+consumed immediately before one actual upstream chat frame is sent. It is never
+enabled by debug logging alone and does not retry or re-send anything.
+
+The separate `request-<diagnostic-id>.json` retains the app-constructed URL's
+ordered parameters, the explicit Origin header and the entire handshake, ping
+and chat frames, including the exact prompt and tool catalog. Bearer tokens
+and account/tenant route identifiers are redacted or hashed locally **before**
+storage; generated Curl headers and TLS handshake are outside this capture.
+The operator must inspect the full prompt before sharing and manually choose
+whether to copy it into Microsoft Copilot. No prompt, response, credentials or
+capture content is added to ordinary `gateway-debug.jsonl` metadata. The output
+is user-owned evidence and is retained until explicitly removed; it must never
+be attached to release notes or committed to source control.
+
+**C22 corporate privacy boundary:** dev/shipping Eve builds force
+`COPILOT_DEBUG_LOG=0`. The gateway fails closed when that value is missing or
+anything other than exact `1`, writing neither the diagnostic log nor a full
+request capture—even with a manually planted one-shot marker. Non-debug Eve
+also refuses to use a detached gateway that reports active or unverified
+diagnostics. This does not retroactively delete old debug files or the separate
+Microsoft authentication cache. Opening/refreshing the model picker only reads
+existing Companion pages; first-run and Copilot-first startup cannot silently
+launch Chrome before GPT Guided setup or an explicit browser action.
+
+**C23 account-bound recovery:** the gateway's Chathub tenant is observed in
+Edge during sign-in and can differ from the OAuth anchor tenant. A refresh-token
+grant renews credentials but does not rediscover the chat route; preserve the
+previously observed tenant and entitlement fields. If a headless profile
+recapture instead identifies another account or route, refuse without replacing
+the stored identity. A running gateway reads its token snapshot again on each
+turn so an explicit Edge reauthorization can be recognized. The chat picker
+always exposes **Reconnect Microsoft account in Edge** when already signed in,
+but merely selecting Copilot never opens a browser. Eve keeps its ledger and
+Microsoft UUID on mismatch; signing into the original account and sending a
+new authored turn may resume it. Never rewrite that ledger based on a new
+account's health or replay a refused message without the user's action.
 
 ### Which Eve tools Copilot can actually request
 
@@ -126,6 +261,10 @@ Microsoft conversation is an audit-visible proposal, not execution proof;
 Eve's local tool receipt is the proof. Never substitute Microsoft Planner for
 an Eve Plan or a chat checklist for a saved `update_plan` result.
 
+Copilot is a remote route, so its `%eveal` opening context carries virtual paths only. A command in
+that chat may name `/paradigmeve-eveal/...` as a copy source and Eve resolves it locally. Results of
+commands Copilot asks to run can still contain native paths, like any tool result it receives.
+
 Attachments remain in Eve; an unsupported Copilot attachment send is refused
 instead of silently losing files. Copilot uses the ordinary durable Eve session
 archive and explicit remote provider-switch consent. The archive preserves
@@ -143,6 +282,15 @@ results rather than reprinting the entire previous conversation. The signed-in
 Microsoft account is represented by a local hash, not raw tenant/OID/token.
 Both Eve and CopilotEve reject a mismatched account; a missing/changed ID,
 uncommitted first send or ambiguous owner requires a fresh chat, not replay.
+
+The durable session owns the thread. When a provider switch or Compact & Resume rebinds the
+session, the ledger entry follows only if both conversation IDs are in that session's `chatIds`
+lineage and the account is unchanged. The ledger also holds the dispatch boundary
+(`sentThroughInputId`), staged after local validation and immediately before the first send of a
+turn. Only `CopilotNotDispatchedError` undoes it: a failed proof before the send, or a gateway
+refusal (400, 401, 409, 422, 429) before upstream. So a too-long prompt or a refused first send
+needs no new chat, and that message stays in the next delta. Any other failure is ambiguous: a
+first send stays fenced, and a later one is treated as delivered and never replayed.
 Already-created C11 Microsoft conversations cannot be joined reliably after
 the fact. After C12 install, run a *new* Eve Copilot chat and verify the browser
 shows exactly one new Microsoft chat after multiple tool rounds and a later
@@ -237,7 +385,7 @@ For a candidate build, distinguish these checks instead of collapsing them into 
 | Gateway process becomes healthy | Exact `copilot-eve` health reply on loopback | Bundled executable/lifecycle works; **not** authenticated chat. |
 | Gateway reports authenticated account | Health says authenticated and account metadata is bounded | The gateway has a usable Microsoft session. |
 | First-time account has no authorization | Eve records a visible failed turn without sending chat completions | Sign-in is required; there is no silent fallback or headless-login delay on Eve's send path. |
-| Previously signed-in account has an expired access token | Gateway may attempt its own refresh; Eve does not block it solely on `authenticated:false` | Refresh remains possible when an account identity is still known; live renewal needs separate acceptance. |
+| Previously signed-in account has an expired access token | C28 source: Eve renews through `/v1/auth/renew` before staging and refuses with `COPILOT_REAUTH_REQUIRED` or `COPILOT_AUTH_OFFLINE` when that fails (C27 and earlier: the gateway refreshed inside the chat request) | Refresh remains possible when an account identity is still known; live renewal needs separate acceptance. |
 | Model list contains selected id | `/v1/models` advertises the chosen id | Eve will not silently substitute a model. |
 | Fresh Eve chat gets a real reply | Durable Copilot turn start/final/end with provider metadata | End-to-end Eve -> gateway -> Microsoft -> Eve works. |
 | Copilot -> ChatGPT -> Copilot switch | Explicit remote-destination consent plus correct route each turn | Provider isolation and no silent fallback. |

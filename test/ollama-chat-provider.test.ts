@@ -48,7 +48,9 @@ vi.mock('../src/main/connection.js', async (importOriginal) => {
 vi.mock('../src/main/browser.js', () => ({ openInPreferredBrowser: async () => 'chrome.exe', isPreferredBrowserRunning: async () => null }));
 
 const { defaultConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
-const { initSecretsPath, setSecret, clearSecret } = await import('../src/main/secrets.js');
+const { initSecretsPath, setSecret, clearSecret, getSecret } = await import('../src/main/secrets.js');
+const { REQUIRED_GATEWAY_BUILD } = await import('../src/main/copilot-client.js');
+const { signGatewayReply } = await import('./copilot-gateway-fake.js');
 const { initDurableStore, flushDurable, resetDurableForTests, writeDurableNow } = await import('../src/main/durable.js');
 const { createSession, flushSessions, getSession, initSessionStore, readAsset, readEvents, readSessionPlan, resetSessionStoreForTests,
   upsertMessageEvent, writeAsset } = await import('../src/main/session/store.js');
@@ -81,8 +83,13 @@ let copilotReplies: string[] = [];
 let copilotAuthenticated = false;
 let copilotKnownAccount = false;
 let copilotRefreshable = false;
+/** What the fake's sign-in renewal ends in when the account is not refreshable. */
+let copilotRenewOutcome = 'reauth_required';
 let copilotAccountFingerprint = 'a'.repeat(64);
+let copilotAccountAliases: string[] = [];
 let copilotNextConversation = 1;
+let copilotDown = false;
+let copilotChatStatus: number | null = null;
 let visionModels = new Set<string>(['llava']);
 let pulled: string[] = [];
 let agentReplies: unknown[] = [];
@@ -97,6 +104,40 @@ function sse(chunks: string[]): Response {
   const body = chunks.map((chunk) => `data: ${JSON.stringify({ choices: [{ delta: { content: chunk } }] })}\n\n`).join('') + 'data: [DONE]\n\n';
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }
+function copilotGatewayFake(url: string, init?: RequestInit): Response {
+  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  copilotRequests.push({ url, body });
+  if (url.endsWith('/health')) return Response.json({
+    service: 'copilot-eve', status: 'ok', gateway_build: REQUIRED_GATEWAY_BUILD, authenticated: copilotAuthenticated,
+    account_fingerprint: copilotAuthenticated || copilotKnownAccount ? copilotAccountFingerprint : null,
+    account_fingerprint_aliases: copilotAccountAliases,
+    account_type: copilotAuthenticated || copilotKnownAccount ? 'consumer' : 'unknown',
+    tenant: copilotAuthenticated || copilotKnownAccount ? 'consumers' : null,
+    license_type: null, scenario: null, discovery_complete: copilotAuthenticated,
+    models: [{ id: 'copilot', label: 'Auto' }]
+  });
+  if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'copilot', name: 'Auto' }] });
+  if (url.endsWith('/v1/auth/renew')) {
+    if (copilotRefreshable) copilotAuthenticated = true;
+    return Response.json({ auth_state: copilotAuthenticated ? 'ready' : copilotRenewOutcome });
+  }
+  if (url.endsWith('/v1/chat/completions')) {
+    if (copilotChatStatus) return Response.json({ error: { message: `refused ${copilotChatStatus}` } }, { status: copilotChatStatus });
+    if (body?.expected_account_fingerprint && body.expected_account_fingerprint !== copilotAccountFingerprint &&
+        !copilotAccountAliases.includes(body.expected_account_fingerprint)) {
+      return Response.json({ error: { message: 'COPILOT_ACCOUNT_CHANGED' } }, { status: 502 });
+    }
+    return copilotAuthenticated || copilotRefreshable
+      ? Response.json({
+        conversation_id: body?.conversation_id ||
+          `00000000-0000-4000-8000-${(copilotNextConversation++).toString(16).padStart(12, '0')}`,
+        choices: [{ message: { role: 'assistant', content: copilotReplies.shift() ?? copilotReply } }]
+      })
+      : Response.json({ error: { message: 'sign in required' } }, { status: 401 });
+  }
+  return new Response('not found', { status: 404 });
+}
+
 const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): Promise<Response> => {
   const url = String(resource instanceof Request ? resource.url : resource);
   // Fail closed: only the test's own bridge is real; any other unmocked host is a bug, never real network.
@@ -107,30 +148,8 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
   }
   if (url.startsWith('https://openrouter.ai/api/v1/')) return openRouterFetch(url, init);
   if (url.startsWith('http://127.0.0.1:8000/')) {
-    const body = init?.body ? JSON.parse(String(init.body)) : null;
-    copilotRequests.push({ url, body });
-    if (url.endsWith('/health')) return Response.json({
-      service: 'copilot-eve', status: 'ok', authenticated: copilotAuthenticated,
-      account_fingerprint: copilotAuthenticated || copilotKnownAccount ? copilotAccountFingerprint : null,
-      account_type: copilotAuthenticated || copilotKnownAccount ? 'consumer' : 'unknown',
-      tenant: copilotAuthenticated || copilotKnownAccount ? 'consumers' : null,
-      license_type: null, scenario: null, discovery_complete: copilotAuthenticated,
-      models: [{ id: 'copilot', label: 'Auto' }]
-    });
-    if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'copilot', name: 'Auto' }] });
-    if (url.endsWith('/v1/chat/completions')) {
-      if (body?.expected_account_fingerprint && body.expected_account_fingerprint !== copilotAccountFingerprint) {
-        return Response.json({ error: { message: 'COPILOT_ACCOUNT_CHANGED' } }, { status: 502 });
-      }
-      return copilotAuthenticated || copilotRefreshable
-        ? Response.json({
-          conversation_id: body?.conversation_id ||
-            `00000000-0000-4000-8000-${(copilotNextConversation++).toString(16).padStart(12, '0')}`,
-          choices: [{ message: { role: 'assistant', content: copilotReplies.shift() ?? copilotReply } }]
-        })
-        : Response.json({ error: { message: 'sign in required' } }, { status: 401 });
-    }
-    return new Response('not found', { status: 404 });
+    if (copilotDown) throw new TypeError('fetch failed');
+    return signGatewayReply((await getSecret('copilotGatewayKey'))!, init, copilotGatewayFake(url, init));
   }
   if (url === 'http://127.0.0.1:8080/props') return Response.json({ default_generation_settings: { n_ctx: 16384 } });
   if (url.startsWith('http://127.0.0.1:8080/v1/')) {
@@ -251,8 +270,12 @@ beforeEach(async () => {
   copilotAuthenticated = false;
   copilotKnownAccount = false;
   copilotRefreshable = false;
+  copilotRenewOutcome = 'reauth_required';
   copilotAccountFingerprint = 'a'.repeat(64);
+  copilotAccountAliases = [];
   copilotNextConversation = 1;
+  copilotDown = false;
+  copilotChatStatus = null;
   await writeDurableNow('copilot-conversations', { version: 1, entries: [] });
   pulled = [];
   agentReplies = [];
@@ -952,7 +975,7 @@ it('fails a Copilot turn fast when the gateway is not authenticated and never ca
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(false);
 });
 
-it('allows CopilotEve to refresh a previously signed-in account even when its access token has expired', async () => {
+it('renews an expired Copilot token silently before the send, with one renewal and one chat request', async () => {
   copilotKnownAccount = true;
   copilotRefreshable = true;
   copilotReply = 'COPILOT_REFRESH_OK';
@@ -962,7 +985,45 @@ it('allows CopilotEve to refresh a previously signed-in account even when its ac
     provider: { id: 'copilot', model: 'copilot' }, message: { text: 'COPILOT_REFRESH_OK' }
   });
   expect(events.find((event) => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
-  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
+  const urls = copilotRequests.map((request) => request.url.replace('http://127.0.0.1:8000', ''));
+  expect(urls.filter((url) => url === '/v1/auth/renew')).toHaveLength(1);
+  expect(urls.filter((url) => url === '/v1/chat/completions')).toHaveLength(1);
+  expect(urls.indexOf('/v1/auth/renew')).toBeLessThan(urls.indexOf('/v1/chat/completions'));
+});
+
+it.each([
+  ['reauth_required', 'COPILOT_REAUTH_REQUIRED'],
+  ['offline', 'COPILOT_AUTH_OFFLINE'],
+  ['account_mismatch', 'COPILOT_ACCOUNT_CHANGED']
+])('refuses a Copilot turn whose sign-in renewal ends in %s before anything is staged or sent', async (outcome, code) => {
+  copilotKnownAccount = true;
+  copilotRenewOutcome = outcome;
+  const id = randomUUID();
+  expect((await send({ id, provider: 'copilot', model: 'copilot', text: 'Hello after a long sleep' })).ok).toBe(true);
+  await inputSent(id);
+  const sessionId = (await input.listInputs()).find((row) => row.id === id)!.deliveredSessionId!;
+  const events = await finished(sessionId, `copilot-turn:${id}`);
+  const error = events.find((event) => event.kind === 'chat_error') as { message: { text: string } };
+  expect(error.message.text).toContain(code);
+  expect(error.message.text).toContain('Nothing was sent');
+  expect(error.message.text).not.toContain('UNCERTAIN');
+  expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(false);
+  // No dispatch boundary was written, so the chat is not fenced as an uncertain send...
+  const { copilotConversationForTests } = await import('../src/main/copilot-conversations.js');
+  expect(await copilotConversationForTests(sessionId)).toBeNull();
+
+  // ...and once the person has signed in again, the same chat sends both messages exactly once.
+  copilotAuthenticated = true;
+  copilotReply = 'COPILOT_RECONNECTED_OK';
+  const retry = randomUUID();
+  expect((await send({ id: retry, sessionId, provider: 'copilot', model: 'copilot', text: 'Second try' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${retry}`);
+  const chats = copilotRequests.filter((request) => request.url.endsWith('/v1/chat/completions'));
+  expect(chats).toHaveLength(1);
+  const prompt = String(chats[0]!.body.messages[0].content);
+  expect(prompt.split('Hello after a long sleep')).toHaveLength(2);
+  expect(prompt).toContain('Second try');
+  expect((await readEvents(sessionId, { kinds: ['assistant_message'] })).at(-1)).toMatchObject({ message: { text: 'COPILOT_RECONNECTED_OK' } });
 });
 
 it('answers an authenticated Copilot turn through the gateway and archives provider provenance', async () => {
@@ -1043,6 +1104,29 @@ it('refuses to reuse a Copilot session when the gateway account changed, before 
   expect(copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'))).toHaveLength(1);
 });
 
+it('continues one Microsoft chat after a same-person OAuth-anchor fingerprint refresh, without replaying the first turn', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"From this Microsoft account."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'BEFORE_REFRESH' });
+  const first = copilotSends()[0]!;
+  expect(first.body.expected_account_fingerprint).toBe('a'.repeat(64));
+  copilotAccountFingerprint = 'b'.repeat(64);
+  copilotAccountAliases = ['a'.repeat(64)]; // The signed gateway proves this still belongs to its current OID.
+  const next = randomUUID();
+  expect((await send({ id: next, sessionId, provider: 'copilot', model: 'copilot', text: 'AFTER_REFRESH' })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${next}`);
+  expect(events.filter(event => event.kind === 'chat_error')).toEqual([]);
+  const requests = copilotSends();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.body).toMatchObject({
+    conversation_id: first.body.conversation_id ?? '00000000-0000-4000-8000-000000000001',
+    expected_account_fingerprint: 'a'.repeat(64)
+  });
+  const delta = JSON.stringify(requests[1]!.body);
+  expect(delta).toContain('AFTER_REFRESH');
+  expect(delta).not.toContain('BEFORE_REFRESH');
+});
+
 it('does not silently create another Microsoft chat when an earlier Eve/C11 Copilot answer has no saved upstream ID', async () => {
   copilotAuthenticated = true;
   copilotReply = '{"kind":"final","content":"First Copilot answer."}';
@@ -1083,6 +1167,164 @@ it('starts %eveal through Copilot only after the real Eve EVEAL.md read succeeds
   expect(prompts[0]).toContain('# This EVE-Al run output');
   expect(prompts[0]).toContain('/eveal-run');
   expect(prompts[1]).toContain('EVE VERIFIED TOOL RESULT');
+});
+
+const copilotSends = () => copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'));
+
+it('sends no native path to Copilot in %eveal, and a command can still copy from the suite by its virtual path', async () => {
+  const { initializeDefaultThreads } = await import('../src/main/pins.js');
+  await initializeDefaultThreads();
+  const base = defaultConfig();
+  await saveConfig({
+    ...base,
+    capabilities: { ...base.capabilities, read: true, browse: true, create: true, edit: true },
+    goal: { ...base.goal, enabled: false }
+  });
+  copilotAuthenticated = true;
+  copilotReplies = [
+    '{"kind":"tool_calls","calls":[{"name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}',
+    '{"kind":"final","content":"Started."}'
+  ];
+  await sendAndFinish({ provider: 'copilot', model: 'copilot', text: '%eveal' });
+  const first = JSON.stringify(copilotSends()[0]!.body);
+  expect(first).toContain('# This EVE-Al run output');
+  expect(first).toContain('/paradigmeve-eveal/fixtures/probe-kit');
+  expect(first).not.toContain('Native path:');
+  expect(first).not.toContain('On this computer the same folder is');
+  const windowsPath = (value: string) => JSON.stringify(value).slice(1, -1);
+  expect(first).not.toContain(windowsPath(path.join(process.cwd(), 'eveal')));
+  expect(first).not.toContain(windowsPath(directory));
+});
+
+it('returns to the same Microsoft chat after a ChatGPT turn rebinds the session, carrying only what Copilot missed', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Copilot answer one."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'COPILOT_FIRST_TURN' });
+
+  const toGpt = await history.providerSwitchPreview(sessionId, null);
+  const gptInput = randomUUID();
+  expect((await send({ id: gptInput, sessionId, text: 'CHATGPT_MIDDLE_TURN',
+    providerConsent: { to: 'chatgpt', messages: toGpt.messages, images: 0, files: 0 } })).ok).toBe(true);
+  await post('/input/claim', { id: gptInput, owner: 'gpt-page', conversationId: null });
+  const chatgpt = randomUUID();
+  expect((await post('/input/ack', { id: gptInput, owner: 'gpt-page', conversationId: chatgpt, messageId: 'gpt-user' })).body.ok).toBe(true);
+  expect((await getSession(sessionId))!.conversationId).toBe(chatgpt);
+  await upsertMessageEvent(sessionId, { time: Date.now(), source: 'extension', kind: 'assistant_message', messageId: 'gpt-answer',
+    message: { text: 'CHATGPT_MIDDLE_ANSWER', truncated: false, chars: 21 }, final: true, state: 'final' });
+
+  const back = randomUUID();
+  const preview = await history.providerSwitchPreview(sessionId, { id: 'copilot', model: 'copilot' });
+  expect((await send({ id: back, sessionId, provider: 'copilot', model: 'copilot', text: 'COPILOT_RETURN_TURN',
+    providerConsent: { to: preview.to, messages: preview.messages, images: preview.images, files: preview.files } })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${back}`);
+  expect(events.filter(event => event.kind === 'chat_error')).toEqual([]);
+  const requests = copilotSends();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]!.body.conversation_id).toBe(requests[0] && '00000000-0000-4000-8000-000000000001');
+  const delta = JSON.stringify(requests[1]!.body);
+  expect(delta).toContain('CHATGPT_MIDDLE_TURN');
+  expect(delta).toContain('CHATGPT_MIDDLE_ANSWER');
+  expect(delta).toContain('COPILOT_RETURN_TURN');
+  expect(delta).not.toContain('COPILOT_FIRST_TURN');
+  expect(delta).not.toContain('Copilot answer one.');
+});
+
+it('keeps a message the gateway proved it never dispatched in the next Copilot delta', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Answer."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'DELIVERED_TURN' });
+  copilotChatStatus = 429;
+  const refused = randomUUID();
+  expect((await send({ id: refused, sessionId, provider: 'copilot', model: 'copilot', text: 'CODEWORD_NEVER_SENT' })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${refused}`);
+  expect(events.find(event => event.kind === 'chat_error')).toMatchObject({ message: { text: expect.stringContaining('refused 429') } });
+  copilotChatStatus = null;
+  copilotRequests.length = 0;
+  const next = randomUUID();
+  expect((await send({ id: next, sessionId, provider: 'copilot', model: 'copilot', text: 'NEXT_TURN' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${next}`);
+  const delta = JSON.stringify(copilotSends()[0]!.body);
+  expect(delta).toContain('CODEWORD_NEVER_SENT');
+  expect(delta).toContain('NEXT_TURN');
+  expect(delta).not.toContain('DELIVERED_TURN');
+});
+
+it('keeps a message that failed before any send, with the gateway down, in the next Copilot delta', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Answer."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'DELIVERED_TURN' });
+  copilotDown = true;
+  const lost = randomUUID();
+  expect((await send({ id: lost, sessionId, provider: 'copilot', model: 'copilot', text: 'CODEWORD_GATEWAY_DOWN' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${lost}`);
+  copilotDown = false;
+  copilotRequests.length = 0;
+  const next = randomUUID();
+  expect((await send({ id: next, sessionId, provider: 'copilot', model: 'copilot', text: 'NEXT_TURN' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${next}`);
+  expect(JSON.stringify(copilotSends()[0]!.body)).toContain('CODEWORD_GATEWAY_DOWN');
+});
+
+it('never replays a message whose send outcome is ambiguous, into the bound Microsoft chat', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Answer."}';
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'DELIVERED_TURN' });
+  copilotChatStatus = 502;
+  const uncertain = randomUUID();
+  expect((await send({ id: uncertain, sessionId, provider: 'copilot', model: 'copilot', text: 'MAY_HAVE_ARRIVED' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${uncertain}`);
+  copilotChatStatus = null;
+  copilotRequests.length = 0;
+  const next = randomUUID();
+  expect((await send({ id: next, sessionId, provider: 'copilot', model: 'copilot', text: 'NEXT_TURN' })).ok).toBe(true);
+  await finished(sessionId, `copilot-turn:${next}`);
+  const delta = JSON.stringify(copilotSends()[0]!.body);
+  expect(delta).not.toContain('MAY_HAVE_ARRIVED');
+  expect(delta).toContain('NEXT_TURN');
+});
+
+it('lets a first Copilot send that was refused before dispatch retry, while an ambiguous one stays fenced', async () => {
+  copilotAuthenticated = true;
+  copilotReply = '{"kind":"final","content":"Answer."}';
+  copilotChatStatus = 429;
+  const sessionId = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'FIRST_REFUSED' });
+  copilotChatStatus = null;
+  copilotRequests.length = 0;
+  const retry = randomUUID();
+  expect((await send({ id: retry, sessionId, provider: 'copilot', model: 'copilot', text: 'SECOND' })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${retry}`);
+  expect(events.filter(event => event.kind === 'turn_end').at(-1)).toMatchObject({ outcome: 'completed' });
+  expect(JSON.stringify(copilotSends()[0]!.body)).toContain('FIRST_REFUSED');
+
+  copilotChatStatus = 502;
+  const fenced = await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'AMBIGUOUS_FIRST' });
+  copilotChatStatus = null;
+  copilotRequests.length = 0;
+  const after = randomUUID();
+  expect((await send({ id: after, sessionId: fenced, provider: 'copilot', model: 'copilot', text: 'AFTER' })).ok).toBe(true);
+  const fencedEvents = await finished(fenced, `copilot-turn:${after}`);
+  expect(fencedEvents.filter(event => event.kind === 'chat_error').at(-1)).toMatchObject({
+    message: { text: expect.stringContaining('COPILOT_UPSTREAM_UNCERTAIN') }
+  });
+  expect(copilotSends()).toHaveLength(0);
+});
+
+it('does not mark a chat uncertain when its first Copilot prompt is too long to send', async () => {
+  copilotAuthenticated = true;
+  const sessionId = await sendAndFinish({ provider: 'ollama', model: 'llama3.2', text: 'A short question' });
+  await upsertMessageEvent(sessionId, { time: Date.now(), source: 'extension', kind: 'assistant_message', messageId: 'long-answer',
+    message: { text: 'A'.repeat(190_000), truncated: false, chars: 190_000 }, final: true, state: 'final' });
+  const preview = await history.providerSwitchPreview(sessionId, { id: 'copilot', model: 'copilot' });
+  const consent = { to: preview.to, messages: preview.messages, images: preview.images, files: preview.files };
+  const tooLong = randomUUID();
+  expect((await send({ id: tooLong, sessionId, provider: 'copilot', model: 'copilot', text: 'Too much history', providerConsent: consent })).ok).toBe(true);
+  const events = await finished(sessionId, `copilot-turn:${tooLong}`);
+  expect(events.filter(event => event.kind === 'chat_error').at(-1)).toMatchObject({ message: { text: expect.stringContaining('COPILOT_CONTEXT_LIMIT') } });
+  expect(copilotSends()).toHaveLength(0);
+  const again = randomUUID();
+  expect((await send({ id: again, sessionId, provider: 'copilot', model: 'copilot', text: 'Again' })).ok).toBe(true);
+  const later = await finished(sessionId, `copilot-turn:${again}`);
+  expect(later.filter(event => event.kind === 'chat_error').at(-1)).toMatchObject({ message: { text: expect.stringContaining('COPILOT_CONTEXT_LIMIT') } });
 });
 
 it('persists a real Eve Plan when Copilot requests update_plan instead of displaying a checklist', async () => {

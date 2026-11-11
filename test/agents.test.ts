@@ -308,6 +308,49 @@ describe('app-owned heartbeat review worker', () => {
     expect(spawned).toHaveLength(1);
   });
 
+  it('backs off failed heartbeat bootstraps across retries and restart instead of opening new tabs every minute', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-09T02:00:00Z'), toFake: ['Date'] });
+    try {
+      const first = await dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:wifi-outage');
+      expect(failAgent(first.workerId, 'ChatGPT is unreachable; no unattended worker tab was opened', undefined, {}, first.runId))
+        .not.toBeNull();
+      expect(releaseQuiescentRun()).toBe(true);
+      vi.setSystemTime(Date.now() + 60_000);
+      await expect(dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:wifi-outage'))
+        .rejects.toThrow('HEARTBEAT_REVIEW_BACKOFF');
+
+      const saved = snapshotSwarm();
+      resetAgentsForTests();
+      onSwarmPersistNow(async () => undefined);
+      restoreSwarm(saved);
+      await expect(dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:wifi-outage'))
+        .rejects.toThrow('HEARTBEAT_REVIEW_BACKOFF');
+
+      vi.setSystemTime(Date.now() + 23 * 60_000);
+      const retried = await dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:wifi-outage');
+      expect(retried.reused).toBe(false);
+      expect(retried.workerId).not.toBe(first.workerId);
+      expect(failAgent(retried.workerId, 'the successor Companion could not prove the page safe', undefined, {}, retried.runId))
+        .not.toBeNull();
+      expect(releaseQuiescentRun()).toBe(true);
+      vi.setSystemTime(Date.now() + 23 * 60_000);
+      await expect(dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:wifi-outage'))
+        .rejects.toThrow('HEARTBEAT_REVIEW_STARTUP_BLOCKED');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not count a bound heartbeat worker that later failed as an empty-tab bootstrap', async () => {
+    const first = await dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:started-worker');
+    expect(bindConversation(first.workerId, 'c-heartbeat-started-before-failure')).toBe(true);
+    expect(failAgent(first.workerId, 'worker task failed after attachment', undefined, {}, first.runId)).not.toBeNull();
+    expect(releaseQuiescentRun()).toBe(true);
+    const next = await dispatchHeartbeatReviewWorker(PRIME_CHAT, 'heartbeat:started-worker');
+    expect(next.reused).toBe(false);
+    expect(next.workerId).not.toBe(first.workerId);
+  });
+
   it('dispatches durably even with visible multi-agent mode off and dedupes the live epoch', async () => {
     await setEnabled(false);
     try {

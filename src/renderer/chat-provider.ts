@@ -13,6 +13,7 @@ import { $, el, run, toast } from './dom.js';
 import { repaintComposerLabel, setComposerLabelOverride } from './chat-models.js';
 import type { ChatProvider, ChatProviderRoute, SessionSummary } from '../shared/session.js';
 import type { AppState, Config, OllamaModelPreference } from '../shared/types.js';
+import type { CopilotRenewal } from '../main/copilot-client.js';
 
 type Route = ChatProviderRoute;
 interface OllamaChoice { id: string; route: Route; cloud?: boolean; installed?: boolean; vision?: boolean }
@@ -36,10 +37,22 @@ let routerHasKey = false;
 let copilotModels: CopilotChoice[] = [];
 let copilotState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let copilotError = '';
-let copilotGatewayState: 'idle' | 'checking' | 'ready' | 'refreshable' | 'sign-in-required' | 'login-window' | 'error' = 'idle';
+let copilotGatewayState: 'idle' | 'checking' | 'ready' | 'refreshable' | 'reauth-required' | 'sign-in-required' | 'login-window' | 'offline' | 'error' = 'idle';
 let copilotGatewayError = '';
 let copilotAuthFailure: string | null = null;
 let copilotAuthorization: Promise<void> | null = null;
+/** The strip above the composer. It shows only when Copilot needs the person, never while all is well. */
+let copilotNotice: 'reconnect' | 'reconnecting' | 'reconnected' | 'failed' | 'offline' | null = null;
+/** A Send is waiting on the reconnect: afterwards offer Send now. The draft never left the composer. */
+let copilotSendWaiting = false;
+/** The person dismissed the passive strip; stay quiet until they press Send or the sign-in works again. */
+let copilotNoticeDismissed = false;
+let copilotRenewal: Promise<CopilotRenewal | 'error'> | null = null;
+let copilotProbedAt = 0;
+const COPILOT_PROBE_MS = 30_000;
+/** Read after an await: the compiler cannot see that a call in between reassigned these. */
+const gatewayStateNow = (): typeof copilotGatewayState => copilotGatewayState;
+const noticeNow = (): typeof copilotNotice => copilotNotice;
 let scope: string | null = null;
 /** Per chat (null = New chat): the provider picked for the next turn. */
 const choices = new Map<string | null, ChatProvider | null>();
@@ -140,24 +153,133 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
     return false;
   }
   if (selected?.id === 'copilot') {
-    // A normal copilot.com login is unrelated. Check *before* the composer is acknowledged/cleared.
-    // A known account may refresh an expired cached token inside CopilotEve at request time.
-    await checkCopilotGateway();
+    // A normal copilot.com login is unrelated. Check *before* the composer is acknowledged/cleared,
+    // so whatever reconnecting takes, the draft stays in the box and nothing is sent twice.
+    const ready = await copilotReadyToSend();
     if (scope !== selectedScope || choices.get(scope) !== selected) return false;
-    if (copilotGatewayState !== 'ready' && copilotGatewayState !== 'refreshable') {
-      $<HTMLDetailsElement>('modelMenu').open = true;
-      positionModelPopover();
-      toast(t('Authorize the local Copilot gateway before sending. Your draft is still here.'));
+    if (!ready) return false;
+  }
+  return current();
+}
+
+function setCopilotNotice(notice: typeof copilotNotice): void {
+  copilotNotice = notice;
+  if (notice !== 'reconnecting' && notice !== 'reconnected') copilotSendWaiting = false;
+  paint();
+}
+
+/** One silent renewal for however many callers: Microsoft's token endpoint and the headless profile only. */
+function renewCopilotSilently(): Promise<CopilotRenewal | 'error'> {
+  copilotRenewal ??= (async () => {
+    const reply = await window.api.renewCopilotAuth().catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (!reply.ok) copilotGatewayError = reply.error;
+    return reply.ok ? reply.data : 'error';
+  })().finally(() => { copilotRenewal = null; });
+  return copilotRenewal;
+}
+
+/** Adopt what a silent renewal ended in. True when Copilot is usable. */
+function applyCopilotRenewal(outcome: CopilotRenewal | 'error'): boolean {
+  if (outcome === 'ready') {
+    copilotGatewayState = 'ready';
+    copilotNoticeDismissed = false;
+    return true;
+  }
+  if (outcome === 'offline') {
+    copilotGatewayState = 'offline';
+  } else if (outcome === 'account_mismatch') {
+    copilotGatewayState = 'error';
+    copilotGatewayError = t('Eve\u2019s Copilot Edge profile is signed in to a different Microsoft account. Reconnect with the original account to continue this chat.');
+  } else if (outcome === 'error') {
+    copilotGatewayState = 'error';
+  } else {
+    copilotGatewayState = outcome === 'sign_in_required' ? 'sign-in-required' : 'reauth-required';
+  }
+  return false;
+}
+
+/** Send was pressed with Copilot selected. Renew silently when Microsoft allows it; otherwise this
+ * explicit Send, and nothing in the background, opens the one Edge sign-in. */
+async function copilotReadyToSend(): Promise<boolean> {
+  copilotNoticeDismissed = false;
+  if (copilotAuthorization) {
+    // A second Send while Edge is open joins the same sign-in instead of opening another.
+    copilotSendWaiting = true;
+    setCopilotNotice('reconnecting');
+    return false;
+  }
+  await checkCopilotGateway();
+  if (copilotGatewayState === 'refreshable') {
+    copilotSendWaiting = true;
+    setCopilotNotice('reconnecting');
+    const usable = applyCopilotRenewal(await renewCopilotSilently());
+    if (!usable && gatewayStateNow() !== 'reauth-required') {
+      setCopilotNotice(gatewayStateNow() === 'offline' ? 'offline' : 'failed');
       return false;
     }
   }
-  return current();
+  if (gatewayStateNow() === 'ready') {
+    setCopilotNotice(null);
+    return true;
+  }
+  if (gatewayStateNow() === 'reauth-required') {
+    void reconnectCopilot(true);
+    return false;
+  }
+  // Nobody has ever signed in here, or the gateway itself is unavailable: the picker explains.
+  setCopilotNotice(null);
+  $<HTMLDetailsElement>('modelMenu').open = true;
+  positionModelPopover();
+  toast(t('Authorize the local Copilot gateway before sending. Your draft is still here.'));
+  return false;
+}
+
+/** The dedicated Edge sign-in, at most one window, reporting into the strip above the composer. */
+async function reconnectCopilot(forSend: boolean): Promise<void> {
+  if (forSend) copilotSendWaiting = true;
+  copilotNotice = 'reconnecting';
+  paint();
+  await authorizeCopilotFromChat();
+  if (copilotGatewayState !== 'ready') {
+    setCopilotNotice('failed');
+  } else if (copilotSendWaiting) {
+    // Never sent on the person's behalf: the message goes once, when they say so.
+    copilotNotice = 'reconnected';
+    paint();
+  } else {
+    setCopilotNotice(null);
+    toast(t('Microsoft Copilot is reconnected.'));
+  }
+}
+
+/** Learn whether the next Copilot send will need the person, without starting the gateway or opening
+ * anything. Lets someone back from a long break see the reconnect strip before they type. */
+async function probeCopilotConnection(force = false): Promise<void> {
+  if (current()?.id !== 'copilot' || copilotAuthorization || copilotNotice === 'reconnecting' || copilotNotice === 'reconnected') return;
+  if (!force && Date.now() - copilotProbedAt < COPILOT_PROBE_MS) return;
+  copilotProbedAt = Date.now();
+  const reply = await window.api.peekCopilotGateway().catch(() => null);
+  const health = reply?.ok ? reply.data : null;
+  if (!health || health.accountType === 'unknown') return; // not running, or never signed in: Send explains
+  let usable = health.authenticated;
+  if (!usable && health.authState === 'refreshable') usable = applyCopilotRenewal(await renewCopilotSilently());
+  else if (!usable) copilotGatewayState = 'reauth-required';
+  if (current()?.id !== 'copilot' || copilotAuthorization || noticeNow() === 'reconnecting' || noticeNow() === 'reconnected') return;
+  if (usable) {
+    copilotGatewayState = 'ready';
+    copilotNoticeDismissed = false;
+    if (copilotNotice === 'reconnect' || copilotNotice === 'offline') copilotNotice = null;
+  } else if (copilotGatewayState === 'reauth-required' && !copilotNoticeDismissed) {
+    copilotNotice = 'reconnect';
+  }
+  paint();
 }
 
 /** Called whenever the selected chat changes. Defaults to the provider of the chat's newest turn. */
 export function applyComposerProvider(nextScope: string | null, session: SessionSummary | null): void {
   scope = nextScope;
   if (!choices.has(scope)) choices.set(scope, session?.provider ? { ...session.provider } : null);
+  void probeCopilotConnection();
   const localOnly = session?.localOnly === true;
   selectedLocalOnly = localOnly;
   const row = $('localOnlyRow');
@@ -302,6 +424,9 @@ async function checkCopilotGateway(): Promise<void> {
     copilotGatewayState = 'login-window';
   } else if (reply.data.accountType === 'unknown') {
     copilotGatewayState = 'sign-in-required';
+  } else if (reply.data.authState === 'reauth_required') {
+    // The gateway already tried to renew this sign-in silently, and Microsoft wants the person.
+    copilotGatewayState = 'reauth-required';
   } else {
     copilotGatewayState = 'refreshable';
   }
@@ -483,11 +608,34 @@ function paint(): void {
   const llamaCpp = provider?.id === 'llamacpp';
   const copilot = provider?.id === 'copilot';
   $('copilotGatewayControls').hidden = !copilot;
+  const notice = copilot ? copilotNotice : null;
+  $('copilotReconnect').hidden = !notice;
+  if (notice) {
+    $('copilotReconnect').dataset.state = notice;
+    $('copilotReconnectText').textContent = notice === 'reconnecting'
+      ? t('Reconnecting Microsoft Copilot\u2026 If Edge asks, finish signing in there. Your draft is still here.')
+      : notice === 'reconnected'
+        ? t('Microsoft Copilot is reconnected. Your message has not been sent yet.')
+        : notice === 'offline'
+          ? t('Eve could not reach Microsoft to renew the Copilot sign-in. Nothing was sent; your draft is still here.')
+          : notice === 'failed'
+            ? copilotGatewayError || t('Microsoft Copilot was not reconnected. Nothing was sent; your draft is still here.')
+            : t('Microsoft Copilot needs you to sign in again before your next message.');
+    const action = $<HTMLButtonElement>('copilotReconnectAction');
+    action.hidden = notice === 'reconnecting';
+    action.textContent = notice === 'reconnected' ? t('Send now') : t('Reconnect Copilot');
+    $('copilotReconnectRetry').hidden = notice === 'reconnecting' || notice === 'reconnected';
+    $('copilotReconnectDismiss').hidden = notice === 'reconnecting';
+  }
   if (copilot) {
     $('copilotGatewayState').textContent = copilotGatewayState === 'ready'
       ? t('Microsoft Edge sign-in authorized the local Copilot gateway.')
       : copilotGatewayState === 'refreshable'
         ? t('Known Microsoft account: the gateway can attempt refreshing its expired sign-in.')
+        : copilotGatewayState === 'reauth-required'
+          ? t('Microsoft needs you to sign in again. Reconnect in Edge; this chat and its Copilot conversation are kept.')
+        : copilotGatewayState === 'offline'
+          ? t('Eve could not reach Microsoft to renew the Copilot sign-in. Check the connection, then retry.')
         : copilotGatewayState === 'sign-in-required'
           ? t('Sign in through the Copilot Edge window to authorize Eve.')
           : copilotGatewayState === 'login-window'
@@ -497,8 +645,12 @@ function paint(): void {
               : copilotGatewayState === 'error'
                 ? copilotGatewayError
                 : t('Copilot uses a private Microsoft Edge gateway profile, independent of Eve Browser.');
-    $<HTMLButtonElement>('copilotGatewayAuthorize').hidden = copilotGatewayState === 'ready' || copilotGatewayState === 'refreshable';
-    $<HTMLButtonElement>('copilotGatewayAuthorize').disabled = copilotAuthorization !== null;
+    const authorize = $<HTMLButtonElement>('copilotGatewayAuthorize');
+    authorize.hidden = false;
+    authorize.textContent = copilotGatewayState === 'ready' || copilotGatewayState === 'refreshable'
+      ? t('Reconnect Microsoft account in Edge')
+      : t('Sign in to Copilot in Edge');
+    authorize.disabled = copilotAuthorization !== null;
   }
   $('ollamaThinkRow').hidden = provider?.id !== 'ollama' || routeOfProvider(provider) !== 'ollama-local';
   $<HTMLInputElement>('ollamaThink').checked = provider?.think !== false;
@@ -626,11 +778,10 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
         }
         const model = current()?.id === 'copilot' ? current()!.model : lastCopilotModel ?? 'copilot';
         choose({ id: 'copilot', model, transport: 'gateway' });
-        // An explicit Copilot choice opens its private Edge authorization surface,
-        // never the user-selected ChatGPT browser. Model discovery stays independent.
-        void authorizeCopilotFromChat();
+        // Provider selection and model discovery are passive. Only the
+        // dedicated Sign in/Reconnect button may open the private Edge profile.
+        void checkCopilotGateway();
         if (copilotState !== 'ready') void loadCopilotModels();
-        else void checkCopilotGateway();
       } else choose(null);
     });
   }
@@ -645,6 +796,28 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
     void checkCopilotGateway();
   });
   $<HTMLButtonElement>('copilotGatewayAuthorize').addEventListener('click', () => void authorizeCopilotFromChat());
+  $('copilotReconnectAction').addEventListener('click', () => {
+    if (copilotNotice !== 'reconnected') return void reconnectCopilot(false);
+    // The ordinary Send path, so the usual checks run and the message goes exactly once.
+    setCopilotNotice(null);
+    $<HTMLFormElement>('composer').requestSubmit();
+  });
+  $('copilotReconnectRetry').addEventListener('click', () => void (async () => {
+    const waiting = copilotSendWaiting;
+    copilotAuthFailure = null;
+    await checkCopilotGateway();
+    if (copilotGatewayState === 'refreshable') applyCopilotRenewal(await renewCopilotSilently());
+    if (copilotGatewayState !== 'ready') return setCopilotNotice(copilotGatewayState === 'offline' ? 'offline' : copilotGatewayState === 'error' ? 'failed' : 'reconnect');
+    copilotNoticeDismissed = false;
+    copilotSendWaiting = waiting;
+    if (waiting) { copilotNotice = 'reconnected'; paint(); } else { setCopilotNotice(null); toast(t('Microsoft Copilot is reconnected.')); }
+  })());
+  $('copilotReconnectDismiss').addEventListener('click', () => {
+    copilotNoticeDismissed = true;
+    setCopilotNotice(null);
+  });
+  // Coming back to the window, for example after the computer slept, is when a sign-in has most likely lapsed.
+  window.addEventListener('focus', () => void probeCopilotConnection());
   $<HTMLInputElement>('ollamaModelSearch').addEventListener('input', () => {
     modelSearch = $<HTMLInputElement>('ollamaModelSearch').value;
     paint();

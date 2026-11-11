@@ -194,7 +194,7 @@ import {
   resolveVaultManualReadPath,
   VAULT_MANUAL_ROOT
 } from '../vault-path.js';
-import { EVEAL_RUN_ROOT, evealSuiteRoots } from '../eveal-path.js';
+import { EVEAL_RUN_ROOT, evealSuiteDirectory, evealSuiteRoots } from '../eveal-path.js';
 import { selfMaintenanceRoots, selfMaintenanceSettings, updateSelfMaintenanceSettings, type SelfMaintenanceUpdate } from '../self-maintenance.js';
 import { registerFileActionTool } from './file-action.js';
 import { registerFileEditTool } from './file-edit.js';
@@ -914,7 +914,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             root: dir.virtual.replace(/^[/\\]+/, '').split(/[/\\]/, 1)[0] || undefined,
             allowedRoots
           });
-          const rawCommands = (input.cmd === undefined ? input.cmds! : [input.cmd]).map((command) => translateEvealRunPaths(command, roots));
+          const rawCommands = (input.cmd === undefined ? input.cmds! : [input.cmd]).map((command) => translateEvealRunPaths(command, roots, evealSuiteDirectory()));
           const isBatch = input.cmd === undefined;
           for (const [index, rawCommand] of rawCommands.entries()) {
             const virtualCommandPath = strayVirtualPath(rawCommand, roots);

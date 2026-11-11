@@ -10,17 +10,15 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import { copilotHealth } from './copilot-client.js';
+import { copilotGatewayKey, copilotHealth } from './copilot-client.js';
+import { BUILD_FLAVOR, type BuildFlavor } from '../shared/build-flavor.js';
 
 let starting: Promise<void> | null = null;
 let authorizing: Promise<void> | null = null;
-const REQUIRED_GATEWAY_BUILD = 'c14';
 
-function assertC14(health: { gatewayBuild: string | null }): void {
-  if (health.gatewayBuild !== REQUIRED_GATEWAY_BUILD) {
-    throw new Error('COPILOT_GATEWAY_VERSION_MISMATCH: an older Copilot gateway is already listening on port 8000. ' +
-      'Do not send a company request through the old gateway. Close that gateway or restart Windows, then retry in Eve.');
-  }
+/** The listener is a Copilot gateway we must neither send through nor spawn over. */
+function refusedGateway(error: unknown): boolean {
+  return error instanceof Error && /^COPILOT_GATEWAY_(?:VERSION_MISMATCH|UNVERIFIED|DIAGNOSTICS_UNSAFE)/.test(error.message);
 }
 
 function gatewayExecutable(): string {
@@ -31,7 +29,7 @@ function gatewayHome(): string {
   return path.join(app.getPath('userData'), 'copilot-gateway');
 }
 
-function gatewayEnvironment(home: string): NodeJS.ProcessEnv {
+export function copilotGatewayEnvironmentForBuild(home: string, flavor: BuildFlavor = BUILD_FLAVOR): NodeJS.ProcessEnv {
   return {
     ...process.env,
     HOST: '127.0.0.1',
@@ -40,29 +38,31 @@ function gatewayEnvironment(home: string): NodeJS.ProcessEnv {
     // Copilot is Microsoft-owned regardless of Eve's ChatGPT/browser preference.
     // Keep a private gateway profile; never reuse an ordinary Edge profile.
     COPILOT_BROWSER_CHANNEL: 'msedge',
+    // Override even a stale/user-supplied environment value. Only the compiled
+    // -debug Eve flavor may opt the gateway into disk diagnostics/capture.
+    COPILOT_DEBUG_LOG: flavor === 'debug' ? '1' : '0',
     COPILOT_SESSION_DIR: path.join(home, 'session')
   };
 }
 
 async function startGateway(): Promise<void> {
   try {
-    const health = await copilotHealth();
-    assertC14(health);
-    return; // User already started a compatible loopback gateway.
+    await copilotHealth();
+    return; // Eve's own detached gateway from an earlier launch: it proved this installation's key.
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('COPILOT_GATEWAY_VERSION_MISMATCH')) throw error;
+    if (refusedGateway(error)) throw error;
     // Not yet running, or a foreign service owns the port.
   }
 
   const executable = gatewayExecutable();
   if (process.platform !== 'win32' || !existsSync(executable)) {
-    throw new Error('CopilotEve gateway is not bundled on this installation. Install and start CopilotEve separately.');
+    throw new Error('Microsoft Copilot\'s local gateway ships only with the Windows x64 build of ParadigmEve.');
   }
   const home = gatewayHome();
   await mkdir(path.join(home, 'session'), { recursive: true });
   const child = spawn(executable, [], {
     cwd: home,
-    env: gatewayEnvironment(home),
+    env: { ...copilotGatewayEnvironmentForBuild(home), COPILOT_GATEWAY_KEY: await copilotGatewayKey() },
     windowsHide: true,
     detached: true,
     stdio: 'ignore'
@@ -72,11 +72,10 @@ async function startGateway(): Promise<void> {
   for (let attempt = 0; attempt < 24; attempt += 1) {
     await new Promise(resolve => setTimeout(resolve, 250));
     try {
-      const health = await copilotHealth();
-      assertC14(health);
+      await copilotHealth();
       return;
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith('COPILOT_GATEWAY_VERSION_MISMATCH')) throw error;
+      if (refusedGateway(error)) throw error;
       // Wait only for this exact local service.
     }
   }
@@ -92,8 +91,9 @@ export function ensureCopilotGateway(): Promise<void> {
  * Do not report success until the gateway actually captured an authenticated account. */
 async function runCopilotAuthorization(): Promise<void> {
   await ensureCopilotGateway();
-  // Choosing Copilot again must not open Edge over an account the gateway already holds.
-  if ((await copilotHealth()).authenticated) return;
+  // This is the human's explicit Edge authorization action, not ordinary
+  // provider selection. It must remain available even when another account
+  // is currently healthy, so an old account-bound Eve chat can be recovered.
   const executable = gatewayExecutable();
   if (process.platform !== 'win32' || !existsSync(executable)) {
     throw new Error('CopilotEve authorization requires the bundled Windows gateway.');
@@ -102,7 +102,7 @@ async function runCopilotAuthorization(): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(executable, ['--login'], {
       cwd: home,
-      env: gatewayEnvironment(home),
+      env: copilotGatewayEnvironmentForBuild(home),
       windowsHide: false,
       detached: true,
       stdio: 'ignore'

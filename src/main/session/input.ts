@@ -582,13 +582,20 @@ export function hasEligibleToolInput(sessionId: string, finishBoundary = false):
 let entries: InputEntry[] | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 let browserClaimExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+/** A restart wake can be accepted by ChatGPT before a giant restored transcript exposes its
+ * native user-message id. Its page may keep observing that same Send, never replay it. */
+const RESTART_WAKE_RECEIPT_MS = 120_000;
+function browserClaimDeadline(row: InputEntry): number {
+  const since = row.sendAuthorizedAt ?? row.offeredAt ?? row.createdAt;
+  return since + (row.sendAuthorizedAt !== undefined
+    ? row.restartWake === true ? RESTART_WAKE_RECEIPT_MS : 45_000
+    : (row.attachments?.length || row.images?.length) ? 120_000 : 60_000);
+}
 /** A lost content-script task must not require another browser poll to retire its claim. */
 function scheduleBrowserClaimExpiry(rows: InputEntry[]): void {
   if (browserClaimExpiryTimer) clearTimeout(browserClaimExpiryTimer);
   browserClaimExpiryTimer = null;
-  const deadlines = rows.filter(row => row.state === 'browser' && row.purpose !== 'decision').map(row =>
-    (row.sendAuthorizedAt ?? row.offeredAt ?? row.createdAt) + (row.sendAuthorizedAt !== undefined ? 45_000 :
-      (row.attachments?.length || row.images?.length) ? 120_000 : 60_000));
+  const deadlines = rows.filter(row => row.state === 'browser' && row.purpose !== 'decision').map(browserClaimDeadline);
   if (!deadlines.length) return;
   const delay = Math.max(1, Math.min(...deadlines) - Date.now());
   browserClaimExpiryTimer = setTimeout(() => {
@@ -785,7 +792,7 @@ async function expireQueued(current: InputEntry[]): Promise<InputEntry[]> {
     // hydration. App-staged attachments are already local bytes by the time the browser owns the
     // claim; keeping that claim for twelve minutes only hides a failed native upload from the user.
     // Once Send is authorized, its 30s receipt + 15s fresh-route wait are the entire tail.
-    if (row.state === 'browser' && Date.now() - (row.sendAuthorizedAt ?? row.offeredAt ?? row.createdAt) >= (row.sendAuthorizedAt === undefined ? ((row.attachments?.length || row.images?.length) ? 120_000 : 60_000) : 45_000)) {
+    if (row.state === 'browser' && Date.now() >= browserClaimDeadline(row)) {
       // A message the user sent into the running answer that the page could not take (its answer
       // broke and was reloaded) was never authorized, so it was never sent: keep it for after that
       // turn rather than cancelling what the person typed. An authorized send may already have
@@ -2413,9 +2420,13 @@ export function acknowledgeBrowserInput(id: string, owner: string, conversationI
     const delivered = entry.sessionId ? await getSession(entry.sessionId) : deliveredConversation
       ? await findSessionByConversation(deliveredConversation, { requireUnique: true }) : null;
     if (entry.purpose === 'decision' && entry.lifetime !== 'temporary-planner' && deliveredConversation) await deliveryHooks?.bindHelper?.(deliveredConversation, entry.decisionSourceSessionId ?? null);
+    // A timeout is uncertainty, not a user cancellation. An exact late native message id
+    // resolves it as delivered; an explicit cancellation stays cancelled even with a receipt.
+    const resolvedTimeout = entry.restartWake === true && entry.state === 'cancelled' && entry.sendAuthorizedAt !== undefined && !!messageId &&
+      entry.error === 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.';
     const acknowledged: InputEntry = { ...entry, conversationId: deliveredConversation,
-      deliveredSessionId: delivered?.id ?? null, state: entry.state === 'cancelled' ? 'cancelled' : entry.purpose === 'decision' ? 'decision' : 'sent',
-      ...(entry.state === 'cancelled' ? { error: 'Cancelled locally; delivery was later confirmed in ChatGPT.' } : {}),
+      deliveredSessionId: delivered?.id ?? null, state: entry.state === 'cancelled' && !resolvedTimeout ? 'cancelled' : entry.purpose === 'decision' ? 'decision' : 'sent',
+      ...(resolvedTimeout ? { error: undefined } : entry.state === 'cancelled' ? { error: 'Cancelled locally; delivery was later confirmed in ChatGPT.' } : {}),
       ...(messageId ? { messageId } : {}), deliveredAt: Date.now() };
     const acknowledgedRows = current.map((row) => row === entry ? acknowledged : row);
     const next = acknowledged.state === 'sent' ? retireUntouchedDuplicateRestartWakes(acknowledgedRows, acknowledged) : acknowledgedRows;

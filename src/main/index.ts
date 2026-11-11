@@ -4,12 +4,13 @@ import { requestSessionFinishGoal, setFinishNotifier } from './session/finish.js
  */
 
 import path from 'node:path';
-import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, screen, session } from 'electron';
+import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerMonitor, screen, session } from 'electron';
 import { browserExtensionRequired } from '../shared/types.js';
 import { getConfig, initConfigPath, loadConfig } from './config.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
 import { connect, disconnect, getStatus, onStatusChange, shutdownConnection } from './connection.js';
 import { registerIpc } from './ipc.js';
+import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
 import { getChatModels, restoreChatModels, startChatModelDiscovery } from './chat-models.js';
 import { flushLogBeforeExit, initLogFile, logError, logInfo, logWarn, snapshotLogOnCrash } from './logger.js';
 import { unifiedExecManager } from './codex/manager.js';
@@ -287,6 +288,12 @@ function runPreservedBrowserStartup(): Promise<void> {
   }).catch((error) => {
     logWarn(`could not restore absent Eve Browser after install: ${error instanceof Error ? error.message : String(error)}`);
   });
+}
+
+/** A Copilot-first or unconfigured Eve has no authority to launch ChatGPT at startup. */
+function chatGptSetupComplete(): boolean {
+  const onboarding = getConfig().onboarding;
+  return onboarding?.complete === true && onboarding.provider !== 'copilot';
 }
 
 /**
@@ -620,11 +627,11 @@ app.on('second-instance', (_event, argv) => {
   }
   if (!argv.includes('--preserve-chatgpt-tabs') && isCompanionBrowserRecoveryLaunch(argv)) {
     companionBrowserRecoveryPending = true;
-    if (runtimeReady) runCompanionBrowserRecovery();
+    if (runtimeReady && chatGptSetupComplete()) runCompanionBrowserRecovery();
   }
   if (argv.includes('--preserve-chatgpt-tabs')) {
     preservedBrowserStartupPending = true;
-    if (runtimeReady && browserExtensionRequired(getConfig())) void runPreservedBrowserStartup();
+    if (runtimeReady && chatGptSetupComplete() && browserExtensionRequired(getConfig())) void runPreservedBrowserStartup();
   }
   if (!isBackgroundLaunch(argv)) windowActivation.request();
 });
@@ -845,6 +852,9 @@ void app.whenReady().then(async () => {
     },
     archiveRuntime
   );
+  // A running, already-authorized Copilot gateway keeps its sign-in renewed while this computer is
+  // awake. This never starts the gateway, sends a chat or opens a sign-in window.
+  startCopilotAuthKeeper(powerMonitor);
   try { await syncRecoveryAgentMemory(userData); }
   catch (error) { logWarn(`could not write recovery agent memory: ${error instanceof Error ? error.message : String(error)}`); }
   // This is the publication boundary for restart recovery: only reboot/login, reinstall/update or
@@ -1082,11 +1092,11 @@ void app.whenReady().then(async () => {
     // If the exact dedicated browser is absent, its saved session can be restored minimized.
     // Present/unknown windows remain untouched for in-place Companion refresh at their idle fence.
     logInfo('Companion browser profile preserved during upgrade; checking dedicated-window presence');
-    if (browserExtensionRequired(getConfig())) startupBrowserRecovery = runPreservedBrowserStartup();
+    if (chatGptSetupComplete() && browserExtensionRequired(getConfig())) startupBrowserRecovery = runPreservedBrowserStartup();
     else preservedBrowserStartupPending = false;
-  } else if (companionBrowserRecoveryPending) {
+  } else if (companionBrowserRecoveryPending && chatGptSetupComplete()) {
     startupBrowserRecovery = runCompanionBrowserRecovery();
-  } else if (restartRecoveryRequested(process.argv, previousRunUnclean)) {
+  } else if (chatGptSetupComplete() && restartRecoveryRequested(process.argv, previousRunUnclean)) {
     // Exact Prime startup recovery must join the same browser-startup owner used by bridge repairs.
     // Otherwise the app-level restart path and a concurrent identity repair can each surface the
     // same conversation before either sees the other's Chrome tab. Ambiguous recovery still asks
@@ -1101,7 +1111,7 @@ void app.whenReady().then(async () => {
     ).catch((error) =>
       logWarn(`could not restore Chrome session for restart recovery: ${error instanceof Error ? error.message : String(error)}`)
     );
-  } else if (shouldOpenCompanionBrowserOnLaunch(process.argv, browserExtensionRequired(getConfig()))) {
+  } else if (shouldOpenCompanionBrowserOnLaunch(process.argv, browserExtensionRequired(getConfig()), chatGptSetupComplete())) {
     // Ordinary foreground restart is restore-first too. If durable Eve/Eva identity exists, the
     // exact Prime is opened only after the restored Companion twice proves it absent; existing
     // human/worker tabs are never repurposed and an unknown census never creates a duplicate.

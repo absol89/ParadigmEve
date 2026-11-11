@@ -220,7 +220,7 @@ describe('the chat the extension creates beside its source', () => {
     successorChatBase(offered: unknown, observed: unknown): string;
   }
 
-  function worker(home: Created | null) {
+  function worker(home: Created | null, connectivity: 'online' | 'offline' | 'unreachable' = 'online') {
     const created: Created[] = [];
     const tabs: Created[] = home ? [home] : [];
     const event = { addListener: () => {} };
@@ -260,7 +260,11 @@ describe('the chat the extension creates beside its source', () => {
         alarms: { onAlarm: event, create: () => {}, clear: async () => true },
         scripting: { executeScript: async () => [], insertCSS: async () => {} }
       },
-      fetch: async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }),
+      navigator: { onLine: connectivity !== 'offline' },
+      fetch: async (url: string) => {
+        if (String(url).startsWith('https://chatgpt.com/') && connectivity === 'unreachable') throw new Error('network offline');
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
       URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console,
       browserDriverModule: { installBrowserDriverLifecycle() {}, sweepStaleDrivenGroups: async () => {} }
     });
@@ -299,8 +303,22 @@ globalThis.probe = { placeSuccessorChat, projectFromUrl, successorChatBase };`, 
 
   it('keeps background workers at the root; only resumes have Project entry authority', async () => {
     const h = worker(null);
-    await h.api.placeSuccessorChat(offer({ project: PROJECT, background: true }), null);
+    await h.api.placeSuccessorChat(offer({ type: 'worker', project: PROJECT, background: true }), null);
     expect(h.created[0]!.url!.startsWith('https://chatgpt.com/?')).toBe(true);
+  });
+
+  it('does not create any unattended worker tabs during a disconnected Wi-Fi outage', async () => {
+    const h = worker(null, 'offline');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await h.api.placeSuccessorChat(offer({ id: `offline-${attempt}`, type: 'worker', background: true }), null);
+    }
+    expect(h.created).toEqual([]);
+  });
+
+  it('does not create an unattended worker tab when the OS says online but ChatGPT is unreachable', async () => {
+    const h = worker(null, 'unreachable');
+    await h.api.placeSuccessorChat(offer({ type: 'worker', background: true }), null);
+    expect(h.created).toEqual([]);
   });
 
   it('leaves a chat outside any Project exactly where it was created before', async () => {

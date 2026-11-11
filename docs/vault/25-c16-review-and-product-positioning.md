@@ -73,6 +73,18 @@ remain the final gate. For EVE-Al, a first-turn success requires a **real read o
 
 ## Review findings and release-risk triage
 
+**C17 source follow-up, 6 November:** R1's two custom automation-masking
+overrides were removed from the private-Edge launch while keeping
+`chromium_sandbox=True`; R3's deletion/empty-checkout guards, R5's
+input-bound compare-before-rollback and R6's private-gateway clearance
+guidance now have source fixes and regressions. The gateway identifies as
+`c17` with local pin `4621de335e77f30964e8ce8d58d3670f19a4465f`.
+R2's between-request listener-swap caveat, R4's local manifest provenance
+distinction and R7's response-buffer bound are **not** claimed fixed. None
+of these source changes constitutes a live C17 organizational-account PASS;
+the user will evaluate the USB candidate on Eva. See the
+[C17 release-note delta](../release-notes/v2.4.7.md#c17-private-edge-authentication-comparison--source-and-usb-candidate).
+
 | Ref | Severity / status | Finding and evidence | Acceptance or corrective action (separate change) |
 | --- | --- | --- | --- |
 | **R1 — Edge automation flags** | **High for managed-device claims; SOURCE-CONFIRMED** | The pinned gateway fork's `copilot/browser.py` still sets `chromium_sandbox=True` **and** `args=["--disable-blink-features=AutomationControlled"]` plus `ignore_default_args=["--enable-automation"]`. The user explicitly requested removal of the automation-masking flag after observing it in C14. C16 packaging did not remove it in source. | Remove unnecessary automation-masking launch overrides in a future reviewed gateway commit, repin/rebuild a new candidate, then inspect the **actual gateway-owned Edge process**. Confirm `--no-sandbox` and other unexpected security-weakening flags are absent. A consumer login cannot certify enterprise/group-policy compatibility. |
@@ -127,6 +139,161 @@ sanitized diagnostic ID and exact account route; do not preserve access tokens,
 cookies, company text or raw personal IDs in the Vault. Link the resulting dated
 acceptance note here and update [chapter 24](24-copilot-and-lan-twinning.md) only
 when the fact has actually crossed from source to installed observation.
+
+### 7 November follow-up: Copilot debug boundary traces and C18
+
+The user observed the **same first-turn uncertainty in C16 and C17** when testing
+an organizational account on laptop/Eva. The selected Copilot picker also opened a
+ChatGPT model-catalog browser despite an unconfigured ChatGPT tunnel. These are
+distinct observations; neither proves that the tunnel prevented the Copilot POST.
+The actual Eve→gateway and gateway→Microsoft payloads were **not captured** in
+those installed builds. A direct unauthenticated PowerShell `/health` probe correctly
+returned `gateway_auth_required`; do not obtain or copy the gateway secret to work
+around that boundary.
+
+In the **source captured by the C18 debug candidate**, Eve debug flavor writes bounded
+`COPILOT DEBUG` JSON events to its normal `app.log`. It records the selected model,
+gateway/account route and build, prompt **length and SHA-256** at the composed-prompt
+and HTTP boundaries, message roles, authenticated response proof, HTTP outcome and
+identity commit/unstage. The CopilotEve fork writes `gateway-debug.jsonl` under
+`<Eve userData>/copilot-gateway/session/diagnostics/` for authenticated HTTP receipt,
+authorization shape, organizational route, prepared SignalR type-4 frame, socket
+transmission, bounded response record types, parser state and completion.
+Correlate by UTC timestamp and prompt SHA-256 (Eve sends a single user-message
+string; the gateway preserves it as the upstream prompt). The logs are local and
+bounded. C18 includes these traces; neither installed C16 nor C17 retroactively
+gains the events. At the time of this source/build note, C18 had not yet been
+installed; the later **two-device live evidence** is recorded below.
+
+Every logged optional ID distinguishes literal JSON `null`, `[undefined]` and
+`[empty]`; a present ID is a short SHA-256 marker, not a raw Microsoft account or
+conversation identifier. An absent secret is literal `null`, but a present access
+token/gateway key prints only `[present: redacted]`. Raw message text, tool content,
+company data, access tokens, cookies, authentication headers, URL query strings,
+OID and tenant IDs are **never** included. For an identical two-machine synthetic
+prompt, compare role, content digest, chosen model, route, start-of-session flag,
+response record types and whether `parser_conversation_id` stays `null`. The
+gateway separates `requested_conversation_id` (null on a new chat), the locally
+generated `conversation_id` (hashed), `wire_conversation_id` (null if absent
+from the type-4 chat frame), and `upstream_conversation_id` (null if Microsoft
+does not return one). A local UUID is not proof of Microsoft chat identity.
+
+Debugger breakpoint map for an independently owned **offline/mock first-turn run**:
+`copilot-agent-runtime.ts::complete` (assembled prompt),
+`copilot-client.ts::sendCopilotRequest` (signed loopback dispatch),
+`server/api.py::chat_completions` (gateway receive),
+`copilot/client.py::_stream_with_recovery` (account/route preflight),
+`copilot/driver.py::create_completion` (SignalR type-4 send),
+`copilot/driver.py::_read_stream` (upstream event parsing), and
+`copilot-conversations.ts::bindCopilotConversation` (durable ID commit).
+On 7 November an actual Python `pdb` session stepped through the **mocked**
+gateway first turn with one-shot breakpoints at `driver.py:116` and `:184`:
+the input `conversation_id is None` was `True`, the auth token was present,
+and by frame construction the generated `conversation_id is None` was `False`;
+the outgoing frame contained no `conversationId` key. The offline test suite
+passed 11/11 under that debugger. This confirms only local protocol shape,
+not a real Microsoft response, sign-in route or network outcome.
+
+Do not attach to live Edge/ChatGPT sessions or step through a real Microsoft send
+without an independently owned debug run and the user's active participation; a
+paused/uncertain request must never be replayed. This is diagnostic source work,
+**not** a first-turn response fix, live acceptance, or release decision.
+
+**C18 packaging acceptance (post-build local Vault addendum):** The C18 gateway
+fork is locally committed at `6bfb6fb0705c6c6dee620fa1fd1feb4b791b4b74`
+(never pushed), and its embedded EXE hash is
+`B4B13178E1C9E9C40C0B166290922A6751F3BEC2EAFEF0EA079003243326934B`.
+The Windows x64 debug installer at `C:\Projects\ParadigmEve-installers\2.4.7\c18`
+has SHA-256 `E9E2686950B03505D73B31D4AF05D4FFD024DD063C9CC45A31038879E9FE2E6D`.
+The **first** full check was red on an unrelated equal-sized foreign artifact
+partial test; five isolated reruns passed and the **second** full check passed
+6,443 tests, 44 skips, plus the 20 computer-use and 2 MCP-shutdown supplements.
+Packaging/native inventory and 28 embedded Vault pages verified. C18 still has
+29 intentionally dirty Eve paths captured in its `uncommitted.patch`. It was
+**not installed on Prime** by this build workflow; subsequent user-installed
+C18 test-device evidence is recorded below. It is not a public/reproducible release.
+
+The user also supplied earlier laptop `login.log` evidence of Microsoft 365
+Copilot navigation, incidental HTTP 404/429 and an Edge configuration CORS
+error, with successful local chat-token capture. **No real chat frame or reply
+identity was captured by that older log.** Existing gateway `copilot/browser.py`
+mirrors navigation URLs and console errors into `login.log` without query-ID
+redaction. Some error URLs contain user/tenant identifiers even without tokens;
+do not share raw `login.log` publicly. Redacting this *older* log stream is a
+separate privacy follow-up; the new C18 `gateway-debug.jsonl` does not include
+URLs, raw identities, or tokens.
+
+### 7 November C18 two-device organizational acceptance (live, user-supplied)
+
+The user installed C18 on **both** the test laptop and Eva desktop and supplied
+redacted `app.log` and gateway `gateway-debug.jsonl` for two failed laptop first
+turns and one successful Eva first turn. This supersedes the earlier C18
+**not-installed** statement for those user-controlled devices; it does **not**
+mean C18 was installed on Prime or qualified for a public release. The user
+reported the same organizational Microsoft account; logged account, OID and
+tenant fingerprints match across devices.
+
+| UTC, device | Request / route | Upstream events | Observed outcome |
+| --- | --- | --- | --- |
+| `01:33:07–08`, laptop | C18, organizational `Starter` / `OfficeWebIncludedCopilot`, `copilot`, prompt **17,401 chars**; socket connected, type-4 sent | Type 0, then type 2 echoing a local conversation ID but **no reply messages**; `parser_error=true`, no type 3 | Gateway `502 upstream_error`; unknown post-send outcome, **no replay**. Diagnostic `a1d427dba97c`. |
+| `01:39:10–11`, laptop, user-reported fresh gateway session | Same account/route/build/model; prompt **17,399 chars**; socket connected, type-4 sent | Same unsuccessful type-2 pattern, no messages or type 3 | Gateway `502 upstream_error` again; **no replay**. Diagnostic `0f9be3b0bc0d`. |
+| `01:43:33–36`, Eva desktop | **Same C18 build, account/tenant/license/scenario/model/route**; prompt **17,522 chars**; socket connected, type-4 sent | Type 0, multiple type-1 reply updates, type 2 with messages and matching ID and `parser_error=false`, then type 3 | Gateway HTTP **200**, `upstream_complete`, reply returned, Eve `conversation_bound`. Diagnostic `61f3e986b4b4`. |
+
+All three requests used `start_of_session=true`, `tone=Magic`, `source=officeweb`,
+`locale=en-us`, `requested_conversation_id=null` and no `conversationId` in the
+outbound type-4 frame. The upstream type-2 item **did** echo a conversation ID
+in both failures, but the parser raised before accepting the turn; the ID echo
+is not proof of a durable chat. Eva's later type-3 completion, HTTP 200 and
+Eve ledger bind establish first-turn success. The outbound prompts are **not
+byte-identical**: laptop Eve instructions were 16,901 chars, Eva instructions
+17,024 chars, with different prompt hashes.
+
+**Interpretation:** This rules out a universal Starter entitlement block,
+universal 17-KB-prompt-size rejection, required ChatGPT tunnel, or inherently
+invalid organizational first-frame shape. It does **not** establish why the
+laptop receives an unsuccessful type-2 result; environment, request content and
+transient service conditions remain hypotheses. Cache clearing did not resolve
+the laptop failure. `discovery_complete=false` was common to both devices and
+is not by itself a demonstrated cause. Do not disclose raw prompts or tokens.
+
+**Post-C18 local-only source diagnostic follow-up:** The gateway now classifies
+type-2 `result.value` and error-message *category* using a strict whitelist,
+including literal null for an absent result value, without logging raw Microsoft
+error text. It also logs safe result-field presence; unknown codes stay `other`.
+Gateway Python tests passed **39/39**, and `git diff --check` passed. These three
+gateway file edits remain **uncommitted source-only** and are **not** in either
+installed C18 binary. No such result category was captured in the above runs.
+Any future test needs a newly packaged candidate and independent new chat;
+never replay either ambiguous laptop turn. No build, install on Prime, remote
+push or publication occurred for this follow-up.
+
+**Later laptop browser control (user report and redacted DevTools text):**
+The same organizational account works when the laptop accesses
+`https://copilot.cloud.microsoft/chat` in its normal company Edge profile;
+the user reports matching Edge profiles and no applied Edge policies on both
+devices. Updating the laptop's older Edge build did **not** fix Eve's gateway
+send. Its browser Console text showed three successful HTTP `204` fetches,
+many repeated `authPrivate` / Trusted Types CSP warnings and `unload`
+permission warnings, but no identifiable `401`, `403`, `429` or browser
+WebSocket failure in that supplied sample. These browser warnings do not
+explain the independent gateway's failed SignalR type-2 result. Browser success
+does not prove the separate gateway-auth profile is identical; conversely the
+C18 gateway traces already proved that the laptop's auth and socket phases
+succeeded. Do not copy raw URLs, HAR exports, cookies or console query IDs into
+the Vault. The decisive missing evidence is the **sanitized gateway upstream
+result category**, not another browser sign-in reset.
+
+**Matched Eva desktop Console control, same date:** The user supplied a second
+normal-Edge DevTools capture from the **working** desktop. Both console dumps
+had the same types of `authPrivate` / Trusted Types CSP and `unload` permission
+warnings. Counts differed with capture length (laptop **83 CSP / 26 unload**;
+Eva **55 CSP / 22 unload**). The laptop's passive resource-status table had
+three HTTP `204` fetch responses; Eva's had three `204` and one `200`.
+Neither sample identified `401`, `403`, `429` or a browser WebSocket failure.
+These differences are insufficient to attribute the gateway's device-specific
+Microsoft type-2 error to the browser warnings. DevTools' anti-paste warning
+also appeared on Eva; do not ask the user to paste further unreviewed code or
+export sensitive HAR/requests. Keep the next diagnostic focused on the gateway.
 
 ## Commercial hypothesis — localized Eve + bring-your-own Copilot
 

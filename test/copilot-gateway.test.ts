@@ -11,7 +11,7 @@ vi.mock('electron', () => ({ app: { getPath: () => 'C:\\PrivateEveData' } }));
 vi.mock('node:fs', () => ({ existsSync: () => true }));
 vi.mock('node:fs/promises', () => ({ mkdir: gateway.mkdir }));
 vi.mock('node:child_process', () => ({ spawn: gateway.spawn }));
-vi.mock('../src/main/copilot-client.js', () => ({ copilotHealth: gateway.health }));
+vi.mock('../src/main/copilot-client.js', () => ({ copilotHealth: gateway.health, copilotGatewayKey: async () => 'gateway-key' }));
 
 const originalResources = process.resourcesPath;
 beforeEach(() => { Reflect.set(process, 'resourcesPath', 'C:\\TestResources'); });
@@ -21,13 +21,28 @@ afterEach(() => {
   Reflect.set(process, 'resourcesPath', originalResources);
 });
 
+it('enables gateway diagnostic files only for a compiled debug build, ignoring inherited flags', async () => {
+  const { copilotGatewayEnvironmentForBuild } = await import('../src/main/copilot-gateway.js');
+  const inherited = process.env.COPILOT_DEBUG_LOG;
+  process.env.COPILOT_DEBUG_LOG = '1';
+  try {
+    for (const flavor of ['shipping', 'dev', 'debug'] as const) {
+      const env = copilotGatewayEnvironmentForBuild('C:\\PrivateEveData\\copilot-gateway', flavor);
+      expect(env.COPILOT_DEBUG_LOG).toBe(flavor === 'debug' ? '1' : '0');
+      expect(env.COPILOT_SESSION_DIR).toContain('session');
+    }
+  } finally {
+    if (inherited === undefined) delete process.env.COPILOT_DEBUG_LOG;
+    else process.env.COPILOT_DEBUG_LOG = inherited;
+  }
+});
+
 it('uses Microsoft Edge and one gateway-owned profile for simultaneous authorization requests', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
-  // Startup probe, the check before opening Edge, then the receipt after sign-in.
-  gateway.health.mockResolvedValueOnce({ authenticated: false, gatewayBuild: 'c14' })
-    .mockResolvedValueOnce({ authenticated: false, gatewayBuild: 'c14' })
-    .mockResolvedValueOnce({ authenticated: true, gatewayBuild: 'c14' });
+  // Startup probe, then the receipt after explicit sign-in.
+  gateway.health.mockResolvedValueOnce({ authenticated: false, gatewayBuild: 'c19' })
+    .mockResolvedValueOnce({ authenticated: true, gatewayBuild: 'c19' });
   const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
 
   const first = authorizeCopilotGateway();
@@ -45,17 +60,22 @@ it('uses Microsoft Edge and one gateway-owned profile for simultaneous authoriza
   expect(gateway.spawn).toHaveBeenCalledTimes(1);
 });
 
-it('does not open Edge when the gateway already holds an authorized account', async () => {
-  gateway.health.mockResolvedValue({ authenticated: true, gatewayBuild: 'c14' });
+it('opens Edge only on an explicit reconnect action, even if another account is authorized', async () => {
+  gateway.health.mockResolvedValue({ authenticated: true, gatewayBuild: 'c19' });
+  const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+  gateway.spawn.mockReturnValue(child);
   const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
-  await expect(authorizeCopilotGateway()).resolves.toBeUndefined();
-  expect(gateway.spawn).not.toHaveBeenCalled();
+  const pending = authorizeCopilotGateway();
+  await vi.waitFor(() => expect(gateway.spawn).toHaveBeenCalledTimes(1));
+  expect(gateway.spawn.mock.calls[0]![1]).toEqual(['--login']);
+  child.emit('close', 0);
+  await expect(pending).resolves.toBeUndefined();
 });
 
 it('refuses a login window that closes without Microsoft authentication', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
-  gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c14' });
+  gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c19' });
   const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
   const pending = authorizeCopilotGateway();
   await vi.waitFor(() => expect(gateway.spawn).toHaveBeenCalledTimes(1));
@@ -66,7 +86,7 @@ it('refuses a login window that closes without Microsoft authentication', async 
 it('does not treat a zero exit code as authorization without healthy gateway proof', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
-  gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c14' });
+  gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c19' });
   const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
   const pending = authorizeCopilotGateway();
   await vi.waitFor(() => expect(gateway.spawn).toHaveBeenCalledTimes(1));
@@ -74,9 +94,29 @@ it('does not treat a zero exit code as authorization without healthy gateway pro
   await expect(pending).rejects.toThrow('without an authorized gateway account');
 });
 
-it('fails closed when a detached C13 gateway is still listening on port 8000', async () => {
-  gateway.health.mockResolvedValue({ authenticated: true, gatewayBuild: null });
+it('fails closed, without spawning over it, when a gateway it cannot use holds port 8000', async () => {
   const { ensureCopilotGateway } = await import('../src/main/copilot-gateway.js');
-  await expect(ensureCopilotGateway()).rejects.toThrow('COPILOT_GATEWAY_VERSION_MISMATCH');
+  for (const refusal of ['COPILOT_GATEWAY_VERSION_MISMATCH: older', 'COPILOT_GATEWAY_UNVERIFIED: other install']) {
+    gateway.health.mockRejectedValue(new Error(refusal));
+    await expect(ensureCopilotGateway()).rejects.toThrow(refusal);
+  }
   expect(gateway.spawn).not.toHaveBeenCalled();
+});
+
+it('gives the key to the server process only, never to the sign-in browser process', async () => {
+  const server = Object.assign(new EventEmitter(), { unref: vi.fn() });
+  const login = Object.assign(new EventEmitter(), { unref: vi.fn() });
+  gateway.spawn.mockReturnValueOnce(server).mockReturnValueOnce(login);
+  gateway.health.mockRejectedValueOnce(new Error('not running'))
+    .mockResolvedValueOnce({ authenticated: false })
+    .mockResolvedValue({ authenticated: true });
+  const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
+  const pending = authorizeCopilotGateway();
+  await vi.waitFor(() => expect(gateway.spawn).toHaveBeenCalledTimes(2));
+  login.emit('close', 0);
+  await pending;
+  expect(gateway.spawn.mock.calls[0]![1]).toEqual([]);
+  expect(gateway.spawn.mock.calls[0]![2].env.COPILOT_GATEWAY_KEY).toBe('gateway-key');
+  expect(gateway.spawn.mock.calls[1]![1]).toEqual(['--login']);
+  expect(gateway.spawn.mock.calls[1]![2].env.COPILOT_GATEWAY_KEY).toBeUndefined();
 });

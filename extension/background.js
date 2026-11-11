@@ -1357,7 +1357,10 @@ async function drainCommandAcks(targetId = null) {
       const result = await call(inputReceipt ? '/input/ack' : '/commands/ack', { method: 'POST', body: JSON.stringify(payload) });
       if (entry.id === targetId) targetResult = result;
 
-      if (result.ok || result.status === 404 || result.status === 409) {
+      // HTTP 200 with { ok:false } is an application-level refusal, not a durable
+      // input receipt. Keep that exact ACK in the journal for later reconciliation;
+      // never use it as permission to resend the authored text.
+      if ((result.ok && (!inputReceipt || result.data?.ok === true)) || result.status === 404 || result.status === 409) {
         if (!inputReceipt && result.ok && result.data?.outcome === 'terminal-failure' && payload.status === 'failed' && !payload.conversationId && entry.source) {
           await retireFailedCommandTab(entry);
         }
@@ -5145,6 +5148,27 @@ function successorChatBase(offered, source) {
   return project && conversation ? `https://chatgpt.com/c/${conversation}` : 'https://chatgpt.com/';
 }
 
+/**
+ * Worker bootstraps are unattended. During a Wi-Fi outage Chrome can still create a new
+ * about:blank/error tab for every failed heartbeat attempt, but no Companion ever arrives to
+ * redeem it. A network-only, credential-free origin probe is the admission fence *before*
+ * tabs.create: a cached page, an OS online flag or a loopback Eve heartbeat is not proof that
+ * ChatGPT can load. Manual Compact & Resume has its own explicit placement authority.
+ */
+async function workerChatOriginReachable() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 3500);
+  try {
+    const response = await fetch('https://chatgpt.com/', {
+      method: 'HEAD', credentials: 'omit', cache: 'no-store', redirect: 'manual', signal: abort.signal
+    });
+    return response?.type === 'opaqueredirect' ||
+      (Number.isInteger(response?.status) && response.status >= 200 && response.status < 500);
+  } catch { return false; }
+  finally { clearTimeout(timeout); }
+}
+
 async function placeSuccessorChat(raw, tabId) {
   const id = commandMarkerId(raw && raw.id);
   // The handout predates browser probes. A cancelled Compact & Resume can win while
@@ -5209,6 +5233,9 @@ async function placeSuccessorChat(raw, tabId) {
       forgetSuccessorRedeem(id);
     }
   };
+  if (raw?.type === 'worker' && !(await workerChatOriginReachable())) {
+    return fail('ChatGPT is unreachable; no unattended worker tab was opened');
+  }
   if (id && raw.background === true) {
     const marker = `clf=${encodeURIComponent(id)}`;
     const model = commandModelSlug(raw.model);

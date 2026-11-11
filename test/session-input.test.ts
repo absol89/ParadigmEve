@@ -442,6 +442,30 @@ describe('durable user input ownership', () => {
       state: 'cancelled', error: 'Not sent: browser preparation timed out. This attempt was cancelled.'
     });
   });
+  it('waits for a restart wake native receipt and resolves its exact late ACK without replay', async () => {
+    const wake: InputEntry = { ...input({ text: '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]] restore exact turn' }),
+      restartWake: true, recoveryTurnId: 'stalled-before-restart', state: 'browser',
+      owner: 'exact-page', conversationId: binding.conversationId, offeredAt: now,
+      sendAuthorizedAt: now + 100, requiresAuthorization: true, createdAt: now };
+    await writeDurableNow('session-input', [wake]);
+    resetInputForTests();
+    binding.activeTurnId = 'stalled-before-restart';
+    binding.end = { kind: 'turn_start', outcome: 'unknown', turnId: 'stalled-before-restart', time: now };
+    const clock = vi.spyOn(Date, 'now');
+    clock.mockReturnValue(now + 45_100);
+    expect((await listInputs())[0]).toMatchObject({ state: 'browser' });
+    clock.mockReturnValue(now + 120_099);
+    expect((await listInputs())[0]).toMatchObject({ state: 'browser' });
+    clock.mockReturnValue(now + 120_100);
+    expect((await listInputs())[0]).toMatchObject({ state: 'cancelled', error: expect.stringContaining('may already have been sent') });
+    // Only the same native page with a concrete ChatGPT message id can resolve it.
+    expect(await acknowledgeBrowserInput(wake.id, 'other-page', binding.conversationId, 'native-wake')).toBe(false);
+    expect(await acknowledgeBrowserInput(wake.id, 'exact-page', binding.conversationId, 'native-wake')).toBe(true);
+    expect((await listInputs())[0]).toMatchObject({ state: 'sent', messageId: 'native-wake', deliveredAt: now + 120_100 });
+    expect((await listInputs())[0]?.error).toBeUndefined();
+    expect(await acknowledgeBrowserInput(wake.id, 'exact-page', binding.conversationId, 'native-wake')).toBe(true);
+    expect((await listInputs()).filter(row => row.id === wake.id)).toHaveLength(1);
+  });
 
   it.each(['queued', 'browser', 'tool'] as const)('isolates a legacy %s delivery from another session across restart', async state => {
     const legacy: InputEntry = { ...input({ sessionId: 'session-two', text: 'Older restart wake' }),

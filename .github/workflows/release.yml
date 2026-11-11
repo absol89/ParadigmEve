@@ -122,6 +122,10 @@ jobs:
           python-version: '3.14'
           architecture: x64
 
+      - name: Build pinned CopilotEve gateway
+        if: matrix.platform == 'win32' && matrix.arch == 'x64'
+        run: node scripts/build-copilot-gateway.mjs
+
       - name: Package
         run: npm run ${{ matrix.script }}
 

@@ -30,9 +30,9 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
-import { copilotChatWithIdentity, copilotHealth, listCopilotModels } from '../copilot-client.js';
+import { copilotChatWithIdentity, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from '../copilot-client.js';
 import { copilotReadEvealGuide, createCopilotAgentModelRuntime } from '../copilot-agent-runtime.js';
-import { beginCopilotConversation, bindCopilotConversation } from '../copilot-conversations.js';
+import { bindCopilotConversation, resolveCopilotConversation, stageCopilotSend, unstageCopilotSend, type CopilotSendStage } from '../copilot-conversations.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import type { ToolContext } from '../mcp/kernel.js';
@@ -50,7 +50,7 @@ import { injectPinsContext } from '../pins-context.js';
 import { expandLocalOpeningContext } from './prompt.js';
 import { MAX_CHATGPT_MESSAGE_CHARS } from '../../shared/user-prompt.js';
 import path from 'node:path';
-import { ensureEvealRunDirectory, evealSuiteDirectory } from '../eveal-path.js';
+import { ensureEvealRunDirectory, EVEAL_SUITE_ROOT, evealSuiteDirectory } from '../eveal-path.js';
 import { localModelFetch } from '../local-model-fetch.js';
 import type { Root } from '../../shared/types.js';
 
@@ -119,13 +119,14 @@ async function openingContext(sessionId: string, entry: InputEntry, route: Retur
   }
   // A remote turn must not inherit the previous local turn's extra filesystem root either.
   evealRunRoots.delete(sessionId);
+  // Only a model on this computer may see a native path: it names the user's account.
+  const onThisComputer = route === 'ollama-local' || route === 'llamacpp-local';
   let expanded = !activated ? '' : await expandLocalOpeningContext(activated, {
     inline: true,
     fileTools: toolNames.includes('read'),
-    nativePath: route === 'ollama-local' || route === 'llamacpp-local' || route === 'copilot'
+    nativePath: onThisComputer
   });
-  if (toolNames.includes('read') && expanded.includes('# EVE-Al suite') &&
-      (route === 'ollama-local' || route === 'llamacpp-local' || route === 'copilot')) {
+  if (toolNames.includes('read') && expanded.includes('# EVE-Al suite') && (onThisComputer || route === 'copilot')) {
     const session = await getSession(sessionId);
     const run = session ? await ensureEvealRunDirectory(sessionId, session.startedAt) : null;
     if (run) {
@@ -134,10 +135,12 @@ async function openingContext(sessionId: string, entry: InputEntry, route: Retur
         '',
         '# This EVE-Al run output',
         `ParadigmEve already created this session's unique output folder: ${run.virtual}`,
-        `Native path: ${run.native}`,
+        ...(onThisComputer ? [`Native path: ${run.native}`] : []),
         'Use that exact folder for every run artifact. Do not ask the user to create, choose or confirm another output path.',
         `Run every command with workdir ${run.virtual}; in a command, ${run.virtual} also means that folder. Never use the suite or another ParadigmEve folder as workdir: both are protected and the command is refused.`,
-        `To copy a suite folder into the run with a command, read it by its native path from there, for example, for the probe kit: New-Item -ItemType Directory probe; Copy-Item -Recurse '${path.join(evealSuiteDirectory(), 'fixtures', 'probe-kit')}' '${path.join('probe', 'work')}'`,
+        onThisComputer
+          ? `To copy a suite folder into the run with a command, read it by its native path from there, for example, for the probe kit: New-Item -ItemType Directory probe; Copy-Item -Recurse '${path.join(evealSuiteDirectory(), 'fixtures', 'probe-kit')}' '${path.join('probe', 'work')}'`
+          : `To copy a suite folder into the run with a command, name it by its suite path; ParadigmEve resolves it. For example, for the probe kit: New-Item -ItemType Directory probe; Copy-Item -Recurse /${EVEAL_SUITE_ROOT}/fixtures/probe-kit probe/work`,
         'When EVEAL.md links to a relative suite path such as `tasks/pitfalls.md`, read it relative to `/paradigmeve-eveal`.'
       ].join('\n');
     }
@@ -289,12 +292,19 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail: `${providerName(provider)} · ${provider.model}` });
     changed();
     if (provider.id === 'copilot') {
-      const health = await copilotHealth();
+      let health = await copilotHealth();
       // /health reports whether the *cached access token* is fresh, not whether an older
       // account can refresh itself. Preserve that gateway-owned recovery path for known
       // accounts; refuse only a completely unknown, unsigned-in installation promptly.
       if (!health.authenticated && health.accountType === 'unknown') {
         throw new ProviderCapabilityError('Microsoft Copilot gateway has no known signed-in account. Authorize the local Copilot gateway, then send again.');
+      }
+      // Renew an expired token here, before anything is staged or sent: a sign-in Microsoft
+      // will not renew silently is then a plain refusal and never an uncertain send.
+      if (!health.authenticated) {
+        const renewal = await renewCopilotAuth();
+        if (renewal.state !== 'ready') throw new ProviderCapabilityError(copilotRenewalRefusal(renewal.state));
+        health = renewal.health;
       }
       const models = await listCopilotModels();
       if (!models.some((row) => row.id === provider.model)) {
@@ -309,7 +319,8 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       if (currentUser.images.length || currentUser.files.length) {
         throw new ProviderCapabilityError('Microsoft Copilot gateway text chat cannot receive Eve attachments yet. The files stay in this chat; remove them or use ChatGPT/Ollama for this turn.');
       }
-      const eveConversationId = (await getSession(sessionId))?.conversationId;
+      const session = await getSession(sessionId);
+      const eveConversationId = session?.conversationId;
       if (!eveConversationId) throw new ProviderCapabilityError('This Copilot chat has no durable Eve conversation identity.');
       // Existing C11 chats cannot be joined safely: those builds discarded every
       // Microsoft id. Never claim that a fresh upstream chat continues an old one.
@@ -341,19 +352,21 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           });
         const opening = await openingContext(sessionId, entry, 'copilot', tools.map(tool => tool.name));
         const system = await chatSystemPrompt(true, true);
-        // Stage the first provider send as late as possible: local tool catalog
-        // and prompt construction must succeed before the uncertain-send barrier.
-        const upstreamId = await beginCopilotConversation(
-          sessionId, eveConversationId, health.accountFingerprint, !legacyCopilotTurn
+        const { upstreamId, sentThroughInputId, accountFingerprint } = await resolveCopilotConversation(
+          sessionId, eveConversationId, health.accountFingerprint, session.chatIds, !legacyCopilotTurn,
+          health.accountFingerprintAliases
         ).catch(error => { throw new ProviderCapabilityError((error as Error).message); });
-        // Once Microsoft owns the thread, do not re-send every previously
-        // delivered user/assistant message. Include the newest user and only
-        // intervening turns Microsoft has not yet seen after provider switches.
-        // The newest user row belongs to this turn. An earlier Copilot *user*
-        // row may already have reached Microsoft even if its answer failed, so
-        // never replay it just because no assistant response was archived.
-        const lastPreviouslySentToCopilot = turns.slice(0, -1).findLastIndex(turn => turn.route === 'copilot');
-        const toSend = upstreamId ? turns.slice(lastPreviouslySentToCopilot + 1) : turns;
+        // Once Microsoft owns the thread, do not re-send every previously delivered
+        // user/assistant message. The ledger's dispatch boundary decides what it has
+        // seen: a turn proven never dispatched stays in the delta, and an attempted
+        // or ambiguous one is never replayed. Chats from before that boundary fall
+        // back to the newest turn archived under the Copilot route.
+        const boundary = sentThroughInputId ? turns.findIndex(turn => turn.role === 'user' && turn.inputId === sentThroughInputId) : -1;
+        const toSend = !upstreamId ? turns
+          : boundary >= 0 ? turns.slice(boundary + 1).filter(turn => turn.role === 'user' || turn.route !== 'copilot')
+            : turns.slice(turns.slice(0, -1).findLastIndex(turn => turn.route === 'copilot') + 1);
+        if (!toSend.includes(currentUser)) throw new ProviderCapabilityError('COPILOT_UPSTREAM_UNCERTAIN: this message may already have reached Microsoft. Send a new message to continue; it was not replayed.');
+        let sendStage: CopilotSendStage | null = null;
         const messages: LocalAgentMessage[] = [
           { role: 'system', content: opening ? `${system}\n\n${opening}` : system },
           ...toSend.map(turn => ({ role: turn.role, content: turn.text } as LocalAgentMessage))
@@ -369,10 +382,14 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           tools,
           runtime: createCopilotAgentModelRuntime(undefined, {
             conversationId: upstreamId,
-            accountFingerprint: health.accountFingerprint,
+            accountFingerprint,
             send: copilotChatWithIdentity,
             commit: (requested, returned) =>
-              bindCopilotConversation(sessionId, eveConversationId, health.accountFingerprint!, requested, returned)
+              bindCopilotConversation(sessionId, eveConversationId, accountFingerprint, requested, returned),
+            stage: async () => {
+              sendStage = await stageCopilotSend(sessionId, eveConversationId, accountFingerprint, entry.id);
+            },
+            unstage: () => unstageCopilotSend(sessionId, eveConversationId, accountFingerprint, sendStage!)
           }),
           signal: controller.signal,
           allowNoTools: true

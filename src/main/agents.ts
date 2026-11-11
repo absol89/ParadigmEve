@@ -1779,7 +1779,8 @@ export async function dispatchHeartbeatReviewWorker(
       sleepAgent(agent, `Heartbeat review went silent for ${Math.round((Date.now() - workedAt) / 60_000)} minutes; the review stays pending for a fresh attempt.`);
     }
   }
-  const dormant = owner ? null : dormantRunForPrime(primeConversationId);
+  const dormantHistory = dormantRunForPrime(primeConversationId);
+  const dormant = owner ? null : dormantHistory;
   const existing = heartbeatReviewWorker(owner ?? dormant);
 
   if (existing) {
@@ -1828,6 +1829,35 @@ export async function dispatchHeartbeatReviewWorker(
     heartbeatHanded.set(existing.info.id, { at: Date.now(), key });
     logInfo(`multi-agent: heartbeat review handed to ${existing.info.id} (${staged.waking.length ? 'waking it' : 'already active'})`);
     return { workerId: existing.info.id, runId, reused: true };
+  }
+
+  // A failed bootstrap is terminal, so heartbeatReviewWorker deliberately does not return it.
+  // The one-minute debt retry previously interpreted that as permission to mint a new worker
+  // and Chrome tab every minute while offline. Keep the failed worker's durable timestamp as
+  // the same-epoch backoff authority, even after its run was parked or Eve restarted. A new
+  // review epoch is independent; an old failure never authorizes a duplicate Send.
+  // An unrelated worker may have activated a new run while this maintenance failure stayed in
+  // dormant history. Inspect both owner histories; a fresh run is not a fresh review epoch.
+  const failedThisEpoch = [...new Set([
+    ...(owner?.agents.values() ?? []), ...(dormantHistory?.agents.values() ?? [])
+  ])]
+    .filter(agent => heartbeatReviewAgent(agent) && agent.info.state === 'failed' &&
+      agent.info.activatedAt === null && agent.info.conversationId === null && agent.info.task.includes(marker))
+    .sort((a, b) => (b.info.finishedAt ?? b.info.createdAt) - (a.info.finishedAt ?? a.info.createdAt));
+  // Even a healthy origin probe cannot guarantee the Companion will attach. Two definite failed
+  // browser starts exhaust this epoch's unattended opening budget. Otherwise a week-long outage
+  // or page regression could still accumulate hundreds of tabs at a slower 22-minute cadence.
+  if (failedThisEpoch.length >= 2) {
+    throw new AgentError('HEARTBEAT_REVIEW_STARTUP_BLOCKED: two worker chats failed to start for this exact review. ' +
+      'Its debt remains pending; an operator must diagnose browser connectivity before another opening.');
+  }
+  const lastFailedThisEpoch = failedThisEpoch[0];
+  if (lastFailedThisEpoch) {
+    const failedAt = lastFailedThisEpoch.info.finishedAt ?? lastFailedThisEpoch.info.createdAt;
+    if (Date.now() - failedAt < HEARTBEAT_REHAND_MS) {
+      throw new AgentError(`HEARTBEAT_REVIEW_BACKOFF: ${lastFailedThisEpoch.info.id} could not open its chat for this review; ` +
+        `the exact debt remains pending without another browser tab until the ${HEARTBEAT_REHAND_MS / 60_000}-minute cadence.`);
+    }
   }
 
   const staged = spawn({

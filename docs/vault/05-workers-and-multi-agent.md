@@ -175,8 +175,16 @@ decisions and any later execution.
 `dispatchHeartbeatReviewWorker` persists the review identity before reviving/spawning. Active
 workers that have gone silent are not assumed to be executing forever: the broker has bounded
 stale-worker recovery and backoff so an unreceipted epoch does not repeatedly wake/report each
-minute. A worker's chat finishing without the exact heartbeat receipt leaves the review debt
-pending. See [heartbeat semantics](02-runtime-browser-recovery.md).
+minute. A **failed first browser bootstrap** is also terminal work evidence, not
+permission for the one-minute heartbeat to spawn a new worker and tab immediately.
+For the same debt key, its durable failure time holds a 22-minute backoff across
+run parking and restart. Two failed first starts exhaust that epoch's automatic
+opening budget; its review debt stays pending for diagnosis instead of allowing
+unbounded retries while nobody is at the keyboard. A new unattended worker tab additionally requires
+fresh ChatGPT-origin reachability before Chrome creates anything; if the network
+is down, the browser reports the failed command without opening a blank tab.
+A worker's chat finishing without the exact heartbeat receipt leaves the review
+debt pending. See [heartbeat semantics](02-runtime-browser-recovery.md).
 
 The app names this chat **Heartbeat review** with a **Heartbeat** label, recognised from the task
 text the app itself wrote (`isHeartbeatReviewOrigin`). ChatGPT's own title for it comes from the

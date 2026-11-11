@@ -550,6 +550,7 @@ describe('IPC input delivery and Goal control integration', () => {
     resetChatModelsForTests();
     expect((await handlers.get('chatModels:request')!(rendererEvent, {})).data.state).toBe('pending');
     const nonce = pendingChatModelRequest()!.nonce;
+    expect(pendingChatModelRequest()!.allowOpen).toBe(false);
     const models = [{ id: 'gpt-observed', label: 'GPT Observed', efforts: ['none', 'medium', 'high', 'xhigh'] }];
     expect((await post('/models', { nonce: randomUUID(), models })).status).toBe(409);
     pushed.mockClear();

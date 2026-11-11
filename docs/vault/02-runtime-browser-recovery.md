@@ -32,6 +32,15 @@ Why it exists:
 
 `src/main/setup-assistant.ts` owns profile launching and the setup/recovery browser helpers.
 
+Opening the Eve model picker, its Reload control or the Settings model surface
+does **not** authorize a new Chrome process or ChatGPT tab. Model discovery is
+passive against an already-running Companion document; an explicit browser action
+is needed if none is present. On first run, ordinary launch and installer/second-
+instance recovery may not open a Companion browser until ChatGPT onboarding is
+complete. Copilot-first onboarding is not ChatGPT setup. Once ChatGPT is fully
+configured, exact-tab and preserved-session recovery retain their established
+authority and no active draft/tab is replaced.
+
 Eve-owned web navigation, renderer Open link, saved Thread web destinations, plugin OAuth
 sign-in and the local static Archive open in this **same dedicated profile**, never via the
 OS-default personal browser. `src/main/eve-browser-links.ts` centralizes web/verified local
@@ -305,6 +314,11 @@ model prose or worker finish is not that receipt. New debts use `reviewLane=work
 Prime receipts cannot complete them. Partial acknowledgements and the bounded Plan batch survive
 restart and exact Compact & Resume rebind. Broker retries are fenced by worker/key/Prime identity;
 a silent worker can be put to sleep for a real revival, and repeated no-receipt wakes are bounded.
+A terminal failed **bootstrap** for the same heartbeat key also needs the durable
+22-minute rehand backoff; filtering out failed workers must not mint a fresh
+worker/chat/tab on every one-minute pending-debt poll. After two terminal first-start
+failures for the exact epoch, further unattended openings are refused until an
+operator diagnoses the browser. The debt remains owed.
 
 An accepted finding destined for Prime is tracked independently from the review clock. If the
 finding's browser Send was authorized but its delivery is ambiguous, the durable
@@ -553,6 +567,15 @@ tab that is loading, temporarily unreachable or user-closed does not authorize a
 Extension elections/opening checkpoints survive suspension; deferred command ACK custody also
 survives browser restart. Persist receipt intent before removing the queue entry, and clear it
 only after the app acknowledges it. A lost receipt must not repeat a potentially sent message.
+
+Before opening a **new unattended worker tab**, the Companion requires a fresh,
+credential-free, noncached ChatGPT-origin reachability result. An OS that reports
+online while Wi-Fi has no internet does not suffice. Failed/timeout probes produce
+an exact failed bootstrap with **no new tab or window**; the broker's same-epoch
+backoff prevents a prolonged outage from multiplying terminal workers. This
+preflight does not gate manually authorized Compact & Resume and never closes,
+reloads or takes over an existing user tab. An already created but unproven
+successor remains protected until an independent safe-cleanup proof exists.
 
 Revival first queries/elects exact existing tabs. Query failure is unknown state, not an empty
 tab list. An existing but not yet usable exact tab blocks replacement. Resume destination

@@ -496,16 +496,24 @@ const VIRTUAL_PATH_CANDIDATE = /(^|[\s'"`(,=[{])(\/[A-Za-z0-9._-]+(?:\/[^\s'"`;|
  * boundary rule as `strayVirtualPath` applies, so a regex or URL is never touched. A native path
  * with whitespace or quotes is left alone (it would need quoting); the refusal then names it.
  */
-export function translateEvealRunPaths(text: string, roots: readonly Root[]): string {
+export function translateEvealRunPaths(text: string, roots: readonly Root[], suiteDirectory?: string): string {
   const run = roots.find((root) => root.name === 'eveal-run');
-  if (typeof text !== 'string' || !run || /[\s'"`]/.test(run.path)) return text;
+  if (typeof text !== 'string' || !run) return text;
   return text.replace(VIRTUAL_PATH_CANDIDATE, (whole, before: string, found: string) => {
     const segments = found.slice(1).split('/');
-    if (segments[0]!.toLowerCase() !== 'eveal-run') return whole;
+    const name = segments[0]!.toLowerCase();
+    // In that same chat, a command may also name the read-only suite as its copy source, so a remote
+    // model never needs the suite's native spelling, which names the user's account.
+    const base = name === 'eveal-run' ? run.path : name === 'paradigmeve-eveal' ? suiteDirectory : undefined;
+    if (!base || /['"`]/.test(base)) return whole;
     const rest = segments.slice(1).filter((segment) => segment !== '');
     // Never climb out: such a path stays virtual, and the caller refuses it.
     if (rest.some((segment) => segment === '..' || segment === '.' || segment.includes('\\'))) return whole;
-    return before + (rest.length ? path.join(run.path, ...rest) : run.path);
+    const native = rest.length ? path.join(base, ...rest) : base;
+    if (!/\s/.test(native)) return before + native;
+    // A native path with whitespace needs quoting; /eveal-run stays virtual and the refusal names it.
+    if (name === 'eveal-run') return whole;
+    return /['"`]/.test(before) ? before + native : `${before}'${native}'`;
   });
 }
 

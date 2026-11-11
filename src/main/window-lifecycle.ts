@@ -107,19 +107,22 @@ export function isCompanionBrowserRecoveryLaunch(argv: readonly string[]): boole
 }
 
 /**
- * An ordinary user-visible ParadigmEve launch owns a user-visible Companion browser window too.
+ * A configured ChatGPT installation may restore its owned Companion browser at foreground launch.
  *
+ * An unconfigured or Copilot-first installation must stay quiet until the human
+ * explicitly starts the GPT setup guide; merely opening Eve or its picker is not consent.
  * Login/background startup stays quiet. The explicit reinstall recovery flag is handled by its
  * stronger one-shot path in index.ts, which is allowed to open the browser even in background.
  */
 export function shouldOpenCompanionBrowserOnLaunch(
   argv: readonly string[],
-  extensionRequired: boolean
+  extensionRequired: boolean,
+  chatGptSetupComplete: boolean
 ): boolean {
   // Upgrade/install may replace Electron while Chrome is holding human drafts or Voice.
   // The live Companion can update its extension generation after idle checks in place;
   // neither a profile restart nor an eager duplicate browser opening is justified then.
-  return extensionRequired && !isBackgroundLaunch(argv) && !argv.includes('--preserve-chatgpt-tabs');
+  return chatGptSetupComplete && extensionRequired && !isBackgroundLaunch(argv) && !argv.includes('--preserve-chatgpt-tabs');
 }
 
 export function supportsLoginStartup(platform: NodeJS.Platform, packaged: boolean): boolean {

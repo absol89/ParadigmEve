@@ -229,6 +229,7 @@ describe('Windows login startup', () => {
       openParadigmEveChromeProfile,
       runCompanionBrowserRecovery,
       runPreservedBrowserStartup,
+      chatGptSetupComplete: () => true,
       browserExtensionRequired: () => true,
       getConfig: () => ({}),
       logWarn: vi.fn(),
@@ -254,6 +255,11 @@ describe('Windows login startup', () => {
     expect(openParadigmEveChromeProfile).toHaveBeenCalledTimes(1);
     received({}, ['app.exe', '--background', '--preserve-chatgpt-tabs']);
     expect(runPreservedBrowserStartup).toHaveBeenCalledTimes(1);
+    context.chatGptSetupComplete = () => false;
+    received({}, ['app.exe', '--background', '--recover-companion-browser']);
+    received({}, ['app.exe', '--background', '--preserve-chatgpt-tabs']);
+    expect(runCompanionBrowserRecovery).toHaveBeenCalledTimes(1);
+    expect(runPreservedBrowserStartup).toHaveBeenCalledTimes(1);
     expect(request).not.toHaveBeenCalled();
     received({}, ['app.exe']);
     expect(request).toHaveBeenCalledOnce();
@@ -271,14 +277,16 @@ describe('Windows login startup', () => {
     expect(isCompanionBrowserRecoveryLaunch(['app.exe', '--recover-companion-browser=false'])).toBe(false);
   });
 
-  it('opens the Companion browser by default for foreground launches that need it', () => {
-    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], true)).toBe(true);
-    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], false)).toBe(false);
-    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe', '--background'], true)).toBe(false);
-    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe', '--preserve-chatgpt-tabs'], true)).toBe(false);
+  it('restores the Companion only after completed ChatGPT onboarding, never for an unconfigured or Copilot-first user', () => {
+    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], true, true)).toBe(true);
+    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], true, false)).toBe(false);
+    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], false, true)).toBe(false);
+    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe', '--background'], true, true)).toBe(false);
+    expect(shouldOpenCompanionBrowserOnLaunch(['app.exe', '--preserve-chatgpt-tabs'], true, true)).toBe(false);
 
     const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
-    expect(main).toContain('shouldOpenCompanionBrowserOnLaunch(process.argv, browserExtensionRequired(getConfig()))');
+    expect(main).toContain('shouldOpenCompanionBrowserOnLaunch(process.argv, browserExtensionRequired(getConfig()), chatGptSetupComplete())');
+    expect(main).toContain("onboarding.provider !== 'copilot'");
     expect(main).toContain('async function restoreForegroundCompanionBrowser(): Promise<void>');
     expect(main).toContain('openFreshChatWhenEmpty: exactAgent === null');
     expect(main).toContain('if (browserConversationOpen(exactAgent) !== false) return;');

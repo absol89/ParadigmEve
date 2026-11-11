@@ -542,6 +542,7 @@ function loadWorker(options: {
   >;
   tabsSendMessage?: (tabId: number, message: Record<string, unknown>) => Promise<unknown>;
   windowsGet?: (windowId: number) => Promise<{ focused?: boolean }>;
+  windowsCreate?: (properties: Record<string, unknown>) => Promise<{ id: number; tabs: Array<{ id: number; url?: string }> }>;
   manifest?: Record<string, unknown>;
   /** Answer chrome.tabs.get for registered tabs, as the pre-reload repair gate requires. */
   describeKnownTabs?: boolean;
@@ -603,7 +604,8 @@ function loadWorker(options: {
       },
       onStartup: { addListener(fn: () => void) { startupListeners.push(fn); } }
     },
-    windows: { update: windowsUpdate, get: options.windowsGet ?? (async () => ({ focused: true })) },
+    windows: { update: windowsUpdate, get: options.windowsGet ?? (async () => ({ focused: true })),
+      ...(options.windowsCreate ? { create: options.windowsCreate } : {}) },
     scripting: {
       executeScript: scriptingExecuteScript,
       insertCSS: scriptingInsertCSS
@@ -2630,6 +2632,68 @@ describe('worker settings authority', () => {
     expect(worker.tabsCreate).not.toHaveBeenCalled();
   });
 
+  it('does not open an unattended worker tab during Wi-Fi loss and admits one after recovery', async () => {
+    let connected = false;
+    const acknowledgements: Record<string, unknown>[] = [];
+    let worker!: WorkerHarness;
+    const windowsCreate = vi.fn(async (properties: Record<string, unknown>) => {
+      const url = String(properties.url || '');
+      setTimeout(() => {
+        void worker.registerTab(99, 'worker-online-document', url).then(() =>
+          worker.send({ type: 'redeem', id: 'cmd-worker-online', client: 'worker-online-document' },
+            99, 'worker-online-document', url)
+        );
+      }, 0);
+      return { id: 7, tabs: [{ id: 99, url }] };
+    });
+    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
+      const url = new URL(input);
+      if (url.origin === 'https://chatgpt.com') {
+        expect(init).toMatchObject({ method: 'HEAD', credentials: 'omit', cache: 'no-store', redirect: 'manual' });
+        if (!connected) throw new Error('simulated Wi-Fi loss');
+        return response(200, {});
+      }
+      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+      if (url.pathname === '/activity') return response(200, {
+        placement: { id: connected ? 'cmd-worker-online' : 'cmd-worker-offline', type: 'worker', background: true }
+      });
+      if (url.pathname === '/commands/ack') {
+        acknowledgements.push(JSON.parse(String(init.body || '{}')));
+        return response(200, { outcome: 'terminal-failure', committed: false });
+      }
+      if (url.pathname === '/commands/redeem') return response(200, {
+        command: { id: 'cmd-worker-online', type: 'worker', text: 'one bootstrap' }
+      });
+      return response(200, {});
+    });
+    worker = loadWorker({
+      local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
+      windowsCreate
+    });
+    const home = `https://chatgpt.com/c/${CHAT}`;
+    await worker.registerTab(45, 'worker-home-document', home);
+    await worker.send({ type: 'bind', conversationId: CHAT }, 45, 'worker-home-document', home);
+
+    await worker.send({ type: 'activity', conversationId: CHAT, since: 0 }, 45, 'worker-home-document', home);
+    expect(worker.tabsCreate).not.toHaveBeenCalled();
+    expect(windowsCreate).not.toHaveBeenCalled();
+    expect(worker.tabsReload).not.toHaveBeenCalled();
+    expect(acknowledgements).toEqual([
+      expect.objectContaining({ id: 'cmd-worker-offline', status: 'failed',
+        error: expect.stringContaining('ChatGPT is unreachable; no unattended worker tab was opened') })
+    ]);
+
+    connected = true;
+    const resumed = await worker.send({ type: 'activity', conversationId: CHAT, since: 0 }, 45, 'worker-home-document', home);
+    expect(resumed).toMatchObject({ ok: true });
+    expect(fetch.mock.calls.filter(([input]) => new URL(String(input)).origin === 'https://chatgpt.com')).toHaveLength(2);
+    expect(windowsCreate).toHaveBeenCalledTimes(1);
+    expect(String(windowsCreate.mock.calls[0]?.[0]?.url)).toContain('clf=cmd-worker-online');
+    expect(worker.tabsCreate).not.toHaveBeenCalled();
+    expect(worker.tabsReload).not.toHaveBeenCalled();
+    expect(acknowledgements).toHaveLength(1);
+  });
+
   it('refuses a settings write that names a different conversation than the source tab owns', async () => {
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3520,6 +3584,30 @@ describe('extension observation journal', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps an exact native input receipt when the bridge returns HTTP 200 without accepting it', async () => {
+    const entry = { kind: 'input', id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      owner: '42:document:0', conversationId: '22222222-3333-4444-5555-666666666666',
+      messageId: 'native-user-id', queuedAt: Date.now() };
+    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [entry] });
+    const session = new FakeStorageArea();
+    let ready = false;
+    const fetch = vi.fn(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+      if (url.pathname === '/input/ack') return response(200, { ok: ready });
+      return response(404, {});
+    });
+    const worker = loadWorker({ local, session, fetch });
+    await worker.send({ type: 'status' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(local.data.commandAckOutbox).toMatchObject([entry]);
+    ready = true;
+    await worker.send({ type: 'status' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(local.data.commandAckOutbox).toEqual([]);
+    expect(fetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/input/ack').length).toBeGreaterThanOrEqual(2);
   });
 
   it('keeps a fresh command page journal behind its pending ACK after the route gets an id', async () => {

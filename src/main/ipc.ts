@@ -21,7 +21,7 @@ import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview
 import { listOllamaModels } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
-import { copilotHealth, listCopilotModels } from './copilot-client.js';
+import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
 import { isDirectProviderConversation } from '../shared/session.js';
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
@@ -1660,6 +1660,9 @@ export function registerIpc(
     await ensureCopilotGateway();
     return copilotHealth();
   });
+  // Token endpoint and headless profile only. It reaches a running gateway and never starts one,
+  // so a passive check in the chat may use it; the Edge window stays `copilot:authorize`.
+  handle('copilot:renew', async () => (await renewCopilotAuth()).state);
   // Configuration may display authorization status without implicitly launching Copilot.
   handle('copilot:peek', async () => copilotHealth().catch(() => null));
   handle('copilot:authorize', async () => {
@@ -1706,7 +1709,9 @@ export function registerIpc(
   });
   handle('chatModels:get', async () => getChatModels());
   handle('browser:preferences', async (payload) => requestBrowserPreferences(payload));
-  handle('chatModels:request', async () => startChatModelDiscovery());
+  // A model-picker open or Reload is a catalog read, not consent to launch Chrome.
+  // Explicit browser and Guided setup actions own browser creation separately.
+  handle('chatModels:request', async () => startChatModelDiscovery(false, true));
   // Reading the Agents & Automation model controls never authorizes opening or navigating
   // ChatGPT. Wake only an eligible already-connected Companion document.
   handle('chatModels:refreshPassive', async () => startChatModelDiscovery(false, true));
@@ -1959,6 +1964,9 @@ export function registerIpc(
   });
   handle('setup:openLink', async (payload) => {
     const { url } = z.object({ url: z.string().max(8192) }).parse(payload);
+    if (!setupAssistantSnapshot().running) {
+      throw new Error('Start the GPT Guided setup first before opening its browser links.');
+    }
     await openSetupAssistantLink(url);
     return true;
   });

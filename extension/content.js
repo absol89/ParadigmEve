@@ -8987,10 +8987,12 @@
    * `stream-interrupted` (a current failure while ChatGPT still shows Stop: stop and continue in
    * place), `stream-failed` (a current failure whose turn already ended), or null (none current).
    */
-  function assistantErrorKind(diagnosis) {
-    const unavailable = CLF_DOM.errors().some(error =>
+  function conversationUnavailable() {
+    return CLF_DOM.errors().some(error =>
       error.kind === 'conversation-unavailable' && !isStale(error.node));
-    if (unavailable) return 'conversation-unavailable';
+  }
+  function assistantErrorKind(diagnosis) {
+    if (conversationUnavailable()) return 'conversation-unavailable';
     if (!diagnosis.current) return null;
     return CLF_DOM.generating() ? 'stream-interrupted' : 'stream-failed';
   }
@@ -11776,6 +11778,8 @@
       const reply = await ask({ type: 'desktop_input', id: message.id, conversationId: target, requiresAuthorization: true });
       const input = reply?.data?.input;
       if (!input || !onTarget()) return false;
+      const extendedReceipt = input.restartWake === true;
+      let lastReceiptScanAt = 0;
       const preparedBy = Date.now() + 50_000;
       const inTime = () => onTarget() && Date.now() < preparedBy;
       const fail = async (error, detail = 'page-prepare-failure') => {
@@ -11829,6 +11833,7 @@
       }
       if (temporary && (!temporaryPlannerPage() || !CLF_DOM.temporaryChatReady())) return fail('Temporary Chat was not confirmed. Open the planner tab and complete its Temporary Chat introduction.');
       const providerLimitation = () => CLF_DOM.errors().find(error => error.blocking === true)?.text;
+      if (extendedReceipt && conversationUnavailable()) return fail('ChatGPT could not load this conversation. The message was not sent.', 'conversation-unavailable');
       const limitation = providerLimitation();
       if (limitation) return fail(limitation);
       const outOfTime = () => onTarget() && Date.now() >= preparedBy;
@@ -11841,6 +11846,7 @@
         if (outOfTime()) return fail("ChatGPT's Think mode did not settle in time. The message was not sent.", 'native-mode-deadline');
         return fail(providerLimitation() || 'Requested ChatGPT Think mode could not be confirmed', 'native-mode-unconfirmed');
       }
+      if (extendedReceipt && conversationUnavailable()) return fail('ChatGPT could not load this conversation. The message was not sent.', 'conversation-unavailable');
       if (!onTarget() || CLF_DOM.generating() || (!freshDraftReplaceable() && (CLF_DOM.composer()?.textContent || '').trim() && !ownLeftover()) || CLF_DOM.hasComposerAttachments()) return fail('The ChatGPT composer changed before sending');
       if (!CLF_DOM.insertPrompt(input.text, freshDraftReplaceable() || ownLeftover())) return fail('ChatGPT did not accept the text');
       const sendingTarget = submittedSendLifetime(target, forEpoch);
@@ -11883,6 +11889,10 @@
       if (input.projectId) desktopProjectInput = { id: input.id, owner: input.owner };
       const nativeSend = () => sendSubmittedText(sendingTarget, false, async sendCurrent => {
         // Preserve the outbox's revocable claim until the actual native Send is ready.
+        if (extendedReceipt && conversationUnavailable()) {
+          await fail('ChatGPT could not load this conversation. The message was not sent.', 'conversation-unavailable');
+          return false;
+        }
         authorizing = true;
         const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true });
         if (!sendCurrent() || authorized?.data?.ok !== true || !onTarget() || !draft.current()) return false;
@@ -11898,10 +11908,20 @@
       const receipt = await waitPageView(() => {
         const conversation = CLF_DOM.conversationId();
         if ((!conversation && !temporary) || (target && !onTarget())) return null;
+        // Do not parse a huge restored transcript on each streaming mutation.
+        // The native user bubble persists and the interval retries the scan.
+        const scanAt = Date.now();
+        if (extendedReceipt && scanAt - lastReceiptScanAt < 2000) return null;
+        lastReceiptScanAt = scanAt;
         const users = CLF_DOM.messages().filter(row => row.role === 'user');
         if ((!target && users.length !== 1) || users.at(-1)?.id === previousUserId || !matchesSubmittedUser(users.at(-1), submittedText)) return null;
         return { conversation, user: users.at(-1) };
-      }, sendingTarget, 15000);
+      // After a restart, ChatGPT can accept the native Send while a very large
+      // conversation takes far longer to mount the exact user row. This wait only
+      // observes the already-attempted Send; it cannot click or submit again.
+      // Poll as well as observing DOM mutations because provider Fiber hydration
+      // does not always produce a mutation in the visible message section.
+      }, sendingTarget, extendedReceipt ? 90000 : 15000, extendedReceipt ? 2000 : 0);
       if (!receipt) return false;
       const deliveredConversation = receipt.conversation;
       sent = true;
@@ -12188,7 +12208,7 @@
       pendingTools === 0 && !nativeBusy && !goalBusy && !job?.busy &&
       (ownInputSlot || !desktopInputBusy) && !modelCatalogBusy && !pluginRefreshBusy &&
       !desktopDecision && !commandAttempt && !commandJournalGate &&
-      !activeVoiceSession() && !trustedComposerTyping() &&
+      !activeVoiceSession() && !trustedComposerTyping() && !conversationUnavailable() &&
       CLF_DOM.composerVisible() && CLF_DOM.composerSubmitReady() &&
       !CLF_DOM.hasComposerAttachments());
     return { ok: true, ready, conversationId: currentConversationId, navigationEpoch: epoch };

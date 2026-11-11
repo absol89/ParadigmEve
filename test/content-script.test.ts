@@ -765,6 +765,38 @@ describe('desktop input delivery and helper ownership', () => {
   const text = 'Inspect the exact requested task';
   const claimed = (extra: Record<string, unknown> = {}) => ({ id: inputId, owner: 'input-owner', text, model: null, reasoningEffort: null, purpose: 'user', images: [], ...extra });
 
+  it('confirms a restart wake whose native user row appears after the ordinary receipt window', async () => {
+    const restartText = '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]] resume the exact interrupted task';
+    live = await harness(`https://chatgpt.com/c/${chatA}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.fail
+        ? { ok: true } : { input: claimed({ text: restartText, restartWake: true }) } })
+    });
+    const originalTimer = live.window.setTimeout.bind(live.window);
+    const receiptWaits: number[] = [];
+    live.window.setTimeout = ((fn: () => void, ms?: number) => {
+      if (ms === 90000) receiptWaits.push(ms);
+      // Compress the original 15-second deadline so a late row would have failed
+      // under the old receipt contract, without making the test wait in real time.
+      if (ms === 15000 || ms === 90000 || ms === 2000) {
+        return setTimeout(fn, ms === 15000 ? 100 : ms === 90000 ? 500 : 50) as unknown as number;
+      }
+      return originalTimer(fn, ms);
+    }) as typeof live.window.setTimeout;
+    const sends = watchSend(live.document);
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+      setTimeout(() => {
+        live!.advance(2001);
+        userTurn(live!.document, 'late-restart-wake', restartText, { sent: false });
+      }, 200);
+    });
+    const result = await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA });
+    expect(receiptWaits).toEqual([90000]);
+    expect(sends()).toBe(1);
+    expect(result).toEqual({ ok: true });
+    expect(live.sent.filter(message => message.type === 'desktop_input' && message.ack)).toHaveLength(1);
+  });
+
   it.each(['listed', 'edited'] as const)('replaces Eve\'s own never-sent composer residue only when it is %s', async kind => {
     const leftover = 'Continue with the next step of the task (step 2).';
     live = await harness(`https://chatgpt.com/c/${chatA}`, {
@@ -812,6 +844,44 @@ describe('desktop input delivery and helper ownership', () => {
     parent.insertBefore(composer, next);
     await settle();
     expect(await readiness()).toMatchObject({ ok: true, ready: true, conversationId: chatA });
+  });
+  it('never claims a restart wake when ChatGPT reports that this conversation cannot load', async () => {
+    const claim = vi.fn();
+    live = await harness(`https://chatgpt.com/c/${chatA}`, { desktop_input: claim });
+    await settle();
+    const readiness = () => live!.runtimeMessage({ type: 'clf-restart-wake-readiness', conversationId: chatA });
+    expect(await readiness()).toMatchObject({ ok: true, ready: true });
+    const alert = live.document.createElement('div');
+    alert.setAttribute('role', 'alert');
+    alert.textContent = 'Could not load this ChatGPT conversation';
+    live.document.body.append(alert);
+    expect((live.window as any).CLF_DOM.errors()).toEqual([
+      expect.objectContaining({ kind: 'conversation-unavailable' })
+    ]);
+    expect(await readiness()).toMatchObject({ ok: true, ready: false });
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA, restartWake: true })).toEqual({ ok: false });
+    expect(claim).not.toHaveBeenCalled();
+    alert.remove();
+    expect(await readiness()).toMatchObject({ ok: true, ready: true });
+  });
+  it('refuses a claimed restart wake before native Send if the conversation becomes unavailable', async () => {
+    const claim = vi.fn((message: any) => {
+      if (message.requiresAuthorization) {
+        const alert = live!.document.createElement('div');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = 'Could not load this ChatGPT conversation';
+        live!.document.body.append(alert);
+        return { ok: true, data: { input: claimed({ restartWake: true }) } };
+      }
+      return { ok: true, data: { ok: true } };
+    });
+    live = await harness(`https://chatgpt.com/c/${chatA}`, { desktop_input: claim });
+    await settle();
+    const sends = watchSend(live.document);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA, restartWake: true })).toEqual({ ok: false });
+    expect(sends()).toBe(0);
+    expect(live.sent.filter((message: any) => message.type === 'desktop_input' && message.authorize)).toHaveLength(0);
+    expect(live.sent).toContainEqual(expect.objectContaining({ type: 'desktop_input', fail: true, detail: 'conversation-unavailable' }));
   });
   it('notifies the worker once an armed exact wake has a hydrated idle composer, without claiming or sending', async () => {
     const claim = vi.fn();

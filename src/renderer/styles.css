@@ -3344,6 +3344,12 @@ select option { background: var(--card); color: var(--ink); }
 .copilot-gateway-controls[hidden] { display: none; }
 .copilot-gateway-controls p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
 .copilot-gateway-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+/* A row of the composer dock, like the queue and Goal rows above the message box. */
+.copilot-reconnect { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--edge); font-size: 13px; line-height: 1.45; }
+.copilot-reconnect[hidden] { display: none; }
+.copilot-reconnect > span:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.copilot-reconnect-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.copilot-reconnect-buttons .btn[hidden] { display: none; }
 .copilot-gateway-buttons .btn { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; }
 .model-menu .model-reload { display: flex; width: 28px; height: 28px; min-height: 28px; padding: 5px; justify-content: center; }
 #composerModelStatus { font-size: 12px; padding: 4px 10px; line-height: 1.5; }

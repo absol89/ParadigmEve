@@ -204,6 +204,7 @@ const api = {
   listCopilotModels: () => call<Array<{ id: string; name: string }>>('copilot:models'),
   copilotHealth: () => call<import('../main/copilot-client.js').CopilotHealth>('copilot:health'),
   peekCopilotGateway: () => call<import('../main/copilot-client.js').CopilotHealth | null>('copilot:peek'),
+  renewCopilotAuth: () => call<import('../main/copilot-client.js').CopilotRenewal>('copilot:renew'),
   providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot'; model: string } | null, traceId?: string) =>
     call<ProviderSwitchPreview>('sessions:providerPreview', { id, provider, ...(traceId ? { traceId } : {}) }),
   providerSwitchMark: (id: string, step: string, ms: number) => call<boolean>('diagnostics:providerSwitchMark', { id, step, ms }),
