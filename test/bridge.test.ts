@@ -2382,6 +2382,58 @@ describe('automatic compaction', () => {
     }
   });
 
+  // 2026-11-11: right after a restart, Eve's restart-wake message was claimed by the browser and a
+  // requested Compact & Resume opened 0.7 s later in the same chat. The send was never confirmed,
+  // the page refused the pickup ("This chat changed before compaction could start.") and the ticket
+  // was left waiting. A ticket must not ask while a message to that chat is still in flight.
+  it('does not ask for the handoff while a message to the same chat is still settling', async () => {
+    vi.useFakeTimers();
+    const { enqueueInput, listInputs, resetInputForTests } = await import('../src/main/session/input.js');
+    try {
+      await pair();
+      const conversationId = 'a1a1a1a1-0000-4000-8000-00000000ac0c';
+      const opened = await request('POST', '/events', { body: { conversationId, events: [
+        { kind: 'turn_start', time: Date.now() - 1_000, turnId: 'idle-turn' },
+        { kind: 'turn_end', time: Date.now() - 500, turnId: 'idle-turn', outcome: 'completed' }
+      ] } });
+      const sessionId = opened.body.sessionId as string;
+      await writeDurableNow('session-input', []);
+      resetInputForTests();
+      await enqueueInput({ id: 'aabbccdd-0000-4000-8000-00000000c803', sessionId, text: 'Restart wake',
+        mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null });
+      // As on 2026-11-11: an authorized restart wake, claimed by the browser, whose receipt never came.
+      const claimed = (await listInputs()).map(row => ({ ...row, state: 'browser' as const, owner: 'wake-test', conversationId,
+        restartWake: true as const, offeredAt: Date.now(), sendAuthorizedAt: Date.now() }));
+      await writeDurableNow('session-input', claimed);
+      resetInputForTests();
+      expect((await listInputs()).map(row => row.state)).toEqual(['browser']);
+
+      const filed = await request('POST', '/compact', { body: { conversationId, ticket: true } });
+      const token = filed.body.token as string;
+      const takeRepair = async (): Promise<{ token: string; reason: string } | null> => {
+        await sweepStaleSwarm(Date.now());
+        return (await request('GET', '/status')).body.repairs?.[0] ?? null;
+      };
+      // Claimed (0-2 min), then given up on although it may have landed (2-5 min): no pickup either way.
+      for (let minute = 0; minute < 4; minute += 2) {
+        await vi.advanceTimersByTimeAsync(2 * 60_000);
+        const repair = await takeRepair();
+        expect(repair, `minute ${minute + 2}: ${JSON.stringify(repair)}`).toBeNull();
+      }
+      expect((await listInputs()).map(row => [row.state, row.error])).toEqual([
+        ['cancelled', 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.']
+      ]);
+      expect(continuationForSession(sessionId)?.token).toBe(token);
+      // Past the settle window the ticket asks again on its own, with its pickups intact.
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(await takeRepair()).toMatchObject({ reason: 'compaction' });
+    } finally {
+      await writeDurableNow('session-input', []);
+      resetInputForTests();
+      vi.useRealTimers();
+    }
+  });
+
   it('hands an explicit desktop compaction to startup and fences a cancelled ticket', async () => {
     await pair();
     const conversationId = 'a1a1a1a1-0000-4000-8000-00000000ac98';

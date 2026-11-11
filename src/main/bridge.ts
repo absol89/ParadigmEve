@@ -23,7 +23,7 @@ export { setBrowserWorkArea } from './browser-window-layout.js';
 import { pendingBrowserPreferenceRequest, acknowledgeBrowserPreferences } from './browser-preferences.js';
 import { sessionFinishHeld, releaseSessionFinish, getSessionFinishDraft, sessionFinishWaiting } from './session/finish.js';
 import { observeUsage } from './session/usage.js';
-import { fileRotationInput, turnRotationHistory, pendingBrowserInputs, claimBrowserInput, acknowledgeBrowserInput, bindBrowserInputProject, failBrowserInput, failUnreachableProjectInput, failMissingNativeProjectInput, completeBrowserDecision, enqueueVoicePlanCheckpoint, enqueueWorkerAttention, listInputs, restartRecoveryWaiting, ownUnsentTexts, lostBrowserOpening } from './session/input.js';
+import { fileRotationInput, turnRotationHistory, pendingBrowserInputs, claimBrowserInput, acknowledgeBrowserInput, bindBrowserInputProject, failBrowserInput, failUnreachableProjectInput, failMissingNativeProjectInput, completeBrowserDecision, enqueueVoicePlanCheckpoint, enqueueWorkerAttention, listInputs, sessionSendUnsettled, restartRecoveryWaiting, ownUnsentTexts, lostBrowserOpening } from './session/input.js';
 import { syncEvecronOccurrenceStart } from './evecron-runner.js';
 /**
  * The local bridge between the Chrome extension and this app.
@@ -7796,7 +7796,7 @@ const COMPACTION_PICKUPS: Record<CompactionPhase, { every: number; attempts: num
 };
 /** Warn once after an uninterrupted handoff answer has been open this long; never reload it. */
 const OPEN_HANDOFF_NOTICE_MS = 15 * 60_000;
-const compactionWatch = new Map<string, { token: string; phase: CompactionPhase; since: number; attempts: number; backoffs?: number; told?: boolean; voiceHeld?: boolean }>();
+const compactionWatch = new Map<string, { token: string; phase: CompactionPhase; since: number; attempts: number; backoffs?: number; told?: boolean; voiceHeld?: boolean; sendHeld?: boolean }>();
 /** Ephemeral display reason for the latest source-page refusal on this exact automatic ticket. */
 const compactionDeferrals = new Map<string, string>();
 /** The pause before an automatic pre-Send ticket's next pickup burst. (Ported from chat-on-steroids #391.) */
@@ -8118,6 +8118,17 @@ async function inspectOwedCompactions(now: number): Promise<boolean> {
         watch.since = now;
         continue;
       }
+      // A message to this chat that is still being sent, or that may have landed just as Eve stopped
+      // waiting for its receipt, can change the chat under the ticket: the page then refuses
+      // ("This chat changed before compaction could start."). A restart wake and a requested
+      // compaction met exactly so on 2026-11-11. Wait, without counting, until that send settles.
+      if (await sessionSendUnsettled(entry.sessionId, now)) {
+        if (!watch.sendHeld) logInfo(`bridge: compaction ticket ${entry.token.slice(0, 8)} waits for a message still being sent in ${entry.from}`);
+        watch.sendHeld = true;
+        watch.since = now;
+        continue;
+      }
+      watch.sendHeld = false;
     }
     if (watch.attempts >= schedule.attempts) {
       if (phase === 'writing' && !watch.told) {

@@ -585,6 +585,9 @@ let browserClaimExpiryTimer: ReturnType<typeof setTimeout> | null = null;
 /** A restart wake can be accepted by ChatGPT before a giant restored transcript exposes its
  * native user-message id. Its page may keep observing that same Send, never replay it. */
 const RESTART_WAKE_RECEIPT_MS = 120_000;
+const MAY_ALREADY_HAVE_BEEN_SENT = 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.';
+/** After giving up on a send that may have landed, how long its chat may still be changing. */
+const POSSIBLE_SEND_SETTLE_MS = 3 * 60_000;
 function browserClaimDeadline(row: InputEntry): number {
   const since = row.sendAuthorizedAt ?? row.offeredAt ?? row.createdAt;
   return since + (row.sendAuthorizedAt !== undefined
@@ -810,7 +813,7 @@ async function expireQueued(current: InputEntry[]): Promise<InputEntry[]> {
         `${row.model ? ` model=${row.model}/${row.reasoningEffort ?? '-'}` : ''}`);
       return { ...row, state: 'cancelled', error: unsent
         ? await unsentPreparationError(row)
-        : 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.' };
+        : MAY_ALREADY_HAVE_BEEN_SENT };
     }
     return row;
   }));
@@ -1895,6 +1898,17 @@ export function enqueueChatReviewAttention(
   });
 }
 
+/**
+ * Whether a message to this session may still be changing its chat: the browser claimed it and has
+ * not confirmed the send, or Eve stopped waiting for its receipt a moment ago although it may
+ * already have landed (its answer can still be starting). Compaction waits for this to settle
+ * instead of asking a page whose turn is about to change (2026-11-11 restart wake).
+ */
+export async function sessionSendUnsettled(sessionId: string, now: number = Date.now()): Promise<boolean> {
+  return (await listInputs()).some((row) => row.sessionId === sessionId && (row.state === 'browser' ||
+    (row.state === 'cancelled' && row.error === MAY_ALREADY_HAVE_BEEN_SENT && now < browserClaimDeadline(row) + POSSIBLE_SEND_SETTLE_MS)));
+}
+
 export function listInputs(): Promise<InputEntry[]> {
   return serial(async () => {
     const current = await load();
@@ -2423,7 +2437,7 @@ export function acknowledgeBrowserInput(id: string, owner: string, conversationI
     // A timeout is uncertainty, not a user cancellation. An exact late native message id
     // resolves it as delivered; an explicit cancellation stays cancelled even with a receipt.
     const resolvedTimeout = entry.restartWake === true && entry.state === 'cancelled' && entry.sendAuthorizedAt !== undefined && !!messageId &&
-      entry.error === 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.';
+      entry.error === MAY_ALREADY_HAVE_BEEN_SENT;
     const acknowledged: InputEntry = { ...entry, conversationId: deliveredConversation,
       deliveredSessionId: delivered?.id ?? null, state: entry.state === 'cancelled' && !resolvedTimeout ? 'cancelled' : entry.purpose === 'decision' ? 'decision' : 'sent',
       ...(resolvedTimeout ? { error: undefined } : entry.state === 'cancelled' ? { error: 'Cancelled locally; delivery was later confirmed in ChatGPT.' } : {}),
