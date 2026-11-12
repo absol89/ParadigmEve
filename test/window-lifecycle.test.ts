@@ -233,6 +233,9 @@ describe('Windows login startup', () => {
       browserExtensionRequired: () => true,
       getConfig: () => ({}),
       logWarn: vi.fn(),
+      logInfo: vi.fn(),
+      quitting: false,
+      relaunchAfterShutdown: false,
       runtimeReady: false,
       forcedConnectPending: false,
       companionBrowserRecoveryPending: false,
@@ -263,6 +266,18 @@ describe('Windows login startup', () => {
     expect(request).not.toHaveBeenCalled();
     received({}, ['app.exe']);
     expect(request).toHaveBeenCalledOnce();
+    // 2026-11-12: a start during a slow shutdown reached the quitting primary and was lost. It is
+    // now remembered once and relaunched after shutdown; background signals are still ignored.
+    const before = request.mock.calls.length;
+    context.quitting = true;
+    received({}, ['app.exe', '--background', '--preserve-chatgpt-tabs']);
+    expect(context.relaunchAfterShutdown).toBe(false);
+    received({}, ['app.exe']);
+    received({}, ['app.exe']);
+    expect(context.relaunchAfterShutdown).toBe(true);
+    expect(context.logInfo).toHaveBeenCalledOnce();
+    expect(request.mock.calls.length).toBe(before);
+    expect(source).toContain("if (relaunchAfterShutdown) app.relaunch({ args: process.argv.slice(1).filter((arg) => !arg.startsWith('--')) });");
     expect(isBackgroundLaunch(['app.exe', '--background=false'])).toBe(false);
     expect(source).toContain('if (!isBackgroundLaunch(process.argv)) windowActivation.request();');
   });

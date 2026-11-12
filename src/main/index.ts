@@ -159,6 +159,10 @@ let tray: Tray | null = null;
 let quitting = false;
 let shutdownStarted = false;
 let shutdownComplete = false;
+// A visible launch that reached this process while it was quitting. The quitting primary still
+// holds the single-instance lock, so that launch exits at once; without this, the human's "start
+// Eve again" during a slow shutdown (2026-11-12: a 15-second archive projection) was simply lost.
+let relaunchAfterShutdown = false;
 let stopSessionRetention: (() => void) | null = null;
 let stopRequestCheckIns: (() => void) | null = null;
 let stopScheduleMaintenance: (() => Promise<void>) | null = null;
@@ -683,6 +687,13 @@ function refreshTray(): void {
 }
 
 app.on('second-instance', (_event, argv) => {
+  if (quitting) {
+    if (!isBackgroundLaunch(argv) && !relaunchAfterShutdown) {
+      relaunchAfterShutdown = true;
+      logInfo('ParadigmEve was started while it was quitting; it will start again once shutdown finishes');
+    }
+    return;
+  }
   if (isForcedConnectLaunch(argv)) {
     forcedConnectPending = true;
     if (runtimeReady) void connect();
@@ -1298,6 +1309,8 @@ app.on('will-quit', (event) => {
         // The sequence has just logged its completion; a phase inside it would flush too early.
         void flushLogBeforeExit().finally(() => {
           shutdownComplete = true;
+          // An ordinary start, never this run's one-shot installer/recovery switches.
+          if (relaunchAfterShutdown) app.relaunch({ args: process.argv.slice(1).filter((arg) => !arg.startsWith('--')) });
           app.exit(0);
         });
       }
