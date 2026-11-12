@@ -141,7 +141,7 @@ let restoreBrowserTask: Promise<void> | null = null;
 let state: SetupAssistantSnapshot = {
   stage: 'idle',
   running: false,
-  detail: 'ParadigmEve setup is not started.',
+  detail: 'ParadigmEve setup has not started.',
   error: null,
 };
 const listeners = new Set<Listener>();
