@@ -5229,7 +5229,7 @@ it('does not claim or reload a selected ChatGPT tab merely to recover missing to
   ]);
 });
 
-it('does not reload an unattributed tab that becomes selected while page safety is being checked', async () => {
+it('does not reload an unattributed tab that becomes selected and starts answering while page safety is being checked', async () => {
   const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const tab = { id: 76, active: false, audible: false, url: `https://chatgpt.com/c/${conversationId}` };
   const reload = vi.fn();
@@ -5243,7 +5243,7 @@ it('does not reload an unattributed tab that becomes selected while page safety 
     createChatTab: vi.fn(), call,
     tabReply: async () => {
       tab.active = true;
-      return { ok: true, streaming: false, conversationId };
+      return { ok: true, streaming: true, conversationId };
     },
     chrome: { tabs: { query: async () => [{ ...tab, active: false }], get: async () => tab, reload, update: vi.fn() } },
     CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
@@ -5308,11 +5308,16 @@ describe.each(['unattributed', 'assistant-error', 'silence', 'goal', 'compaction
       expect(call.mock.calls.some((args: unknown[]) => String(args[0]).includes('repaired='))).toBe(true);
     });
 
-    // A compaction ticket may use the selected tab (see the selected-compaction tests below).
-    it.each((reason === 'compaction'
-      ? ['audible', 'draft', 'navigation', 'tab-gone']
-      : ['selected-after-probe', 'selected-during-claim', 'audible', 'draft', 'navigation', 'tab-gone']) as Array<
-      'selected-after-probe' | 'selected-during-claim' | 'audible' | 'draft' | 'navigation' | 'tab-gone'>)(
+    // Selecting the tab is not a hold by itself (installed c35, 2026-11-12): a quiet page that is
+    // selected meanwhile still gets its one reload. A draft, Voice or navigation still stops it.
+    it.each(['selected-after-probe', 'selected-during-claim'] as const)(
+      'still reloads a quiet page selected before the reload: %s', async (change) => {
+        const { repair, reload } = harness(change);
+        await repair([{ conversationId, token: `gate-${reason}-${change}`, reason, focus: false }], {});
+        expect(reload).toHaveBeenCalledExactlyOnceWith(76);
+      });
+
+    it.each(['audible', 'draft', 'navigation', 'tab-gone'] as const)(
       'preserves the tab when its state changes before the reload: %s', async (change) => {
         const { repair, reload, update, call } = harness(change);
         await repair([{ conversationId, token: `gate-${reason}-${change}`, reason, focus: true }], {});
@@ -5325,7 +5330,7 @@ describe.each(['unattributed', 'assistant-error', 'silence', 'goal', 'compaction
   });
 
 it.each(['silence', 'assistant-error', 'goal', 'identity-probe', 'no-tab'])(
-  'never claims or reloads an already selected ChatGPT tab for %s recovery', async (reason) => {
+  'never claims or reloads an already selected ChatGPT tab that is still answering for %s recovery', async (reason) => {
     const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     const tab = { id: 76, active: true, url: `https://chatgpt.com/c/${conversationId}` };
     const reload = vi.fn();
@@ -5336,7 +5341,7 @@ it.each(['silence', 'assistant-error', 'goal', 'identity-probe', 'no-tab'])(
       tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
       conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
       browserRepairProtected: async () => false,
-      createChatTab: vi.fn(), call, tabReply: async () => ({ ok: true, streaming: false, assistantError: true, conversationId }),
+      createChatTab: vi.fn(), call, tabReply: async () => ({ ok: true, streaming: true, assistantError: false, conversationId }),
       chrome: { tabs: { query: async () => [tab], get: async () => tab, reload, update: vi.fn() } },
       CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
     });
@@ -5347,6 +5352,32 @@ it.each(['silence', 'assistant-error', 'goal', 'identity-probe', 'no-tab'])(
     expect(call.mock.calls.map((args: unknown[]) => String(args[0]))).toEqual([
       `/status?repairFailed=selected-${reason}&repairAction=held&why=tab-active`
     ]);
+  });
+
+/**
+ * Installed 2.4.7 c35, 2026-11-12: after installs the human opened Prime by hand, so it was the
+ * selected tab, and every recovery of it waited for a tab switch on a machine left to work alone.
+ */
+it.each(['silence', 'goal', 'identity-probe', 'no-tab'])(
+  'recovers an already selected Prime tab whose page is quiet for %s recovery', async (reason) => {
+    const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const tab = { id: 76, active: true, audible: false, url: `https://chatgpt.com/c/${conversationId}` };
+    const reload = vi.fn();
+    const call = vi.fn(async (url: string) => (url === '/browser-repair/claim' ? { ok: true, data: { ok: true } } : { ok: true }));
+    const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
+      backgroundSource.indexOf('\nfunction conversationStillOpen('));
+    const repair = vm.runInNewContext(`${source}\n${REPAIR_HOLD_SHIM}\nperformBrowserRepairs`, {
+      tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
+      conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
+      browserRepairProtected: async () => false,
+      createChatTab: vi.fn(), call, tabReply: async () => ({ ok: true, streaming: false, assistantError: false, conversationId }),
+      foregroundTabAllowsSelection: async () => true,
+      chrome: { tabs: { query: async () => [tab], get: async () => tab, reload, update: vi.fn() } },
+      CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
+    });
+    await repair([{ conversationId, token: `quiet-${reason}`, reason, focus: false }], {});
+    expect(reload).toHaveBeenCalledExactlyOnceWith(76);
+    expect(call.mock.calls.map((args: unknown[]) => String(args[0]))).toContain(`/status?repaired=quiet-${reason}&repairAction=reloaded`);
   });
 
 /**
@@ -5429,12 +5460,17 @@ it.each([
 });
 
 it.each([
-  ['recovered on its own', { ok: true, streaming: false, assistantError: false, assistantErrorKind: null }, 'repaired'],
-  ['still broken', { ok: true, streaming: false, assistantError: true, assistantErrorKind: 'stream-interrupted' }, 'held'],
-  ['answering again', { ok: true, streaming: true, assistantError: false }, 'held'],
-  ['another chat', { ok: true, streaming: false, assistantError: false, conversationId: 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'held'],
-  ['cannot load', { ok: true, streaming: false, assistantError: false, assistantErrorKind: 'conversation-unavailable' }, 'blocked']
-])('reads but never touches a selected tab for an interrupted response that %s', async (_label, page, outcome) => {
+  ['recovered on its own', { ok: true, streaming: false, assistantError: false, assistantErrorKind: null },
+    ['/browser-repair/claim', '/status?repaired=selected-error&repairAction=preserved']],
+  ['still broken', { ok: true, streaming: false, assistantError: true, assistantErrorKind: 'stream-interrupted' },
+    ['/browser-repair/claim', '/status?repairFailed=selected-error&repairAction=held&why=transient-card']],
+  ['answering again', { ok: true, streaming: true, assistantError: false },
+    ['/status?repairFailed=selected-error&repairAction=held&why=tab-active']],
+  ['another chat', { ok: true, streaming: false, assistantError: false, conversationId: 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
+    ['/status?repairFailed=selected-error&repairAction=held&why=tab-active']],
+  ['cannot load', { ok: true, streaming: false, assistantError: false, assistantErrorKind: 'conversation-unavailable' },
+    ['/browser-repair/claim', '/status?repaired=selected-error&repairAction=blocked&why=conversation-unavailable']]
+])('reads a selected tab for an interrupted response that %s, and never reloads it', async (_label, page, expected) => {
   const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const tab = { id: 76, active: true, url: `https://chatgpt.com/c/${conversationId}` };
   const reload = vi.fn();
@@ -5454,12 +5490,9 @@ it.each([
   expect(reload).not.toHaveBeenCalled();
   expect(update).not.toHaveBeenCalled();
   const reported = call.mock.calls.map((args: unknown[]) => String(args[0]));
-  expect(reported.some(url => url.includes('/browser-repair/claim'))).toBe(false);
-  expect(reported).toEqual([outcome === 'repaired'
-    ? '/status?repaired=selected-error&repairAction=preserved'
-    : outcome === 'blocked'
-      ? '/status?repaired=selected-error&repairAction=blocked&why=conversation-unavailable'
-      : '/status?repairFailed=selected-error&repairAction=held&why=tab-active']);
+  // A quiet selected page is no longer held for being selected (installed c35, 2026-11-12): it is
+  // claimed and read like any other. A page still answering, or showing another chat, is held.
+  expect(reported).toEqual(expected);
 });
 
 describe('exact Prime restart tab recovery', () => {
@@ -5604,7 +5637,8 @@ describe('interrupted-response recovery by page failure kind', () => {
     expect(reported(call).some(url => url.includes('repairFailed=') && url.includes('repairAction=preserved'))).toBe(true);
   });
 
-  it.each(['selected', 'draft', 'audible'] as const)('does not reload an ended-turn failure whose tab became %s during recovery', async (change) => {
+  // Selection alone no longer holds a quiet page (installed c35, 2026-11-12); a draft or a call still does.
+  it.each(['draft', 'audible'] as const)('does not reload an ended-turn failure whose tab became %s during recovery', async (change) => {
     const { run, reload, call } = harness(page('stream-failed'), change);
     await run();
     expect(reload).not.toHaveBeenCalled();

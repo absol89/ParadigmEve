@@ -25,6 +25,22 @@ export function restorePreservedCompanionBrowserAfterInstall(): Promise<'restore
   });
   return task;
 }
+/**
+ * A second look after an install that found Eve's browser window already open.
+ *
+ * The installer's single startup census can see a dedicated window that Chrome is in the middle of
+ * closing. On installed 2.4.7 c34/c35 (2026-11-12) that answered `present`, nothing was restored,
+ * and the human had to open Chrome and the Prime chat by hand, which left Prime as the selected
+ * tab. Once the Companion should have connected, a still-missing Companion with a twice-proved
+ * absent window gets the same quiet restore-last-session; the exact Prime tab then follows from
+ * the bridge's own two-pass census. A connected Companion or an unknown census changes nothing.
+ */
+export async function recheckCompanionBrowserAfterInstall(): Promise<'connected' | 'restored' | 'present' | 'unknown'> {
+  if (browserWakeConnected()) return 'connected';
+  if (preservedInstallStartup || activeWakeProbes.size > 0) return 'unknown';
+  const result = await restoreMissingParadigmEveBrowserAfterInstall();
+  return browserWakeConnected() && result === 'present' ? 'connected' : result;
+}
 /** One browser startup per absence episode, shared by authored sends, discovery and owed recovery. */
 export function wakeBrowserUrl(url: string, retry = false, _backgroundStartup = false,
   authority?: { current(): boolean; exactPrime?: boolean }): Promise<void> {

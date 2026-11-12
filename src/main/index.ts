@@ -124,7 +124,7 @@ import { editContextMenuTemplate } from './edit-context-menu.js';
 import { startupSplashDocument } from './startup-splash.js';
 import { readUiLanguage } from './ui-language.js';
 import { openParadigmEveChromeProfile, refreshParadigmEveCompanionForMaintenance, restartParadigmEveChromeForInstallerRecovery, restoreParadigmEveBrowser, restoreParadigmEveChromeSessionForRecovery } from './setup-assistant.js';
-import { restorePreservedCompanionBrowserAfterInstall, wakeBrowserUrl } from './browser-startup.js';
+import { recheckCompanionBrowserAfterInstall, restorePreservedCompanionBrowserAfterInstall, wakeBrowserUrl } from './browser-startup.js';
 import { recoverUnclaimedRestartWakes } from './session/input.js';
 import {
   beginRecoveryRun,
@@ -285,9 +285,35 @@ function runPreservedBrowserStartup(): Promise<void> {
   return restorePreservedCompanionBrowserAfterInstall().then((result) => {
     if (result === 'restored') logInfo('Absent dedicated Eve Browser restored minimized after install; existing Chrome session tabs were not replaced');
     else if (result === 'unknown') logWarn('Dedicated Eve Browser window presence could not be proved after install; preserving browser state without opening another window');
+    else {
+      logInfo('Dedicated Eve Browser window was open after install; rechecking once the Companion should have connected');
+      schedulePreservedBrowserRecheck();
+    }
   }).catch((error) => {
     logWarn(`could not restore absent Eve Browser after install: ${error instanceof Error ? error.message : String(error)}`);
   });
+}
+
+/** Rechecks a window the install census saw, in case it was one Chrome was closing. */
+function schedulePreservedBrowserRecheck(delays: number[] = [20_000, 60_000]): void {
+  const [delay, ...later] = delays;
+  if (delay === undefined) return;
+  const timer = setTimeout(() => {
+    if (quitting) return;
+    void recheckCompanionBrowserAfterInstall().then((result) => {
+      if (result === 'connected') return;
+      if (result === 'restored') {
+        logInfo('Dedicated Eve Browser had closed after install; restored its previous session minimized');
+        return;
+      }
+      if (later.length === 0) {
+        logWarn(`Eve Browser Companion has not connected since the install (window census: ${result}); preserving browser state`);
+        return;
+      }
+      schedulePreservedBrowserRecheck(later);
+    }).catch((error) => logWarn(`could not recheck Eve Browser after install: ${error instanceof Error ? error.message : String(error)}`));
+  }, delay);
+  timer.unref?.();
 }
 
 /** A Copilot-first or unconfigured Eve has no authority to launch ChatGPT at startup. */

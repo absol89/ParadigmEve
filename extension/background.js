@@ -3661,16 +3661,18 @@ async function performBrowserRepairs(repairs, policy) {
     // Every hold is answered, never skipped in silence: on installed 2.4.6 c2 (2026-10-30) the
     // failed chat was the selected tab, ten silent skips read as ten unclaimed offers, and the app
     // stopped recovering that chat for good while the page sat right there.
-    // Compaction is the one exception to the selected-tab rule. Its ticket is work the human (or
-    // Eve) already asked for, it waits in the chat they left in front, and on installed 2.4.7 c34
-    // (2026-11-12) an unattended laptop held a handoff forever because the user could not switch
-    // tabs away from the machine. The exact page still decides: a draft, typing, attachment, Voice,
-    // approval card or app-owned composer work holds it, and a reload also needs a quiet page.
-    const selectedAllowed = reason === 'compaction';
-    const hold = !target ? null
+    // A selected tab is not by itself a human hold. Installs and reboots leave Prime as the tab the
+    // human opened by hand, on a machine nobody is watching, and on installed 2.4.7 c34/c35
+    // (2026-11-12) every recovery of that chat waited for a tab switch nobody would make. The exact
+    // page decides instead: a draft, typing, attachment, Voice, approval card or app-owned composer
+    // work holds it. Outside compaction (which asks for the turn to be stopped) a selected tab also
+    // needs the page to answer that nothing is running, so a live provider turn is never cut off
+    // (c4 reloaded a selected Prime mid-turn). The reload gate repeats both checks last.
+    let hold = !target ? null
       : target.audible === true ? 'voice-active'
-        : target.active === true && !selectedAllowed ? 'tab-active'
-          : await browserRepairHold(target, conversationId);
+        : await browserRepairHold(target, conversationId);
+    if (!hold && target?.active === true && reason !== 'compaction' &&
+        !(await selectedTabQuiet(target, conversationId))) hold = 'tab-active';
     // A page that cannot answer, or that shows another chat, is not a human hold: it stays an
     // unanswered handout, which is what the app's unclaimed-offer stop exists to bound.
     if (hold === 'status-unknown' || hold === 'conversation-changed') continue;
@@ -3826,15 +3828,14 @@ async function performBrowserRepairs(repairs, policy) {
         }
       }
       if (target) {
-        if (await browserRepairReloadVetoed(target, conversationId, selectedAllowed)) {
+        if (await browserRepairReloadVetoed(target, conversationId)) {
           await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=preserved`);
           continue;
         }
         await chrome.tabs.reload(target.id);
         // Select the working tab within Chrome without stealing OS focus from the desktop app,
-        // and only after the reload: the gate above refuses a selected tab (compaction excepted,
-        // where the tab is already in front), so the tab this pass reloads is never one the human
-        // had in front for any other reason. Inside a focused Chrome
+        // and only after the reload. A selected tab reloaded here is already in front, and an
+        // unselected one is never raised over the human's current tab. Inside a focused Chrome
         // window tab selection *is* a visible focus steal, so never replace the human's current
         // foreground tab for recovery presentation.
         if (focus && await foregroundTabAllowsSelection(target)) {
@@ -3854,6 +3855,13 @@ async function performBrowserRepairs(repairs, policy) {
   }
 }
 
+/** Whether the exact selected page answers that it shows this chat and nothing is running in it. */
+async function selectedTabQuiet(target, conversationId) {
+  const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
+  const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
+  return status?.ok === true && status.conversationId === conversationId && status.streaming === false;
+}
+
 /**
  * The last check before any automatic repair reload, whatever its reason.
  *
@@ -3863,21 +3871,16 @@ async function performBrowserRepairs(repairs, policy) {
  * change; no answer is protection) and then re-read Chrome's native tab state last, so nothing
  * after it awaits before the reload. A tab Chrome cannot describe is not proven safe.
  */
-async function browserRepairReloadVetoed(target, conversationId, selectedAllowed = false) {
+async function browserRepairReloadVetoed(target, conversationId) {
   if (await browserRepairProtected(target, conversationId)) return true;
+  // A selected tab may be reloaded only when the exact page answers that it shows this chat with
+  // nothing running: a reload mid-stream ends that turn. No answer is not quiet.
   let selectedQuiet = false;
-  if (selectedAllowed) {
-    // A selected tab may be reloaded only for a compaction ticket, and only when the exact page
-    // answers that it shows this chat with nothing running: a reload mid-stream ends that turn
-    // (c4 interrupted a provider turn this way). No answer is not quiet.
-    let selected = target.active === true;
-    try { selected = selected || (await chrome.tabs.get(target.id))?.active === true; } catch { return true; }
-    if (selected) {
-      const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
-      const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
-      if (status?.ok !== true || status.conversationId !== conversationId || status.streaming !== false) return true;
-      selectedQuiet = true;
-    }
+  let selected = target.active === true;
+  try { selected = selected || (await chrome.tabs.get(target.id))?.active === true; } catch { return true; }
+  if (selected) {
+    if (!(await selectedTabQuiet(target, conversationId))) return true;
+    selectedQuiet = true;
   }
   let latest;
   try { latest = await chrome.tabs.get(target.id); } catch { return true; }

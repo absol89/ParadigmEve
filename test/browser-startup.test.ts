@@ -18,7 +18,7 @@ vi.mock('../src/main/setup-assistant.js', () => ({
   restoreMissingParadigmEveBrowserAfterInstall: preservedRestore,
 }));
 vi.mock('../src/main/connection.js', () => ({ connect: vi.fn(), getStatus: vi.fn(), onStatusChange: vi.fn() }));
-import { resetBrowserStartupForTests, restorePreservedCompanionBrowserAfterInstall, wakeBrowserUrl } from '../src/main/browser-startup.js';
+import { recheckCompanionBrowserAfterInstall, resetBrowserStartupForTests, restorePreservedCompanionBrowserAfterInstall, wakeBrowserUrl } from '../src/main/browser-startup.js';
 
 // Restore-first cold-start recovery is the Windows dedicated-profile path. Pin the platform so macOS/Linux runners exercise the same Windows branch the fixtures describe;
 // the modules under test read process.platform at call time, never at import.
@@ -286,4 +286,32 @@ it('routes an initial explicit URL to the dedicated profile only with positive p
   resetBrowserStartupForTests(); dedicated.mockClear(); running.mockResolvedValue(null);
   await wakeBrowserUrl('https://chatgpt.com/?eve-input=first');
   expect(dedicated).not.toHaveBeenCalled();
+});
+
+// Installed 2.4.7 c34/c35, 2026-11-12: the install census saw a window, nothing was restored, and the
+// human opened Chrome and Prime by hand. The later recheck restores only a still-absent browser.
+it('rechecks an install-time window only while the Companion is still missing', async () => {
+  browser.connected = true;
+  await expect(recheckCompanionBrowserAfterInstall()).resolves.toBe('connected');
+  expect(preservedRestore).not.toHaveBeenCalled();
+
+  browser.connected = false;
+  preservedRestore.mockResolvedValueOnce('restored');
+  await expect(recheckCompanionBrowserAfterInstall()).resolves.toBe('restored');
+  preservedRestore.mockResolvedValueOnce('present');
+  await expect(recheckCompanionBrowserAfterInstall()).resolves.toBe('present');
+  expect(preservedRestore).toHaveBeenCalledTimes(2);
+  expect(dedicated).not.toHaveBeenCalled();
+  expect(restore).not.toHaveBeenCalled();
+});
+
+it('leaves the recheck to an install restore or browser wake already in progress', async () => {
+  let release!: () => void;
+  preservedRestore.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve('restored'); }));
+  const first = restorePreservedCompanionBrowserAfterInstall();
+  await vi.waitFor(() => expect(preservedRestore).toHaveBeenCalledTimes(1));
+  await expect(recheckCompanionBrowserAfterInstall()).resolves.toBe('unknown');
+  release();
+  await first;
+  expect(preservedRestore).toHaveBeenCalledTimes(1);
 });
