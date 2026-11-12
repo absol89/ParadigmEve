@@ -5308,7 +5308,11 @@ describe.each(['unattributed', 'assistant-error', 'silence', 'goal', 'compaction
       expect(call.mock.calls.some((args: unknown[]) => String(args[0]).includes('repaired='))).toBe(true);
     });
 
-    it.each(['selected-after-probe', 'selected-during-claim', 'audible', 'draft', 'navigation', 'tab-gone'] as const)(
+    // A compaction ticket may use the selected tab (see the selected-compaction tests below).
+    it.each((reason === 'compaction'
+      ? ['audible', 'draft', 'navigation', 'tab-gone']
+      : ['selected-after-probe', 'selected-during-claim', 'audible', 'draft', 'navigation', 'tab-gone']) as Array<
+      'selected-after-probe' | 'selected-during-claim' | 'audible' | 'draft' | 'navigation' | 'tab-gone'>)(
       'preserves the tab when its state changes before the reload: %s', async (change) => {
         const { repair, reload, update, call } = harness(change);
         await repair([{ conversationId, token: `gate-${reason}-${change}`, reason, focus: true }], {});
@@ -5320,7 +5324,7 @@ describe.each(['unattributed', 'assistant-error', 'silence', 'goal', 'compaction
       });
   });
 
-it.each(['silence', 'assistant-error', 'goal', 'compaction', 'identity-probe', 'no-tab'])(
+it.each(['silence', 'assistant-error', 'goal', 'identity-probe', 'no-tab'])(
   'never claims or reloads an already selected ChatGPT tab for %s recovery', async (reason) => {
     const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     const tab = { id: 76, active: true, url: `https://chatgpt.com/c/${conversationId}` };
@@ -5344,6 +5348,69 @@ it.each(['silence', 'assistant-error', 'goal', 'compaction', 'identity-probe', '
       `/status?repairFailed=selected-${reason}&repairAction=held&why=tab-active`
     ]);
   });
+
+/**
+ * Installed 2.4.7 c34, 2026-11-12: after a silent install the restart wake went out, the requested
+ * Compact & Resume never sent its handoff, and every pickup was held as "selected tab" in a chat
+ * whose composer was empty, on a laptop left to work alone. A compaction ticket is asked-for work,
+ * so the selected tab no longer holds it by itself; the exact page's own protections still do.
+ */
+describe('compaction recovery in the selected tab', () => {
+  const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  function harness(page: { draft?: boolean; streaming?: boolean; resumed?: boolean }) {
+    const tab = { id: 76, active: true, audible: false, url: `https://chatgpt.com/c/${conversationId}` };
+    const reload = vi.fn();
+    const asked: string[] = [];
+    const call = vi.fn(async (url: string) => (url === '/browser-repair/claim' ? { ok: true, data: { ok: true } } : { ok: true }));
+    const source = backgroundSource.slice(backgroundSource.indexOf('async function performBrowserRepairs('),
+      backgroundSource.indexOf('\nfunction conversationStillOpen('));
+    const repair = vm.runInNewContext(`${source}\n${REPAIR_HOLD_SHIM}\nperformBrowserRepairs`, {
+      tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
+      conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
+      browserRepairProtected: async () => page.draft === true,
+      createChatTab: vi.fn(), call,
+      tabReply: async (_id: number, message: { type: string }) => {
+        asked.push(message.type);
+        if (message.type === 'clf-resume-compaction') return { accepted: page.resumed === true };
+        return { ok: true, streaming: page.streaming === true, assistantError: false, conversationId };
+      },
+      foregroundTabAllowsSelection: async () => true,
+      chrome: { tabs: { query: async () => [tab], get: async () => tab, reload, update: vi.fn() } },
+      CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
+    });
+    return { repair, reload, call, asked };
+  }
+  const reported = (call: ReturnType<typeof vi.fn>) => call.mock.calls.map((args: unknown[]) => String(args[0]));
+
+  it('lets a quiet selected page retry its own ticket without a reload', async () => {
+    const { repair, reload, call, asked } = harness({ resumed: true });
+    await repair([{ conversationId, token: 'sel-compact', reason: 'compaction', focus: false }], {});
+    expect(asked).toEqual(['clf-resume-compaction']);
+    expect(reload).not.toHaveBeenCalled();
+    expect(reported(call)).toContain('/status?repaired=sel-compact&repairAction=resumed');
+  });
+
+  it('reloads a quiet selected page whose ticket cannot be retried in place', async () => {
+    const { repair, reload, call } = harness({ resumed: false });
+    await repair([{ conversationId, token: 'sel-compact', reason: 'compaction', focus: false }], {});
+    expect(reload).toHaveBeenCalledExactlyOnceWith(76);
+    expect(reported(call)).toContain('/status?repaired=sel-compact&repairAction=reloaded');
+  });
+
+  it('holds for a human draft in the selected page and never claims', async () => {
+    const { repair, reload, call } = harness({ draft: true });
+    await repair([{ conversationId, token: 'sel-compact', reason: 'compaction', focus: false }], {});
+    expect(reload).not.toHaveBeenCalled();
+    expect(reported(call)).toEqual(['/status?repairFailed=sel-compact&repairAction=held&why=human-draft']);
+  });
+
+  it('never reloads a selected page that is still answering', async () => {
+    const { repair, reload, call } = harness({ streaming: true, resumed: false });
+    await repair([{ conversationId, token: 'sel-compact', reason: 'compaction', focus: false }], {});
+    expect(reload).not.toHaveBeenCalled();
+    expect(reported(call)).toContain('/status?repairFailed=sel-compact&repairAction=preserved');
+  });
+});
 
 it.each([
   [{ ok: true, protect: false, approvalWaiting: true }, 'approval-waiting'],

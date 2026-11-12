@@ -3661,9 +3661,15 @@ async function performBrowserRepairs(repairs, policy) {
     // Every hold is answered, never skipped in silence: on installed 2.4.6 c2 (2026-10-30) the
     // failed chat was the selected tab, ten silent skips read as ten unclaimed offers, and the app
     // stopped recovering that chat for good while the page sat right there.
+    // Compaction is the one exception to the selected-tab rule. Its ticket is work the human (or
+    // Eve) already asked for, it waits in the chat they left in front, and on installed 2.4.7 c34
+    // (2026-11-12) an unattended laptop held a handoff forever because the user could not switch
+    // tabs away from the machine. The exact page still decides: a draft, typing, attachment, Voice,
+    // approval card or app-owned composer work holds it, and a reload also needs a quiet page.
+    const selectedAllowed = reason === 'compaction';
     const hold = !target ? null
       : target.audible === true ? 'voice-active'
-        : target.active === true ? 'tab-active'
+        : target.active === true && !selectedAllowed ? 'tab-active'
           : await browserRepairHold(target, conversationId);
     // A page that cannot answer, or that shows another chat, is not a human hold: it stays an
     // unanswered handout, which is what the app's unclaimed-offer stop exists to bound.
@@ -3820,14 +3826,15 @@ async function performBrowserRepairs(repairs, policy) {
         }
       }
       if (target) {
-        if (await browserRepairReloadVetoed(target, conversationId)) {
+        if (await browserRepairReloadVetoed(target, conversationId, selectedAllowed)) {
           await call(`/status?repairFailed=${encodeURIComponent(token)}&repairAction=preserved`);
           continue;
         }
         await chrome.tabs.reload(target.id);
         // Select the working tab within Chrome without stealing OS focus from the desktop app,
-        // and only after the reload: the gate above refuses a selected tab, so the tab this pass
-        // reloads is never one the human (or this pass) had in front. Inside a focused Chrome
+        // and only after the reload: the gate above refuses a selected tab (compaction excepted,
+        // where the tab is already in front), so the tab this pass reloads is never one the human
+        // had in front for any other reason. Inside a focused Chrome
         // window tab selection *is* a visible focus steal, so never replace the human's current
         // foreground tab for recovery presentation.
         if (focus && await foregroundTabAllowsSelection(target)) {
@@ -3856,11 +3863,25 @@ async function performBrowserRepairs(repairs, policy) {
  * change; no answer is protection) and then re-read Chrome's native tab state last, so nothing
  * after it awaits before the reload. A tab Chrome cannot describe is not proven safe.
  */
-async function browserRepairReloadVetoed(target, conversationId) {
+async function browserRepairReloadVetoed(target, conversationId, selectedAllowed = false) {
   if (await browserRepairProtected(target, conversationId)) return true;
+  let selectedQuiet = false;
+  if (selectedAllowed) {
+    // A selected tab may be reloaded only for a compaction ticket, and only when the exact page
+    // answers that it shows this chat with nothing running: a reload mid-stream ends that turn
+    // (c4 interrupted a provider turn this way). No answer is not quiet.
+    let selected = target.active === true;
+    try { selected = selected || (await chrome.tabs.get(target.id))?.active === true; } catch { return true; }
+    if (selected) {
+      const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
+      const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
+      if (status?.ok !== true || status.conversationId !== conversationId || status.streaming !== false) return true;
+      selectedQuiet = true;
+    }
+  }
   let latest;
   try { latest = await chrome.tabs.get(target.id); } catch { return true; }
-  return !latest || latest.active === true || latest.audible === true || Boolean(latest.pendingUrl) ||
+  return !latest || (latest.active === true && !selectedQuiet) || latest.audible === true || Boolean(latest.pendingUrl) ||
     latest.status === 'loading' || conversationForTab(latest) !== conversationId;
 }
 
