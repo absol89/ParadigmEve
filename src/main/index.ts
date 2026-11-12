@@ -316,10 +316,23 @@ function schedulePreservedBrowserRecheck(delays: number[] = [20_000, 60_000]): v
   timer.unref?.();
 }
 
-/** A Copilot-first or unconfigured Eve has no authority to launch ChatGPT at startup. */
+/**
+ * Whether startup may restore Eve's ChatGPT browser. An unconfigured Eve has no such authority,
+ * and neither does a Copilot-only first run. Completing the Copilot first run later does not take
+ * it away from an Eve whose Prime is already a ChatGPT chat, though: from 2026-11-11 a Copilot
+ * onboarding on top of an existing ChatGPT Prime silently turned off every post-install browser
+ * restore and Prime reopen, so the human had to open Chrome and Prime by hand after each install.
+ */
 function chatGptSetupComplete(): boolean {
   const onboarding = getConfig().onboarding;
-  return onboarding?.complete === true && onboarding.provider !== 'copilot';
+  if (onboarding?.complete !== true) return false;
+  if (onboarding.provider !== 'copilot') return true;
+  return chatGptConversationId(currentAgentConversationId());
+}
+
+/** A ChatGPT conversation id; local and Copilot provider chats carry their own prefixes. */
+function chatGptConversationId(value: string | null): boolean {
+  return value !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
 /**

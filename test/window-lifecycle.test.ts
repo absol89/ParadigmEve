@@ -277,6 +277,30 @@ describe('Windows login startup', () => {
     expect(isCompanionBrowserRecoveryLaunch(['app.exe', '--recover-companion-browser=false'])).toBe(false);
   });
 
+  // From 2026-11-11 a Copilot first run completed on top of an existing ChatGPT Prime turned off
+  // every post-install browser restore and Prime reopen. A ChatGPT Prime keeps that authority.
+  it('keeps browser startup for a Copilot onboarding whose Prime is a ChatGPT chat', () => {
+    const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+    const start = main.indexOf('function chatGptSetupComplete(): boolean {');
+    const end = main.indexOf('\n}\n', main.indexOf('function chatGptConversationId(')) + 3;
+    const state = { onboarding: null as unknown, agent: null as string | null };
+    const gate = vm.runInNewContext(`${main.slice(start, end).replace(/\): boolean \{/g, ') {').replace('value: string | null', 'value')}\nchatGptSetupComplete`, {
+      getConfig: () => ({ onboarding: state.onboarding }),
+      currentAgentConversationId: () => state.agent,
+    }) as () => boolean;
+    expect(gate()).toBe(false);
+    state.onboarding = { complete: true, provider: 'chatgpt' };
+    expect(gate()).toBe(true);
+    state.onboarding = { complete: true, provider: 'copilot', model: 'gpt-5' };
+    expect(gate()).toBe(false);
+    state.agent = 'copilot-5b0c8d2e-0000-4000-8000-000000000000';
+    expect(gate()).toBe(false);
+    state.agent = '6af50918-d720-83eb-ac7e-888485a5dbe1';
+    expect(gate()).toBe(true);
+    state.onboarding = { complete: false, provider: 'copilot' };
+    expect(gate()).toBe(false);
+  });
+
   it('restores the Companion only after completed ChatGPT onboarding, never for an unconfigured or Copilot-first user', () => {
     expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], true, true)).toBe(true);
     expect(shouldOpenCompanionBrowserOnLaunch(['app.exe'], true, false)).toBe(false);
