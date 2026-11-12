@@ -141,7 +141,7 @@ let restoreBrowserTask: Promise<void> | null = null;
 let state: SetupAssistantSnapshot = {
   stage: 'idle',
   running: false,
-  detail: 'ParadigmEve setup has not started.',
+  detail: 'ParadigmEve setup is not started.',
   error: null,
 };
 const listeners = new Set<Listener>();
@@ -734,8 +734,12 @@ export async function paradigmeEveBrowserWindowOpen(): Promise<boolean | null> {
 /**
  * The installer preserves all already-open Eve Browser documents. If its dedicated profile has
  * no native window at all, restore Chrome's saved session quietly instead of leaving Companion
- * startup permanently deferred. No URL, UI action, profile restart or foreground activation is
- * allowed on this path. Unknown window identity is not proof of absence.
+ * startup permanently deferred. No URL, profile restart or foreground activation is allowed on
+ * this path. Unknown window identity is not proof of absence.
+ *
+ * The one UI action is Chrome's own "Restore pages?" offer in the window this path just launched.
+ * An install closes Chrome abruptly, and on installed 2.4.7 c37 (2026-11-12) the relaunched
+ * profile sat on a New Tab with every Eve and worker chat held behind that unanswered offer.
  */
 export async function restoreMissingParadigmEveBrowserAfterInstall(): Promise<'restored' | 'present' | 'unknown'> {
   if (process.platform !== 'win32') return 'unknown';
@@ -752,7 +756,12 @@ export async function restoreMissingParadigmEveBrowserAfterInstall(): Promise<'r
   // A second exact native census confirmed no dedicated window. Chrome receives no ChatGPT URL:
   // its own previous session owns which tabs return, with no duplicate Prime/bootstrap tab.
   await launchParadigmEveChromeProfile(['--restore-last-session'], browser, true);
-  await waitForDedicatedParadigmEveChromeWindow(5000, browser);
+  const window = await waitForDedicatedParadigmEveChromeWindow(5000, browser);
+  try {
+    await restoreChromePagesAcrossDedicatedWindows(window.id, browser, true);
+  } catch {
+    // A native offer that cannot be read or pressed leaves the restored window as Chrome showed it.
+  }
   return 'restored';
 }
 

@@ -277,6 +277,40 @@ describe('Windows login startup', () => {
     expect(isCompanionBrowserRecoveryLaunch(['app.exe', '--recover-companion-browser=false'])).toBe(false);
   });
 
+  // Installed 2.4.7 c37 (2026-11-12): repeated installer signals each re-ran the post-install outcome,
+  // so the recheck line repeated every ~30 seconds. One outcome per process; a restore opens Prime.
+  it('acts on one post-install browser outcome per process', async () => {
+    const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+    const start = main.indexOf('function runPreservedBrowserStartup(): Promise<void> {');
+    const end = main.indexOf('\n}\n', start) + 3;
+    const results: string[] = ['present', 'present', 'restored', 'unknown'];
+    const context = {
+      preservedBrowserStartupPending: true,
+      preservedBrowserOutcomeHandled: false,
+      restorePreservedCompanionBrowserAfterInstall: async () => results.shift(),
+      schedulePreservedBrowserRecheck: vi.fn(),
+      openPrimeIfStillAbsent: vi.fn(async () => undefined),
+      logInfo: vi.fn(),
+      logWarn: vi.fn(),
+    };
+    const run = vm.runInNewContext(`${main.slice(start, end).replace('(): Promise<void> {', '() {')}
+runPreservedBrowserStartup`, context) as () => Promise<void>;
+    for (let i = 0; i < 4; i += 1) await run();
+    expect(context.schedulePreservedBrowserRecheck).toHaveBeenCalledTimes(1);
+    expect(context.openPrimeIfStillAbsent).not.toHaveBeenCalled();
+    expect(context.logInfo).toHaveBeenCalledTimes(1);
+    expect(context.logWarn).toHaveBeenCalledTimes(1);
+
+    const restored = { ...context, preservedBrowserOutcomeHandled: false, schedulePreservedBrowserRecheck: vi.fn(),
+      openPrimeIfStillAbsent: vi.fn(async () => undefined), restorePreservedCompanionBrowserAfterInstall: async () => 'restored' };
+    const runRestored = vm.runInNewContext(`${main.slice(start, end).replace('(): Promise<void> {', '() {')}
+runPreservedBrowserStartup`, restored) as () => Promise<void>;
+    await runRestored();
+    await runRestored();
+    expect(restored.openPrimeIfStillAbsent).toHaveBeenCalledOnce();
+    expect(restored.schedulePreservedBrowserRecheck).not.toHaveBeenCalled();
+  });
+
   // From 2026-11-11 a Copilot first run completed on top of an existing ChatGPT Prime turned off
   // every post-install browser restore and Prime reopen. A ChatGPT Prime keeps that authority.
   it('keeps browser startup for a Copilot onboarding whose Prime is a ChatGPT chat', () => {

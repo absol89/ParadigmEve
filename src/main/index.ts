@@ -171,6 +171,7 @@ let runtimeReady = false;
 let forcedConnectPending = isForcedConnectLaunch(process.argv);
 let companionBrowserRecoveryPending = isCompanionBrowserRecoveryLaunch(process.argv);
 let preservedBrowserStartupPending = process.argv.includes('--preserve-chatgpt-tabs');
+let preservedBrowserOutcomeHandled = false;
 let companionBrowserRecoveryRunning: Promise<void> | null = null;
 let companionBrowserRecoveryCompleted = false;
 let companionProtocolRepairAttempted = false;
@@ -283,8 +284,15 @@ function runCompanionBrowserRecovery(): Promise<void> {
 function runPreservedBrowserStartup(): Promise<void> {
   preservedBrowserStartupPending = false;
   return restorePreservedCompanionBrowserAfterInstall().then((result) => {
-    if (result === 'restored') logInfo('Absent dedicated Eve Browser restored minimized after install; existing Chrome session tabs were not replaced');
-    else if (result === 'unknown') logWarn('Dedicated Eve Browser window presence could not be proved after install; preserving browser state without opening another window');
+    // The installer signals a running app more than once; each later signal answers the settled
+    // result again. Act on one outcome per process, so the recheck and Prime open never repeat.
+    if (preservedBrowserOutcomeHandled && result !== 'unknown') return;
+    if (result !== 'unknown') preservedBrowserOutcomeHandled = true;
+    if (result === 'restored') {
+      logInfo('Absent dedicated Eve Browser restored minimized after install; existing Chrome session tabs were not replaced');
+      void openPrimeIfStillAbsent(30_000).catch((error) =>
+        logWarn(`could not reopen Prime after install: ${error instanceof Error ? error.message : String(error)}`));
+    } else if (result === 'unknown') logWarn('Dedicated Eve Browser window presence could not be proved after install; preserving browser state without opening another window');
     else {
       logInfo('Dedicated Eve Browser window was open after install; rechecking once the Companion should have connected');
       schedulePreservedBrowserRecheck();
@@ -304,6 +312,8 @@ function schedulePreservedBrowserRecheck(delays: number[] = [20_000, 60_000]): v
       if (result === 'connected') return;
       if (result === 'restored') {
         logInfo('Dedicated Eve Browser had closed after install; restored its previous session minimized');
+        void openPrimeIfStillAbsent(30_000).catch((error) =>
+          logWarn(`could not reopen Prime after install: ${error instanceof Error ? error.message : String(error)}`));
         return;
       }
       if (later.length === 0) {
@@ -353,8 +363,21 @@ async function restoreForegroundCompanionBrowser(): Promise<void> {
     openFreshChatWhenEmpty: exactAgent === null,
   });
   if (!exactAgent) return;
+  await openPrimeIfStillAbsent(10_000);
+}
 
-  const deadline = Date.now() + 10_000;
+/**
+ * Opens Eve's exact Prime chat once the restored Companion has twice proved it absent.
+ *
+ * Shared by ordinary startup and by the post-install restore, which used to leave Prime to the
+ * bridge's restart-wake census: on installed 2.4.7 c37 (2026-11-12) that took 100 seconds after the
+ * Companion connected. Unknown census fails closed so a slow restored Prime is never duplicated,
+ * and a Prime that is not a ChatGPT chat is never opened in the browser.
+ */
+async function openPrimeIfStillAbsent(waitMs: number): Promise<void> {
+  const exactAgent = currentAgentConversationId();
+  if (!exactAgent || !chatGptConversationId(exactAgent)) return;
+  const deadline = Date.now() + waitMs;
   let observed = browserConversationOpen(exactAgent);
   while (observed === null && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250));

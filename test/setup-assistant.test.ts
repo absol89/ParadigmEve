@@ -370,8 +370,30 @@ describe('ParadigmEve setup browser', () => {
     expect(args).toContain(`--user-data-dir=${path.join(userData, 'setup-browser-profile')}`);
     expect(args).toContain('--restore-last-session');
     expect(args).not.toContain('https://chatgpt.com/');
+    // Only Chrome's own "Restore pages?" offer is looked for, and with none shown nothing is pressed.
+    expect(mocked.findUi).toHaveBeenCalledWith(expect.objectContaining({ window: 88, query: 'Restore pages' }));
     expect(mocked.act).not.toHaveBeenCalled();
-    expect(mocked.findUi).not.toHaveBeenCalled();
+  });
+
+  // Installed 2.4.7 c37 (2026-11-12): an install closes Chrome abruptly, and the relaunched profile
+  // held every Eve and worker chat behind an unanswered "Restore pages?" offer.
+  it('presses the native Chrome Restore offer in the window it just restored after install', async () => {
+    const setup = await modulePromise;
+    mocked.listWindows
+      .mockResolvedValueOnce({ windows: [], screen: {} })
+      .mockResolvedValueOnce({ windows: [], screen: {} })
+      .mockResolvedValue({ windows: [{ id: 88, app: 'Chrome.setupbrowserprofile.Default', process: 'chrome', state: 'open' }], screen: {} });
+    mocked.findUi.mockImplementation(async (opts: { query?: string }) => ({
+      window: 88, snapshotId: 1,
+      elements: opts.query === 'Restore pages'
+        ? [{ ref: 'n1', name: 'Restore pages?', enabled: true }]
+        : [{ ref: 'b1', name: 'Restore', enabled: true }],
+    }));
+    await expect(setup.restoreMissingParadigmEveBrowserAfterInstall()).resolves.toBe('restored');
+    expect(mocked.act).toHaveBeenCalledTimes(1);
+    expect(mocked.act.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([expect.objectContaining({ ref: 'b1', action: 'invoke' })]));
+    const [, args] = mocked.minimizedLaunch.mock.calls[0] as [string, string[]];
+    expect(args).not.toContain('https://chatgpt.com/');
   });
 
   it('does not fall back to a foreground Chrome launch if minimized install recovery fails', async () => {
