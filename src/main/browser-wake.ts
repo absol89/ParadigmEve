@@ -3,9 +3,10 @@ import type http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { logInfo } from './logger.js';
 
-const subscribers = new Set<() => void>();
-export function wakeBrowserWork(): void {
-  for (const wake of subscribers) wake();
+type BrowserWakeScope = 'all' | 'input-only';
+const subscribers = new Set<(scope: BrowserWakeScope) => void>();
+export function wakeBrowserWork(scope: BrowserWakeScope = 'all'): void {
+  for (const wake of subscribers) wake(scope);
 }
 
 export function attachBrowserWake(server: http.Server, allowed: (request: http.IncomingMessage) => boolean,
@@ -48,9 +49,10 @@ export function attachBrowserWake(server: http.Server, allowed: (request: http.I
     });
   };
   server.on('upgrade', upgrade);
-  const wake = () => {
+  const wake = (scope: BrowserWakeScope) => {
     for (const client of authorized.keys()) {
-      if (client.readyState === WebSocket.OPEN && client.bufferedAmount < 1024) client.send('wake');
+      if (client.readyState === WebSocket.OPEN && client.bufferedAmount < 1024)
+        client.send(scope === 'input-only' ? 'wake-input' : 'wake');
       else client.terminate();
     }
   };

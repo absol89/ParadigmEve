@@ -45,6 +45,21 @@ Eve-owned web navigation, renderer Open link, saved Thread web destinations, plu
 sign-in and the local static Archive open in this **same dedicated profile**, never via the
 OS-default personal browser. `src/main/eve-browser-links.ts` centralizes web/verified local
 browser-file opening; it does not fall back to `shell.openExternal` if the Eve Browser fails.
+The Companion also puts new background worker, planner, model-discovery and connector-refresh
+tabs in the **existing window containing the exact current Prime conversation** when present.
+If Prime is not available, it reuses an existing suitable dedicated-profile Chrome window
+before creating a separate unfocused window. Tab placement alone never selects, reloads,
+retargets or minimizes Prime. An adopted existing window is not thereby an app-created
+background window: only a window created by this Companion generation carries the separate
+session-local provenance needed for a scheduled-input minimize/restore. Losing provenance on
+extension reload intentionally prevents later minimize/restore rather than guessing ownership.
+Even for a proven app-created window, Schedule post-send cleanup may minimize it only
+when that exact Schedule document is its sole tab; a shared window is never minimized
+to clean up one task.
+When old windows are already split, reconciliation may move only inactive, unpinned,
+non-audible, non-navigating app-managed tabs with a current exact document, navigation epoch,
+and a positive idle-page proof, followed by a final tab-state recheck. Unknown, busy or
+otherwise protected tabs stay in place; visual consolidation never outranks continuation.
 Users choose which accounts to sign into within Eve Browser. Access to a personal browser,
 its existing tabs/cookies/accounts/passwords, or cross-profile credential import is **not**
 implicit consent from installing Eve or enabling general Computer Use. `mailto:` and explicitly

@@ -147,7 +147,7 @@ it('opens an enrolled exact App Id directly on its own marked plugin page withou
   });
   vm.runInContext(`${tabLog}\n${code}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
   await (context.run as Function)([{ surface: 'core' }], true);
-  expect(create).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}`, true);
+  expect(create).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}`, true, false);
 });
 it.each([
   { label: 'retained verify-only owner', retainedOwner: true, verifyOnly: true },

@@ -8,12 +8,14 @@ type Tab = { id: number; windowId: number; url: string; pinned?: boolean };
 function harness(initial: Tab[], cached?: number, mirrored?: number) {
   const tabs = new Map(initial.map(tab => [tab.id, { ...tab }]));
   const windows = new Map([...new Set(initial.map(tab => tab.windowId))].map(id => [id, { id }]));
+  const tabDocuments: Record<string, string> = Object.fromEntries(initial.map(tab => [String(tab.id), 'document-' + tab.id]));
+  const tabEpochs: Record<string, number> = Object.fromEntries(initial.map(tab => [String(tab.id), 1]));
   const stored: Record<string, unknown> = cached === undefined ? {} : { chatBackgroundWindow: cached };
   const local: Record<string, unknown> = mirrored === undefined ? {} : { chatBackgroundWindowMirror: mirrored };
   let next = 100;
   const create = vi.fn(async (options: { url: string; windowId: number }) => {
     const tab = { id: next++, windowId: options.windowId, url: options.url };
-    tabs.set(tab.id, tab); return tab;
+    tabs.set(tab.id, tab); tabDocuments[String(tab.id)] = 'document-' + tab.id; tabEpochs[String(tab.id)] = 1; return tab;
   });
   const move = vi.fn(async (id: number, options: { windowId: number }) => {
     const tab = tabs.get(id)!; tab.windowId = options.windowId; return { ...tab };
@@ -24,9 +26,17 @@ function harness(initial: Tab[], cached?: number, mirrored?: number) {
     return { id, tabs: [await create({ url: options.url, windowId: id })] };
   });
   const windowUpdate = vi.fn(async (id: number) => ({ id }));
+  const sendMessage = vi.fn(async (id: number, message: { conversationId: string | null }) => ({
+    safe: true, conversationId: message.conversationId, navigationEpoch: tabEpochs[String(id)]
+  }));
+  const ownsDocument = vi.fn((source: { tab: number; documentId: string; navigationEpoch: number }) =>
+    tabDocuments[String(source.tab)] === source.documentId && tabEpochs[String(source.tab)] === source.navigationEpoch);
   const api = vm.runInNewContext(`${code}\n({ createChatTab, reconcileBackgroundWindow })`, {
-    URL, URLSearchParams, Promise, isChatGptUrl: (value: string) => /^https:\/\/(chatgpt\.com|chat\.openai\.com)\//.test(value), cleanConversationId: (value: unknown) => typeof value === 'string' ? value : null,
+    URL, URLSearchParams, Promise, setTimeout, clearTimeout, isChatGptUrl: (value: string) => /^https:\/\/(chatgpt\.com|chat\.openai\.com)\//.test(value), cleanConversationId: (value: unknown) => typeof value === 'string' ? value : null,
     conversationForTab: (tab: Tab) => new URL(tab.url).pathname.match(/^\/c\/(.+)$/)?.[1] ?? null,
+    CHATGPT_TAB_URLS: ['https://chatgpt.com/*'],
+    tabDocuments, tabEpochs,
+    ownsDocument,
     chrome: {
       storage: {
         session: {
@@ -40,14 +50,16 @@ function harness(initial: Tab[], cached?: number, mirrored?: number) {
           remove: async (key: string) => { delete local[key]; }
         }
       },
-      tabs: { query: async () => [...tabs.values()].map(tab => ({ ...tab })), create, move, get },
-      windows: { create: windowCreate, update: windowUpdate, get: async (id: number, options?: { populate?: boolean }) => {
+      tabs: { query: async () => [...tabs.values()].map(tab => ({ ...tab })), create, move, get, sendMessage },
+      windows: { create: windowCreate, update: windowUpdate,
+        getAll: async () => [...windows.values()].map(value => ({ ...value, type: 'normal' })),
+        get: async (id: number, options?: { populate?: boolean }) => {
         if (!windows.has(id)) throw new Error('Window closed');
         return { ...windows.get(id), type: 'normal', ...(options?.populate ? { tabs: [...tabs.values()].filter(tab => tab.windowId === id) } : {}) };
       } }
     }
   }) as { createChatTab(url: string, background: boolean, active?: boolean): Promise<Tab>; reconcileBackgroundWindow(policy: object): Promise<boolean> };
-  return { ...api, tabs, stored, local, create, move, get, windowCreate, windowUpdate };
+  return { ...api, tabs, stored, local, create, move, get, windowCreate, windowUpdate, sendMessage, ownsDocument, tabDocuments, tabEpochs };
 }
 const policy = { background: true, managedConversations: ['main', 'worker'] };
 
@@ -76,6 +88,8 @@ it('consolidates app tabs into the existing owner without opening another window
   const app = harness([{ id: 1, windowId: 9, url: 'https://chatgpt.com/c/main' },
     { id: 2, windowId: 10, url: 'https://chatgpt.com/c/worker' }], 10);
   await app.reconcileBackgroundWindow(policy);
+  expect(app.stored.chatBackgroundWindow).toBe(10);
+  expect(app.sendMessage).toHaveBeenCalledTimes(1);
   expect(app.move).toHaveBeenCalledWith(1, { windowId: 10, index: -1 });
   expect(app.windowCreate).not.toHaveBeenCalled();
 });
@@ -113,15 +127,52 @@ it('recovers a closed cached owner from a live managed window', async () => {
   expect(app.windowCreate).not.toHaveBeenCalled();
 });
 
-it('does not adopt or move personal tabs in a mixed window', async () => {
+it('adds an inactive background tab to an existing mixed window without moving its personal tabs', async () => {
   const app = harness([{ id: 1, windowId: 9, url: 'https://chatgpt.com/c/main' },
     { id: 2, windowId: 9, url: 'https://example.com/private' }]);
-  expect(await app.reconcileBackgroundWindow(policy)).toBe(false);
+  expect(await app.reconcileBackgroundWindow(policy)).toBe(true);
   const worker = await app.createChatTab('https://chatgpt.com/?worker', true);
-  await app.reconcileBackgroundWindow(policy);
   expect(app.tabs.get(1)?.windowId).toBe(worker.windowId);
   expect(app.tabs.get(2)?.windowId).toBe(9);
-  expect(app.move).toHaveBeenCalledTimes(1);
+  expect(app.move).not.toHaveBeenCalled();
+  expect(app.windowCreate).not.toHaveBeenCalled();
+});
+
+it('elects the exact Prime window instead of a cached background helper window', async () => {
+  const app = harness([
+    { id: 1, windowId: 9, url: 'https://chatgpt.com/c/active-prime', active: true } as Tab,
+    { id: 2, windowId: 10, url: 'https://chatgpt.com/c/worker', active: false } as Tab
+  ], 10);
+  await app.reconcileBackgroundWindow({ ...policy, managedConversations: ['active-prime', 'worker'],
+    primeConversationId: 'active-prime' });
+  const helper = await app.createChatTab('https://chatgpt.com/plugins/plugin_asdk_app_test?eve-plugin-refresh=abc', true, false);
+  expect(helper.windowId).toBe(9);
+  expect(app.stored.chatBackgroundWindow).toBe(9);
+  expect(app.create).toHaveBeenCalledWith(expect.objectContaining({ windowId: 9, active: false }));
+  expect(app.tabs.get(1)?.windowId).toBe(9);
+  expect(app.windowCreate).not.toHaveBeenCalled();
+});
+
+it('preserves active, pinned or unproved tabs rather than consolidating them during maintenance', async () => {
+  const app = harness([
+    { id: 1, windowId: 9, url: 'https://chatgpt.com/c/main' },
+    { id: 2, windowId: 10, url: 'https://chatgpt.com/c/worker', active: true } as Tab,
+    { id: 3, windowId: 10, url: 'https://chatgpt.com/c/unknown' }
+  ], 9);
+  delete app.tabDocuments['3'];
+  await app.reconcileBackgroundWindow({ background: true, managedConversations: ['main', 'worker', 'unknown'],
+    primeConversationId: 'main' });
+  expect(app.tabs.get(1)?.windowId).toBe(9);
+  expect(app.tabs.get(2)?.windowId).toBe(10);
+  expect(app.tabs.get(3)?.windowId).toBe(10);
+  expect(app.move).not.toHaveBeenCalled();
+});
+
+it('uses a surviving normal Eve Browser window with no ChatGPT tabs before creating another window', async () => {
+  const app = harness([{ id: 1, windowId: 9, url: 'chrome://extensions/' }]);
+  const helper = await app.createChatTab('https://chatgpt.com/plugins/plugin_asdk_app_test', true, false);
+  expect(helper.windowId).toBe(9);
+  expect(app.windowCreate).not.toHaveBeenCalled();
 });
 
 it('adopts an exact pending planner startup tab before it has a conversation', async () => {
@@ -148,9 +199,11 @@ it('reuses a surviving warm catalog helper after browser restart and a new disco
   expect(app.stored.chatBackgroundWindow).toBe(9);
 });
 
-it('does not adopt a conversation or personal page carrying a catalog-looking query', async () => {
+it('does not navigate or move a personal conversation carrying a catalog-looking query', async () => {
   const app = harness([{ id: 1, windowId: 9, url: 'https://chatgpt.com/c/personal?cos-model-catalog=11111111-1111-1111-1111-111111111111' }]);
-  expect(await app.reconcileBackgroundWindow({ background: true })).toBe(false);
+  expect(await app.reconcileBackgroundWindow({ background: true })).toBe(true);
+  expect(app.tabs.get(1)?.url).toBe('https://chatgpt.com/c/personal?cos-model-catalog=11111111-1111-1111-1111-111111111111');
+  expect(app.move).not.toHaveBeenCalled();
 });
 
 // Ported from Chat On Steroids 2.1.34 (d5211066): session storage is cleared on every extension
@@ -164,12 +217,13 @@ it('adopts its mirrored Background chats window after an extension reload', asyn
   expect(app.stored.chatBackgroundWindow).toBe(9);
 });
 
-it("refuses a mirrored window that also holds one of the user's own tabs", async () => {
+it("does not move a user's own tab when a mirrored mixed window is still the only live Eve Browser window", async () => {
   const app = harness([{ id: 1, windowId: 9, url: 'https://chatgpt.com/c/main' }, { id: 2, windowId: 9, url: 'https://example.com/' }], undefined, 9);
   await app.createChatTab('https://chatgpt.com/c/recovered', true, false);
-  expect(app.windowCreate).toHaveBeenCalledTimes(1);
+  expect(app.windowCreate).not.toHaveBeenCalled();
+  expect(app.create).toHaveBeenCalledWith(expect.objectContaining({ windowId: 9, active: false }));
   expect(app.tabs.get(2)!.windowId).toBe(9);
-  expect(app.local.chatBackgroundWindowMirror).not.toBe(9);
+  expect(app.move).not.toHaveBeenCalled();
 });
 
 it('mirrors a newly created Background chats window to local storage', async () => {

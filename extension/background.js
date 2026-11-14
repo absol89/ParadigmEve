@@ -1886,6 +1886,9 @@ async function noteTabConversation(source, value) {
  */
 let backgroundWindowFlight = null;
 let backgroundWindowBounds = { width: 800, height: 600 };
+// The existing local agent identity, not recency or the foreground Chrome tab, elects the
+// one Eve Browser window that background helpers should join.
+let chatHostPrimeConversationId = null;
 /** One serialized owner for window adoption, consolidation and new tab placement. */
 function inBackgroundWindow(work) {
   const flight = (backgroundWindowFlight || Promise.resolve()).catch(() => undefined).then(work);
@@ -1895,17 +1898,27 @@ function inBackgroundWindow(work) {
 /**
  * The app's Background chats window. Session storage loses it whenever the extension reloads,
  * which every self-update does, so it is mirrored to local storage. Window ids are only valid
- * for one browser session: onStartup drops the mirror, and the mirror is adopted only while
- * that window still holds nothing but ChatGPT tabs, never one of the user's own windows.
+ * for one browser session: onStartup drops the mirror. Tab-placement custody is separate
+ * from permission to minimize: an adopted human window is never an app-created window.
  */
 const BACKGROUND_WINDOW_MIRROR = 'chatBackgroundWindowMirror';
-async function rememberBackgroundWindow(id) {
-  await chrome.storage.session.set({ chatBackgroundWindow: id });
+const APP_CREATED_WINDOW = 'chatBackgroundCreatedWindow';
+async function rememberBackgroundWindow(id, created = false) {
+  const existing = (await chrome.storage.session.get(APP_CREATED_WINDOW))[APP_CREATED_WINDOW];
+  await chrome.storage.session.set({
+    chatBackgroundWindow: id,
+    [APP_CREATED_WINDOW]: created || existing === id ? id : null
+  });
   await chrome.storage.local.set({ [BACKGROUND_WINDOW_MIRROR]: id });
 }
 async function forgetBackgroundWindow() {
   await chrome.storage.session.remove('chatBackgroundWindow');
+  await chrome.storage.session.remove(APP_CREATED_WINDOW);
   await chrome.storage.local.remove(BACKGROUND_WINDOW_MIRROR);
+}
+async function appCreatedBackgroundWindow(id) {
+  return Number.isInteger(id) &&
+    (await chrome.storage.session.get(APP_CREATED_WINDOW))[APP_CREATED_WINDOW] === id;
 }
 async function storedBackgroundWindow() {
   const { chatBackgroundWindow: current } = await chrome.storage.session.get('chatBackgroundWindow');
@@ -1926,9 +1939,42 @@ async function storedBackgroundWindow() {
   }
   catch { await forgetBackgroundWindow(); return null; }
 }
+/** Prefer the exact Prime's existing Chrome window; never relocate or activate Prime itself. */
+async function primeChatWindow(tabs) {
+  if (!chatHostPrimeConversationId) return null;
+  const prime = tabs.find(tab => !tab.pendingUrl && Number.isInteger(tab.windowId) &&
+    conversationForTab(tab) === chatHostPrimeConversationId);
+  if (!prime) return null;
+  try {
+    const window = await chrome.windows.get(prime.windowId);
+    return Number.isInteger(window?.id) && (window.type === 'normal' || !window.type) ? window : null;
+  } catch { return null; }
+}
+/** Choose an already-open Eve Browser window before ever creating another one. */
+async function existingChatWindow(tabs) {
+  const prime = await primeChatWindow(tabs);
+  if (prime) return prime;
+  const saved = await storedBackgroundWindow();
+  if (Number.isInteger(saved?.id)) return saved;
+  const chat = tabs.find(tab => !tab.pendingUrl && Number.isInteger(tab.windowId) &&
+    isChatGptUrl(tab.url || ''));
+  if (chat) {
+    try {
+      const window = await chrome.windows.get(chat.windowId);
+      if (Number.isInteger(window?.id)) return window;
+    } catch { /* The tab closed. */ }
+  }
+  // An already-open dedicated Chrome window may currently show only Extensions/setup.
+  // Adding an inactive tab there is safer than manufacturing another Chrome window.
+  try {
+    const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+    return windows.length === 1 && Number.isInteger(windows[0]?.id) ? windows[0] : null;
+  } catch { return null; }
+}
 /** Reconstruct ownership from the app's existing tab policy after extension reload or
  * OS browser startup. A cached window id alone never survives a browser restart. */
 async function reconcileBackgroundWindow(policy) {
+  chatHostPrimeConversationId = cleanConversationId(policy.primeConversationId);
   if (policy.background !== true) return;
   const managed = new Set((Array.isArray(policy.managedConversations) ? policy.managedConversations : []).map(cleanConversationId).filter(Boolean));
   const inputIds = new Set((Array.isArray(policy.inputs) ? policy.inputs : []).map(input => input?.id).filter(id => typeof id === 'string'));
@@ -1945,8 +1991,8 @@ async function reconcileBackgroundWindow(policy) {
     } catch { return false; }
   };
   return inBackgroundWindow(async () => {
-    let window = await storedBackgroundWindow();
     const tabs = await chrome.tabs.query({});
+    let window = await existingChatWindow(tabs);
     // A pinned tab is the user's placement; moving it into the background window unpins nothing
     // and loses it from their own window (upstream chat-on-steroids 5f051ad).
     const owned = tabs.filter(tab => Number.isInteger(tab.id) && Number.isInteger(tab.windowId) && !tab.pinned && owns(tab));
@@ -1962,13 +2008,32 @@ async function reconcileBackgroundWindow(policy) {
       }
     }
     if (!window || !Number.isInteger(window.id)) return false;
+    // The elected window can change after Compact & Resume. Keep the one stored owner in
+    // sync; a stale minimized helper must never outrank the live Prime window.
+    await rememberBackgroundWindow(window.id);
     for (const tab of owned) {
       if (tab.windowId === window.id) continue;
       // The app's policy is conversation/command scoped; re-read after every
       // async boundary so navigation cannot move an unrelated replacement tab.
       try {
         const current = await chrome.tabs.get(tab.id);
-        if (current.pinned || !owns(current) || current.windowId === window.id) continue;
+        if (current.pinned || current.active || current.audible || current.pendingUrl ||
+            !owns(current) || current.windowId === window.id ||
+            conversationForTab(current) === chatHostPrimeConversationId) continue;
+        // Cross-window moves can disturb a live renderer. Require the existing exact idle-page
+        // proof, and keep unknown/stale documents in their current window.
+        const source = { tab: current.id, documentId: tabDocuments[String(current.id)],
+          navigationEpoch: tabEpochs[String(current.id)] };
+        if (!source.documentId || !ownsDocument(source)) continue;
+        const conversationId = conversationForTab(current);
+        const proof = await tabReply(current.id, { type: 'clf-tab-close-check', conversationId },
+          { documentId: source.documentId });
+        if (proof?.safe !== true || proof.conversationId !== conversationId ||
+            proof.navigationEpoch !== source.navigationEpoch || !ownsDocument(source)) continue;
+        const latest = await chrome.tabs.get(current.id);
+        if (latest.pinned || latest.active || latest.audible || latest.pendingUrl ||
+            latest.windowId !== current.windowId || latest.url !== current.url ||
+            !owns(latest) || !ownsDocument(source)) continue;
         await chrome.tabs.move(current.id, { windowId: window.id, index: -1 });
       } catch { /* A closing/navigating tab is reconsidered by the next ordinary status pass. */ }
     }
@@ -1979,15 +2044,17 @@ async function reconcileBackgroundWindow(policy) {
 async function createChatTab(url, background = false, active = !background) {
   if (!background) return chrome.tabs.create({ url, active });
   return inBackgroundWindow(async () => {
-    const existing = await storedBackgroundWindow();
+    const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
+    const existing = await existingChatWindow(tabs);
     if (existing) {
+      await rememberBackgroundWindow(existing.id);
       return chrome.tabs.create({ url, windowId: existing.id, active });
     }
     // Chrome forbids geometry together with minimized state. Establish a small,
     // unfocused restore size first, then minimize only this newly owned window.
     const window = await chrome.windows.create({ url, type: 'normal', ...backgroundWindowBounds, focused: false });
     if (!Number.isInteger(window?.id) || !window.tabs?.[0]) throw new Error('background_window_not_ready');
-    await rememberBackgroundWindow(window.id);
+    await rememberBackgroundWindow(window.id, true);
     await chrome.windows.update(window.id, { state: 'minimized', focused: false });
     return window.tabs[0];
   });
@@ -2207,8 +2274,15 @@ async function prepareDesktopInputTarget(tab, conversationId = null) {
     await chrome.tabs.update(current.id, { active: true });
     if (Number.isInteger(current.windowId)) {
       const owned = await storedBackgroundWindow();
-      if (owned?.id === current.windowId && owned.state === 'minimized') {
-        await chrome.windows.update(current.windowId, { state: 'normal', focused: false });
+      if (owned?.id === current.windowId && owned.state === 'minimized' &&
+          await appCreatedBackgroundWindow(owned.id)) {
+        // The canonical window may now be Prime's real window, minimized by its human.
+        // A background input must not restore that window merely to hydrate its editor.
+        const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
+        const holdsPrime = !!chatHostPrimeConversationId && tabs.some(tab =>
+          !tab.pendingUrl && tab.windowId === current.windowId &&
+          conversationForTab(tab) === chatHostPrimeConversationId);
+        if (!holdsPrime) await chrome.windows.update(current.windowId, { state: 'normal', focused: false });
       }
     }
     return true;
@@ -2309,10 +2383,20 @@ async function returnScheduledInputToBackground(source) {
   try {
     const tab = await chrome.tabs.get(source.tab);
     const owned = await storedBackgroundWindow();
-    if (!tab || !owned || tab.windowId !== owned.id || owned.focused === true || !ownsDocument(source)) return false;
+    if (!tab || !owned || tab.windowId !== owned.id || owned.focused === true ||
+        !ownsDocument(source) || !await appCreatedBackgroundWindow(owned.id)) return false;
+    // An app-created Schedule tab does not own any neighbor in a shared browser window.
+    // Minimize only when it is the sole tab; this protects Prime, unrelated human tabs,
+    // pinned tabs, and other background work even when the human is not focused there.
+    const tabs = await chrome.tabs.query({ windowId: owned.id });
+    if (tabs.length !== 1 || tabs[0]?.id !== source.tab ||
+        (chatHostPrimeConversationId && conversationForTab(tab) === chatHostPrimeConversationId)) return false;
     const latestTab = await chrome.tabs.get(source.tab);
     const latestWindow = await chrome.windows.get(owned.id);
-    if (!latestTab || latestTab.windowId !== owned.id || latestWindow?.focused === true || !ownsDocument(source)) return false;
+    if (!latestTab || latestTab.windowId !== owned.id || latestTab.pinned || latestTab.pendingUrl ||
+        latestTab.url !== tab.url || latestWindow?.focused === true || !ownsDocument(source)) return false;
+    const finalTabs = await chrome.tabs.query({ windowId: owned.id });
+    if (finalTabs.length !== 1 || finalTabs[0]?.id !== source.tab) return false;
     if (latestWindow?.state !== 'minimized') {
       await chrome.windows.update(owned.id, { state: 'minimized', focused: false });
     }
@@ -2996,7 +3080,9 @@ function inspectRequestedPluginRefresh(publications, background, browserOnly = f
     if (!held) {
       if (browserOnly) return;
       try {
-        const tab = await createChatTab(pluginRefreshPageUrl(request), background);
+        // A connector refresh is maintenance, not a user navigation: join Prime's Eve
+        // Browser window as an inactive tab regardless of the Background chats toggle.
+        const tab = await createChatTab(pluginRefreshPageUrl(request), true, false);
         // A newly-created helper is already a fresh provider document. Verification-only
         // recovery can inspect it directly without another navigation.
         await chrome.storage.session.set({ pluginRefreshOwner: { id: request.id, tab: tab.id, ...(request.verifyOnly === true ? { verifyOnly: true } : {}) } });
@@ -3181,6 +3267,7 @@ function inspectRequestedModels(request) {
 
 let maintenanceFlight = null;
 let maintenanceAgain = false;
+let maintenanceAuxiliaryDue = false;
 let wakeSocket = null;
 function closeWakeSocket() {
   const previous = wakeSocket; wakeSocket = null;
@@ -3202,6 +3289,7 @@ function connectWakeSocket() {
     if (wakeSocket !== connection) return;
     if (event.data === 'ping') connection.send('pong');
     else if (event.data === 'wake') void maintain(true).catch(() => undefined);
+    else if (event.data === 'wake-input') void maintain(true, true).catch(() => undefined);
   };
   connection.onerror = () => connection.close();
   connection.onclose = () => { if (wakeSocket === connection) wakeSocket = null; };
@@ -3308,17 +3396,27 @@ async function pruneManagedTabs(tabs, policy, protectedChats, closable) {
   return remaining;
 }
 
-function maintain(woken = false) {
+function maintain(woken = false, inputOnly = false) {
   // Alarm, observation-drain and startup can arrive while tabs.create is awaiting Chrome.
   // Share the whole scan/create pass so one outbox UUID cannot acquire two tabs before ACK.
-  if (maintenanceFlight) { maintenanceAgain ||= woken; return maintenanceFlight; }
+  if (maintenanceFlight) {
+    maintenanceAgain ||= woken;
+    maintenanceAuxiliaryDue ||= !inputOnly;
+    return maintenanceFlight;
+  }
+  maintenanceAuxiliaryDue = !inputOnly;
   maintenanceFlight = (async () => {
-    do { maintenanceAgain = false; await maintainOnce(); } while (maintenanceAgain);
+    do {
+      maintenanceAgain = false;
+      const includeAuxiliary = maintenanceAuxiliaryDue;
+      maintenanceAuxiliaryDue = false;
+      await maintainOnce(includeAuxiliary);
+    } while (maintenanceAgain);
   })().finally(() => { maintenanceFlight = null; });
   return maintenanceFlight;
 }
 
-async function maintainOnce() {
+async function maintainOnce(includeAuxiliary = true) {
   // The app decides whether there is recovery work; a worker holding no tabs is not a worker
   // with nothing to do, it is the one that has to open the chat the app is owed.
   // A browser/service-worker restart can also leave this worker with no usable token while the
@@ -3356,6 +3454,20 @@ async function maintainOnce() {
     ...(openChatTabs === undefined ? {} : { openChatTabs })
   }) });
   if (!reply.ok || !reply.data) return;
+  if (!includeAuxiliary) {
+    // LAN knowledge is an input offer, not permission to refresh connectors, reload the
+    // Companion, repair a chat, consolidate windows or launch a helper. Only offer it to
+    // an already-present exact Prime tab; the ordinary maintenance alarm handles the rest.
+    connectWakeSocket();
+    const prime = cleanConversationId(reply.data.primeConversationId);
+    chatHostPrimeConversationId = prime;
+    if (!prime || !observedTabs.some(tab => !tab.pendingUrl && conversationForTab(tab) === prime)) return;
+    const inputs = Array.isArray(reply.data.inputs) ? reply.data.inputs.filter(input =>
+      !input.close && !input.restartWake && cleanConversationId(input.conversationId) === prime) : [];
+    if (inputs.length) await deliverDesktopInputs(inputs, reply.data.background === true,
+      reply.data.reusableConversations, reply.data.inputOpeningIds);
+    return;
+  }
   // Before this pass starts any page or input work of its own; the durable app rows are offered
   // again to the reloaded worker.
   if (await reloadForCompanionBuild(reply.data)) return;

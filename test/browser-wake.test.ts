@@ -28,6 +28,8 @@ describe('authenticated wake-only browser transport', () => {
     expect(h.bridge.connected()).toBe(true);
     const next = once(client, 'message'); wakeBrowserWork();
     expect(String((await next)[0])).toBe('wake');
+    const peer = once(client, 'message'); wakeBrowserWork('input-only');
+    expect(String((await peer)[0])).toBe('wake-input');
     const closed = once(client, 'close'); h.bridge.revoke(); await closed;
     expect(h.bridge.connected()).toBe(false);
   });

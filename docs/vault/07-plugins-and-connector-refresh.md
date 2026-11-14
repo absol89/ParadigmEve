@@ -83,6 +83,20 @@ Reinstall recovery may reload the unpacked Chrome Companion, but that does **not
 
 This separation prevents upgrade recovery from stealing the user's active chat for unrelated connector identity maintenance.
 
+Connector-refresh helper pages are **inactive tabs**, placed beside the exact current Prime
+in its existing dedicated Eve Browser window when possible. They are not permission to
+select or change Prime, nor to create another minimized window if a suitable existing one
+is present. Browser window placement and app-created window minimize/restore ownership are
+different authorities (see [runtime/browser recovery](02-runtime-browser-recovery.md)).
+
+An authenticated LAN peer-knowledge receipt creates a scoped `wake-input` for the existing
+Prime input lane. The Companion's input-only pass may offer that input to the already-open
+exact Prime document, but does not run connector-refresh, model discovery, browser repair,
+window reconciliation, or auxiliary tab creation. Normal periodic and explicit general
+maintenance continue to handle outstanding connector refreshes. This decouples unrelated
+peer knowledge from schema-refresh tab churn; it does not prove that such churn caused any
+previous Chrome unresponsive-tab report.
+
 ---
 
 > **Implementation contracts.** The sections below moved here unchanged from the former single-file

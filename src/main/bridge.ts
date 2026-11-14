@@ -2407,6 +2407,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
               replacements: inputRows.filter(next => next.createdAt > row.createdAt && next.purpose !== 'decision')
                 .map(next => ({ id: next.id, conversationId: next.conversationId })) }))],
         background: getConfig().ui.backgroundChats === true,
+        // The Companion's browser-window owner is the exact current Prime, not a remembered
+        // helper window. A helper must never pull Prime into a second background window.
+        primeConversationId: currentAgentConversationId(),
         browserOnly: getConfig().ui.browserOnly === true,
         browserWorkArea: currentBrowserWorkArea(),
         browserWindowBounds: browserWindowBounds(),

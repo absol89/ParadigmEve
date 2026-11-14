@@ -821,7 +821,7 @@ async function expireQueued(current: InputEntry[]): Promise<InputEntry[]> {
   else scheduleBrowserClaimExpiry(current);
   return entries!;
 }
-async function commit(next: InputEntry[]): Promise<void> {
+async function commit(next: InputEntry[], wakeScope: 'all' | 'input-only' = 'all'): Promise<void> {
   // A temporary planner keeps only ownership metadata across restart, never its task or answer.
   const durableRows = (rows: InputEntry[]) => rows.map(row => row.lifetime === 'temporary-planner'
     ? { ...row, text: '[Temporary planner]', deliveryText: undefined, response: undefined } : row);
@@ -834,7 +834,7 @@ async function commit(next: InputEntry[]): Promise<void> {
   }
   entries = next;
   scheduleBrowserClaimExpiry(next);
-  wakeBrowserWork();
+  wakeBrowserWork(wakeScope);
   for (const listener of inputListeners) { try { listener(); } catch { /* observer only */ } }
   try { deliveryHooks?.changed(); } catch { /* a detached renderer does not undo a durable commit */ }
 }
@@ -1708,7 +1708,9 @@ export function enqueueLanPeerKnowledge(sessionId: string, rawItem: LanPeerKnowl
       createdAt: now,
       conversationId: session.conversationId
     });
-    await commit(append(current, entry));
+    // Receipt of peer knowledge wakes its own input lane, not unrelated browser maintenance
+    // such as a pending connector refresh that could invalidate the live Prime tab.
+    await commit(append(current, entry), 'input-only');
     return { ...entry };
   });
 }

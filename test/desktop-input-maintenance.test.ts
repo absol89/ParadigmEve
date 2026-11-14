@@ -437,7 +437,7 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
   const local = { get: async () => ({ ...localSaved }), set: vi.fn(async (value: object) => { Object.assign(localSaved, value); }), remove: async () => {} };
   const saved: Record<string, unknown> = { ...priorSession };
   const session = { get: async () => ({ ...saved }), set: async (value: object) => { Object.assign(saved, value); }, remove: async (key: string) => { delete saved[key]; } };
-  const create = vi.fn(async ({ url, windowId }: { url: string; windowId?: number }) => {
+  const create = vi.fn(async ({ url, windowId }: { url: string; windowId?: number; active?: boolean }) => {
     const tab = { id: tabs.length + 1, pendingUrl: url, windowId }; tabs.push(tab); return tab;
   });
   const windows = {
@@ -467,8 +467,8 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
     },
     fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout, TextEncoder, console
   });
-  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, prepareDesktopInputTarget, waitFreshDesktopInputTarget, returnScheduledInputToBackground, authorizeDocument, ackDesktopInput, drainCommandAcks, inspectRequestedModels, desktopInput: HANDLERS.desktop_input, catalog: HANDLERS.model_catalog, events: HANDLERS.events, wakeReady: HANDLERS.restart_wake_ready, applyRequestedBrowserPreferences };`, context);
-  const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; prepareDesktopInputTarget(tab: Tab, conversationId?: string | null): Promise<boolean>; returnScheduledInputToBackground(source: unknown): Promise<boolean>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; catalog(message: unknown, sender: unknown, source: unknown): Promise<any>; wakeReady(message: unknown, sender: unknown, source: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab> };
+  vm.runInContext(`${source}\nglobalThis.testMaintenance = { load, maintain, releaseTab, serializeTab, noteTabConversation, createChatTab, prepareDesktopInputTarget, waitFreshDesktopInputTarget, returnScheduledInputToBackground, authorizeDocument, ackDesktopInput, drainCommandAcks, inspectRequestedModels, desktopInput: HANDLERS.desktop_input, catalog: HANDLERS.model_catalog, events: HANDLERS.events, wakeReady: HANDLERS.restart_wake_ready, applyRequestedBrowserPreferences, setPrimeChatId: id => { chatHostPrimeConversationId = id; } };`, context);
+  const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; prepareDesktopInputTarget(tab: Tab, conversationId?: string | null): Promise<boolean>; returnScheduledInputToBackground(source: unknown): Promise<boolean>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; catalog(message: unknown, sender: unknown, source: unknown): Promise<any>; wakeReady(message: unknown, sender: unknown, source: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab>; setPrimeChatId(id: string): void };
   await api.load();
   Object.assign(api, { query });
   vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand })', context);
@@ -517,6 +517,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
   it('selects the exact elected input tab and restores only its owned minimized background window before offers', async () => {
     const h = await worker([]);
     h.saved.chatBackgroundWindow = 80;
+    h.saved.chatBackgroundCreatedWindow = 80;
     const tab = { id: 7, windowId: 80, active: false, url: `https://chatgpt.com/c/${secondId}` };
     h.tabs.push(tab);
     h.windows.get.mockResolvedValue({ id: 80, state: 'minimized' } as never);
@@ -1459,6 +1460,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
   it('returns an acknowledged Schedule send to the unfocused app-owned background window', async () => {
     const h = await worker([]);
     h.saved.chatBackgroundWindow = 80;
+    h.saved.chatBackgroundCreatedWindow = 80;
     const tab = { id: 7, windowId: 80, active: true, url: `https://chatgpt.com/c/${firstId}` };
     h.tabs.push(tab);
     h.windows.get.mockResolvedValue({ id: 80, state: 'normal', focused: false } as never);
@@ -1472,9 +1474,43 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
 
     expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });
   });
+  it('does not minimize the canonical window when Prime shares it with a Schedule tab', async () => {
+    const h = await worker([]);
+    h.setPrimeChatId(secondId);
+    h.saved.chatBackgroundWindow = 80;
+    h.saved.chatBackgroundCreatedWindow = 80;
+    const tab = { id: 7, windowId: 80, active: true, url: `https://chatgpt.com/c/${firstId}` };
+    h.tabs.push(tab, { id: 8, windowId: 80, active: false, url: `https://chatgpt.com/c/${secondId}` });
+    h.windows.get.mockResolvedValue({ id: 80, state: 'normal', focused: false } as never);
+    const sender = { tab: { id: 7 }, documentId: 'schedule-shared-window', frameId: 0, url: tab.url };
+    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
+    expect(await h.desktopInput({
+      id: firstId, owner: '7:schedule-shared-window:1', conversationId: firstId,
+      messageId: 'native-schedule-user', purpose: 'schedule', ack: true
+    }, sender, source)).toMatchObject({ ok: true });
+    expect(h.windows.update).not.toHaveBeenCalled();
+    expect(h.tabs.find(row => row.id === 8)?.url).toBe(`https://chatgpt.com/c/${secondId}`);
+  });
+  it('does not minimize an app-created Schedule window when any unrelated tab shares it', async () => {
+    const h = await worker([]);
+    h.saved.chatBackgroundWindow = 80;
+    h.saved.chatBackgroundCreatedWindow = 80;
+    const tab = { id: 7, windowId: 80, active: true, url: `https://chatgpt.com/c/${firstId}` };
+    h.tabs.push(tab, { id: 8, windowId: 80, active: false, url: 'chrome://extensions/' });
+    h.windows.get.mockResolvedValue({ id: 80, state: 'normal', focused: false } as never);
+    const sender = { tab: { id: 7 }, documentId: 'schedule-with-neighbor', frameId: 0, url: tab.url };
+    const source = await h.authorizeDocument(sender, { navigationEpoch: 1 });
+    expect(await h.desktopInput({
+      id: firstId, owner: '7:schedule-with-neighbor:1', conversationId: firstId,
+      messageId: 'native-schedule-user', purpose: 'schedule', ack: true
+    }, sender, source)).toMatchObject({ ok: true });
+    expect(h.windows.update).not.toHaveBeenCalled();
+    expect(h.tabs.find(row => row.id === 8)?.url).toBe('chrome://extensions/');
+  });
   it('never minimizes a focused window or a non-Schedule browser input after ACK', async () => {
     const h = await worker([]);
     h.saved.chatBackgroundWindow = 80;
+    h.saved.chatBackgroundCreatedWindow = 80;
     const tab = { id: 7, windowId: 80, active: true, url: `https://chatgpt.com/c/${firstId}` };
     h.tabs.push(tab);
     const sender = { tab: { id: 7 }, documentId: 'visible-document', frameId: 0, url: tab.url };
@@ -1608,7 +1644,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     const h = await worker([], request);
     await h.maintain();
     await vi.waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
-    expect(h.tabs[0]!.pendingUrl).toBe(`https://chatgpt.com/?cos-model-catalog=${firstId}`);
+    expect(h.create.mock.calls[0]?.[0]?.url).toBe(`https://chatgpt.com/?cos-model-catalog=${firstId}`);
     let finish!: () => void;
     h.sendMessage.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, ready: true }); }));
     await h.maintain();
@@ -1618,20 +1654,21 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.sendMessage).toHaveBeenCalledTimes(1);
     finish();
   });
-  it('reuses its own minimized window and never minimizes a user window', async () => {
+  it('reuses the existing Eve Browser window for inactive helpers and never minimizes it', async () => {
     const h = await worker([]);
     h.tabs.push({ id: 90, windowId: 3, url: 'https://chatgpt.com/c/user-chat' });
     await Promise.all([h.createChatTab('https://chatgpt.com/?first', true), h.createChatTab('https://chatgpt.com/?second', true)]);
-    expect(h.windows.create).toHaveBeenCalledTimes(1);
-    expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ width: 800, height: 600, focused: false }));
-    expect(h.create.mock.calls.every(([args]) => args.windowId === 80)).toBe(true);
-    expect(h.windows.update).toHaveBeenCalledExactlyOnceWith(80, { state: 'minimized', focused: false });
+    expect(h.windows.create).not.toHaveBeenCalled();
+    expect(h.create.mock.calls.every(([args]) => args.windowId === 3 && args.active === false)).toBe(true);
+    expect(h.windows.update).not.toHaveBeenCalled();
+    expect(h.tabs.find(row => row.id === 90)?.url).toBe('https://chatgpt.com/c/user-chat');
     h.create.mockRejectedValueOnce(new Error('tab failed'));
     await expect(h.createChatTab('https://chatgpt.com/?third', true)).rejects.toThrow('tab failed');
-    expect(h.windows.create).toHaveBeenCalledTimes(1);
+    expect(h.windows.create).not.toHaveBeenCalled();
     h.windows.get.mockRejectedValueOnce(new Error('window closed'));
     await h.createChatTab('https://chatgpt.com/?fourth', true);
-    expect(h.windows.create).toHaveBeenCalledTimes(2);
+    expect(h.windows.create).not.toHaveBeenCalled();
+    expect(h.create.mock.lastCall?.[0]).toMatchObject({ windowId: 3, active: false });
   });
   it('coalesces simultaneous passes while Chrome has not returned the first created tab', async () => {
     const h = await worker([{ id: firstId, conversationId: null }, { id: secondId, conversationId: null }]);

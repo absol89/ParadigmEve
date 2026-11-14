@@ -96,7 +96,7 @@ it('starts a read-only enrolled recheck on the marked installed-app list without
   });
   vm.runInContext(`${workflow}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
   await context.run([{}], true);
-  expect(createChatTab).toHaveBeenCalledExactlyOnceWith(list, true);
+  expect(createChatTab).toHaveBeenCalledExactlyOnceWith(list, true, false);
   expect(saved.pluginRefreshOwner).toEqual({ id, tab: 8, verifyOnly: true });
   await context.run([{}], true);
   expect(update).not.toHaveBeenCalled(); // Do not leap to /plugins/ before content proves ID/surface.
