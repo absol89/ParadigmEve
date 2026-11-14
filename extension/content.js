@@ -10938,6 +10938,11 @@
       if (attempt) attempt.phase = 'failed';
       return ask({ type: 'ack', id: boot.id, status: 'failed', error: why, client: RUN_ID });
     };
+    // ChatGPT's own "Your account changed" refusal on this page, as an actionable failure reason.
+    // The bridge keeps 200 characters of it after its own prefix.
+    const accountChangedRefusal = () => CLF_DOM.errors().some(error => error.kind === 'account-changed')
+      ? 'ChatGPT said the signed-in account changed and refused the first message; no chat was created. Reload ChatGPT in the Eve browser and check the account before starting another worker.'
+      : null;
     // What this command is for, as the app states it. A revival names the conversation and
     // will not be typed anywhere else; the two chat-opening commands name none, and their
     // precondition is the opposite one — that this page still has no conversation at all.
@@ -11271,7 +11276,7 @@
       // Clear only our own unchanged text; anything the user typed stays (upstream
       // chat-on-steroids 6661b27).
       await bootstrapDraft.clear();
-      return void (await fail('ChatGPT did not accept the bootstrap send'));
+      return void (await fail(accountChangedRefusal() || 'ChatGPT did not accept the bootstrap send'));
     }
     agent = boot.agent || null;
     agentCommandId = agent && typeof boot.id === 'string' ? boot.id : null;
@@ -11319,6 +11324,15 @@
         const acknowledged = await ask({ type: 'ack', id: boot.id, status: 'sent', conversationId: found, agent, client: RUN_ID });
         await clearAcknowledgedBootstrap(acknowledged);
         return;
+      }
+      // A fresh worker whose first message ChatGPT refused with "Your account changed" will never
+      // get an id; say so now with the reason instead of waiting out the loop and reporting a send
+      // nobody can name. Failing (not resending) keeps the click from being replayed. Resume keeps
+      // its own protected unresolved-destination path below.
+      const refusal = boot.type === 'worker' ? accountChangedRefusal() : null;
+      if (refusal) {
+        await bootstrapDraft.clear();
+        return void (await fail(refusal));
       }
     }
     // Sent, but this tab never saw an id, so nothing can be bound to it. Reported honestly:

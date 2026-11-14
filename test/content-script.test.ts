@@ -15213,6 +15213,48 @@ the carried handoff behind a lost reply`;
     expect(live.document.querySelector('#prompt-textarea')!.textContent).toBe('');
   });
 
+  /**
+   * Eva, 2026-11-14 (worker-1): after the bootstrap click ChatGPT answered "Your account changed.
+   * Send your message again" and never assigned a conversation. The page waited out its id loop
+   * and acked a nameless send, which the app could only fail as "never said which conversation it
+   * was". The refusal is now the failure reason, reported once, and nothing is sent a second time.
+   */
+  it('fails a worker bootstrap with the reason when ChatGPT says the account changed', async () => {
+    let clicks = 0;
+    live = await harness(
+      'https://chatgpt.com/?clf=cmd-account-changed',
+      {
+        redeem: () => ({
+          ok: true,
+          command: { id: 'cmd-account-changed', type: 'worker', text: 'Inspect the worker bootstrap.', agent: 'worker-1' }
+        }),
+        ack: () => ({ ok: true })
+      },
+      (document) => {
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+          clicks++;
+          userTurn(document, 'refused-worker-bootstrap', 'Inspect the worker bootstrap.', { sent: false });
+          const notice = document.createElement('div');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = 'Your account changed. Send your message again';
+          document.querySelector('main')!.appendChild(notice);
+        });
+      }
+    );
+    await settle(400);
+
+    const acks = live.sent.filter((message) => message.type === 'ack');
+    expect(acks).toEqual([
+      expect.objectContaining({
+        id: 'cmd-account-changed',
+        status: 'failed',
+        error: expect.stringContaining('signed-in account changed')
+      })
+    ]);
+    expect(acks[0]!.conversationId).toBeUndefined();
+    expect(clicks).toBe(1);
+  });
+
   it('keeps text the user typed after a worker bootstrap Send was not accepted', async () => {
     live = await harness(
       'https://chatgpt.com/?clf=cmd-user-edit',
