@@ -25,6 +25,17 @@ translation, so the key must match the source exactly (punctuation, `’` versus
 spaces). `t(source, args)` looks the key up, falls back to the English source when it is missing, then
 fills `{0}`, `{1}` placeholders with the arguments. Arguments are authored content and are never
 translated or rewritten.
+Dynamic controls that remain mounted during a language switch must register their app-owned labels
+with `ui(node, 'textContent', () => t(source))`, not assign `t(source)` once. In particular the
+Plans header **Create** and **Review #Plans** buttons update in place to **Skapa / Granska #Planer**
+or **Crear / Revisar #Planes**, preserving the same controls and click handlers.
+Every shipped language also has explicit translations for the top workspace destinations
+(View, Pins, Plans, Schedule and the Archive workspace) and for the complete View submenu:
+sidebar, zoom, actual size, desktop avatar, static chat archive and the changing Eve Browser
+recovery action. Keyboard shortcuts stay literal. The live-DOM regression in
+`test/renderer-i18n.test.ts` cycles all twelve non-English locales and returns to English,
+checking labels and stable controls without requiring the rest of each partial catalog to
+be complete.
 
 ## Adding or changing text
 
@@ -35,6 +46,12 @@ translated or rewritten.
    Partial catalogs may omit the new key and fall back to English; when they do contain a key,
    tests require a non-empty translation with the exact placeholder set.
 3. Prefer one string with a placeholder over concatenation. Plural and singular are separate keys.
+   `npm run audit:locales` reports missing keys and English-identical translations in each
+   language as warnings and checks literal guided-setup status text emitted by the main
+   process against exact catalog keys. It also runs during `verify:ci` but never blocks a
+   build for fallback copy. Identical values may be legitimate product names and require human review. The
+   stricter localization tests still enforce catalog structure, placeholder integrity and
+   specifically covered controls.
 4. Text built in the main process with a name baked in must be looked up as a template: use `tNamed()`
    in the renderer or `templateWithName()` (`src/shared/name-template.ts`) in the main process. They
    replace only whole-word matches, so the default name `Eve` is not found inside `ParadigmEve`.

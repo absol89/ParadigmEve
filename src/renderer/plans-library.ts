@@ -451,14 +451,14 @@ export function createPlansLibrary(options: PlansLibraryOptions): PlansLibraryCo
   const createPlanChat = document.createElement('button');
   createPlanChat.type = 'button';
   createPlanChat.className = 'plans-header-create';
-  createPlanChat.textContent = t('Create');
+  ui(createPlanChat, 'textContent', () => t('Create'));
   createPlanChat.disabled = callbacks.onCreatePlanChat === undefined;
   createPlanChat.addEventListener('click', () => callbacks.onCreatePlanChat?.());
   const shortcuts = el('div', 'plans-chat-shortcuts');
   const reviewPlansChat = document.createElement('button');
   reviewPlansChat.type = 'button';
   reviewPlansChat.className = 'plans-chat-shortcut';
-  reviewPlansChat.textContent = t('Review #Plans');
+  ui(reviewPlansChat, 'textContent', () => t('Review #Plans'));
   reviewPlansChat.disabled = callbacks.onReviewPlansChat === undefined;
   reviewPlansChat.addEventListener('click', () => callbacks.onReviewPlansChat?.());
   shortcuts.append(reviewPlansChat);

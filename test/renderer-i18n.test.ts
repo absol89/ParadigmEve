@@ -18,6 +18,82 @@ beforeEach(() => {
 afterEach(() => dom.window.close());
 
 describe('localized app interface', () => {
+  it('localizes every workspace tab and View submenu in all supported languages without altering shortcuts', async () => {
+    const { setLanguage, initLanguage, t, ui } = await import('../src/renderer/i18n.js');
+    const { archiveWorkspaceLabel } = await import('../src/renderer/archive-surface.js');
+    const locales = ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi'] as const;
+    const text = (selector: string): string => document.querySelector(selector)?.textContent?.trim() ?? '';
+    const tabAndMenu: Record<string, string> = {
+      '#viewMenu summary': 'View',
+      '#pinsDestination': 'Pins',
+      '#plansDestination': 'Plans',
+      '#scheduleDestination': 'Schedule',
+      '#sidebarMenuToggle': 'Toggle Sidebar',
+      '#zoomIn': 'Zoom In',
+      '#zoomOut': 'Zoom Out',
+      '#zoomActualSize': 'Actual Size',
+      '#viewPets': 'Desktop Avatar',
+      '#openStaticArchiveMenu': 'Open static chat archive'
+    };
+    initLanguage();
+    const archiveTab = document.getElementById('archiveDestination')!;
+    ui(archiveTab, 'textContent', archiveWorkspaceLabel);
+    const browserAction = document.getElementById('companionBrowserActionLabel')!;
+    const browserLabels = ['Open Eve Browser', 'Restore Eve Browser', 'Show Eve Browser', 'Reconnect Eve Browser', 'Opening…'];
+    const controls = new Map(Object.keys(tabAndMenu).map(selector => [selector, document.querySelector(selector)]));
+
+    for (const locale of locales) {
+      const catalog = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      setLanguage(locale);
+      for (const [selector, english] of Object.entries(tabAndMenu)) {
+        expect(Object.hasOwn(catalog, english), `${locale}: ${english}`).toBe(true);
+        const button = document.querySelector(selector)!;
+        const label = button.querySelector('kbd') ? button.firstChild?.textContent?.trim() : text(selector);
+        expect(label, `${locale}: ${selector}`).toBe(catalog[english]);
+        expect(document.querySelector(selector), `retains ${selector}`).toBe(controls.get(selector));
+      }
+      expect(Object.hasOwn(catalog, 'Archive workspace'), locale).toBe(true);
+      expect(text('#archiveDestination')).toBe(catalog['Archive workspace']);
+      expect(document.querySelector('#sidebarMenuToggle kbd')?.textContent).toBe('Ctrl+B');
+      expect(document.querySelector('#zoomIn kbd')?.textContent).toBe('Ctrl++');
+      expect(document.querySelector('#zoomActualSize kbd')?.textContent).toBe('Ctrl+0');
+      for (const english of browserLabels) {
+        expect(Object.hasOwn(catalog, english), `${locale}: ${english}`).toBe(true);
+        ui(browserAction, 'textContent', () => t(english));
+        expect(browserAction.textContent, `${locale}: ${english}`).toBe(catalog[english]);
+      }
+      expect(Object.hasOwn(catalog, 'Toggle sidebar (Ctrl+B)'), locale).toBe(true);
+      expect(document.getElementById('sidebarToggle')?.getAttribute('aria-label')).toBe(catalog['Toggle sidebar']);
+      expect(document.getElementById('sidebarToggle')?.getAttribute('title')).toBe(catalog['Toggle sidebar (Ctrl+B)']);
+    }
+    setLanguage('en');
+    for (const [selector, english] of Object.entries(tabAndMenu)) {
+      const button = document.querySelector(selector)!;
+      const label = button.querySelector('kbd') ? button.firstChild?.textContent?.trim() : text(selector);
+      expect(label).toBe(english);
+    }
+    expect(text('#archiveDestination')).toBe('Archive');
+  });
+
+  it('repaints existing Plans header actions when switching English, Swedish and Spanish', async () => {
+    const { setLanguage } = await import('../src/renderer/i18n.js');
+    const { createPlansLibrary } = await import('../src/renderer/plans-library.js');
+    const host = document.createElement('div');
+    document.body.append(host);
+    createPlansLibrary({ host, plans: [], onCreatePlanChat: () => undefined, onReviewPlansChat: () => undefined });
+    const create = host.querySelector<HTMLButtonElement>('.plans-header-create')!;
+    const review = host.querySelector<HTMLButtonElement>('.plans-chat-shortcut')!;
+    expect([create.textContent, review.textContent]).toEqual(['Create', 'Review #Plans']);
+    setLanguage('sv-SE');
+    expect([create.textContent, review.textContent]).toEqual(['Skapa', 'Granska #Planer']);
+    setLanguage('es-419');
+    expect([create.textContent, review.textContent]).toEqual(['Crear', 'Revisar #Planes']);
+    setLanguage('en');
+    expect([create.textContent, review.textContent]).toEqual(['Create', 'Review #Plans']);
+    expect(host.querySelector('.plans-header-create')).toBe(create);
+    expect(host.querySelector('.plans-chat-shortcut')).toBe(review);
+  });
+
   it('localizes the exact two-line Concepts description CTA', async () => {
     const { setLanguage, t } = await import('../src/renderer/i18n.js');
     expect(t('Create\ndescription')).toBe('Create\ndescription');

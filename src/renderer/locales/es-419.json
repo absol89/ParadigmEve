@@ -1,4 +1,9 @@
 {
+  "Companion connected. Eve is creating the {0} tunnel.": "Companion conectado. Eve está creando el túnel {0}.",
+  "Eve is adding the {0} app in ChatGPT.": "Eve está agregando la app {0} a ChatGPT.",
+  "ParadigmEve setup is not running.": "La configuración de ParadigmEve no está en ejecución.",
+  "Stopping ParadigmEve setup…": "Deteniendo la configuración de ParadigmEve…",
+  "Eve is creating the restricted tunnel API key.": "Eve está creando la clave API restringida del túnel.",
   "Local chat archive": "Archivo local de chats",
   "Save new chat history locally": "Guardar el historial de chats nuevos en esta computadora",
   "Save new chat messages and local tool results on this computer": "Guardar los mensajes nuevos y los resultados de herramientas locales en esta computadora",

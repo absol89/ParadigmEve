@@ -1,4 +1,9 @@
 {
+  "Companion connected. Eve is creating the {0} tunnel.": "Companion är anslutet. Eve skapar en tunnel för {0}.",
+  "Eve is adding the {0} app in ChatGPT.": "Eve lägger till appen {0} i ChatGPT.",
+  "ParadigmEve setup is not running.": "ParadigmEve-guiden körs inte.",
+  "Stopping ParadigmEve setup…": "Stoppar ParadigmEve-guiden…",
+  "Eve is creating the restricted tunnel API key.": "Eve skapar den begränsade API-nyckeln för tunneln.",
   "Local chat archive": "Lokalt chattarkiv",
   "Save new chat history locally": "Spara ny chatthistorik lokalt",
   "Save new chat messages and local tool results on this computer": "Spara nya chattmeddelanden och lokala verktygsresultat på den här datorn",
