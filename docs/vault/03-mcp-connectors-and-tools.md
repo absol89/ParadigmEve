@@ -227,7 +227,7 @@ permission decision alongside a cached schema.
 MCP initialize advertises `instructions`; successful initialize does not prove the host showed
 all of them to the model. Only the first normal message of a new chat and the first bootstrap
 of a newly spawned worker use `session/prompt.ts` to freeze the complete current Core instructions
-plus the explicitly linked project's root `AGENTS.md` inside the existing `PARADIGMEVE_CONTEXT` frame. Legacy `COS_CONTEXT` frames remain readable for older sessions.
+plus the explicitly linked project's root `AGENTS.md` inside an exact-length `PARADIGMEVE_CONTEXT` frame. New opening messages put the user's authored request **first** so ChatGPT can name the conversation from the work, followed by the complete Core/project instruction frame. Both original context-first frames and legacy `COS_CONTEXT` frames remain readable; the browser Companion and Eve's recorded-session parser agree on the authored text and must never infer a damaged frame from rendered Markdown.
 Before that normal fresh-chat framing, an authored opening input may explicitly select durable Pins
 context: user-facing `#quilt` is broad pinned context across a Quilt's pinned Threads and never
 activates member Thread descriptions/prompts, while `%thread` activates one specific durable Thread/work-context

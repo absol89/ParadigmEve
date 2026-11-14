@@ -33,9 +33,9 @@ export function automaticTitle(summary: SessionSummary, first?: Extract<SessionE
 }
 
 /**
- * ChatGPT names a chat from its first message. In a chat this app opened, that message is Eve's
- * instructions around the user's request, so ChatGPT's name describes the instructions rather
- * than the work. There the user's own request names the chat instead.
+ * Provider titles are heuristic and may still describe Eve's tool instructions.
+ * The new first-message frame starts with the user's request to improve native titles,
+ * but app-owned desktop chat titles keep the durable authored request as authority.
  */
 export function providerTitleIgnored(summary: SessionSummary): boolean {
   return summary.origin?.kind === 'desktop';

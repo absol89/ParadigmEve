@@ -129,10 +129,20 @@ var CLF_DOM = (() => {
   function framedUserText(value) {
     const identity = promptContinuation(value);
     const header = /^\[\[(PARADIGMEVE_CONTEXT|COS_CONTEXT):(\d{1,6})\]\]\n/.exec(value.slice(identity.length));
-    if (!header) return null;
-    const end = identity.length + header[0].length + Number(header[2]);
-    const boundary = `\n[[/${header[1]}]]\n\n`;
-    return value.startsWith(boundary, end) ? identity + value.slice(end + boundary.length) : null;
+    if (header) {
+      const end = identity.length + header[0].length + Number(header[2]);
+      const boundary = `\n[[/${header[1]}]]\n\n`;
+      return value.startsWith(boundary, end) ? identity + value.slice(end + boundary.length) : null;
+    }
+    const suffix = /\n\n\[\[(PARADIGMEVE_CONTEXT|COS_CONTEXT):(\d{1,6}):(\d{1,6})\]\]\n/g;
+    for (const candidate of value.matchAll(suffix)) {
+      const instructionStart = candidate.index + candidate[0].length;
+      const instructionEnd = instructionStart + Number(candidate[2]);
+      if (candidate.index === Number(candidate[3]) &&
+          value.slice(instructionEnd) === `\n[[/${candidate[1]}]]`)
+        return value.slice(0, candidate.index);
+    }
+    return null;
   }
   function presentUserPrompts(readUserText) {
     return safe(() => {
@@ -147,7 +157,10 @@ var CLF_DOM = (() => {
         // The native editor can prepend a blank paragraph to the exact provider
         // source. Ignore that outer whitespace only for display; the frame's
         // internal length/boundary and all receipt/recording bytes stay exact.
-        const authored = typeof source === 'string' ? userPromptText(source.trimStart()) : null;
+        const authored = typeof source === 'string'
+          ? (userPromptText(source) ??
+            (source.startsWith('\n') ? userPromptText(source.slice(1)) : null) ??
+            userPromptText(source.trimStart())) : null;
         let display = raw.nextElementSibling?.matches('[data-clf-user-text]') ? raw.nextElementSibling : null;
         if (authored === null) {
           raw.removeAttribute('data-clf-prompt-hidden'); display?.remove(); continue;

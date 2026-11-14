@@ -2250,7 +2250,10 @@
         // Rendered inline code can remove Markdown bytes even inside a pre-wrap
         // bubble. Do not publish a broken transport frame while its exact source
         // is pending. A canonical user-authored marker remains literal text.
-        if (!source.canonical && /^\[\[(?:PARADIGMEVE_CONTEXT|COS_CONTEXT):\d{1,6}\]\]/.test(source.text) && CLF_DOM.userPromptText(source.text) === null) continue;
+        if (!source.canonical && (
+          /^\[\[(?:PARADIGMEVE_CONTEXT|COS_CONTEXT):\d{1,6}\]\]/.test(source.text) ||
+          /\n\n\[\[(?:PARADIGMEVE_CONTEXT|COS_CONTEXT):\d{1,6}:\d{1,6}\]\]\n/.test(source.text)
+        ) && CLF_DOM.userPromptText(source.text) === null) continue;
         const text = source.text;
         const key = occurrenceKey(message.id, text);
         // Dedupe answers "have we journalled this row?"; authoredNow answers "did this row

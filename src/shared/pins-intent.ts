@@ -32,7 +32,7 @@ function inspectableAuthoredText(value: string): string | null {
   let text = value.replace(/\r\n?/g, '\n');
   const authored = userPromptText(text);
   if (authored !== null) text = authored;
-  else if (CONTEXT_PREFIX.test(text)) return null;
+  else if (CONTEXT_PREFIX.test(text) || /\n\n\[\[(?:PARADIGMEVE_CONTEXT|COS_CONTEXT):\d{1,6}:\d{1,6}\]\]\n/.test(text)) return null;
 
   if (CONTINUATION.test(text)) return null;
 

@@ -11,8 +11,9 @@ it('preserves the entire Unicode prompt and literal boundary-like user text acro
     const instructions = 'First\n\n' + 'ä 🐱 [[/PARADIGMEVE_CONTEXT]]\n'.repeat(3000) + 'Last';
     const authored = 'My request\n[[/PARADIGMEVE_CONTEXT]]\n\nKeep this literally.';
     const sent = prependUserPrompt(authored, instructions);
-    expect(sent).toContain(`[[PARADIGMEVE_CONTEXT:${instructions.length}]]`);
-    expect(sent).toContain('\n[[/PARADIGMEVE_CONTEXT]]\n\n');
+    expect(sent.startsWith(authored + '\n\n[[PARADIGMEVE_CONTEXT:')).toBe(true);
+    expect(sent).toContain(`[[PARADIGMEVE_CONTEXT:${instructions.length}:${authored.length}]]`);
+    expect(sent.endsWith('\n[[/PARADIGMEVE_CONTEXT]]')).toBe(true);
     expect(sent).not.toContain('[[COS_CONTEXT:');
     expect(sent).toContain(instructions);
     expect(userPromptText(sent)).toBe(authored);
@@ -26,6 +27,9 @@ it('preserves the entire Unicode prompt and literal boundary-like user text acro
     expect(userPromptText(legacy)).toBe(authored);
     expect(api.userPromptText(legacy)).toBe(authored);
     expect(prependUserPrompt(legacy, 'Updated')).toBe(prependUserPrompt(authored, 'Updated'));
+    const legacyCurrent = `[[PARADIGMEVE_CONTEXT:${instructions.length}]]\n${instructions}\n[[/PARADIGMEVE_CONTEXT]]\n\n${authored}`;
+    expect(userPromptText(legacyCurrent)).toBe(authored);
+    expect(api.userPromptText(legacyCurrent)).toBe(authored);
     for (const mode of ['HANDOFF', 'RESUME']) {
       const task = `[[CLF-${mode}:token_0123456789abcdef]]\n\n${authored}`;
       const framed = prependUserPrompt(task, instructions);
@@ -38,6 +42,9 @@ it('preserves the entire Unicode prompt and literal boundary-like user text acro
       expect(userPromptText(text)).toBeNull();
       expect(api.userPromptText(text)).toBeNull();
     }
+    // A native blank paragraph must not become part of the authored request;
+    // the new suffix records the authored length as well as the context length.
+    expect(userPromptText('\n' + sent)).toBeNull();
   } finally { page.window.close(); }
 });
 
