@@ -51,6 +51,22 @@ describe('page failure kinds for interrupted-response recovery', () => {
     expect(error).toMatchObject({ recoverable: true, kind: 'transport' });
   });
 
+  it.each([
+    'Your account changed. Send your message again',
+    'Your account has changed.',
+  ])('records "%s" as an account change, never as a reloadable stream', (text) => {
+    expect(errorsOf(`<div role="alert">${text}</div>`)).toEqual([
+      expect.objectContaining({ recoverable: false, kind: 'account-changed' })
+    ]);
+    expect(errorsOf(`<div class="card">${text}</div>`)).toEqual([
+      expect.objectContaining({ recoverable: false, kind: 'account-changed' })
+    ]);
+  });
+
+  it('does not treat prose that mentions an account change as the notice', () => {
+    expect(errorsOf('<div role="alert">Your account changed its display name successfully</div>')).toEqual([]);
+  });
+
   it('ignores unrelated prose with a Retry control', () => {
     expect(errorsOf(retryCard('Your upload is ready'))).toEqual([]);
   });

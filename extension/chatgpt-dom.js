@@ -374,10 +374,24 @@ var CLF_DOM = (() => {
     return /^(?:something went wrong\.?(?: please try again(?: later)?\.?)?|could not load this (?:chatgpt )?conversation\.?|unable to load conversation(?: [0-9a-f-]{8,})?\.?|conversation not found\.?)(?: retry)?$/i.test(line);
   }
 
-  /** Recognised page-level failure notice: a broken answer stream, or the conversation itself. */
+  /**
+   * ChatGPT refusing a send because the browser's signed-in account changed under this page.
+   *
+   * Eva, 2026-11-14 (worker-1): the fresh worker chat showed "Your account changed. Send your
+   * message again" after the bootstrap click, ChatGPT never assigned a conversation, and the page
+   * waited out its 40-second id loop before reporting a send it could not name. The page needs a
+   * reload under the current account; it is neither a broken stream nor something to retry here.
+   */
+  function accountChanged(value) {
+    const line = String(value || '').replace(/\s+/g, ' ').trim();
+    return /^your account (?:has )?changed\.?(?: (?:please )?send your message again\.?)?(?: retry)?$/i.test(line);
+  }
+
+  /** Recognised page-level failure notice: a broken answer stream, the conversation, or the account. */
   function pageNotice(value) {
     if (transportFailure(value)) return { recoverable: true, kind: 'transport' };
     if (conversationLoadFailure(value)) return { recoverable: false, kind: 'conversation-unavailable' };
+    if (accountChanged(value)) return { recoverable: false, kind: 'account-changed' };
     return null;
   }
 
@@ -426,7 +440,7 @@ var CLF_DOM = (() => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const raw = node.nodeValue || '';
-        if (raw.length < 8 || raw.length > 300 || !/interrupted|couldn|could not|unable to load|not found|timed out|went wrong|error|expired|unavailable/i.test(raw)) continue;
+        if (raw.length < 8 || raw.length > 300 || !/interrupted|couldn|could not|unable to load|not found|timed out|went wrong|error|expired|unavailable|account changed|account has changed/i.test(raw)) continue;
         const start = node.parentElement;
         if (!start || (start.closest && start.closest(
           `${PROSE}, ${USER_HOLDER}, ${OWN_SURFACES}, [contenteditable="true"], textarea, form, [aria-hidden="true"], [hidden]`
