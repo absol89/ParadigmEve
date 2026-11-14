@@ -184,9 +184,11 @@ unbounded retries while nobody is at the keyboard. A new unattended worker tab a
 fresh ChatGPT-origin reachability before Chrome creates anything; if the network
 is down, the browser reports the failed command without opening a blank tab.
 If ChatGPT refuses the first message with its **"Your account changed"** notice (classified
-`account-changed`, never a reloadable stream), the page fails the command at once with that reason
-instead of waiting out its conversation-id loop. It does not resend; the human reloads ChatGPT and
-checks the signed-in account before another worker starts.
+`account-changed`, never a reloadable stream; links and nav rows with that wording do not count),
+the page fails the command at once with the observed text instead of waiting out its
+conversation-id loop. A notice already on the page before the click fails the start without
+clicking; after a click only a newly appeared notice counts, and an id seen first still wins. Nothing is
+resent; the human reloads ChatGPT and checks the signed-in account before another worker starts.
 A worker's chat finishing without the exact heartbeat receipt leaves the review
 debt pending. See [heartbeat semantics](02-runtime-browser-recovery.md).
 

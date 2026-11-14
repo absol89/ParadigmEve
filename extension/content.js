@@ -10938,11 +10938,19 @@
       if (attempt) attempt.phase = 'failed';
       return ask({ type: 'ack', id: boot.id, status: 'failed', error: why, client: RUN_ID });
     };
-    // ChatGPT's own "Your account changed" refusal on this page, as an actionable failure reason.
-    // The bridge keeps 200 characters of it after its own prefix.
-    const accountChangedRefusal = () => CLF_DOM.errors().some(error => error.kind === 'account-changed')
-      ? 'ChatGPT said the signed-in account changed and refused the first message; no chat was created. Reload ChatGPT in the Eve browser and check the account before starting another worker.'
-      : null;
+    // ChatGPT's own "Your account changed" notice on this page, as an actionable failure reason.
+    // Only a notice that was not already on the page at the click counts against this send, and
+    // the reason states what was seen, not an inferred cause. The bridge keeps 200 characters.
+    let accountNoticesAtClick = null;
+    const accountNotices = () => CLF_DOM.errors().filter(error => error.kind === 'account-changed');
+    const accountChangedRefusal = (since = accountNoticesAtClick) => {
+      const notice = accountNotices().find(error => !since || !since.has(error.node));
+      if (!notice) return null;
+      // The page is retired after a failed start, so keep the provider markup we matched for diagnosis.
+      try { console.warn('[ParadigmEve] Worker bootstrap stopped on a ChatGPT account notice:', String(notice.node?.outerHTML || '').slice(0, 600)); }
+      catch { /* console is optional */ }
+      return `ChatGPT showed "${String(notice.text).slice(0, 60)}" and no conversation id appeared. Reload ChatGPT in the Eve browser and check the signed-in account.`;
+    };
     // What this command is for, as the app states it. A revival names the conversation and
     // will not be typed anywhere else; the two chat-opening commands name none, and their
     // precondition is the opposite one — that this page still has no conversation at all.
@@ -11215,6 +11223,15 @@
     }
     if ((!stillOnTarget() || !exactBootstrapDraft()) && await rejectChangedBootstrap()) return;
     if (!stillOnTarget() || !exactBootstrapDraft()) return;
+    // A fresh worker page already showing "Your account changed" would be refused; fail before
+    // any click so nothing is sent and no unowned chat can start.
+    if (boot.type === 'worker' && !target) {
+      const already = accountChangedRefusal(null);
+      if (already) {
+        await bootstrapDraft.clear();
+        return void (await fail(`Not sent: ${already}`));
+      }
+    }
     // The destination Resume prompt is the first authored evidence in a brand-new chat.
     // Record it before send() clicks so reportMessages can open B's turn immediately instead
     // of waiting until Fiber eventually exposes the first connector request.
@@ -11224,6 +11241,7 @@
     const authorizeBootstrapSend = () => {
       bootstrapClickReached = true;
       bootstrapClickedAt = Date.now();
+      accountNoticesAtClick = new Set(accountNotices().map(error => error.node));
       if (attempt && boot.type === 'worker') attempt.phase = 'dispatching';
       return true;
     };
@@ -11276,7 +11294,8 @@
       // Clear only our own unchanged text; anything the user typed stays (upstream
       // chat-on-steroids 6661b27).
       await bootstrapDraft.clear();
-      return void (await fail(accountChangedRefusal() || 'ChatGPT did not accept the bootstrap send'));
+      return void (await fail((boot.type === 'worker' && !target && bootstrapClickReached && accountChangedRefusal()) ||
+        'ChatGPT did not accept the bootstrap send'));
     }
     agent = boot.agent || null;
     agentCommandId = agent && typeof boot.id === 'string' ? boot.id : null;
@@ -11325,10 +11344,10 @@
         await clearAcknowledgedBootstrap(acknowledged);
         return;
       }
-      // A fresh worker whose first message ChatGPT refused with "Your account changed" will never
-      // get an id; say so now with the reason instead of waiting out the loop and reporting a send
-      // nobody can name. Failing (not resending) keeps the click from being replayed. Resume keeps
-      // its own protected unresolved-destination path below.
+      // A fresh worker that got ChatGPT's "Your account changed" notice after its click will never
+      // get an id; say so now with what was seen instead of waiting out the loop and reporting a
+      // send nobody can name. Failing (not resending) keeps the click from being replayed. Resume
+      // keeps its own protected unresolved-destination path below.
       const refusal = boot.type === 'worker' ? accountChangedRefusal() : null;
       if (refusal) {
         await bootstrapDraft.clear();

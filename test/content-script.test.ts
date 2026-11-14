@@ -15248,11 +15248,69 @@ the carried handoff behind a lost reply`;
       expect.objectContaining({
         id: 'cmd-account-changed',
         status: 'failed',
-        error: expect.stringContaining('signed-in account changed')
+        error: expect.stringMatching(/^ChatGPT showed "Your account changed\. Send your message again" and no conversation id appeared\./)
       })
     ]);
     expect(acks[0]!.conversationId).toBeUndefined();
+    expect(acks[0]!.error.length).toBeLessThanOrEqual(200);
     expect(clicks).toBe(1);
+  });
+
+  it('does not click a worker bootstrap when the account notice is already on the page', async () => {
+    let clicks = 0;
+    live = await harness(
+      'https://chatgpt.com/?clf=cmd-account-before',
+      {
+        redeem: () => ({
+          ok: true,
+          command: { id: 'cmd-account-before', type: 'worker', text: 'Inspect the worker bootstrap.', agent: 'worker-1' }
+        }),
+        ack: () => ({ ok: true })
+      },
+      (document) => {
+        const notice = document.createElement('div');
+        notice.setAttribute('role', 'alert');
+        notice.textContent = 'Your account changed. Send your message again';
+        document.querySelector('main')!.appendChild(notice);
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => { clicks++; });
+      }
+    );
+    await settle(400);
+
+    expect(clicks).toBe(0);
+    expect(live.sent.filter((message) => message.type === 'ack')).toEqual([
+      expect.objectContaining({ id: 'cmd-account-before', status: 'failed', error: expect.stringMatching(/^Not sent: ChatGPT showed /) })
+    ]);
+    expect(live.document.querySelector('#prompt-textarea')!.textContent).toBe('');
+  });
+
+  it('still acks the worker chat when ChatGPT assigns an id alongside an account notice', async () => {
+    const workerChat = '44444444-5555-4666-8777-888888888888';
+    live = await harness(
+      'https://chatgpt.com/?clf=cmd-account-id',
+      {
+        redeem: () => ({
+          ok: true,
+          command: { id: 'cmd-account-id', type: 'worker', text: 'Inspect the worker bootstrap.', agent: 'worker-1' }
+        }),
+        ack: () => ({ ok: true })
+      },
+      (document, dom) => {
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+          dom.reconfigure({ url: `https://chatgpt.com/c/${workerChat}` });
+          userTurn(document, 'accepted-despite-notice', 'Inspect the worker bootstrap.', { sent: false });
+          const notice = document.createElement('div');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = 'Your account changed. Send your message again';
+          document.querySelector('main')!.appendChild(notice);
+        });
+      }
+    );
+    await settle(400);
+
+    expect(live.sent.filter((message) => message.type === 'ack')).toEqual([
+      expect.objectContaining({ id: 'cmd-account-id', status: 'sent', conversationId: workerChat, agent: 'worker-1' })
+    ]);
   });
 
   it('keeps text the user typed after a worker bootstrap Send was not accepted', async () => {
