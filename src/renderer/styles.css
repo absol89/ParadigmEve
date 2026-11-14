@@ -640,6 +640,12 @@ main {
 }
 .library-panel.is-active { display: block; }
 
+/* Pins and Plans own their full workspace backgrounds; their cards provide the rounding. */
+#pinsLibraryHost,
+#plansLibraryHost {
+  min-height: 100%;
+}
+
 /* Workspace is a settings page: a single readable column. */
 [data-panel='home'] {
   display: none; overflow-y: auto; align-content: start; gap: 26px;

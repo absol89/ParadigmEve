@@ -25,6 +25,17 @@ beforeEach(() => {
 
 afterEach(() => dom.window.close());
 
+it('lets the Plans background meet the workspace edges without flattening its cards', () => {
+  const shell = plansLibraryCss.match(/\.plans-library\s*\{([^}]*)\}/)?.[1] ?? '';
+  expect(shell).toMatch(/width:\s*100%;/);
+  expect(shell).toMatch(/min-height:\s*100%;/);
+  expect(shell).toMatch(/margin:\s*0;/);
+  expect(shell).toMatch(/border:\s*0;/);
+  expect(shell).toMatch(/border-radius:\s*0;/);
+  expect(shell).toMatch(/box-shadow:\s*none;/);
+  expect(plansLibraryCss).toMatch(/\.plans-card\s*\{[^}]*border-radius:\s*20px;/s);
+});
+
 it('renders Create and Review #Plans together in one Plans header action row', () => {
   const host = document.getElementById('host')!;
   const onCreatePlanChat = vi.fn();

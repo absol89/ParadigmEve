@@ -31,6 +31,21 @@ beforeEach(() => {
 
 afterEach(() => dom.window.close());
 
+it('keeps the Pins background full-bleed at all widths while preserving rounded item cards', () => {
+  const css = readFileSync(path.join(process.cwd(), 'src', 'renderer', 'pins-quilts.css'), 'utf8');
+  const shell = css.match(/\.pins-library\s*\{([^}]*)\}/)?.[1] ?? '';
+  expect(shell).toMatch(/width:\s*100%;/);
+  expect(shell).toMatch(/max-width:\s*none;/);
+  expect(shell).toMatch(/min-height:\s*100%;/);
+  expect(shell).toMatch(/margin:\s*0;/);
+  expect(shell).toMatch(/border:\s*0;/);
+  expect(shell).toMatch(/border-radius:\s*0;/);
+  expect(shell).toMatch(/box-shadow:\s*none;/);
+  const narrow = css.slice(css.indexOf('@media (max-width: 720px)'));
+  expect(narrow).not.toMatch(/\.pins-library\s*\{[^}]*\b(?:width|margin-block|border-radius)\s*:/s);
+  expect(css).toMatch(/\.quilt-card\s*\{[^}]*border-radius:\s*23px;/s);
+});
+
 it('wraps Pins navigation pills at narrow window widths without losing their count badges', () => {
   const css = readFileSync(path.join(process.cwd(), 'src', 'renderer', 'pins-quilts.css'), 'utf8');
   expect(css).toMatch(/\.pins-tabs\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);

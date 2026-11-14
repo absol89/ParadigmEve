@@ -25,6 +25,11 @@ alias. Open a specific saved instruction with its exact `%ThreadName`.
 The renderer presents **View / Pins / Plans** as peers and keeps the same session sidebar visible. The user can review work without remembering which source chat contains it.
 Pins, Plans and Schedule also use one matched-size header-icon family while keeping distinct identities:
 pin for Pins, three-dot/step motif for Plans, and calendar/timeline motif for Schedule.
+The Pins and Plans workspace backgrounds meet the content-pane edges with square outer corners;
+the former centered, rounded backplates and their dead exterior margins are removed. The
+content retains its internal padding, while individual Thread/Plan cards and controls retain
+their own rounded corners. This applies to narrow viewports as well as desktop widths, and
+does not change headings, card ordering, or the scroll/navigation model.
 
 ## Pins
 

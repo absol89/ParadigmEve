@@ -21,16 +21,17 @@
   --plans-focus: #526f8d;
   position: relative;
   isolation: isolate;
-  width: min(980px, 100%);
-  margin-inline: auto;
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
   padding: 46px 42px 58px;
-  border: 1px solid color-mix(in srgb, var(--plans-line) 72%, transparent);
-  border-radius: 30px;
+  border: 0;
+  border-radius: 0;
   background:
     radial-gradient(circle at 88% 3%, rgb(209 179 137 / 22%) 0, transparent 32%),
     radial-gradient(circle at 3% 42%, rgb(148 174 192 / 14%) 0, transparent 30%),
     linear-gradient(145deg, var(--plans-board) 0%, color-mix(in srgb, var(--plans-board) 74%, white) 46%, var(--plans-board-strong) 100%);
-  box-shadow: 0 24px 70px -60px rgb(69 45 18 / 65%);
+  box-shadow: none;
   color: var(--plans-ink);
 }
 

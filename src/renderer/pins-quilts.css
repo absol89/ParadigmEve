@@ -43,17 +43,18 @@
 .pins-library {
   position: relative;
   isolation: isolate;
-  width: min(calc(100% - 44px), 980px);
-  max-width: 980px;
-  margin: 24px auto 48px;
+  width: 100%;
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
   padding: 44px 36px 56px;
-  border: 1px solid var(--pins-line);
-  border-radius: 30px;
+  border: 0;
+  border-radius: 0;
   background:
     radial-gradient(circle at 6% 0%, color-mix(in srgb, var(--pins-rose) 18%, transparent), transparent 22rem),
     radial-gradient(circle at 96% 8%, color-mix(in srgb, var(--pins-blue) 17%, transparent), transparent 26rem),
     linear-gradient(145deg, color-mix(in srgb, var(--pins-panel-strong) 82%, transparent), color-mix(in srgb, var(--pins-paper) 92%, transparent));
-  box-shadow: var(--pins-shadow);
+  box-shadow: none;
   color: var(--pins-ink);
 }
 
@@ -1751,8 +1752,6 @@
 
 @media (max-width: 720px) {
   .pins-library {
-    width: calc(100% - 28px);
-    margin-block: 16px 30px;
     padding: 32px 22px 44px;
   }
 
@@ -1812,9 +1811,7 @@
 
 @media (max-width: 480px) {
   .pins-library {
-    width: calc(100% - 16px);
     padding-inline: 16px;
-    border-radius: 22px;
   }
 
   .quilt-grid {
