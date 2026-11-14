@@ -67,6 +67,16 @@ describe('page failure kinds for interrupted-response recovery', () => {
     expect(errorsOf('<div role="alert">Your account changed its display name successfully</div>')).toEqual([]);
   });
 
+  it('does not treat a chat link or nav row titled with the wording as the notice', () => {
+    expect(errorsOf('<a href="/c/abc"><div>Your account changed</div></a>')).toEqual([]);
+    expect(errorsOf('<nav><div>Your account changed</div></nav>')).toEqual([]);
+  });
+
+  it('ignores the wording inside assistant prose and user rows', () => {
+    expect(errorsOf('<div class="markdown prose">Your account changed</div>')).toEqual([]);
+    expect(errorsOf('<div data-message-author-role="user"><div>Your account changed</div></div>')).toEqual([]);
+  });
+
   it('ignores unrelated prose with a Retry control', () => {
     expect(errorsOf(retryCard('Your upload is ready'))).toEqual([]);
   });

@@ -451,6 +451,8 @@ var CLF_DOM = (() => {
           if (value.length >= 300) break;
           const notice = pageNotice(value);
           if (!notice) continue;
+          // A chat link or sidebar row titled with the wording is not ChatGPT's notice.
+          if (notice.kind === 'account-changed' && element.closest && element.closest('a, nav')) break;
           if (!seen.has(element) && displayed(element)) {
             seen.add(element);
             found.push({ text: value, node: element, ...notice });
