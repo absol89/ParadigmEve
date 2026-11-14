@@ -73,10 +73,14 @@ and executes them through Core, then sends back verified tool results. A
 normal final answer is natural prose, not a JSON envelope; legacy
 `{"kind":"final","content":"..."}` responses remain accepted. Invalid or
 oversized tool-call JSON must fail visibly without executing calls or
-presenting that protocol object as a successful user answer. The app sends
-only new transcript content to the same bound Microsoft conversation across
-tool rounds and later user turns; schemas and safety rules remain available
-on each request.
+presenting that protocol object as a successful user answer. The opening tool
+schema and safety protocol are sent once for a new Microsoft conversation.
+An ordinary follow-up in an existing verified bound chat is sent verbatim,
+without a `USER:` prefix, prior system context or repeated schema. If ChatGPT
+or another provider intervened, its previously unseen replies are sent as a
+bounded delta so Microsoft is not assumed to remember another provider's work.
+Tool rounds forward only new verified tool results. Eve still validates every proposed
+tool call against the current authorized local set.
 
 Choosing Copilot or opening its model picker does not launch a browser. Only
 an explicit **Use Microsoft Copilot in Edge**, **Sign in** or **Reconnect**

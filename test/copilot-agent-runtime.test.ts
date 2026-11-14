@@ -46,10 +46,43 @@ describe('CopilotEve structured tool decisions', () => {
       expect(commits).toEqual([[null, microsoftId], [microsoftId, microsoftId]]);
       expect(stage).toHaveBeenCalledTimes(1);
       expect(sent[0]!.prompt).toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
+      expect(sent[0]!.prompt.startsWith('FIRST_ONLY_DISTINCT_TASK_MARKER')).toBe(true);
+      expect(sent[0]!.prompt).toContain('# ParadigmEve 2.4.7');
+      expect(sent[0]!.prompt).toContain('Plans and checklists: use update_plan');
+      expect(sent[0]!.prompt).toContain('native recording, transcription and local speaker diarization');
+      expect(sent[0]!.prompt).toContain('scheduled chat-review heartbeat');
       expect(sent[1]!.prompt).not.toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
+      expect(sent[1]!.prompt).not.toContain('ParadigmEve 2.4.7');
       expect(sent[1]!.prompt).toContain('VERIFIED_FROM_EVE_ONLY');
-      expect(sent[1]!.prompt).toContain('Available Eve tools');
+      expect(sent[1]!.prompt).toMatch(/^EVE VERIFIED TOOL RESULT/);
+      expect(sent[1]!.prompt).not.toContain('Available Eve tools');
     } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+
+  it('sends the exact new USER content on a bound Copilot thread without the repeated opening or schemas', async () => {
+    const microsoftId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const sent: Array<{ id: string | null; text: string }> = [];
+    const stage = vi.fn(async () => undefined);
+    const runtime = createCopilotAgentModelRuntime(undefined, {
+      conversationId: microsoftId, accountFingerprint: 'a'.repeat(64),
+      async send(_model, messages, _signal, identity) {
+        sent.push({ id: identity.conversationId, text: messages[0]!.content });
+        return { conversationId: microsoftId, text: 'Yes, I am back.' };
+      },
+      commit: async () => undefined, stage,
+      unstage: async () => { throw new Error('nothing to undo'); }
+    });
+    const result = await runtime.complete({
+      model: 'copilot',
+      messages: [
+        { role: 'system', content: 'PRIOR_CONTEXT_SHOULD_NOT_BE_SENT '.repeat(10_000) },
+        { role: 'user', content: 'is copilot back now?' }
+      ],
+      tools: [{ name: 'read', description: 'Previously shared tool', inputSchema: { type: 'object' } }]
+    } as never);
+    expect(result).toEqual({ type: 'final', content: 'Yes, I am back.' });
+    expect(sent).toEqual([{ id: microsoftId, text: 'is copilot back now?' }]);
+    expect(stage).toHaveBeenCalledTimes(1);
   });
 
   const dispatchRuntime = (send: (...args: never[]) => Promise<{ conversationId: string; text: string }>) => {
@@ -124,7 +157,10 @@ describe('CopilotEve structured tool decisions', () => {
     });
     expect(result).toEqual({ type: 'final', content: 'The file is in the approved installers folder.' });
     expect(prompt).toContain('Where is the file?');
+    expect(prompt.startsWith('Where is the file?')).toBe(true);
     expect(prompt).toContain('answer normally as helpful prose, not JSON');
+    expect(prompt).toContain('ParadigmEve 2.4.7');
+    expect(prompt).toContain('speaker diarization');
     expect(prompt).toContain('Request at most 8 calls');
     expect(prompt).toContain('Allowed paths are exact.');
     expect(prompt).not.toContain('Reply with ONE JSON object');

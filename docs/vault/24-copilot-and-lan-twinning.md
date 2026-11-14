@@ -242,13 +242,19 @@ The gateway speaks text; it has no native OpenAI-style function-calling authorit
 Since C11, **Eve itself bridges a bounded structured request to the existing
 Core registrar and validates it**. Current source's allowlist is `work_context`,
 `read`, `find`, `view_image`, `apply_patch`, `exec_command`,
-`write_stdin`, `update_plan`, `file_action` and `pins`, further narrowed by
+`write_stdin`, `update_plan`, `file_action`, `pins`, `session` (recorded
+activity search/read) and `skills`, further narrowed by
 the Core catalog, approved roots, read-only setting, tool permissions and the
 exact app-issued turn principal. This is the tool surface offered to the model,
 not a promise that every call is authorized or succeeds. A provider's own
 Microsoft 365 actions are separate from Eve Core receipts. LAN messaging,
 worker delegation, browser control, Schedule and arbitrary Microsoft 365
-automation are not part of that Copilot Core allowlist.
+automation are not part of that Copilot Core allowlist. Its first-conversation
+briefing names the running Eve version, gives the actual available tool
+schemas, and explains Eve Plans/checklists, recordings and speaker diarization,
+and heartbeat/activity workflows. Meeting recording and diarization remain
+native desktop actions, not callable through this Copilot gateway; the
+app-owned heartbeat review is likewise not a Copilot timer.
 
 Copilot requests a tool in exact machine-readable form only **for that
 intermediate tool decision**. Eve rejects malformed/unknown calls, executes
@@ -277,8 +283,15 @@ C11 did not send the gateway's supported `conversation_id` field and dropped its
 response ID. Every tool round and later Eve follow-up therefore created another
 Microsoft Copilot chat, despite staying in one Eve session. C12 binds the actual
 upstream UUID to the Eve session and conversation ID in a strict, atomic ledger;
-it reuses that UUID for every subsequent decision and sends only new turns/tool
-results rather than reprinting the entire previous conversation. The signed-in
+it reuses that UUID for every subsequent decision. A new Microsoft chat receives
+the user's latest request **first**, followed by the tool protocol and opening
+context once (improving the chance of a useful native conversation title); a
+follow-up in an already-bound chat
+sends the new user's words verbatim, without a `USER:` prefix, earlier transcript,
+system context or tool catalog. When a different provider intervened, previously
+unseen assistant replies are included because Microsoft cannot remember them.
+During an active tool loop, Eve sends only new verified tool results rather
+than repeating the original request. The signed-in
 Microsoft account is represented by a local hash, not raw tenant/OID/token.
 Both Eve and CopilotEve reject a mismatched account; a missing/changed ID,
 uncommitted first send or ambiguous owner requires a fresh chat, not replay.

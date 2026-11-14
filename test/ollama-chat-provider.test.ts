@@ -1085,8 +1085,16 @@ it('continues the same Microsoft chat on the next Eve turn without replaying pri
   expect(requests.map(row => row.body.conversation_id)).toEqual([
     null, '00000000-0000-4000-8000-000000000001'
   ]);
+  const initialPrompt = requests[0]!.body.messages[0].content as string;
+  expect(initialPrompt).toContain('ParadigmEve 2.4.7');
+  expect(initialPrompt).toContain('"name":"session"');
+  expect(initialPrompt).toContain('"name":"skills"');
+  expect(initialPrompt).toContain('"name":"update_plan"');
+  expect(initialPrompt).toContain('speaker diarization');
   expect(JSON.stringify(requests[1]!.body)).not.toContain('UNIQUE_FIRST_MESSAGE_NOT_FOR_REPLAY');
-  expect(JSON.stringify(requests[1]!.body)).toContain('Please continue the same Microsoft conversation.');
+  expect(requests[1]!.body.messages).toEqual([
+    { role: 'user', content: 'Please continue the same Microsoft conversation.' }
+  ]);
 });
 
 it('refuses to reuse a Copilot session when the gateway account changed, before sending its next chat', async () => {

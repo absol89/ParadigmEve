@@ -65,7 +65,8 @@ const evealRunRoots = new Map<string, Root>();
  * the normal Core catalog; execution still uses the original Core validators. */
 const COPILOT_TOOL_NAMES = new Set([
   'work_context', 'read', 'find', 'view_image', 'apply_patch',
-  'exec_command', 'write_stdin', 'update_plan', 'file_action', 'pins'
+  'exec_command', 'write_stdin', 'update_plan', 'file_action', 'pins',
+  'session', 'skills'
 ]);
 
 function chatToolContext(sessionId?: string): ToolContext {
