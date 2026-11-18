@@ -2108,6 +2108,37 @@ describe('worker settings authority', () => {
     }
   );
 
+  it('forwards the exact destination account-change observation and records cancellation-click provenance', async () => {
+    const posted: Record<string, unknown>[] = [];
+    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
+      const url = new URL(input);
+      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+      if (url.pathname === '/compact' && init.method === 'POST') {
+        posted.push(JSON.parse(String(init.body || '{}')));
+        return response(200, { noted: true, cancelled: true });
+      }
+      return response(404, {});
+    });
+    const sourceUrl = `https://chatgpt.com/c/${CHAT}`;
+    const successorUrl = 'https://chatgpt.com/?clf=cmd-notice';
+    const worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
+      tabsGet: async id => ({ id, url: id === 44 ? sourceUrl : successorUrl }) as never });
+    await worker.registerTab(48, 'destination-document', successorUrl);
+    await worker.send({ type: 'compact', token: '0123456789abcdef0123456789abcdef',
+      commandId: 'cmd-notice', client: 'destination-owner', destinationUnresolved: true,
+      refusal: 'account-changed' }, 48, 'destination-document', successorUrl);
+    expect(posted[0]).toMatchObject({ token: '0123456789abcdef0123456789abcdef',
+      destinationUnresolved: true, refusal: 'account-changed' });
+
+    await worker.registerTab(44, 'source-document', sourceUrl);
+    await worker.send({ type: 'bind', conversationId: CHAT }, 44, 'source-document', sourceUrl);
+    await worker.send({ type: 'compact', conversationId: CHAT, cancel: true,
+      cancelAction: 'control', cancelTrusted: true }, 44, 'source-document', sourceUrl);
+    expect(posted[1]).toMatchObject({ conversationId: CHAT, cancel: true,
+      cancelAction: 'control', cancelTrusted: true,
+      cancelDocumentId: 'source-document', cancelRequestId: expect.any(String) });
+  });
+
   // Ported from Chat On Steroids 2.1.34 (16859e6e).
   it('carries the pre-click message with the dispatch and the proof that a click never reached ChatGPT', async () => {
     const posted: Record<string, unknown>[] = [];

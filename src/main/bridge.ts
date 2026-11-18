@@ -199,7 +199,8 @@ import {
   repairPrimeFromResumeShadow,
   resetContinuationsForTests,
   sendUnattempted,
-  type ContinuationSendState
+  type ContinuationSendState,
+  type ContinuationAbortRequest
 } from './session/continuation.js';
 import type { ContinuationView } from './session/continuation.js';
 import { noteResumeOpening } from './session/resume-gate.js';
@@ -3376,9 +3377,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       const noted = await destinationTransition(async () => {
         const entry = continuationByToken(checkpointToken);
         if (!entry || entry.destinationSend.state !== 'dispatched-unresolved') return false;
-        await recordNote(entry.sessionId,
-          'Compact & Resume could not verify the replacement chat after Send. The handoff is preserved and will not be sent twice. Open the replacement chat to recover its message, or cancel and retry only after checking whether ChatGPT accepted it.');
-        logWarn(`bridge: resume destination for ${entry.sessionId} remains unverified after Send; preserving ticket ${checkpointToken.slice(0, 8)}`);
+        // Only the exact leased destination document can report this. Do not treat the
+        // warning as proof of an actual account switch or proof that Send never happened.
+        const accountNotice = body['refusal'] === 'account-changed';
+        await recordNote(entry.sessionId, accountNotice
+          ? 'Compact & Resume: ChatGPT displayed "Your account changed. Send your message again" in the replacement chat. The destination Send remains unverified. The handoff will not be resent automatically; check the signed-in account and exact replacement message before choosing a recovery.'
+          : 'Compact & Resume could not verify the replacement chat after Send. The handoff is preserved and will not be sent twice. Open the replacement chat to recover its message, or cancel and retry only after checking whether ChatGPT accepted it.');
+        logWarn(`bridge: resume destination for ${entry.sessionId} remains unverified after Send${accountNotice ? ' (ChatGPT account-change notice observed)' : ''}; preserving ticket ${checkpointToken.slice(0, 8)}`);
         return true;
       });
       return json(res, noted ? 200 : 409, noted ? { noted: true } : { error: 'destination_not_unresolved' }, origin);
@@ -3557,14 +3562,37 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
 
     if (body['cancel'] === true) {
+      // A content-script Cancel differs from a transient source safety failure. Chrome's
+      // registered source document carries the UI click's exact surface and trusted-event
+      // observation; a legacy/unknown Cancel remains ambiguous at an armed destination.
+      const trigger = body['cancelAction'] === 'control' || body['cancelAction'] === 'menu'
+        ? body['cancelAction'] : null;
+      const explicitClick = trigger !== null && body['cancelTrusted'] === true &&
+        typeof body['cancelDocumentId'] === 'string' && body['cancelDocumentId'].length > 0;
+      const request: ContinuationAbortRequest = {
+        ...(trigger ? { trigger } : {}),
+        requestedBy: explicitClick ? 'human' : 'unknown',
+        documentId: typeof body['cancelDocumentId'] === 'string' && body['cancelDocumentId'].length <= 256
+          ? body['cancelDocumentId'] : null,
+        requestId: typeof body['cancelRequestId'] === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(body['cancelRequestId'])
+          ? body['cancelRequestId'] : null
+      };
       let cancelled = false;
       try {
-        cancelled = await cancelResumeNow(sessionId, 'companion_cancel_request');
+        cancelled = await cancelResumeNow(sessionId, 'companion_cancel_request', request);
       } catch (err) {
         logWarn(`bridge: could not durably cancel Compact & Resume for ${sessionId} — ${err instanceof Error ? err.message : String(err)}`);
         return json(res, 503, { error: 'resume_cancel_not_durable', retryable: true, sessionId }, origin);
       }
-      return json(res, 200, { cancelled, sessionId, job: resumeJobFor(sessionId) }, origin);
+      const after = resumeJobFor(sessionId);
+      if (!cancelled && after && after.stage !== 'done' && after.stage !== 'failed' &&
+          (after.destinationSend.state === 'dispatched-unresolved' || after.destinationSend.state === 'sent') &&
+          !explicitClick) {
+        return json(res, 409, { error: 'resume_send_ambiguous',
+          message: 'The replacement Send cannot be verified. This handoff was preserved; use the visible Cancel control if you deliberately want to withdraw it.',
+          sessionId, job: after }, origin);
+      }
+      return json(res, 200, { cancelled, sessionId, job: after }, origin);
     }
 
     const autoAllowed = automaticCompactionAllowed(await getSession(sessionId));
@@ -5881,7 +5909,7 @@ export function cancelResume(sessionId: string): boolean {
 type ResumeCancelOrigin = 'stop_turn' | 'session_ui_cancel' | 'companion_cancel_request' |
   'summary_validation_failed' | 'automatic_compaction_disabled' | 'source_message_superseded' | 'unknown';
 
-async function cancelResumeNowLocked(sessionId: string, origin: ResumeCancelOrigin): Promise<boolean> {
+async function cancelResumeNowLocked(sessionId: string, origin: ResumeCancelOrigin, request: ContinuationAbortRequest = {}): Promise<boolean> {
   const token = sessionTokens.get(sessionId);
   const entry = token ? continuationByToken(token) : continuationForSession(sessionId);
   const queued = commands.find((command) => command.spec.type === 'resume' && command.spec.sessionId === sessionId) ?? null;
@@ -5890,19 +5918,29 @@ async function cancelResumeNowLocked(sessionId: string, origin: ResumeCancelOrig
     logInfo(`bridge: resume cancellation deferred; browser placement already dispatched for ${sessionId}`);
     return false;
   }
+  // Once the destination is armed, a generic Companion Cancel is not evidence that a human
+  // intended to discard an unknown Send. This recheck runs inside the same command lock as
+  // destinationDispatch: a preflight made before that dispatch cannot later abort it.
+  if (origin === 'companion_cancel_request' && entry &&
+      (entry.destinationSend.state === 'dispatched-unresolved' || entry.destinationSend.state === 'sent') &&
+      request.requestedBy !== 'human') {
+    logWarn(`bridge: refused an unattributed Companion cancellation after destination dispatch for ${sessionId}; retaining exact continuation ${entry.token.slice(0, 8)}`);
+    return false;
+  }
   if (entry?.state === 'committing' || entry?.state === 'committed') return false;
   let aborted = false;
   if (entry && entry.state !== 'aborted') {
     // Diagnostics only: caller provenance is a control-path label, not proof that a human
     // initiated the browser request. Do not log handoff text, tokens or browser secrets.
-    logInfo(`bridge: resume cancellation requested origin=${origin} session=${sessionId} continuation=${entry.token.slice(0, 8)} phase=${entry.state} automatic=${entry.automatic} sourceSend=${entry.sourceSend.state} summarySaved=${Boolean(entry.handoffId)} placementQueued=${Boolean(queued)}`);
+    logInfo(`bridge: resume cancellation requested origin=${origin} trigger=${request.trigger ?? 'none'} actor=${request.requestedBy ?? 'unknown'} document=${request.documentId ? 'known' : 'unknown'} request=${request.requestId ? 'known' : 'unknown'} session=${sessionId} continuation=${entry.token.slice(0, 8)} phase=${entry.state} automatic=${entry.automatic} sourceSend=${entry.sourceSend.state} destinationSend=${entry.destinationSend.state} summarySaved=${Boolean(entry.handoffId)} placementQueued=${Boolean(queued)}`);
     aborted = await abortContinuationNow(entry.token, 'cancelled', {
       origin,
       entryPoint: 'bridge.cancelResumeNowLocked',
+      ...request,
       // A route label is not proof that the human clicked Cancel.
-      requestedBy: origin === 'automatic_compaction_disabled' ||
+      requestedBy: request.requestedBy ?? (origin === 'automatic_compaction_disabled' ||
         origin === 'summary_validation_failed' || origin === 'source_message_superseded'
-        ? 'app' : 'unknown'
+        ? 'app' : 'unknown')
     });
     const afterAbort = continuationByToken(entry.token);
     if (!aborted && (afterAbort?.state === 'committing' || afterAbort?.state === 'committed')) return false;
@@ -5928,11 +5966,11 @@ async function cancelResumeNowLocked(sessionId: string, origin: ResumeCancelOrig
 }
 
 /** Serialize the abort against the extension's durable pre-create authorization. */
-export async function cancelResumeNow(sessionId: string, origin: ResumeCancelOrigin = 'unknown'): Promise<boolean> {
+export async function cancelResumeNow(sessionId: string, origin: ResumeCancelOrigin = 'unknown', request: ContinuationAbortRequest = {}): Promise<boolean> {
   const queued = commands.find((command) => command.spec.type === 'resume' && command.spec.sessionId === sessionId);
   return queued
-    ? writeCommandTransition(queued, () => cancelResumeNowLocked(sessionId, origin))
-    : cancelResumeNowLocked(sessionId, origin);
+    ? writeCommandTransition(queued, () => cancelResumeNowLocked(sessionId, origin, request))
+    : cancelResumeNowLocked(sessionId, origin, request);
 }
 
 /** Auto Off owns only threshold-created tickets; manual Compact & Resume remains explicit. */
@@ -8017,8 +8055,11 @@ async function handoffRequestReplaced(entry: ContinuationView): Promise<boolean>
  * Gives durable compaction tickets their bounded browser pickups — see COMPACTION_PICKUPS.
  *
  * Only the asking phase has a failure verdict: a prompt that could not be sent in ten minutes
- * is abandoned. Past the send the ticket has no clock here; it remains collectable by any later
- * page until explicit cancel or the marked bootstrap's durable commit in chat B.
+ * is abandoned. Past the send the ticket has no automatic replay: the same marked bootstrap
+ * must prove its commit. Ported from upstream #2193: an opening with an unresolved dispatched
+ * Send still consumes bounded quarter-hour pickup observations, even though no page is reopened.
+ * Unlike the upstream unattended saved-summary fallback, Eve does not start competing work in
+ * a second chat while the first destination's acceptance remains unknown.
  * Auto Off additionally cancels threshold-created tickets, never manual requests.
  */
 async function inspectOwedCompactions(now: number): Promise<boolean> {
@@ -8134,6 +8175,16 @@ async function inspectOwedCompactions(now: number): Promise<boolean> {
       watch.sendHeld = false;
     }
     if (watch.attempts >= schedule.attempts) {
+      if (phase === 'opening' && entry.destinationSend.state === 'dispatched-unresolved' && !watch.told) {
+        // Upstream #2193 exposed this otherwise invisible stuck phase. The upstream Goal/Loop
+        // fallback also opened another chat after an ambiguous Send. Eve deliberately does not:
+        // the first destination may still have accepted the handoff, even with no local receipt.
+        watch.told = true;
+        logWarn(`bridge: compaction ticket ${entry.token.slice(0, 8)} for ${entry.from} opened a replacement but its destination Send remains unverified after ${schedule.attempts} pickups; no duplicate chat or Send will be started`);
+        void recordNote(entry.sessionId,
+          'Compact & Resume is waiting for proof of its replacement message. The destination Send remains unresolved after three checks; Eve will not open a competing chat or resend the handoff. Inspect the replacement chat and its account notice before explicitly choosing recovery.'
+        ).catch(() => undefined);
+      }
       if (phase === 'writing' && !watch.told) {
         // The sent request stays protected and gets no fourth reload, but whoever is reading the
         // app is told once that the handoff is stuck rather than left with a silent card
@@ -8205,12 +8256,21 @@ async function inspectOwedCompactions(now: number): Promise<boolean> {
       void deliver();
       acted = true;
     }
-    if (!acted) continue;
+    // Upstream #2193: an armed destination with no remaining browser command must still
+    // advance its opening observation budget. The same click is never reissued, and Eve's
+    // stricter no-duplicate-work policy forbids opening a saved-summary successor on doubt.
+    const quiet = !acted && phase === 'opening' && entry.destinationSend.state === 'dispatched-unresolved' &&
+      !commands.some(command => command.spec.type === 'resume' && command.spec.token === entry.token);
+    if (!acted && !quiet) continue;
 
     // The pickup gives the page another chance; the prior refusal is no longer current.
     compactionDeferrals.delete(entry.token);
     watch.attempts += 1;
     watch.since = now;
+    if (quiet) {
+      logInfo(`bridge: compaction ticket ${entry.token.slice(0, 8)} opening pickup ${watch.attempts} of ${schedule.attempts}: its new chat has not reported back and its Send is not replayed`);
+      continue;
+    }
     queued = true;
     logInfo(
       `bridge: compaction ticket ${entry.token.slice(0, 8)} ${phase} pickup ${watch.attempts} of ${schedule.attempts}`
@@ -9460,14 +9520,24 @@ function describe(command: Command, client: string | null, claimedSummary?: stri
 
 function drop(command: Command, why: string): boolean {
   if (!commands.includes(command)) return false;
-  const automaticEntry = command.spec.type === 'resume' ? continuationByToken(command.spec.token) : null;
-  const automaticResume =
-    automaticEntry?.automatic === true && automaticEntry.state !== 'committing' && automaticEntry.state !== 'committed';
-  if (automaticResume) {
+  const resumeEntry = command.spec.type === 'resume' ? continuationByToken(command.spec.token) : null;
+  const uncommittedResume = resumeEntry && resumeEntry.state !== 'committing' &&
+    resumeEntry.state !== 'committed' && resumeEntry.state !== 'aborted';
+  if (uncommittedResume && (resumeEntry.automatic || resumeEntry.destinationSend.state === 'dispatched-unresolved')) {
+    // Upstream #2193 preserves an automatic ticket whose destination Send was dispatched but
+    // never acknowledged. Preserve *manual* tickets at the same uncertainty boundary too:
+    // Eva's 2026-11-14 manual continuation was aborted by a browser-command timeout after
+    // the irreversible checkpoint, with no evidence that the provider rejected the message.
+    // Retiring the transport does not prove anything about that Send or permit a retry.
     if (command.timer) clearTimeout(command.timer);
     command.timer = null;
     commands = commands.filter((entry) => entry !== command);
     logWarn(`bridge: released ${specKey(command.spec)} browser attempt without closing its ticket — ${why}`);
+    if (!resumeEntry.automatic && resumeEntry.destinationSend.state === 'dispatched-unresolved') {
+      void recordNote(resumeEntry.sessionId,
+        'Compact & Resume replacement browser attempt ended without an exact message receipt. The source session and handoff remain preserved; no additional Send or replacement chat will be started. Inspect the destination before cancelling or resuming from the saved summary.'
+      ).catch(() => undefined);
+    }
     changed();
     persistCommands();
     scheduleDeliver();

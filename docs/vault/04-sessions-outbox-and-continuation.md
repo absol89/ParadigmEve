@@ -313,6 +313,32 @@ the page can prove the armed draft disappeared while the replacement still has n
 `destinationLost` releases that claim so the same handoff can be offered to a fresh replacement chat.
 Once dispatch may have happened, ambiguity remains fenced instead of retyping the brief.
 
+**Unverified destination Send (upstream Chat On Steroids #2193, adapted for Eve):** A replacement
+chat can display ChatGPT's "Your account changed. Send your message again" notice without a
+conversation ID or accepted user-message receipt. The exact leased page reports the observed
+account notice separately from the durable `destinationSend: dispatched-unresolved` checkpoint;
+the notice is not proof that the actual account changed or that the Send was rejected upstream.
+An expired browser-opening command does not abort a *manual* ticket already past this irreversible
+checkpoint. That ticket remains available for exact late evidence for a bounded six-hour period,
+and opening pickups count three quarter-hour quiet observations even though no further Send is
+made. Unlike upstream's automatic Goal/Loop fallback, Eve **never opens a second saved-summary
+chat automatically when the first destination's acceptance remains uncertain**. After three
+observations it records a visible diagnostic and leaves the original session attached to chat A,
+until the exact destination receipt commits A→B or the user explicitly chooses recovery. The
+manual pre-dispatch ten-minute timeout and other explicit cancellation boundaries are unchanged.
+
+**C44 follow-up, Eva's 2026-11-14 `companion_cancel_request`:** The browser's restricted
+Compact checkpoint transport now forwards the single known `refusal: account-changed` value
+on an unresolved destination; arbitrary notice text is not forwarded. The two browser Cancel
+controls report their surface, whether the DOM click was trusted, and the exact registered
+Companion document plus a fresh diagnostic request id. These facts are saved in abort provenance;
+the route name by itself never proves a person clicked. A legacy, unattributed `cancel: true`
+after `destinationDispatch` is rejected with `resume_send_ambiguous`, without retiring the
+ticket, while a browser-observed trusted Cancel click can deliberately withdraw it. Internal
+source-side readiness/Stop failures instead use the token-bound `sourceLost` checkpoint, which
+can retire only a *provably unsent* source prompt and cannot cancel an already dispatched handoff.
+The bridge rechecks this under the destination command lock to handle cancellation races.
+
 Manual Force Send is not a shortcut around these continuation checkpoints: it only re-offers an
 eligible, untouched original user outbox row and still follows the exact current chat lineage.
 

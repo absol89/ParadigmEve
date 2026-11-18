@@ -4203,6 +4203,9 @@ function compactCheckpointFields(message) {
   for (const [name, requires] of Object.entries(COMPACT_CHECKPOINT_COUNTS)) {
     if (Number.isSafeInteger(message[name]) && typeof fields[requires] === 'string') fields[name] = message[name];
   }
+  // Only the exact leased destination may report this observation. Do not forward arbitrary
+  // web-page text, and do not lose the known ChatGPT refusal in the background transport.
+  if (fields.destinationUnresolved === true && message.refusal === 'account-changed') fields.refusal = 'account-changed';
   return Object.keys(fields).length > 0 ? { token: message.token, ...fields } : {};
 }
 
@@ -4731,6 +4734,16 @@ const HANDLERS = {
         ...(sourceUrl ? { project: projectFromUrl(sourceUrl) } : {}),
         resume: message.resume !== false,
         cancel: message.cancel === true,
+        // Browser-owned provenance, not a user-authentication claim. A source page can mark
+        // the exact visible control whose click dispatched Cancel; only a trusted DOM click
+        // is eligible to override the irreversible destination uncertainty fence.
+        ...(message.cancel === true ? {
+          cancelAction: ['control', 'menu'].includes(message.cancelAction) ? message.cancelAction : 'unknown',
+          cancelTrusted: message.cancelTrusted === true,
+          cancelRequestId: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID() : `${source.tab}-${Date.now()}`,
+          cancelDocumentId: String(source.documentId || '').slice(0, 256)
+        } : {}),
         ticket: message.ticket === true,
         automatic: message.automatic === true,
         ...((message.destinationAttempt === true || message.destinationDispatch === true || message.destinationLost === true || message.destinationUnresolved === true)

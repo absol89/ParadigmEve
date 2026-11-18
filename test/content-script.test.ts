@@ -12147,7 +12147,8 @@ describe('the Compact & resume control', () => {
     expect(composerText(live.document)).toBe('half a question I was still typing');
     expect(sends()).toBe(0);
     const compacts = live.sent.filter((message) => message.type === 'compact');
-    expect(compacts[compacts.length - 1]).toMatchObject({ cancel: true });
+    expect(compacts[compacts.length - 1]).toMatchObject({ sourceLost: true });
+    expect(compacts.some(message => message.cancel === true)).toBe(false);
   });
 
   it('durably retires an automatic ticket blocked by a persistent user draft without changing the draft', async () => {
@@ -12335,7 +12336,8 @@ describe('the Compact & resume control', () => {
     await live.hook.startCompact(false);
 
     const compacts = live.sent.filter((message) => message.type === 'compact');
-    expect(compacts).toContainEqual(expect.objectContaining({ cancel: true }));
+    expect(compacts).toContainEqual(expect.objectContaining({ token: 'tok-manual-user-draft', sourceLost: true }));
+    expect(compacts.some(message => message.cancel === true)).toBe(false);
     expect(compacts.some((message) => message.sourceAttempt === true)).toBe(false);
     expect(composerText(live.document)).toBe('my unsent human draft');
   });
@@ -12440,7 +12442,8 @@ describe('the Compact & resume control', () => {
     expect(sends()).toBe(0);
     expect(composerText(live.document)).toContain('my unrelated draft');
     const compacts = live.sent.filter((message) => message.type === 'compact');
-    expect(compacts.at(-1)).toMatchObject({ cancel: true });
+    expect(compacts.at(-1)).toMatchObject({ sourceLost: true });
+    expect(compacts.some(message => message.cancel === true)).toBe(false);
   });
 
   it('keeps injected rich-preview styles out of the handoff draft comparison and sends only once', async () => {
@@ -15256,6 +15259,113 @@ the carried handoff behind a lost reply`;
     expect(clicks).toBe(1);
   });
 
+  it('reports an observed account-change refusal on a Resume without repeating Send or claiming an unnamed chat', async () => {
+    const token = '0123456789abcdef0123456789abcdef';
+    let clicks = 0;
+    live = await harness(
+      'https://chatgpt.com/?clf=cmd-resume-account-changed',
+      {
+        redeem: () => ({ ok: true, command: { id: 'cmd-resume-account-changed', type: 'resume',
+          text: `[[CLF-RESUME:${token}]]\n\nthe carried handoff`, agent: null } }),
+        compact: message => message.destinationAttempt
+          ? { ok: true, data: { allowed: true } }
+          : message.destinationDispatch
+            ? { ok: true, data: { armed: true } }
+            : message.destinationUnresolved
+              ? { ok: true, data: { noted: true } }
+              : { ok: false, error: 'unexpected_compact_shape' },
+        ack: () => ({ ok: true })
+      },
+      document => {
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+          clicks++;
+          // In Eva's failed successor no accepted user row appeared at all: only ChatGPT's
+          // account warning and the draft remained after the native click.
+          const notice = document.createElement('div');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = 'Your account changed. Send your message again';
+          document.querySelector('main')!.appendChild(notice);
+        });
+      }
+    );
+    await settle(1100);
+    expect(clicks).toBe(1);
+    expect(live.sent.filter(message => message.type === 'compact' && message.destinationUnresolved === true)).toEqual([
+      expect.objectContaining({ token, refusal: 'account-changed' })
+    ]);
+    expect(live.sent.filter(message => message.type === 'ack')).toEqual([]);
+  });
+
+  it('does not click a Resume while ChatGPT already displays an account-change notice', async () => {
+    const token = 'fedcba9876543210fedcba9876543210';
+    let clicks = 0;
+    live = await harness(
+      'https://chatgpt.com/?clf=cmd-resume-already-changed',
+      {
+        redeem: () => ({ ok: true, command: { id: 'cmd-resume-already-changed', type: 'resume',
+          text: `[[CLF-RESUME:${token}]]\n\nthe carried handoff`, agent: null } }),
+        compact: message => message.destinationAttempt
+          ? { ok: true, data: { allowed: true } }
+          : message.destinationDispatch
+            ? { ok: true, data: { armed: true } }
+            : message.destinationUnresolved
+              ? { ok: true, data: { noted: true } }
+              : { ok: false, error: 'unexpected_compact_shape' },
+        ack: () => ({ ok: true })
+      },
+      document => {
+        const notice = document.createElement('div');
+        notice.setAttribute('role', 'alert');
+        notice.textContent = 'Your account changed. Send your message again';
+        document.querySelector('main')!.appendChild(notice);
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => { clicks++; });
+      }
+    );
+    await settle(500);
+    expect(clicks).toBe(0);
+    expect(live.sent.filter(message => message.type === 'compact' && message.destinationUnresolved === true)).toEqual([
+      expect.objectContaining({ token, refusal: 'account-changed' })
+    ]);
+    expect(live.sent.filter(message => message.type === 'ack')).toEqual([]);
+  });
+
+  it('prefers the exact accepted Resume message over a concurrent account notice', async () => {
+    const token = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const destination = '44444444-5555-4666-8777-888888888882';
+    const commandId = 'cmd-resume-accepted-notice';
+    const text = `[[CLF-RESUME:${token}]]\n\nthe carried handoff`;
+    let clicks = 0;
+    live = await harness(
+      `https://chatgpt.com/?clf=${commandId}`,
+      {
+        redeem: () => ({ ok: true, command: { id: commandId, type: 'resume', text, agent: null } }),
+        compact: message => message.destinationAttempt
+          ? { ok: true, data: { allowed: true } }
+          : message.destinationDispatch
+            ? { ok: true, data: { armed: true } }
+            : { ok: false, error: 'unexpected_compact_shape' },
+        ack: () => ({ ok: true, data: { ok: true } })
+      },
+      (document, dom) => {
+        document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+          clicks++;
+          dom.reconfigure({ url: `https://chatgpt.com/c/${destination}` });
+          userTurn(document, 'accepted-resume-with-notice', text, { sent: false });
+          const notice = document.createElement('div');
+          notice.setAttribute('role', 'alert');
+          notice.textContent = 'Your account changed. Send your message again';
+          document.querySelector('main')!.appendChild(notice);
+        });
+      }
+    );
+    await settle(600);
+    expect(clicks).toBe(1);
+    expect(live.sent.filter(message => message.type === 'ack')).toEqual([
+      expect.objectContaining({ id: commandId, status: 'sent', conversationId: destination })
+    ]);
+    expect(live.sent.filter(message => message.type === 'compact' && message.destinationUnresolved)).toEqual([]);
+  });
+
   it('does not click a worker bootstrap when the account notice is already on the page', async () => {
     let clicks = 0;
     live = await harness(
@@ -16203,7 +16313,8 @@ describe('the context meter and automatic compaction', () => {
     if (generating) {
       // ChatGPT is answering, so the chat is alive: refuse, and withdraw the unsent ticket.
       expect(startedCompactions(live)).toEqual([]);
-      expect(live.sent).toContainEqual(expect.objectContaining({ type: 'compact', cancel: true }));
+      expect(live.sent).toContainEqual(expect.objectContaining({ type: 'compact', token: 'tok-recovery-1', sourceLost: true }));
+      expect(live.sent).not.toContainEqual(expect.objectContaining({ type: 'compact', cancel: true }));
     } else {
       expect(startedCompactions(live)).toHaveLength(1);
       expect(live.sent).toContainEqual(expect.objectContaining({ type: 'compact', token: 'tok-recovery-1', sourceAttempt: true }));

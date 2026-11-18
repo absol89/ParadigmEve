@@ -3004,6 +3004,10 @@ describe('automatic compaction', () => {
     expect(lost.status).toBe(200);
     expect(lost.body.aborted).toBe(true);
     expect(continuationByToken(token)).toMatchObject({ state: 'aborted', error: 'handoff_never_sent' });
+    expect(continuationByToken(token)?.abortProvenance).toMatchObject({
+      origin: 'source_pre_send_failure', entryPoint: 'continuation.abortContinuationSourceBeforeSendNow',
+      requestedBy: 'app', phase: 'awaiting-summary', sourceSend: { state: 'attempted-unresolved' }
+    });
     expect(continuationForSession(filed.body.sessionId as string)).toBeNull();
     expect((await request('POST', '/compact', { body: { conversationId, token, sourceDispatch: true } })).status).toBe(409);
   });
@@ -3961,6 +3965,72 @@ describe('delivering a bootstrap', () => {
       body: { token, commandId: command.id, client: 'different-tab', destinationUnresolved: true }
     })).status).toBe(409);
   });
+
+  it('records an account-change notice only from the leased Resume document, without claiming Send failed', async () => {
+    await pair();
+    const { sessionId, token } = await compactedSession('99999999-8888-4777-8666-555555555558', 'the handoff under a provider warning');
+    const command = queueResume(sessionId, token)!;
+    await redeem(command.id, 'account-notice-tab');
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'account-notice-tab', destinationAttempt: true }
+    })).body.allowed).toBe(true);
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'account-notice-tab', destinationDispatch: true }
+    })).body.armed).toBe(true);
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'foreign-tab', destinationUnresolved: true, refusal: 'account-changed' }
+    })).status).toBe(409);
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'account-notice-tab', destinationUnresolved: true, refusal: 'account-changed' }
+    }))).toMatchObject({ status: 200, body: { noted: true } });
+    expect(getLog().some(row => row.message.includes('ChatGPT account-change notice observed') && row.message.includes(sessionId))).toBe(true);
+    expect(continuationByToken(token)).toMatchObject({ state: 'claimed',
+      destinationSend: { state: 'dispatched-unresolved', conversationId: null, messageId: null } });
+    expect((await getSession(sessionId))?.conversationId).toBe('99999999-8888-4777-8666-555555555558');
+    expect(opened).toHaveLength(1);
+  });
+
+  it('refuses an unattributed Cancel after an ambiguous destination Send, then records a genuine source-control cancellation', async () => {
+    await pair();
+    const from = '99999999-8888-4777-8666-555555555559';
+    const { sessionId, token } = await compactedSession(from, 'carry this handoff');
+    const command = queueResume(sessionId, token)!;
+    await redeem(command.id, 'ambiguous-destination');
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'ambiguous-destination', destinationAttempt: true }
+    })).body.allowed).toBe(true);
+    expect((await request('POST', '/compact', {
+      body: { token, commandId: command.id, client: 'ambiguous-destination', destinationDispatch: true }
+    })).body.armed).toBe(true);
+
+    // An old stale source-side call or internal failure must no longer masquerade as the
+    // person choosing Cancel after the browser has crossed its irreversible Send fence.
+    const unknown = await request('POST', '/compact', { body: { conversationId: from, cancel: true } });
+    expect(unknown.status).toBe(409);
+    expect(unknown.body.error).toBe('resume_send_ambiguous');
+    expect(continuationByToken(token)).toMatchObject({ state: 'claimed',
+      destinationSend: { state: 'dispatched-unresolved' }, abortProvenance: null });
+    expect(pendingCommands()).toHaveLength(1);
+    expect(opened).toHaveLength(1);
+
+    // An exact user-initiated Cancel remains possible, but its click origin and document
+    // are recorded durably so the next diagnostic will not report requestedBy=unknown.
+    const confirmed = await request('POST', '/compact', { body: {
+      conversationId: from, cancel: true, cancelAction: 'control', cancelTrusted: true,
+      cancelDocumentId: 'document-manual-cancel', cancelRequestId: 'manual-cancel-42'
+    } });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.cancelled).toBe(true);
+    expect(continuationByToken(token)).toMatchObject({ state: 'aborted',
+      error: 'cancelled', abortProvenance: { origin: 'companion_cancel_request',
+        requestedBy: 'human', trigger: 'control', entryPoint: 'bridge.cancelResumeNowLocked',
+        documentId: 'document-manual-cancel', requestId: 'manual-cancel-42',
+        phase: 'claimed', destinationSend: { state: 'dispatched-unresolved' } } });
+    expect((await getSession(sessionId))?.conversationId).toBe(from);
+    expect(pendingCommands()).toEqual([]);
+    expect(opened).toHaveLength(1);
+  });
+
 
   it('aborts a resume whose commit the session layer refused, so chat A is not left waiting on it', async () => {
     // 2026-09-01: the marked replacement message committed, the session layer refused the
@@ -6589,7 +6659,7 @@ ${SAMPLE_BRIEF}` }
     const stored = await captureFrom(HOME);
 
     expect(stored.body.stored).toBe(true);
-    expect(stored.body.placement).toMatchObject({ id: stored.body.commandId, model: null, reasoningEffort: null, active: false, type: 'resume' });
+    expect(stored.body.placement).toMatchObject({ id: stored.body.commandId, model: null, reasoningEffort: null, active: true, type: 'resume' });
     // The whole point: this app did not ask the operating system where its own chat should go.
     expect(opened).toEqual([]);
     expect(pendingCommands()).toEqual([
@@ -6817,7 +6887,7 @@ describe('targeted open', () => {
       });
       expect(capture.status).toBe(200);
       const placement = capture.body.placement;
-      expect(placement).toMatchObject({ id: capture.body.commandId, type: 'resume', token, active: false });
+      expect(placement).toMatchObject({ id: capture.body.commandId, type: 'resume', token, active: true });
       const authorize = () => request('POST', '/commands/placement-authorize', {
         body: { id: placement.id, token }
       });
@@ -6895,6 +6965,45 @@ describe('targeted open', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps Eva-style manual Resume ambiguous after command timeout and counts quiet upstream opening pickups without another Send', async () => {
+    vi.useFakeTimers();
+    try {
+      await pair();
+      const from = '44444444-5555-4666-8777-888888888887';
+      const { sessionId, token } = await compactedSession(from, 'the manually carried brief');
+      const command = queueResume(sessionId, token)!;
+      await redeem(command.id, 'manual-refused-tab');
+      expect((await request('POST', '/compact', {
+        body: { token, commandId: command.id, client: 'manual-refused-tab', destinationAttempt: true }
+      })).body.allowed).toBe(true);
+      expect((await request('POST', '/compact', {
+        body: { token, commandId: command.id, client: 'manual-refused-tab', destinationDispatch: true }
+      })).body.armed).toBe(true);
+      const originalOpens = opened.length;
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      expect(pendingCommands()).toEqual([]);
+      expect(continuationByToken(token)).toMatchObject({ state: 'claimed',
+        destinationSend: { state: 'dispatched-unresolved', conversationId: null, messageId: null } });
+      expect((await getSession(sessionId))?.conversationId).toBe(from);
+      // Upstream #2193 counted no pickups for this state. It now counts quiet observations
+      // without creating its unsafe second saved-summary chat after the ambiguous click.
+      await sweepStaleSwarm(Date.now());
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await vi.advanceTimersByTimeAsync(15 * 60_000);
+        await sweepStaleSwarm(Date.now());
+        expect(getLog().some(row => row.message.includes(`${token.slice(0, 8)} opening pickup ${attempt} of 3:`))).toBe(true);
+        expect(opened).toHaveLength(originalOpens);
+        expect(continuationByToken(token)?.destinationSend.state).toBe('dispatched-unresolved');
+      }
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await sweepStaleSwarm(Date.now());
+      expect(getLog().some(row => row.message.includes('remains unverified after 3 pickups; no duplicate chat or Send will be started'))).toBe(true);
+      expect(continuationForSession(sessionId)?.token).toBe(token);
+      expect(opened).toHaveLength(originalOpens);
+      expect((await getSession(sessionId))?.conversationId).toBe(from);
+    } finally { vi.useRealTimers(); }
   });
 });
 

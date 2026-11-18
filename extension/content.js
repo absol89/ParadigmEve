@@ -7356,7 +7356,7 @@
     cancel.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void cancelCompact();
+      void cancelCompact('control', event.isTrusted === true);
     });
 
     // The one word a blocked chat's composer owes the person typing into it. Block is set in
@@ -7882,7 +7882,7 @@
       event.stopPropagation();
       closeMenu();
       if (view.action.action === 'start') void startCompact();
-      else if (view.action.action === 'cancel') void cancelCompact();
+      else if (view.action.action === 'cancel') void cancelCompact('menu', event.isTrusted === true);
     });
     root.append(act);
 
@@ -8855,7 +8855,11 @@
     if (!current()) return;
     if (barrier) {
       // Nothing was sent, so a refused recovery ticket is withdrawn rather than left to expire.
-      if (noInterrupt) void ask({ type: 'compact', conversationId: forId, cancel: true }).catch(() => undefined);
+      // Internal Stop/settle failure is NOT a user Cancel. Retire only the exact ticket if
+      // its source checkpoint still proves no Send happened. Once anything is dispatched,
+      // never abort the handoff from this stale source-side failure.
+      if (noInterrupt) void ask({ type: 'compact', conversationId: forId,
+        token: String(filed.data.token || filed.data.job?.token || ''), sourceLost: true }).catch(() => undefined);
       else if (automatic) reportDeferredCompaction(forId, String(filed.data.token || filed.data.job?.token || ''), barrier);
       pressedAt = 0;
       nativeBusy = false;
@@ -9247,8 +9251,9 @@
       // draft across reloads, so retrying would repeatedly collide with it. Retire only that
       // provably persistent pre-Send ticket while leaving the draft untouched.
       if (retireTicket && !automaticTicket) {
-        job = null;
-        await ask({ type: 'compact', conversationId: forId, cancel: true }).catch(() => undefined);
+        const lost = await ask({ type: 'compact', conversationId: forId, token, sourceLost: true }).catch(() => null);
+        if (lost?.ok === true && lost.data?.aborted === true) job = null;
+        else localError = replyError(lost) || 'The unsent handoff was not safely retired; its ticket remains protected.';
       } else if (retireTicket) {
         // This is not the user-facing Cancel path. The bridge accepts sourceLost only while its
         // durable checkpoint still proves no Send happened (`not-attempted` or
@@ -10242,7 +10247,7 @@
     }
   }
 
-  async function cancelCompact() {
+  async function cancelCompact(cancelAction = 'unknown', cancelTrusted = false) {
     const forId = conversationId;
     const forEpoch = epoch;
     const current = () =>
@@ -10262,7 +10267,8 @@
     pressedAt = 0;
     nativeBusy = false;
     nativePhase = '';
-    const reply = await ask({ type: 'compact', conversationId: forId, cancel: true });
+    const reply = await ask({ type: 'compact', conversationId: forId, cancel: true,
+      cancelAction, cancelTrusted });
     if (!current()) return;
     if (reply && reply.ok === true && reply.data && reply.data.job) job = reply.data.job;
     else if (!reply || reply.ok !== true) localError = replyError(reply) || 'Could not cancel compaction.';
@@ -10947,7 +10953,7 @@
       const notice = accountNotices().find(error => !since || !since.has(error.node));
       if (!notice) return null;
       // The page is retired after a failed start, so keep the provider markup we matched for diagnosis.
-      try { console.warn('[ParadigmEve] Worker bootstrap stopped on a ChatGPT account notice:', String(notice.node?.outerHTML || '').slice(0, 600)); }
+      try { console.warn('[ParadigmEve] New-chat bootstrap observed a ChatGPT account notice:', String(notice.node?.outerHTML || '').slice(0, 600)); }
       catch { /* console is optional */ }
       return `ChatGPT showed "${String(notice.text).slice(0, 60)}" and no conversation id appeared. Reload ChatGPT in the Eve browser and check the signed-in account.`;
     };
@@ -11225,10 +11231,18 @@
     if (!stillOnTarget() || !exactBootstrapDraft()) return;
     // A fresh worker page already showing "Your account changed" would be refused; fail before
     // any click so nothing is sent and no unowned chat can start.
-    if (boot.type === 'worker' && !target) {
+    if ((boot.type === 'worker' || boot.type === 'resume') && !target) {
       const already = accountChangedRefusal(null);
       if (already) {
         await bootstrapDraft.clear();
+        if (boot.type === 'resume') {
+          // The irreversible destination fence is armed, but no native click happened on this
+          // document. Do not release/reoffer it on a provider notice: an earlier attempt may
+          // already have sent. Preserve the ticket and report the observed refusal instead.
+          await ask({ type: 'compact', token: resumeMarker[2], commandId: boot.id, client: RUN_ID,
+            destinationUnresolved: true, refusal: 'account-changed' });
+          return;
+        }
         return void (await fail(`Not sent: ${already}`));
       }
     }
@@ -11245,6 +11259,14 @@
       if (attempt && boot.type === 'worker') attempt.phase = 'dispatching';
       return true;
     };
+    // The worker path already recognises ChatGPT's account-change refusal. The same notice
+    // during a Resume must not be disguised as an ordinary timeout, nor must it authorize a
+    // second Send. This is observational: the account may not actually have changed.
+    const reportUnresolvedResume = async () => {
+      const refusal = accountChangedRefusal();
+      await ask({ type: 'compact', token: resumeMarker[2], commandId: boot.id, client: RUN_ID,
+        destinationUnresolved: true, ...(refusal ? { refusal: 'account-changed' } : {}) });
+    };
     const sendBootstrap = () => sendSubmittedText(() => !attempt?.cancelled && sendingBootstrap(), false, authorizeBootstrapSend,
                                                   matchesSubmittedBootstrap);
     // DOM.send can wait a long time for a React-rendered user row. The server's actual
@@ -11255,11 +11277,24 @@
       const found = bootstrapConversation();
       if (found) wakeStream(found);
     });
+    // A provider refusal can be displayed while native sendSubmittedText is still waiting
+    // for a user row that will never mount. Observe that refusal alongside the exact message
+    // receipt, rather than waiting out the DOM send's full acceptance timeout first.
+    const refusalReady = boot.type === 'resume'
+      ? waitPageView(() => bootstrapClickReached && !bootstrapConversation() && accountChangedRefusal(),
+        () => !attempt?.cancelled && sendingBootstrap(), 30_000)
+        .then(refusal => ({ refused: Boolean(refusal) }))
+      : null;
     const firstSend = await Promise.race([
       sendBootstrap().then(sent => ({ sent })),
-      streamReady.then(found => ({ sent: Boolean(found) }))
+      streamReady.then(found => ({ sent: Boolean(found) })),
+      ...(refusalReady ? [refusalReady] : [])
     ]);
     if (resumeMarker) resumeStreamWatchers.delete(resumeMarker[2]);
+    if (firstSend.refused) {
+      await reportUnresolvedResume();
+      return;
+    }
     let bootstrapSent = firstSend.sent;
     // send() waits for ChatGPT to enable Send, which on a fresh chat is the end of hydration; a
     // composer remounted during that wait ends it with no click at all. That is the 2026-10-01
@@ -11285,7 +11320,7 @@
         // reconciliation instead of turning a navigation-only observation into a sent receipt.
         if (bootstrapClickReached) {
           console.warn('[ParadigmEve] Compact & Resume Send remains unverified; the handoff is retained, not resent.');
-          void ask({ type: 'compact', token: resumeMarker[2], commandId: boot.id, client: RUN_ID, destinationUnresolved: true });
+          await reportUnresolvedResume();
         }
         return;
       }
@@ -11348,8 +11383,12 @@
       // get an id; say so now with what was seen instead of waiting out the loop and reporting a
       // send nobody can name. Failing (not resending) keeps the click from being replayed. Resume
       // keeps its own protected unresolved-destination path below.
-      const refusal = boot.type === 'worker' ? accountChangedRefusal() : null;
+      const refusal = accountChangedRefusal();
       if (refusal) {
+        if (boot.type === 'resume') {
+          await reportUnresolvedResume();
+          return;
+        }
         await bootstrapDraft.clear();
         return void (await fail(refusal));
       }
@@ -11358,7 +11397,11 @@
     // the app ends the slot or the continuation rather than waiting on a chat it cannot name.
     if (boot.type === 'resume') {
       console.warn('[ParadigmEve] Compact & Resume has no exact destination message or server stream evidence. The handoff stays protected; no second Send was attempted.');
-      await ask({ type: 'compact', token: resumeMarker[2], commandId: boot.id, client: RUN_ID, destinationUnresolved: true });
+      await reportUnresolvedResume();
+      // A nameless 'sent' ACK previously let the bridge abort this handoff as though its
+      // acceptance were known. Keep the same destination fenced for exact later evidence;
+      // never claim success or manufacture a new chat from an ambiguous send.
+      return;
     }
     await ask({ type: 'ack', id: boot.id, status: 'sent', agent, client: RUN_ID });
     } finally { bootstrapDraft.dispose(); }

@@ -151,6 +151,7 @@ export interface ContinuationDestinationCheckpoint extends ContinuationSendCheck
 
 export type ContinuationCancelOrigin =
   | 'stop_turn' | 'session_ui_cancel' | 'companion_cancel_request'
+  | 'source_pre_send_failure'
   | 'summary_validation_failed' | 'automatic_compaction_disabled'
   | 'source_message_superseded' | 'unknown';
 
@@ -159,6 +160,8 @@ export interface ContinuationAbortProvenance {
   origin: ContinuationCancelOrigin;
   entryPoint: string | null;
   requestedBy: 'human' | 'companion' | 'app' | 'unknown';
+  /** Which visible browser control was clicked, when the exact source document reported one. */
+  trigger?: 'control' | 'menu' | null;
   requestId: string | null;
   documentId: string | null;
   at: number;
@@ -169,7 +172,7 @@ export interface ContinuationAbortProvenance {
 }
 
 export type ContinuationAbortRequest = Partial<Pick<ContinuationAbortProvenance,
-  'origin' | 'entryPoint' | 'requestedBy' | 'requestId' | 'documentId'>>;
+  'origin' | 'entryPoint' | 'requestedBy' | 'trigger' | 'requestId' | 'documentId'>>;
 
 /**
  * True while the fence still proves no prompt was submitted, so the prompt may be handed to
@@ -498,14 +501,18 @@ const handoffAsked = (entry: Continuation): boolean =>
   entry.sourceSend.state === 'sent';
 
 /**
- * Whether a nonterminal continuation has outlived its wait. A manual one gets
- * CONTINUATION_TTL_MS from opening; an automatic one has no clock until it is asked for and
- * AUTOMATIC_HANDOVER_TTL_MS from then.
+ * Whether a nonterminal continuation has outlived its wait. A manual one normally gets
+ * CONTINUATION_TTL_MS from the last durable progress; an automatic one has no clock until
+ * it is asked for and AUTOMATIC_HANDOVER_TTL_MS from then. Once a manual destination has
+ * crossed the irreversible dispatch fence, a ten-minute timeout cannot prove Send failed:
+ * keep that ticket available for exact late proof or explicit cancellation for the longer
+ * bounded handover period (Eva 2026-11-14, upstream #2193).
  */
 const expired = (entry: Continuation, now = Date.now()): boolean =>
   entry.automatic
     ? entry.askedAt !== null && now - entry.askedAt >= AUTOMATIC_HANDOVER_TTL_MS
-    : now - entry.touchedAt >= CONTINUATION_TTL_MS;
+    : now - entry.touchedAt >= (entry.destinationSend.state === 'dispatched-unresolved'
+      ? AUTOMATIC_HANDOVER_TTL_MS : CONTINUATION_TTL_MS);
 
 const isOpen = (entry: Continuation): boolean =>
   entry.state !== 'committed' && entry.state !== 'aborted' && !expired(entry);
@@ -979,7 +986,12 @@ export async function abortContinuationSourceBeforeSendNow(token: string, reason
       return false;
     }
     if (entry.automatic) await refuseAutomaticCompactionNow(entry.sessionId, entry.from, entry.sourceTurnId);
-    await transitionNow(entry, (current) => ({ ...current, state: 'aborted', error: reason }));
+    await transitionNow(entry, (current) => ({ ...current, state: 'aborted', error: reason,
+      abortProvenance: abortProvenance(current, {
+        origin: 'source_pre_send_failure', entryPoint: 'continuation.abortContinuationSourceBeforeSendNow',
+        requestedBy: 'app'
+      })
+    }));
     cancelPrimeTransfer(entry.from);
     logWarn(`continuation ${entry.token.slice(0, 8)} durably abandoned before source Send — ${reason}`);
     noteAbandoned(entry, reason);
@@ -1639,6 +1651,7 @@ function abortProvenance(record: ContinuationRecord, request: ContinuationAbortR
     origin: request.origin ?? 'unknown',
     entryPoint: request.entryPoint ?? null,
     requestedBy: request.requestedBy ?? 'unknown',
+    trigger: request.trigger ?? null,
     requestId: request.requestId ?? null,
     documentId: request.documentId ?? null,
     at: Date.now(),
@@ -1727,7 +1740,8 @@ export async function restoreContinuations(snapshot: ContinuationSnapshot | null
       !validStates.has(raw.state) ||
       !Number.isFinite(raw.openedAt) ||
       ((raw.state === 'committed' || raw.state === 'aborted') && now - (Number.isFinite(raw.touchedAt) && raw.touchedAt! <= now ? raw.touchedAt! : raw.openedAt) >= CONTINUATION_TTL_MS * 2) ||
-      (raw.automatic !== true && now - (Number.isFinite(raw.touchedAt) && raw.touchedAt! <= now ? raw.touchedAt! : raw.openedAt) >= CONTINUATION_TTL_MS * 2)
+        (raw.automatic !== true && now - (Number.isFinite(raw.touchedAt) && raw.touchedAt! <= now ? raw.touchedAt! : raw.openedAt) >=
+          (raw.destinationSend?.state === 'dispatched-unresolved' ? AUTOMATIC_HANDOVER_TTL_MS : CONTINUATION_TTL_MS) * 2)
     ) {
       continue;
     }
