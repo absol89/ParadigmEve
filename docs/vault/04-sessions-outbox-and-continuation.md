@@ -339,6 +339,12 @@ source-side readiness/Stop failures instead use the token-bound `sourceLost` che
 can retire only a *provably unsent* source prompt and cannot cancel an already dispatched handoff.
 The bridge rechecks this under the destination command lock to handle cancellation races.
 
+For a **manual** handoff, Chrome may select the new tab beside its source when the active
+source, foreground window, native composer, and Voice protections all allow it; no OS-window
+focus is requested. If any proof is missing or the user is typing/using Voice, B opens
+inactive. Automatic compaction and worker-startup tabs remain background-only. Tab selection
+is presentation, not proof of the destination's Send or an authority to retry it.
+
 Manual Force Send is not a shortcut around these continuation checkpoints: it only re-offers an
 eligible, untouched original user outbox row and still follows the exact current chat lineage.
 

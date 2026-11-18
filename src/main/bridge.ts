@@ -6263,7 +6263,11 @@ function pendingBrowserPlacement(conversationId: string | null): {
   return {
     id: command.id, backend: worker ? spec.backend : null, model: worker ? spec.model : null,
     reasoningEffort: worker ? spec.reasoningEffort : null,
-    active: false, homeConversationId: placement.conversationId, project: commandProject(command),
+    // A deliberate manual Compact & Resume may select B, but Chrome independently checks
+    // the active source tab, draft/Voice and foreground ownership before changing selection.
+    // Automatic compaction/worker startup always stays in the background.
+    active: !worker && continuationByToken(spec.type === 'resume' ? spec.token : '')?.automatic === false,
+    homeConversationId: placement.conversationId, project: commandProject(command),
     type: worker ? 'worker' : 'resume',
     token: spec.type === 'resume' ? spec.token : null,
     ...(placement.background ? { background: true as const } : {})

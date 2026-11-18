@@ -5455,6 +5455,18 @@ async function placeSuccessorChat(raw, tabId) {
   if (!await authorizeOpening()) {
     return fail('Compact & Resume placement was cancelled or its durable authorization was unavailable');
   }
+  // Authorization crosses an asynchronous app boundary. The person could start typing,
+  // attach a file or start Voice after the initial check. Re-prove this exact source tab
+  // immediately before creating the selectable successor; uncertainty means inactive B.
+  if (create.active) {
+    try {
+      const latest = await chrome.tabs.get(home.id);
+      create.active = Boolean(latest && latest.windowId === home.windowId && !latest.pendingUrl &&
+        conversationFromUrl(latest.url) === sourceConversationId && latest.audible !== true &&
+        !(await desktopInputTargetProtected(latest, sourceConversationId)) &&
+        await foregroundTabAllowsSelection(latest));
+    } catch { create.active = false; }
+  }
   let created;
   try { created = await chrome.tabs.create(create); }
   catch (err) { return fail(`Chrome could not create the successor tab: ${err && err.message ? err.message : err}`); }

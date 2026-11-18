@@ -2345,6 +2345,47 @@ describe('worker settings authority', () => {
     expect(worker.tabsUpdate).toHaveBeenCalledWith(99, { autoDiscardable: false });
   });
 
+  it('rechecks source typing after durable placement authorization before selecting a manual successor', async () => {
+    let sourceChecks = 0;
+    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
+      const url = new URL(input);
+      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+      if (url.pathname === '/compact' && init.method === 'POST') return response(200, {
+        stored: true, commandId: 'cmd-late-typing', placement: {
+          id: 'cmd-late-typing', type: 'resume', token: 'handoff-late-typing',
+          active: true, homeConversationId: CHAT
+        }
+      });
+      if (url.pathname === '/commands/placement-authorize') return response(200, { authorized: true });
+      return response(404, {});
+    });
+    let worker!: WorkerHarness;
+    worker = loadWorker({ local: new FakeStorageArea(paired), session: new FakeStorageArea(), fetch,
+      tabsGet: async () => ({ id: 45, windowId: 9, index: 2,
+        url: `https://chatgpt.com/c/${CHAT}`, audible: false }) as never,
+      tabsSendMessage: async (_tabId, message) => message.type === 'clf-browser-repair-state'
+        ? { ok: true, protect: ++sourceChecks > 1, reason: sourceChecks > 1 ? 'human_typing' : undefined }
+        : { ok: true },
+      tabsCreate: async properties => {
+        const url = String(properties?.url || '');
+        setTimeout(() => {
+          void worker.registerTab(99, 'late-typing-successor', url).then(() =>
+            worker.send({ type: 'redeem', id: 'cmd-late-typing', client: 'late-typing-page' },
+              99, 'late-typing-successor', url)
+          );
+        }, 0);
+        return { id: 99 };
+      }
+    });
+    await worker.registerTab(45);
+    await worker.send({ type: 'bind', conversationId: CHAT }, 45);
+    await worker.send({ type: 'compact', conversationId: CHAT, token: 'handoff-late-typing', summary: 'the brief' }, 45);
+    expect(sourceChecks).toBeGreaterThanOrEqual(2);
+    expect(worker.tabsCreate).toHaveBeenCalledTimes(1);
+    expect(worker.tabsCreate.mock.calls[0]?.[0]).toMatchObject({ windowId: 9, active: false });
+    expect(worker.windowsUpdate).not.toHaveBeenCalled();
+  });
+
   it('reloads one exact marked successor when a live Companion never redeems but reports no safety veto', async () => {
     vi.useFakeTimers();
     try {

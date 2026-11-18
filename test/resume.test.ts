@@ -274,7 +274,7 @@ describe('the whole move, when it works', () => {
     const stored = await capture(continuation);
     expect(pendingCommands()).toHaveLength(1);
     // Handed to A's browser, not to the OS — and exactly one chat either way.
-    expect(stored.body.placement).toEqual({ id: pendingCommands()[0]!.id, backend: null, model: null, reasoningEffort: null, active: false, homeConversationId: CHAT_A, project: null, type: 'resume', token: continuation });
+    expect(stored.body.placement).toEqual({ id: pendingCommands()[0]!.id, backend: null, model: null, reasoningEffort: null, active: true, homeConversationId: CHAT_A, project: null, type: 'resume', token: continuation });
     expect(opened).toHaveLength(0);
   });
 });
