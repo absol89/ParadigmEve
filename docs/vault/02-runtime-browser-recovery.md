@@ -95,6 +95,9 @@ Model discovery excludes command-marked handover and worker tabs. The page also 
 while it has a command marker, active command attempt or command journal gate, so opening the model
 picker cannot replace the composer owned by that command. Background-window reconciliation leaves
 pinned tabs in the user's chosen window.
+The two native picker readers and their isolated-world reply accept colon-containing **group/version**
+identities (for example `gpt-6-pro:`); the selected execution **slug** still uses its stricter
+character allowlist. An unreadable selected slug never authorizes a model change or Send.
 
 If App Stop targets an exact turn still open locally after ChatGPT is idle and has no native Stop
 control, the Companion records that turn as user-stopped and closes it through the observation path.

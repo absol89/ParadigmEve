@@ -369,6 +369,13 @@ it('reads GPT-6 Instant and thinking lanes as one family, and names "5.6" in ful
   expect(props.selectedPowerSelection).toBe(lanes[1]);
   expect(await (win as any).CLF_DOM.selectModelSettings('gpt-6', 'high')).toBe(true);
   expect(props.selectedPowerSelection).toBe(lanes[2]);
+  // Shell picker group ids can contain colons. They must not be confused with
+  // execution slugs such as `gpt-6-thinking`, which retain the strict allowlist.
+  props.modelListConfig.options[0].id = 'gpt-6-pro:';
+  expect(await (win as any).CLF_DOM.inspectModelSettings()).toContainEqual({
+    id: 'gpt-6', label: 'GPT-6', efforts: ['none', 'medium', 'high'], aliases: ['gpt-6', 'gpt-6-thinking']
+  });
+  expect(await (win as any).CLF_DOM.selectModelSettings('gpt-6-pro:', 'pro')).toBe(false);
 });
 it('collapses equivalent intelligence and reasoning controls to one exact shell picker owner', async () => {
   page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" data-codex-intelligence-trigger data-selected-reasoning-effort="high">Select ChatGPT model</button><button type="button" data-composer-navigation-target="reasoning">Reasoning</button><button type="submit">Send</button></form>',
@@ -492,6 +499,24 @@ describe('an expanded account model menu', () => {
     // Readable extra entries are offered; unreadable ones are skipped, never guessed.
     expect(JSON.stringify(models)).not.toContain('research:preview');
     expect(JSON.stringify(models)).not.toContain('deliberate');
+  });
+
+  it('accepts a provider version group ending with colon without treating it as an executable model slug', async () => {
+    const f = fixture();
+    f.props.modelsData.versions[0]!.id = 'gpt-6-pro:';
+    f.props.modelsData.versions[0]!.displayTextForIntelligence = 'GPT-6 Pro';
+    for (const selection of f.selections[0]!) (selection.category as any).modelVersion = 'gpt-6-pro:';
+    expect(await read(f)).toEqual({ model: 'gpt-5-6-thinking', reasoningEffort: 'high' });
+    expect(await f.api.inspectModelSettings()).toContainEqual({
+      id: 'gpt-5-6-thinking', label: 'GPT-6 Pro', efforts: ['medium', 'high'], aliases: ['gpt-5-6-thinking']
+    });
+    expect(await f.api.selectModelSettings('gpt-5-6-thinking', 'high')).toBe(true);
+
+    // A colon is allowed for the GROUP identity only. A native execution slug containing
+    // that colon still fails the existing exact slug validator: never offer or send it.
+    f.state.currentSelection.modelSlug = 'gpt-6-pro:';
+    expect(await read(f)).toBeNull();
+    expect(await f.api.selectModelSettings('gpt-6-pro:', 'pro')).toBe(false);
   });
 
   it('refuses when the selected entry itself is unreadable', async () => {
