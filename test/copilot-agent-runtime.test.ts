@@ -59,6 +59,63 @@ describe('CopilotEve structured tool decisions', () => {
     } finally { revokeLocalAgentExecutionPrincipal(principal); }
   });
 
+  it('leads a new EVE-Al conversation with an executable read request, then stops demanding it after a real tool call', async () => {
+    const microsoftId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const prompts: string[] = [];
+    let rounds = 0;
+    const runtime = createCopilotAgentModelRuntime(undefined, {
+      conversationId: null, accountFingerprint: 'a'.repeat(64),
+      requiredFirstRead: '/paradigmeve-eveal/EVEAL.md',
+      async send(_model, messages) {
+        prompts.push(messages[0]!.content);
+        return {
+          conversationId: microsoftId,
+          text: ++rounds === 1
+            ? '{"kind":"tool_calls","calls":[{"name":"read","arguments":{"paths":["/paradigmeve-eveal/EVEAL.md"]}}]}'
+            : '{"kind":"final","content":"I received the actual Eve read result."}'
+        };
+      },
+      commit: async () => undefined, stage: async () => undefined,
+      unstage: async () => undefined
+    });
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'custom', runId: 'chat:eveal', agentId: 'turn:eveal' });
+    const invoked = vi.fn(async () => ({ content: 'VERIFIED_EVEAL_READ', isError: false }));
+    try {
+      const result = await runLocalAgent({ backend: 'custom', principal, model: 'copilot',
+        endpoint: 'http://127.0.0.1:8000', system: '', task: 'Hjälp mig att komma igång med %eveal',
+        runtime, tools: [{ name: 'read', description: 'Read approved files', inputSchema: { type: 'object' }, invoke: invoked }] });
+      expect(result.toolCalls).toBe(1);
+      expect(invoked).toHaveBeenCalledWith({ paths: ['/paradigmeve-eveal/EVEAL.md'] }, principal);
+      expect(prompts).toHaveLength(2);
+      expect(prompts[0]).toMatch(/^# ACTION REQUIRED BEFORE ANSWERING THE USER/);
+      expect(prompts[0]).toContain('"kind":"tool_calls"');
+      expect(prompts[0]).toContain('Hjälp mig att komma igång med %eveal');
+      expect(prompts[1]).toMatch(/^EVE VERIFIED TOOL RESULT/);
+      expect(prompts[1]).toContain('VERIFIED_EVEAL_READ');
+      expect(prompts[1]).not.toContain('ACTION REQUIRED BEFORE ANSWERING THE USER');
+    } finally { revokeLocalAgentExecutionPrincipal(principal); }
+  });
+
+  it('does not manufacture an EVE-Al read when Microsoft answers with prose instead of a tool request', async () => {
+    let prompt = '';
+    const runtime = createCopilotAgentModelRuntime(undefined, {
+      conversationId: null, accountFingerprint: 'a'.repeat(64),
+      requiredFirstRead: '/paradigmeve-eveal/EVEAL.md',
+      async send(_model, messages) {
+        prompt = messages[0]!.content;
+        return { conversationId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          text: 'I cannot access the Eve tools from this chat.' };
+      },
+      commit: async () => undefined, stage: async () => undefined,
+      unstage: async () => undefined
+    });
+    const result = await runtime.complete({ model: 'copilot',
+      messages: [{ role: 'user', content: 'Hjälp mig att komma igång med %eveal' }],
+      tools: [{ name: 'read', description: 'Read', inputSchema: { type: 'object' } }] } as never);
+    expect(prompt).toContain('ACTION REQUIRED BEFORE ANSWERING THE USER');
+    expect(result).toEqual({ type: 'final', content: 'I cannot access the Eve tools from this chat.' });
+  });
+
   it('sends the exact new USER content on a bound Copilot thread without the repeated opening or schemas', async () => {
     const microsoftId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     const sent: Array<{ id: string | null; text: string }> = [];

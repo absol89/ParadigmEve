@@ -384,6 +384,9 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           runtime: createCopilotAgentModelRuntime(undefined, {
             conversationId: upstreamId,
             accountFingerprint,
+            ...(opening.includes('# EVE-Al suite') && !turns.some(turn => turn.role === 'assistant') &&
+              tools.some(tool => tool.name === 'read')
+              ? { requiredFirstRead: '/paradigmeve-eveal/EVEAL.md' as const } : {}),
             send: copilotChatWithIdentity,
             commit: (requested, returned) =>
               bindCopilotConversation(sessionId, eveConversationId, accountFingerprint, requested, returned),

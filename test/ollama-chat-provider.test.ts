@@ -1172,9 +1172,11 @@ it('starts %eveal through Copilot only after the real Eve EVEAL.md read succeeds
   expect(events.find(event => event.kind === 'turn_end')).toMatchObject({ outcome: 'completed' });
   const prompts = copilotRequests.filter(request => request.url.endsWith('/v1/chat/completions'))
     .map(request => JSON.stringify(request.body));
+  expect(prompts[0]).toContain('ACTION REQUIRED BEFORE ANSWERING THE USER');
   expect(prompts[0]).toContain('# This EVE-Al run output');
   expect(prompts[0]).toContain('/eveal-run');
   expect(prompts[1]).toContain('EVE VERIFIED TOOL RESULT');
+  expect(prompts[1]).not.toContain('ACTION REQUIRED BEFORE ANSWERING THE USER');
 });
 
 const copilotSends = () => copilotRequests.filter(row => row.url.endsWith('/v1/chat/completions'));
