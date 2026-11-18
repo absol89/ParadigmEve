@@ -80,6 +80,54 @@ The 2026-10-16 source includes regression tests for same-session blocker filteri
 exact GPT-6 model-family comparison (`test/session-input.test.ts`). A local acceptance result
 for one forced message does not prove every privacy/duplicate edge has been exercised.
 
+## Copilot EVE-Al does not read, or an upstream tool round fails
+
+First identify the **exact Eve session, input/turn and bound Microsoft conversation**, its
+selected Copilot model and its signed gateway account. Inspect the recorded session's
+`tool_call`, `chat_error` and `turn_end` events and their actual `contentRecipient` and tool
+status. Read-only sources are the session archive, redacted `app.log`, and in a debug build
+the `COPILOT DEBUG` boundary metadata (`agent_prompt_prepared`, `gateway_response`,
+`gateway_refusal`, `conversation_bound`). A gateway diagnostic ID or status can help join
+events, but a log line or an upstream Copilot response alone does not prove a Core tool ran.
+
+1. **No guide read:** Check that the opening activated `# EVE-Al suite`, that the offered Core
+   catalog includes `read`, and that the first Copilot request contains the EVE-Al guide-read
+   directive. If Copilot instead replies in prose or a `final` envelope, no `read` was invoked;
+   the first-turn gate reports *did not successfully read EVEAL.md* and fails the turn.
+   `COPILOT_TOOL_PROTOCOL_REJECTED` means a malformed/unoffered/oversized JSON tool request
+   was rejected before execution. A JSON request printed in Microsoft's page is only a
+   proposal. The required receipt is a successful Eve `read` for
+   `/paradigmeve-eveal/EVEAL.md` (or its supported line range), in the local tool events.
+2. **Read succeeded, later gateway refusal:** Correlate the successful local `read` event with
+   the next `EVE VERIFIED TOOL RESULT` round and the gateway's following HTTP status. The read
+   gate was met, but neither suite completion nor later tool execution follows from it.
+   Inspect the redacted gateway error category and diagnostic ID if present. A `502` or other
+   5xx is an **uncertain upstream outcome**, not proof of quota exhaustion, an account switch,
+   or that Microsoft never received the turn. Even if a message says quota or rate limit,
+   record that as the returned refusal until the route's actual limit is independently proven.
+   A signed 429 belongs to the client's before-upstream refusal set, alongside
+   400/401/409/422; it does not authorize an automatic replay.
+3. **Account or gateway gate failed:** Compare the signed read-only `/health` fields
+   (`authenticated`, `auth_state`, `gateway_build`, account fingerprint/aliases, account type,
+   tenant, license/scenario and advertised models) with the existing session binding.
+   `COPILOT_ACCOUNT_OR_SESSION_CHANGED`, `COPILOT_UPSTREAM_ID_*` and
+   `COPILOT_UPSTREAM_UNCERTAIN` are identity/dispatch fences; preserve the existing owner.
+   Same-account fingerprint aliases require the authenticated gateway's proof. Never use a
+   personal/free account in place of the bound organization account or move a Microsoft UUID
+   to a different Eve conversation to bypass a refusal.
+
+For offline Windows sign-in triage, `scripts/copilot-token-doctor.ps1` reads the gateway's
+private cache and outputs bounded metadata without token values, network calls or renewal;
+it cannot prove Microsoft accepts chat. A debug gateway may already have bounded
+`gateway-debug.jsonl` metadata under its private session diagnostics directory, but the
+one-shot `copilot-request-capture.ps1 -Arm` changes future capture behavior and is **not**
+a read-only diagnostic. Do not print raw `token.json`, cookies, full prompt captures or
+credentials into reports. Do not navigate the active ChatGPT tab, open Edge to test sign-in,
+send provider probes, clear the ledger, retry an uncertain upstream send or silently switch
+provider/account while investigating. See `copilot-agent-runtime.ts`, `copilot-client.ts`,
+`copilot-conversations.ts`, `session/ollama-chat.ts` and tests
+`copilot-agent-runtime.test.ts`, `copilot-client.test.ts`, `ollama-chat-provider.test.ts`.
+
 ## Worker appears dead
 
 Check broker state before opening/replacing anything:

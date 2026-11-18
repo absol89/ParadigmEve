@@ -2,11 +2,14 @@
 
 Back to [vault index](README.md).
 
-ParadigmEve ships a complete English source UI plus complete **Svenska** (`sv-SE`) and
-**Español (Latinoamérica)** (`es-419`) catalogs. It also offers reviewed partial catalogs for
-**Deutsch**, **Français**, **Português (Brasil)**, **日本語**, **한국어**, **简体中文**, **繁體中文**,
-**Русский**, **Türkçe** and **Tiếng Việt**. Partial catalogs translate matching shared UI strings
-and fall back to English for Eve-specific copy. This page explains who owns each piece of text, how
+ParadigmEve offers an English source UI and twelve shipped locale catalogs: **Svenska** (`sv-SE`),
+**Español (Latinoamérica)** (`es-419`), **Deutsch** (`de`), **Français** (`fr`),
+**Português (Brasil)** (`pt-BR`), **日本語** (`ja`), **한국어** (`ko`), **简体中文** (`zh-CN`),
+**繁體中文** (`zh-TW`), **Русский** (`ru`), **Türkçe** (`tr`) and **Tiếng Việt** (`vi`).
+All twelve catalogs currently have the same **2,139 English source keys** with no empty entries
+(source-file check, 18 November 2026). Key parity does not prove every translation has passed
+human-language review; reviewed Swedish/Spanish remain the primary guide languages, and the ten
+other locales may still have untranslated or English-identical wording. This page explains who owns each piece of text, how
 a string reaches the screen, how the agent's own name is applied, how the browser setup guide is
 localized, and how localized spellings of the built-in `%`/`#` names reach the same context as
 the English ones.
@@ -16,7 +19,7 @@ the English ones.
 | Fact | Authority | Projections |
 | --- | --- | --- |
 | App language | The user's choice in **Settings → Setup** or **Settings → Appearance → Language**, stored as `cos.ui.language` in the renderer | `document.documentElement.lang`, both language selectors and flags, every bound label |
-| Text of a language | `src/renderer/locales/*.json`, **keyed by the exact English source string**. Swedish/Spanish are complete; the other shipped catalogs are intentionally partial. | The renderer, the setup guide's embedded tables where supported, tests |
+| Text of a language | `src/renderer/locales/*.json`, **keyed by the exact English source string**. All twelve files have source-key parity; actual language review and guide/splash coverage are separate. | The renderer, the setup guide's embedded tables where supported, tests |
 | The agent's name | `config.mcp.connectorName` (default `Eve`) | Every catalog string through `setAgentName()` |
 | What a starter is called | The stored Thread title (`how`, `expenses`, `organize`, `plans`) | Localized aliases and display names from `src/shared/reference-aliases.ts` |
 
@@ -34,17 +37,15 @@ Every shipped language also has explicit translations for the top workspace dest
 sidebar, zoom, actual size, desktop avatar, static chat archive and the changing Eve Browser
 recovery action. Keyboard shortcuts stay literal. The live-DOM regression in
 `test/renderer-i18n.test.ts` cycles all twelve non-English locales and returns to English,
-checking labels and stable controls without requiring the rest of each partial catalog to
-be complete.
+checking labels and stable controls. The tests do not certify native-speaker translation quality.
 
 ## Adding or changing text
 
 1. Write the English once, at the call site or in `index.html`.
-2. Add the same key to **both complete catalogs**, `sv-SE.json` and `es-419.json`. Keep the
-   placeholder set identical; `test/renderer-i18n.test.ts` fails on a missing static label, a
-   Spanish key that Swedish does not have, an empty translation, or a placeholder mismatch.
-   Partial catalogs may omit the new key and fall back to English; when they do contain a key,
-   tests require a non-empty translation with the exact placeholder set.
+2. Add the same key to **all twelve shipped locale files**. Keep the placeholder set identical;
+   `test/renderer-i18n.test.ts` strictly checks the Swedish/Spanish core catalog contract and
+   the tested shared controls in every additional locale. Missing runtime keys still fall back
+   to English, but that fallback should not become an excuse to regress today's source-key parity.
 3. Prefer one string with a placeholder over concatenation. Plural and singular are separate keys.
    `npm run audit:locales` reports missing keys and English-identical translations in each
    language as warnings and checks literal guided-setup status text emitted by the main
@@ -170,7 +171,7 @@ generated CSS or the filter silently stops working.
    English, which is the usual cause of one untranslated line.
 2. If the string has a name or count baked in by the main process, look for a `{0}` template instead
    of the literal text.
-3. Check that `es-419.json` has exactly the keys of `sv-SE.json` and the same placeholders.
-   For a partial catalog, every present key must exist in the complete source-key set and keep
-   the same placeholders.
+3. Check that all twelve locale files retain the source-key set and equivalent placeholders.
+   An English-identical translation may be legitimate terminology or text awaiting review;
+   neither the key count nor the fallback alone proves localization quality.
 4. Restart the app: the main process bundles the catalogs at build time.

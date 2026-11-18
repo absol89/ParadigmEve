@@ -211,6 +211,20 @@ items (`renderItemMessage`) into the same model shape so all downstream identity
   assistant section belongs below the current user question before accepting it as this turn's final;
 - rendered HTML is joined by the exact `data-chatgpt-selection-message-id` holder, never by text.
 
+ChatGPT can also remount or virtualize the *current* assistant section as it finishes, leaving
+`content.js` with a running local generation but no bound live DOM row. A settled Fiber terminal
+(`endMessageId`) may close that generation only when ChatGPT's request ID maps exactly one settled
+turn to the durable local turn, its conversation does not conflict, every recorded tool call has
+been answered, and no enabled provider approval card is still present. Without a live row, an
+approval card cannot be assigned to a specific section, so the guard checks the whole page.
+Missing or competing request owners, unanswered calls, an approval card, adjacent prose and
+reused page turn IDs cannot close the generation. The terminal message is marked settled only
+when closure actually proceeds, allowing a later scan with sufficient evidence to succeed.
+`finishGeneration` then emits the exact `turn_end` and prompts a new command-readiness check;
+an explicit user Stop still produces `stopped` rather than being overwritten by a Fiber final. See
+`extension/content.js` (`settledTurnOwner`, `refreshFiber`, `finishGeneration`) and the remount,
+approval and ambiguous-owner cases in `test/content-script.test.ts` (2c0bbc61).
+
 Render items carry no creation time. A reply backfilled from an older exchange is therefore timed when
 it is recorded, not when ChatGPT wrote it.
 
@@ -510,6 +524,21 @@ bounded nonce-scoped operation (120 seconds, at most 20 accepted models); failed
 the last successful catalog visibly distinguishable from a fresh observation. Cached metadata
 is useful selection UI, not fresh send authorization. Model and reasoning selection must both
 be confirmed after relevant native changes; navigation invalidates that confirmation.
+`chatgpt-dom.js::selectModelSettings` honors a proven native-default surface without opening a
+picker. With a model picker, an existing route-bound provider read of the exact requested model
+and effort also leaves it untouched. Otherwise the Companion selects an available
+account-observed model/effort pair, verifies the in-picker choice, proves the menu closed, then
+rereads its selected version, execution model, family and effort. An
+independently stamped native reasoning control for the same route must also agree for the
+`none`, `low`, `medium` and `high` lanes; an unrelated trigger supplies no proof. A picker that
+will not close fails as `picker_close_failed`; a changed post-close selection fails as
+`selection_changed_after_close`. If the first Enter changes the native selection but fails to
+open the picker, `picker_selection_changed` stops the attempt without an extra Enter or click.
+None of these failures is a successful selection or permission to Send. Colon-containing native
+group/version IDs can be read, but a colon in an executable model slug remains invalid. These
+contracts are covered by `test/model-picker-state.test.ts` and
+`test/plus-model-discovery.test.ts` (8ed83987, f6d0589f); DOM test fixtures do not prove
+all live account entitlements, a future picker shape or any privately installed build.
 Opening Eve's model menu refreshes a catalog last observed over 24 hours ago without opening
 a browser at startup. A stale catalog remains readable through refresh failures, which surface
 the error and the full last-observed date rather than silently replacing the user's choice;

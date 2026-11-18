@@ -2,7 +2,7 @@
 
 Back to [vault index](README.md).
 
-This page contains historical **2.4.1 source and acceptance evidence** and a current feature checklist. The current development source is **2.4.7** on `release/2.4.7`, branched from the cumulative 2.4.6 line for the next local dogfood candidate. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. It records verified source, local build evidence and the checks still needed before calling a feature installed or a downloadable release ready. A Git tag, a local installer, a published artifact and a live acceptance run are different evidence levels.
+This page distinguishes historical **2.4.1/2.4.6 source and acceptance evidence** from the current **2.4.7 development** line on `release/2.4.7`. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. A Git commit, passing source tests, a local installer, installed bytes and an actual provider/browser acceptance are different evidence levels; do not substitute one for another.
 
 Current 2.4.6 Guided setup evidence is split deliberately by level. The release line passed full
 `verify:ci`, packaging checks, the real Windows `Load unpacked` picker (`1152` via focus → `Ctrl+A` → type,
@@ -43,6 +43,24 @@ or organizational-account acceptance cases. C27 rollback copies remain available
 The C28 gateway bundle was built from uncommitted external gateway source; the
 Eve source checkpoint alone cannot make the installer reproducible.
 
+## 18 November 2026: 2.4.7 source versus installed acceptance
+
+The **source/manual** on `release/2.4.7` includes these local commits, not yet proven by a new installed build:
+
+| Commit | Current source behavior | Proof boundary |
+| --- | --- | --- |
+| `551526fe` and `3f7d9f9a` | A manual Compact & Resume preserves an ambiguous destination Send instead of replaying or auto-opening a competing chat. Trusted Cancel records its surface and document/request provenance; manual chat B is selected only when the source's state remains safe after authorization. | Source/tests; manual tab selection is not destination acceptance. |
+| `2d60a860` | A new Copilot EVE-Al turn leads with a concrete `read(EVEAL.md)` instruction, without synthesizing a call or receipt. | Source/tests; a model may still decline tool syntax or encounter quota. |
+| `2c0bbc61` | A completed Fiber response can close its exact generation after a live ChatGPT row remount only when terminal request IDs, calls and approval state prove ownership; Stop remains authoritative. | Source/tests, not blanket permission to end a quiet turn. |
+| `f6d0589f` and `8ed83987` | Native picker group IDs can include `:` while execution slugs remain strict; selection success requires a closed menu and a second exact model/effort read, avoiding accidental repeat Enter. | Source/tests, not an assertion that an unreleased model is available. |
+| `ddac4584` | Recorded user messages retain the first observed ChatGPT conversation identity, and empty-composer Cancel targets only the delivery originally shown to the person. | Source/tests; a user-message echo is not a Send ACK. |
+
+**Private installed evidence:** The Windows x64 **C45** package was installed with a no-focus external controller. At the November 18 read-only check, the installed `app.asar` SHA-256 was `67190CF74E5FE901CAF5D3804A0BB6EECBEEE2F4D501962A2CE39895CAA38613`; the loopback `/recovery` endpoint reported `ready: true`, bridge 15. This proves the C45 installation/reconnect only, **not** the later November 18 commits, other platforms or public publication. The source may carry further local commits after this documentation snapshot.
+
+**Copilot live gates:** The person confirmed the same Microsoft conversation ID was preserved after reboot on the personal account. In the C45 acceptance trace, a Copilot Think turn invoked the real Eve Core `read` tool for `/paradigmeve-eveal/EVEAL.md` (59 lines) before an upstream HTTP 502 rejected the follow-up with the result; that particular full tool round did not complete. A later personal Think EVE-Al attempt recorded 15 tool calls (14 successful), multiple file reads and a created Eve Plan, but failed before the full evaluation finished. These are positive **tool invocation/Plan** observations, not a completed benchmark, proof of model superiority or an authorized retry of a rejected Send. The organizational account and different-account refusal are separate gates.
+
+The [runtime manual](02-runtime-browser-recovery.md), [session/continuation manual](04-sessions-outbox-and-continuation.md), [MCP/tool manual](03-mcp-connectors-and-tools.md) and [debugging playbooks](11-debugging-playbooks.md) describe the current implementation. Read the exact current commit and tests before assuming a private candidate contains any post-C45 source change.
+
 ## Historical 2.4.1 product state (not current 2.4.6 installation evidence)
 
 - Current tagged source: **`v2.4.1`** on public `main` and `release/2.4.1` (2026-10-17; the
@@ -64,9 +82,13 @@ Eve source checkpoint alone cannot make the installer reproducible.
 
 ## Languages and localization
 
-- The app ships in English, Svenska (`sv-SE`) and Español (Latinoamérica, `es-419`). English is the
-  source text in code; `sv-SE.json` and `es-419.json` are keyed by that exact English string. A missing
-  key shows English, and tests require the two catalogs to have the same keys and placeholders.
+- The app offers English plus twelve locales: Svenska (`sv-SE`), Español (Latinoamérica, `es-419`),
+  Deutsch (`de`), Français (`fr`), Português (Brasil) (`pt-BR`), 日本語 (`ja`), 한국어 (`ko`),
+  简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Русский (`ru`), Türkçe (`tr`) and Tiếng Việt (`vi`).
+  English is the source text in code. All twelve JSON catalogs had **2,139 matching source keys**
+  with no absent/empty values in the November 18 source audit, but this is structural coverage,
+  **not** a claim that every sentence has passed native-speaker review. Missing runtime keys still
+  fall back to English. The native setup guide and splash have their own narrower language support.
 - The language is chosen in Setup or Settings → Appearance and stored as `cos.ui.language`.
 - The installation's agent name (`config.mcp.connectorName`, default `Eve`) replaces `Eve` in catalog
   text, with the right possessive per language. `Eve Browser` and `Eve Plugins` never change.
@@ -279,8 +301,10 @@ for the mechanics.
 
 - A user who never chose a model chooses once before the first send (2.4.1); Eve must not
   invent a paid model identity, and a recommendation is never applied without the user's click. Provider-native
-  Free/Go surfaces expose only **ChatGPT Default** in Eve: the thinking-effort slider is hidden and
-  no Free-account Think mode is offered by the app.
+  Free/Go surfaces expose **ChatGPT Default** without a paid-model reasoning-effort slider. Where the
+  exact native composer offers **Think** through ChatGPT's Tools menu, an explicit native Think request
+  can be selected only after Eve observes and confirms the active Think control; otherwise selection
+  fails closed. This is not a paid-model picker choice or permission to change the model silently.
 - Connector request/discovery and recognized tool invocation are separate evidence. Durable onboarding
   requires both on every required non-optional surface; app self-tests, tunnel probes, and broker-owned
   local workers cannot satisfy the external ChatGPT first-tool proof.

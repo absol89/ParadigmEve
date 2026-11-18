@@ -222,6 +222,13 @@ in another conversation cannot occupy Eve's composer. New-chat openings with no 
 one shared composer slot. This does not cancel old messages, relax exact target checks, or replay
 uncertain sends; browser/tool custody still excludes competing deliveries within the same session.
 
+When the empty composer shows **Cancel delivery**, the renderer remembers the exact pending
+input id, selected session and selection generation that the control displayed. After refreshing
+session controls, it cancels only that same row if it is still pending and eligible; if the row
+was sent, replaced, or the selection changed, it leaves newer queued work untouched. An actual
+active turn takes precedence and uses **Stop turn**. This protects a user from cancelling a
+different message that appeared during the asynchronous controls refresh.
+
 ## Steering a running turn
 
 The outbox/session input policy can choose among:
@@ -313,7 +320,7 @@ the page can prove the armed draft disappeared while the replacement still has n
 `destinationLost` releases that claim so the same handoff can be offered to a fresh replacement chat.
 Once dispatch may have happened, ambiguity remains fenced instead of retyping the brief.
 
-**Unverified destination Send (upstream Chat On Steroids #2193, adapted for Eve):** A replacement
+**Unverified destination Send:** A replacement
 chat can display ChatGPT's "Your account changed. Send your message again" notice without a
 conversation ID or accepted user-message receipt. The exact leased page reports the observed
 account notice separately from the durable `destinationSend: dispatched-unresolved` checkpoint;
@@ -327,16 +334,18 @@ observations it records a visible diagnostic and leaves the original session att
 until the exact destination receipt commits A→B or the user explicitly chooses recovery. The
 manual pre-dispatch ten-minute timeout and other explicit cancellation boundaries are unchanged.
 
-**C44 follow-up, Eva's 2026-11-14 `companion_cancel_request`:** The browser's restricted
+**Browser Cancel and source loss:** The browser's restricted
 Compact checkpoint transport now forwards the single known `refusal: account-changed` value
 on an unresolved destination; arbitrary notice text is not forwarded. The two browser Cancel
 controls report their surface, whether the DOM click was trusted, and the exact registered
-Companion document plus a fresh diagnostic request id. These facts are saved in abort provenance;
-the route name by itself never proves a person clicked. A legacy, unattributed `cancel: true`
+Companion document plus a fresh diagnostic request id. The bridge records the control surface,
+document/request ids and derived `requestedBy` in durable abort provenance; the route name by
+itself never proves a person clicked. A legacy, unattributed `cancel: true`
 after `destinationDispatch` is rejected with `resume_send_ambiguous`, without retiring the
 ticket, while a browser-observed trusted Cancel click can deliberately withdraw it. Internal
 source-side readiness/Stop failures instead use the token-bound `sourceLost` checkpoint, which
-can retire only a *provably unsent* source prompt and cannot cancel an already dispatched handoff.
+can retire only a source prompt still at `not-attempted` or `attempted-unresolved`; it cannot
+cancel an already dispatched handoff or silently discard the user's draft.
 The bridge rechecks this under the destination command lock to handle cancellation races.
 
 For a **manual** handoff, Chrome may select the new tab beside its source when the active
@@ -610,6 +619,12 @@ chronological anchors across revisions. Metadata coalesces ordinary updates but 
 at ownership boundaries; it can rebuild history-derived fields without inventing an empty session
 when recovery lacks proof. Legacy files overlay lazily rather than triggering a whole-history rewrite.
 
+Each newly observed native user message records the ChatGPT `conversationId` of the page that
+first supplied its stable message identity. This includes messages later observed on a
+superseded A tab after A→B. Subsequent re-observation in another tab can enrich the canonical
+message but cannot move its original conversation provenance. Older records may lack this field;
+it identifies where a message was observed, not whether ChatGPT accepted an uncertain outbox Send.
+
 Native image-only user messages keep their exact message identity, empty authored text and
 bounded attachment metadata. They participate in the same turn/receipt chronology as text and
 render an attachment placeholder immediately. Native metadata grants no local file custody;
@@ -652,6 +667,11 @@ app-authored reopen after an earlier completed end. A same-request call that **s
 reported completed end can prove the page ended it falsely; recorder reopens that turn and
 retires the corresponding Goal attempt. A call started before the end, a new request or a
 manual Stop cannot be used as that proof. This reopen evidence is process-local.
+
+On a live page whose answer row was remounted away, Companion can close a generation only with
+unambiguous settled Fiber request identity, no conflicting conversation or unfinished tool call,
+and no pending provider approval card. A terminal message is marked settled only after a turn
+actually closes; explicit Stop still decides a stopped outcome.
 
 Large text has distinct inline/overflow/asset/read/render limits. Do not silently shorten
 authored history to fix the UI. Asset quotas and explicit overflow ceilings remain enforced;
@@ -751,9 +771,14 @@ handoff to the open compaction block, so the reopened run's own row does not sho
 Restart restoration must converge on that same committed projection. A persisted send attempt
 can outlive a transport command; expiration releases transport, not permission for another
 blind Send. Automatic tickets can wait indefinitely before the request was sent and retain a
-six-hour sent-request window; manual transport is shorter (ten minutes). Pickup budgets depend
-on phase: unsent 2m×5, writing 5m×3, opening 15m×3. These are bounded recovery of one obligation,
-not fresh compaction attempts. Re-observe the exact page before advancing its state.
+six-hour sent-request window; manual tickets normally have ten minutes from their last durable
+progress, extended to a bounded six-hour window when B's Send is `dispatched-unresolved`.
+An expired destination browser command then releases the attempt while retaining the original
+session in A. Opening pickups count quiet observations even without another command; they
+record a diagnostic after the three checks without opening another B or repeating Send.
+Pickup budgets depend on phase: unsent 2m×5, writing 5m×3, opening 15m×3. These are bounded
+recovery of one obligation, not fresh compaction attempts. Re-observe the exact page before
+advancing its state.
 The writing pickup is **not** permission to reload a source whose recorded answer turn is
 still open. An assistant brief that looks complete in the session recording does not replace
 ChatGPT's terminal answer proof; without it, retain the awaiting-summary fence and preserve

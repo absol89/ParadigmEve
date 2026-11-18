@@ -2,10 +2,10 @@
 
 Back to [vault index](README.md).
 
-This describes the **2.4.0 source** (`v2.4.0`). The
-file-format broker implementation predates the installed Windows self-test
-build, but a provider in its registry is a discoverable capability, not proof that the optional editor
-executable is installed, healthy, or included in a published installer.
+This chapter describes the **2.4.7 source** on `release/2.4.7`; source and tests do
+not by themselves establish which candidate is privately installed or publicly released. A
+file-format provider in the broker registry is a discoverable capability, not proof that the
+optional editor executable is installed, healthy, or included in a published installer.
 
 ## Connection topology
 
@@ -103,6 +103,50 @@ duration and Started/Done evidence contract.
 - blocked-chat / continuation fences.
 
 Tool names being visible is not itself execution authority.
+
+### Microsoft Copilot's text-to-tool round
+
+The optional CopilotEve loopback gateway returns **text**, not native MCP or function calls.
+`src/main/session/ollama-chat.ts` builds a narrower set from the live Eve Core catalog
+(`COPILOT_TOOL_NAMES`), issues an app-owned execution principal and runs
+`src/main/copilot-agent-runtime.ts` through `local-agent-runtime.ts`. On a fresh Microsoft
+conversation, the latest user request leads the opening prompt; the Eve briefing and actual
+available tool names, descriptions and argument schemas follow once. A bound follow-up sends
+only new user content or verified tool results, without repeating the opening catalog.
+
+To **request** a tool, Copilot must return one complete JSON object of kind `tool_calls`
+with 1–8 calls, each naming an offered tool and object arguments. `parseCopilotDecision`
+rejects malformed, unoffered, repeated-ID or oversized requests before any call executes;
+ordinary prose or a valid `final` envelope is an answer, not a tool invocation. Eve validates
+and executes accepted calls under the same current Core permissions, approved paths and
+session identity as its other local tools, records their outcomes, then sends an
+`EVE VERIFIED TOOL RESULT` back into the next Copilot decision round. An upstream JSON
+proposal, checklist or claim of success is **not** a local `tool_call` receipt. A saved Eve
+Plan likewise requires an actual accepted `update_plan` call. The loop has finite tool and
+turn budgets; receiving a tool result does not guarantee the model will continue correctly.
+
+For a new Copilot chat that activates `%eveal` and offers `read`, the `# EVE-Al suite`
+opening triggers the first-read rule added in `2d60a860`: before the large tool catalog,
+Copilot sees one explicit request for Eve's real `read` of
+`/paradigmeve-eveal/EVEAL.md`. This **guides** the model; it never manufactures a call or
+a read receipt. Once the model requests that read, the directive is omitted on the next
+tool round. `copilotReadEvealGuide` recognizes only a successful Eve read of that exact
+guide (including its supported line-range form). On an opening EVE-Al turn without this
+receipt, `ollama-chat.ts` fails the turn rather than reporting that the suite started, even
+if Copilot says it read or completed the guide. Passing the read gate proves neither task
+execution nor EVE-Al completion. Copilot receives the virtual suite and `/eveal-run`
+paths in opening context, not the computer's native suite directory.
+
+The durable Microsoft conversation UUID is bound to the exact Eve session and gateway-proven
+account fingerprint in `copilot-conversations.ts`, including verified aliases for the same
+account after an OAuth-tenant fingerprint change. First-send staging and returned-UUID
+commit precede tool execution; an ambiguous request stays fenced from replay. Gateway
+HTTP 400/401/409/422/429 refusals are classified as before-upstream by the client;
+transport failures, unverified chat responses and HTTP 5xx leave upstream delivery
+uncertain. A `502` alone does not establish quota exhaustion or permission to retry.
+The gateway does not silently switch Microsoft accounts or provider routes. See
+[Copilot and LAN twinning](24-copilot-and-lan-twinning.md) for account and gateway scope and
+[debugging playbooks](11-debugging-playbooks.md) for evidence-first diagnosis.
 
 ### Pins / Threads / Quilts API
 
