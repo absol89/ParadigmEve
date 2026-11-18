@@ -168,10 +168,17 @@ function fixture(splitPickerOwners = false, brokenVersion: string | null = null,
   };
   trigger.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !openFails) render();
-    if (event.key === 'Escape') doc.querySelector('[data-testid="composer-intelligence-picker-content"]')?.remove();
+  });
+  // Like ChatGPT's menu, Escape closes the picker wherever focus is inside it. Selection now
+  // requires a proven close (upstream #2142), so the fixture must not ignore an Escape sent
+  // to the open panel.
+  let stayOpen = false;
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !stayOpen) doc.querySelector('[data-testid="composer-intelligence-picker-content"]')?.remove();
   });
   win.eval(fiberSource); win.eval(domSource);
-  return { api: (win as any).CLF_DOM, state, props, selections, actions, freeze: () => { frozen = true; } };
+  return { api: (win as any).CLF_DOM, state, props, selections, actions, trigger, freeze: () => { frozen = true; },
+    keepOpen: () => { stayOpen = true; } };
 }
 it('reads localized nested models and future efforts from account state, excludes locked choices, and restores selection', async () => {
   const f = fixture();
@@ -234,6 +241,52 @@ it('confirms the exact model and effort and refuses visible upgrade-only entries
   expect(f.state.currentSelection).toMatchObject({ modelSlug: 'future-model', thinkingEffort: 'ultra' });
   expect(await f.api.selectModelSettings('gpt-6-pro', 'pro')).toBe(false);
   expect(f.state.currentSelection).toMatchObject({ modelSlug: 'future-model', thinkingEffort: 'ultra' });
+});
+// Upstream #2142, adapted: success needs a proven close and a matching post-close read.
+it('does not report a selection while the picker refuses to close', async () => {
+  const f = fixture();
+  f.keepOpen();
+  expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('picker_close_failed');
+});
+it('refuses success when the owned native reasoning control disagrees after the picker closes', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-composer-navigation-target', 'reasoning');
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  // ChatGPT keeps High in picker state, but its native control reverts to Medium on close.
+  page.window.document.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key === 'Escape') f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+  expect(f.state.currentSelection).toMatchObject({ thinkingEffort: 'extended' });
+});
+it('accepts the selection when the owned native reasoning control agrees after close', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-composer-navigation-target', 'reasoning');
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  page.window.document.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key === 'Escape') f.trigger.setAttribute('data-selected-reasoning-effort', 'high');
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+});
+// Upstream #2173, adapted: an Enter that changes effort without opening is never repeated.
+it('reports a selection changed by a failed opening Enter and never presses again', async () => {
+  const f = fixture(false, null, true);
+  let enters = 0;
+  f.trigger.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Enter') return;
+    enters++;
+    f.state.currentBucket = f.selections[0]![0]!.bucket;
+    f.state.currentSelection = f.selections[0]![0]!;
+  });
+  expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('picker_selection_changed');
+  expect(enters).toBe(1);
 });
 it.each(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-thinking'])('accepts strong current Sol proof without reopening the picker for %s', async requested => {
   const f = fixture(), trigger = page.window.document.querySelector('button')!;

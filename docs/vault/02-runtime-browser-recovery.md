@@ -98,6 +98,12 @@ pinned tabs in the user's chosen window.
 The two native picker readers and their isolated-world reply accept colon-containing **group/version**
 identities (for example `gpt-6-pro:`); the selected execution **slug** still uses its stricter
 character allowlist. An unreadable selected slug never authorizes a model change or Send.
+Selecting a model or effort succeeds only after the picker is proven closed and a fresh read of
+the closed picker still shows the same version, model and effort; when fiber.js has stamped a
+native reasoning control as this route's owner, that control must show the same effort too
+(adapted from upstream #2142). If the opening Enter changes the selection without mounting the
+menu, the attempt fails as `picker_selection_changed` and no second Enter or click is sent
+(adapted from upstream #2173).
 
 If App Stop targets an exact turn still open locally after ChatGPT is idle and has no native Stop
 control, the Companion records that turn as user-stopped and closes it through the observation path.

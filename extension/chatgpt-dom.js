@@ -2551,15 +2551,35 @@ var CLF_DOM = (() => {
     const state = predicate => wait(async () => { const value = await readPickerState(); return value && (!predicate || predicate(value)) ? value : null; });
     const readyTrigger = () => wait(async () => { await readPickerState(); return trigger(); }, 15000);
     const key = (node, value) => { if (!node || !stillCurrent()) return false; node.focus(); node.dispatchEvent(new KeyboardEvent('keydown', { key: value, code: value, bubbles: true, cancelable: true })); return true; };
+    const selectedOf = value => value?.choices.find(choice => choice.bucket === value.currentBucket) || null;
+    let openingRefusal = null;
     return {
       state,
+      /** 'changed' when opening moved the selection without mounting the picker (upstream #2173). */
+      openingRefusal: () => openingRefusal,
       async open() {
         if (!stillCurrent()) return null;
+        openingRefusal = null;
         motion = document.createElement('style');
         motion.textContent = '[role="menu"]:has(> [data-testid="composer-intelligence-picker-content"]),[role="dialog"]:has([data-testid="composer-intelligence-picker-content"]),[role="menu"]:has([data-model-picker-view]),[role="menu"][data-model-picker-view]{animation:none!important}';
         document.head.append(motion);
         if (!await readyTrigger() || !await prepareChatModelSurface(stillCurrent)) return null;
-        if (!openPicker()) { const button = await readyTrigger(); if (!key(button, 'Enter') || !await wait(openPicker)) return null; }
+        if (!openPicker()) {
+          const button = await readyTrigger();
+          const before = await readPickerState(), nativeBefore = button?.getAttribute('data-selected-reasoning-effort') ?? null;
+          if (!key(button, 'Enter') || !await wait(openPicker)) {
+            // A native Enter can change the effort without mounting the menu. Never press or
+            // click again to "retry" (that toggles the changed selection once more); report the
+            // drift so the caller does not describe a changed model as merely unreadable.
+            if (button && stillCurrent()) {
+              const after = await readPickerState();
+              const was = selectedOf(before), now = selectedOf(after);
+              if ((was && now && (before.version !== after.version || was.id !== now.id || was.effort !== now.effort)) ||
+                  nativeBefore !== (button.getAttribute('data-selected-reasoning-effort') ?? null)) openingRefusal = 'changed';
+            }
+            return null;
+          }
+        }
         return state();
       },
       async close() {
@@ -2741,17 +2761,45 @@ var CLF_DOM = (() => {
     current = visibleModelSelection();
     if (confirms(current)) return true;
     const pickerWasOpen = !!document.querySelector(PICKER);
+    // A separately reported native reasoning trigger is extra proof only when fiber.js has
+    // stamped it as this route's picker owner. Legacy pickers have no such control.
+    const nativeReasoningOwned = () => {
+      const trigger = modelPickerTrigger();
+      return trigger?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
+        trigger.getAttribute('data-clf-picker-route') === location.pathname;
+    };
+    // Upstream #2142: the in-picker read is not the final word. ChatGPT can keep High in its
+    // picker state while the native control reverts to Medium as the menu closes. Re-read the
+    // closed picker and require the same version, model and effort, plus agreement from an
+    // owned native reasoning control, before reporting success.
+    const confirmAfterClose = async (expected, version, nativeOwned) => {
+      if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+      const after = await readPickerState();
+      if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+      const now = after?.choices.find(choice => choice.bucket === after.currentBucket);
+      const native = nativeOwned ? modelPickerTrigger() : null;
+      const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
+        (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
+          native.getAttribute('data-clf-picker-route') === location.pathname &&
+          native.getAttribute('data-selected-reasoning-effort') === now.effort);
+      return (after?.version === version && now?.available === true && now.id === expected.id &&
+        now.familyId === expected.familyId && now.effort === expected.effort && nativeMatches) ||
+        noteModelSelectionFailure('selection_changed_after_close');
+    };
     const ui = modelPickerAccess(stillCurrent), original = await ui.open();
     if (!original) {
       await ui.close();
       if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+      if (ui.openingRefusal() === 'changed') return noteModelSelectionFailure('picker_selection_changed');
       if (pickerWasOpen) return noteModelSelectionFailure('picker_state_unavailable');
       const triggerCount = modelPickerTriggerCandidates().length;
       if (triggerCount === 0) return noteModelSelectionFailure('picker_trigger_missing');
       if (triggerCount > 1) return noteModelSelectionFailure('picker_trigger_ambiguous');
       return noteModelSelectionFailure('picker_open_failed');
     }
-    let selected = false;
+    // Observed before selection: provider transitions may drop the ownership marker meanwhile,
+    // but a control that owned the route must still corroborate the result after close.
+    let selected = false, closed = false, expectedChoice = null, expectedVersion = null, nativeOwned = nativeReasoningOwned();
     try {
       // Exact provider slug is preferred. Existing saved display slugs may resolve
       // only to an actually observed, available pair; never to an account default.
@@ -2765,13 +2813,17 @@ var CLF_DOM = (() => {
         const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
         selected = stillCurrent() && confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
         if (!selected) return noteModelSelectionFailure(stillCurrent() ? 'selection_unconfirmed' : 'target_changed');
-        return true;
+        expectedChoice = confirmed; expectedVersion = after.version;
+        nativeOwned = nativeOwned || nativeReasoningOwned();
+        break;
       }
-      return noteModelSelectionFailure('requested_choice_unavailable');
+      if (!selected) return noteModelSelectionFailure('requested_choice_unavailable');
     } finally {
       if (!selected && stillCurrent() && await ui.version(original.version)) await ui.bucket(original.currentBucket);
-      await ui.close();
+      closed = await ui.close();
     }
+    if (!closed) return noteModelSelectionFailure(stillCurrent() ? 'picker_close_failed' : 'target_changed');
+    return confirmAfterClose(expectedChoice, expectedVersion, nativeOwned);
   }
 
   /**
