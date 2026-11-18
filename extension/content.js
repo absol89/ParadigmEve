@@ -4564,19 +4564,41 @@
     for (const bounded of [knownFinals, settledFinals]) {
       while (bounded.size > 2000) bounded.delete(bounded.values().next().value);
     }
-    if (
-      generating &&
-      activeTurnIndex >= 0 &&
-      activeLocalTurnId === turnId &&
-      Boolean(answer.turns[activeTurnIndex]?.endMessageId) &&
-      !settledFinals.has(answer.turns[activeTurnIndex].endMessageId)
-    ) {
-      fiberTerminalMessageId = answer.turns[activeTurnIndex].endMessageId;
-      settledFinals.add(fiberTerminalMessageId);
-      const ended = recoveredTerminalOwner || generationTurn();
-      if (ended) {
+    // Adapted from upstream #2218. ChatGPT can remount or virtualize the live section so this
+    // generation has no bound page turn (`activeTurnIndex === -1`) although its final already
+    // arrived; `generating` then stayed open and held every later command. A settled Fiber turn
+    // is enough only when ChatGPT's own request ids prove exactly one owner for this generation,
+    // its conversation does not conflict, and none of its calls is still unanswered. Weaker
+    // evidence (adjacency, visible prose, a reused page id) still closes nothing.
+    const activeClosingTurn = activeTurnIndex >= 0 && activeLocalTurnId === turnId
+      ? answer.turns[activeTurnIndex] : null;
+    const settledClosingMatches = !activeClosingTurn && turnId
+      ? [...settledOwners.entries()]
+        .filter(([candidate, owner]) => owner === turnId && Boolean(candidate?.endMessageId) &&
+          candidate.conversationConflict !== true &&
+          !(candidate.calls || []).some(call => !call || call.answered !== true))
+        .map(([candidate]) => candidate)
+      : [];
+    // With no live row, the approval card cannot be scoped to this turn's section. Any enabled
+    // provider approval card on the page means the turn may still be waiting (upstream #1977).
+    const approvalCardShown = () => [...document.querySelectorAll('[data-codex-approval-surface="true"]')]
+      .some(card => card.isConnected && card.querySelector('button:not([disabled]), [role="button"]:not([aria-disabled="true"])'));
+    const settledClosingTurn = settledClosingMatches.length === 1 && !approvalCardShown() ? settledClosingMatches[0] : null;
+    const closingTurn = activeClosingTurn || settledClosingTurn;
+    if (generating && closingTurn?.endMessageId && !settledFinals.has(closingTurn.endMessageId)) {
+      const ended = activeClosingTurn
+        ? recoveredTerminalOwner || generationTurn()
+        : CLF_DOM.turns().find(section => fiberTurnFor(section) === closingTurn) || null;
+      // Consume the terminal id only once something is actually closed. Marking it settled
+      // first left a generation with no resolvable row open forever, since the same final
+      // could never be read again.
+      if (ended || settledClosingTurn) {
+        fiberTerminalMessageId = closingTurn.endMessageId;
+        settledFinals.add(fiberTerminalMessageId);
+        // An explicit user Stop still wins inside endOutcome.
         const local = endOutcome(ended);
         finishGeneration(ended, local.outcome === 'unknown' ? { outcome: 'completed' } : local, false);
+        notifyCommandReadiness();
       }
     }
     if (callsReported.size > 4000) callsReported.clear();

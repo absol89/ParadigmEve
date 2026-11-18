@@ -765,6 +765,101 @@ describe('desktop input delivery and helper ownership', () => {
   const text = 'Inspect the exact requested task';
   const claimed = (extra: Record<string, unknown> = {}) => ({ id: inputId, owner: 'input-owner', text, model: null, reasoningEffort: null, purpose: 'user', images: [], ...extra });
 
+  // Upstream #2218, adapted: a live section remounted at completion leaves no bound row.
+  async function openRemountedToolTurn(requestId: string, domTurnId: string): Promise<{ oldSection: HTMLElement; activeTurnId: string }> {
+    live = await harness(`https://chatgpt.com/c/${chatA}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.fail ? { ok: true } : { input: claimed() } }),
+      page_note: () => ({ ok: true })
+    });
+    startGenerating(live.document);
+    live.hook.observe(); await settle();
+    const oldSection = assistantTurn(live.document, domTurnId, []);
+    live.hook.observe(); await settle();
+    const activeTurnId = emitted(live.sent, 'turn_start').at(-1)!.event.turnId as string;
+    live.reply.set('activity', () => ({
+      ok: true,
+      data: {
+        stream: [{ kind: 'tool_call', seq: 10, time: 1_700_000_001, turnId: activeTurnId, requestId, tool: 'read', outcome: 'ok' }],
+        entries: [],
+        pendingTools: 0
+      }
+    }));
+    await live.hook.pullActivity();
+    await bindFiberTurns([{
+      section: oldSection,
+      turn: {
+        turnId: domTurnId, conversationId: chatA, endMessageId: null,
+        calls: [{ messageId: 'call-1', tool: 'read', order: 0, answered: true, requestId }],
+        messages: [], activities: []
+      }
+    }]);
+    await live.hook.flush();
+    return { oldSection, activeTurnId };
+  }
+
+  const remountedTurn = (turnId: string, endMessageId: string, requestId: string, answered = true, callId = 'call-1') => ({
+    turnId, conversationId: chatA, endMessageId,
+    calls: [{ messageId: callId, tool: 'read', order: 0, answered, requestId }],
+    messages: [{ role: 'assistant', messageId: endMessageId, rawMessageId: endMessageId, rawText: 'Done after remount.' }],
+    activities: []
+  });
+
+  it('closes a remounted live turn from its unique request-id owner and releases the next input', async () => {
+    const requestId = 'req-remount-settled-close';
+    const { oldSection, activeTurnId } = await openRemountedToolTurn(requestId, 'turn-dom-1');
+    oldSection.remove();
+    stopGenerating(live!.document);
+    await bindFiberTurns([{ section: live!.document.createElement('section'),
+      turn: remountedTurn('fiber-turn-2', 'remounted-final-msg', requestId) }], true);
+    await live!.hook.flush();
+    await settle();
+
+    expect(emitted(live!.sent, 'turn_end').map(entry => entry.event)).toEqual([
+      expect.objectContaining({ turnId: activeTurnId, outcome: 'completed' })
+    ]);
+    live!.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      userTurn(live!.document, 'after-remount-user', text);
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+      live!.hook.observe();
+    });
+    expect(await live!.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA })).toEqual({ ok: true });
+  });
+
+  it('keeps a remounted turn open while a provider approval card is waiting', async () => {
+    const requestId = 'req-remount-approval-hold';
+    const { oldSection } = await openRemountedToolTurn(requestId, 'turn-dom-approval');
+    oldSection.remove();
+    stopGenerating(live!.document);
+    const card = live!.document.createElement('div');
+    card.setAttribute('data-codex-approval-surface', 'true');
+    card.append(live!.document.createElement('button'), live!.document.createElement('button'));
+    live!.document.body.append(card);
+    await bindFiberTurns([{ section: live!.document.createElement('section'),
+      turn: remountedTurn('fiber-turn-approval', 'remounted-approval-msg', requestId) }], true);
+    await live!.hook.flush();
+    await settle();
+    expect(emitted(live!.sent, 'turn_end')).toEqual([]);
+  });
+
+  it('keeps a remounted turn open when a call is unanswered or request ownership is ambiguous', async () => {
+    const requestId = 'req-remount-ambiguous';
+    const { oldSection } = await openRemountedToolTurn(requestId, 'turn-dom-ambig');
+    oldSection.remove();
+    stopGenerating(live!.document);
+    await bindFiberTurns([{ section: live!.document.createElement('section'),
+      turn: remountedTurn('fiber-unanswered', 'unanswered-msg', requestId, false) }], true);
+    await live!.hook.flush();
+    await settle();
+    expect(emitted(live!.sent, 'turn_end')).toEqual([]);
+    await bindFiberTurns([
+      { section: live!.document.createElement('section'), turn: remountedTurn('fiber-ambig-1', 'ambig-msg-1', requestId) },
+      { section: live!.document.createElement('section'), turn: remountedTurn('fiber-ambig-2', 'ambig-msg-2', requestId, true, 'call-2') }
+    ], true);
+    await live!.hook.flush();
+    await settle();
+    expect(emitted(live!.sent, 'turn_end')).toEqual([]);
+  });
+
   it('confirms a restart wake whose native user row appears after the ordinary receipt window', async () => {
     const restartText = '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]] resume the exact interrupted task';
     live = await harness(`https://chatgpt.com/c/${chatA}`, {
