@@ -321,6 +321,12 @@ export type SessionEvent =
       assets?: AssetRef[];
       /** First sequence assigned to this stable website message; revisions keep this anchor. */
       origin?: number;
+      /**
+       * ChatGPT conversation whose page first observed this message (upstream #2217). It scopes
+       * multi-chat and Compact & Resume timelines; it is provenance only, never proof of a Send.
+       * Older records omit it.
+       */
+      conversationId?: string;
     })
   | (BaseEvent & {
       kind: 'assistant_message';

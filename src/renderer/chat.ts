@@ -1035,11 +1035,16 @@ function paintGoalProgress(): void {
 const cancelledStarts = new Set<string>();
 let composerPreparation: { generation: number; selection: number; sessionId: string | null; draft: string } | null = null;
 const queuedFollowup = (entry: InputEntry): boolean => entry.mode === 'finish' || (entry.mode === 'after-turn' && !!entry.sessionId && entry.purpose !== 'decision');
-function pendingComposerInput(): InputEntry | undefined {
-  return [...startingInputs.values(), ...pendingComposerInputs].find(entry => (!queuedFollowup(entry) || entry.state === 'browser') && ['queued', 'browser'].includes(entry.state) &&
+function cancellablePendingInput(entry: InputEntry): boolean {
+  return (!queuedFollowup(entry) || entry.state === 'browser') && ['queued', 'browser'].includes(entry.state) &&
     (selectedId ? (entry.sessionId ?? entry.deliveredSessionId) === selectedId :
-      (pendingNewInput?.generation === selectionGeneration && pendingNewInput.id === entry.id) || (!entry.sessionId && !entry.deliveredSessionId && entry.purpose !== 'decision')));
+      (pendingNewInput?.generation === selectionGeneration && pendingNewInput.id === entry.id) || (!entry.sessionId && !entry.deliveredSessionId && entry.purpose !== 'decision'));
 }
+function pendingComposerInput(): InputEntry | undefined {
+  return [...startingInputs.values(), ...pendingComposerInputs].find(cancellablePendingInput);
+}
+/** The exact pending input the composer button last offered to cancel (upstream #2217). */
+let paintedPendingCancel: { id: string; target: string | null; selection: number } | null = null;
 let durationTimer: number | undefined;
 let lastTimedControlsReadAt = 0;
 let timedControlsRead: Promise<void> | null = null;
@@ -1076,6 +1081,7 @@ function paintDeliveryControls(): void {
   send.disabled = !!preparedPlan && (preparedPlan.sending || preparedPlan.stages.some(stage => !stage.trim()));
   send.dataset.action = stop ? 'stop' : 'send';
   ui(send, 'aria-label', () => stop ? (controlledStopPending ? t("Stop requested") : t("Stop turn")) : voice ? t("Send in the next pause of the Voice call") : t("Send message"));
+  paintedPendingCancel = stop && !working && pending ? { id: pending.id, target: selectedId, selection: selectionGeneration } : null;
   if (stop && !working && pending) ui(send, 'aria-label', () => t("Cancel delivery"));
   const planAction = selectedId ? t("Queue plan at Session finish") : t("Start full plan");
   if (preparedPlan && !stop) send.setAttribute('aria-label', planAction);
@@ -4166,6 +4172,10 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   if (!text) {
     const target = selectedId, selection = selectionGeneration;
     const sameSelection = () => selectedId === target && selectionGeneration === selection;
+    // The pending input the button showed Cancel for, captured before the refresh can change
+    // which input is first. Cancel never moves to a different input the person did not see.
+    const shownPendingId = paintedPendingCancel?.target === target && paintedPendingCancel.selection === selection
+      ? paintedPendingCancel.id : null;
     await refreshSessionControls();
     if (!sameSelection()) return;
     // An actual turn takes precedence over queued follow-ups. Stop never silently
@@ -4173,8 +4183,10 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
     if (target && controlledSessionId === target && controlledSelection === selection && controlledTurnId) {
       await stopCurrentTurn(); return;
     }
-    const pending = pendingComposerInput();
-    if (pending && ['queued', 'browser'].includes(pending.state)) {
+    const pending = shownPendingId
+      ? [...startingInputs.values(), ...pendingComposerInputs].find(entry => entry.id === shownPendingId)
+      : undefined;
+    if (pending && cancellablePendingInput(pending)) {
       const wasStarting = startingInputs.has(pending.id);
       if (wasStarting) cancelledStarts.add(pending.id);
       const cancelled = await run(api.cancelInput(pending.id));

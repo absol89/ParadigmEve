@@ -17,6 +17,18 @@ it('records an empty native image message and keeps its stable origin on replay'
   expect(users).toHaveLength(1);
   expect(users[0]!.seq).toBe(before!.seq);
 });
+it('stamps a recorded user message with its observing conversation and keeps it on replay', async () => {
+  // Upstream #2217, isolated half: provenance for multi-chat and Compact & Resume timelines.
+  const question = { kind: 'user_message' as const, messageId: 'scoped-user', time: 200, text: 'Scoped question' };
+  const opened = await recordChatObservations('scoped-conversation', [question]);
+  const [first] = await readEvents(opened.sessionId!, { kinds: ['user_message'] });
+  expect(first).toMatchObject({ messageId: 'scoped-user', conversationId: 'scoped-conversation' });
+  const replay = await recordChatObservations('scoped-conversation', [question]);
+  expect(replay.stored).toBe(0);
+  const users = await readEvents(opened.sessionId!, { kinds: ['user_message'] });
+  expect(users).toHaveLength(1);
+  expect(users[0]).toMatchObject({ seq: first!.seq, conversationId: 'scoped-conversation' });
+});
 beforeAll(async () => {
   directory = await makeTempDir('clf-final-identity-');
   initConfigPath(directory);

@@ -1367,6 +1367,53 @@ it.each(['composer', 'bubble'])('clears New Chat drafts and removes a delivery c
   expect(w.document.getElementById('inputQueue')!.textContent).not.toContain('Old attempt');
 });
 
+it('cancels only the pending delivery the button showed, never one that appears during its refresh', async () => {
+  // Upstream #2217, isolated half: the controls refresh between click and cancel can reorder
+  // the queue. Cancelling whichever input is now first would withdraw a message the person
+  // never saw offered for cancellation.
+  const app = await boot([], true);
+  const { w, live } = app;
+  const original = (w as any).api.getSessionControls;
+  // An idle chat: no turn for the empty-composer button to Stop.
+  const controls = async (id: string) => {
+    const reply = await original(id);
+    return { ...reply, data: { ...reply.data, activeTurnId: null } };
+  };
+  (w as any).api.getSessionControls = controls;
+  const input = w.document.getElementById('chatInput') as HTMLTextAreaElement;
+  input.value = 'Shown request';
+  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  live.inputs[0] = { ...live.inputs[0]!, state: 'browser' };
+  app.notifySession();
+  await app.append([]);
+  expect(w.document.getElementById('chatSend')!.getAttribute('aria-label')).toBe('Cancel delivery');
+  const shown = live.inputs[0]!;
+  const other = { ...shown, id: 'ffffffff-1111-4222-8333-444444444444', text: 'Unseen request', createdAt: shown.createdAt + 1 };
+  let reordered = false;
+  let reorderedDone: () => void = () => undefined;
+  const reorderLanded = new Promise<void>(resolve => { reorderedDone = resolve; });
+  (w as any).api.getSessionControls = async (id: string) => {
+    if (!reordered) {
+      reordered = true;
+      live.inputs = [other, { ...shown, state: 'sent' as const, messageId: 'shown-native' }];
+      // Let the queue refresh land while the click's controls read is still outstanding.
+      await app.append([]);
+      await vi.waitFor(() => expect(w.document.getElementById('inputQueue')!.textContent).toContain('Unseen request'), { timeout: 3000 });
+      reorderedDone();
+    }
+    return controls(id);
+  };
+  const cancel = vi.fn(async () => ({ ok: true, data: true }));
+  (w as any).api.cancelInput = cancel;
+  input.value = '';
+  w.document.getElementById('composer')!.dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await reorderLanded;
+  await settle();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(w.document.getElementById('inputQueue')!.textContent).toContain('Unseen request');
+});
+
 it.each([false, true])('dismisses retired delivery errors in selected-chat=%s without resending', async selected => {
   const app = await boot([], selected);
   const { w, live } = app;

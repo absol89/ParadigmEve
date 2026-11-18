@@ -2267,6 +2267,7 @@ async function supersededLineage(conversationId: string): Promise<string | null>
  */
 async function recordSupersededMessages(
   sessionId: string,
+  conversationId: string,
   observations: readonly ChatObservation[]
 ): Promise<number> {
   let stored = 0;
@@ -2288,6 +2289,7 @@ async function recordSupersededMessages(
           ...(item.pinsReferences?.length ? { pinsReferences: item.pinsReferences } : {}),
           ...(item.attachments?.length ? { attachments: item.attachments } : {}),
           ...(item.voice === true ? { voice: true as const } : {}),
+          ...(conversationId ? { conversationId } : {}),
           messageId: item.messageId
         },
         { preferTime: item.authoredTime === true }
@@ -2373,7 +2375,7 @@ async function recordChatObservationsNow(
   if (!conversations.has(conversationId)) {
     const lineage = await supersededLineage(conversationId);
     if (lineage) {
-      const stored = await recordSupersededMessages(lineage, observations);
+      const stored = await recordSupersededMessages(lineage, conversationId, observations);
       return { sessionId: lineage, stored, activity, goalCandidates: [] };
     }
   }
@@ -2443,6 +2445,7 @@ async function recordChatObservationsNow(
           ...(item.pinsReferences?.length ? { pinsReferences: item.pinsReferences } : {}),
           ...(item.attachments?.length ? { attachments: item.attachments } : {}),
           ...(item.voice === true ? { voice: true as const } : {}),
+          ...(conversationId ? { conversationId } : {}),
           messageId: item.messageId
         }, { preferTime: item.authoredTime === true, placement: placements.get(item.messageId) });
         if (!written.changed) continue;

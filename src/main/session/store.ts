@@ -1288,6 +1288,10 @@ export function upsertMessageEvent(
                   event.assets ?? (!previous.inputId && event.inputId && event.archivedAttachments?.length ? undefined : previous.assets),
                 ...(event.provider ?? previous.provider ? { provider: event.provider ?? previous.provider } : {}),
                 ...(event.voice ?? previous.voice ? { voice: true as const } : {}),
+                // The first observing conversation keeps provenance; a later tab re-reading the
+                // same message (a superseded chat, a second browser) cannot move it.
+                ...(previous.conversationId ?? event.conversationId
+                  ? { conversationId: previous.conversationId ?? event.conversationId } : {}),
                 ...(event.archivedAttachments ?? previous.archivedAttachments
                   ? { archivedAttachments: event.archivedAttachments ?? previous.archivedAttachments } : {}) }
             : event;
@@ -1324,7 +1328,7 @@ export function upsertMessageEvent(
             previous.goalEligible === nextEvent.goalEligible &&
             previous.providerMessageId === nextEvent.providerMessageId)) &&
         (nextEvent.kind !== 'user_message' || previous.kind !== 'user_message' ||
-          (nextEvent.inputId === previous.inputId && nextEvent.contextQuiltId === previous.contextQuiltId && JSON.stringify(nextEvent.archivedAttachments) === JSON.stringify(previous.archivedAttachments) && nextEvent.authoredText === previous.authoredText && nextEvent.inputDelivery === previous.inputDelivery && JSON.stringify(nextEvent.pinsReferences) === JSON.stringify(previous.pinsReferences) && JSON.stringify(nextEvent.assets) === JSON.stringify(previous.assets) && JSON.stringify(nextEvent.attachments) === JSON.stringify(previous.attachments))) &&
+          (nextEvent.inputId === previous.inputId && nextEvent.contextQuiltId === previous.contextQuiltId && nextEvent.conversationId === previous.conversationId && JSON.stringify(nextEvent.archivedAttachments) === JSON.stringify(previous.archivedAttachments) && nextEvent.authoredText === previous.authoredText && nextEvent.inputDelivery === previous.inputDelivery && JSON.stringify(nextEvent.pinsReferences) === JSON.stringify(previous.pinsReferences) && JSON.stringify(nextEvent.assets) === JSON.stringify(previous.assets) && JSON.stringify(nextEvent.attachments) === JSON.stringify(previous.attachments))) &&
         (previous.turnId ?? undefined) === settledTurnId &&
         (nextEvent.agent === undefined || previous.agent === nextEvent.agent) &&
         (!preferTime || previous.time === nextEvent.time)
