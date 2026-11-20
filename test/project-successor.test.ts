@@ -120,7 +120,7 @@ describe('the URL the app opens when no page places the chat', () => {
   it('carries a Project alongside a requested model and reasoning level', () => {
     const url = commandUrl('cmd-4', 'gpt-5.6-sol', 'high', PROJECT, CHAT_A);
     expect(url.startsWith(`https://chatgpt.com/c/${CHAT_A}?`)).toBe(true);
-    expect(url).toContain('model=gpt-5.6-sol');
+    expect(url).not.toContain('model=');
     expect(url).toContain('reasoning_effort=high');
   });
 });

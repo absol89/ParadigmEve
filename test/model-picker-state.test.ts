@@ -261,7 +261,7 @@ it('refuses success when the owned native reasoning control disagrees after the 
   });
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
-  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^native_reasoning_disagrees;samples=\d+$/);
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^native_reasoning_disagrees;samples=\d+;want=[^;]+;first=[^;]+;last=[^;]+;url_model=[^;]+$/);
   expect(f.state.currentSelection).toMatchObject({ thinkingEffort: 'extended' });
 });
 it('accepts the selection when the owned native reasoning control agrees after close', async () => {
@@ -311,7 +311,7 @@ it('refuses a closed native reasoning control that briefly matches then reverts'
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
   expect(reverted).toBe(true);
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
-  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^reverted_native_reasoning_disagrees;samples=\d+$/);
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^reverted_native_reasoning_disagrees;samples=\d+;want=[^;]+;first=[^;]+;last=[^;]+;url_model=[^;]+$/);
 });
 // Upstream #2173, adapted: an Enter that changes effort without opening is never repeated.
 it('reports a selection changed by a failed opening Enter and never presses again', async () => {
@@ -343,6 +343,113 @@ it('actively refreshes fresh-document provider proof before opening the picker',
   expect(f.api.visibleModelSelection()).toEqual({ model: 'gpt-5-6-thinking', reasoningEffort: 'high' });
   expect(page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]')).toBeNull();
   expect(f.actions).not.toHaveBeenCalled();
+});
+it('accepts fresh GPT-6 Thinking High worker URL from the account-selected family without touching its picker', async () => {
+  page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" data-codex-intelligence-trigger data-selected-reasoning-effort="high">Models</button><button type="submit">Send</button></form>',
+    { url: 'https://chatgpt.com/?clf=worker-test&model=gpt-6&reasoning_effort=high', runScripts: 'outside-only' });
+  const win = page.window, doc = win.document;
+  Object.defineProperty(win.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
+  win.postMessage = (data: unknown) => queueMicrotask(() => win.dispatchEvent(new win.MessageEvent('message', { data, source: win as unknown as Window, origin: win.location.origin })));
+  const lanes = [
+    { powerSettingIndex: 0, model: 'gpt-6', modelLabel: 'GPT-6', reasoningEffort: 'none', labels: { effort: 'Instant' } },
+    { powerSettingIndex: 1, model: 'gpt-6-thinking', modelLabel: 'GPT-6', reasoningEffort: 'medium' },
+    { powerSettingIndex: 2, model: 'gpt-6-thinking', modelLabel: 'GPT-6', reasoningEffort: 'high' },
+  ];
+  const props = { powerSelections: lanes, selectedPowerSelection: lanes[2],
+    modelListConfig: { options: [{ id: 'gpt-6', label: 'GPT-6', selected: true }] }, modelSelectionDisabled: false };
+  const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
+  (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
+  const enters = vi.fn(), focus = vi.spyOn(trigger, 'focus');
+  trigger.addEventListener('keydown', event => { if (event.key === 'Enter') enters(); });
+  win.eval(fiberSource); win.eval(domSource);
+  const api = (win as any).CLF_DOM;
+  expect(api.visibleModelSelection()).toBeNull();
+  expect(await api.selectModelSettings('gpt-6', 'high')).toBe(true);
+  expect(enters).not.toHaveBeenCalled();
+  expect(focus).not.toHaveBeenCalled();
+  expect(doc.querySelector('[role="menu"]')).toBeNull();
+  expect(api.modelSelectionFailureReason()).toBeNull();
+  const clock = win.Date.now.bind(win.Date);
+  let advance = 0;
+  win.Date.now = () => clock() + (advance += 2200);
+  // A lane that differs from the chat's own goes through the native picker, which this page
+  // never opens, so the request fails closed and the provider lane is untouched.
+  expect(await api.selectModelSettings('gpt-6', 'medium')).toBe(false);
+  expect(enters).toHaveBeenCalled();
+  expect(props.selectedPowerSelection).toBe(lanes[2]);
+});
+it('waits for late provider hydration in a fresh GPT-6 High worker without opening its picker', async () => {
+  page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" data-codex-intelligence-trigger data-selected-reasoning-effort="high">Models</button><button type="submit">Send</button></form>',
+    { url: 'https://chatgpt.com/?clf=late-worker&model=gpt-6&reasoning_effort=high#clf=late-worker', runScripts: 'outside-only' });
+  const win = page.window, doc = win.document;
+  Object.defineProperty(win.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
+  win.postMessage = (data: unknown) => queueMicrotask(() => win.dispatchEvent(new win.MessageEvent('message', { data, source: win as unknown as Window, origin: win.location.origin })));
+  const medium = { powerSettingIndex: 1, model: 'gpt-6-thinking', modelLabel: 'GPT-6', reasoningEffort: 'medium' };
+  const high = { powerSettingIndex: 2, model: 'gpt-6-thinking', modelLabel: 'GPT-6', reasoningEffort: 'high' };
+  const props = { powerSelections: [medium, high], selectedPowerSelection: medium,
+    modelListConfig: { options: [{ id: 'gpt-6', label: 'GPT-6', selected: true }] }, modelSelectionDisabled: false };
+  const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
+  (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
+  trigger.setAttribute('data-clf-picker-route', '/');
+  const enters = vi.fn();
+  const focus = vi.spyOn(trigger, 'focus');
+  trigger.addEventListener('keydown', event => { if (event.key === 'Enter') enters(); });
+  win.eval(fiberSource); win.eval(domSource);
+  win.setTimeout(() => { props.selectedPowerSelection = high; }, 75);
+  const api = (win as any).CLF_DOM;
+  expect(await api.selectModelSettings('gpt-6', 'high')).toBe(true);
+  expect(enters).not.toHaveBeenCalled();
+  expect(focus).not.toHaveBeenCalled();
+  expect(doc.querySelector('[role="menu"]')).toBeNull();
+  expect(props.selectedPowerSelection).toBe(high);
+  const clock = win.Date.now.bind(win.Date);
+  win.setTimeout(() => {
+    props.selectedPowerSelection = medium;
+    let advance = 0;
+    win.Date.now = () => clock() + (advance += 2200);
+  }, 65);
+  expect(await api.selectModelSettings('gpt-6', 'high')).toBe(false);
+  expect(enters).toHaveBeenCalled();
+  expect(props.selectedPowerSelection).toBe(medium);
+});
+it('selects an available exact GPT-6 High lane once on a marked worker only after passive URL hydration fails', async () => {
+  page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" data-codex-intelligence-trigger data-selected-reasoning-effort="none">Models</button><button type="submit">Send</button></form>',
+    { url: 'https://chatgpt.com/?clf=worker-native-select&model=gpt-6&reasoning_effort=high#clf=worker-native-select', runScripts: 'outside-only' });
+  const win = page.window, doc = win.document;
+  Object.defineProperty(win.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
+  win.postMessage = (data: unknown) => queueMicrotask(() => win.dispatchEvent(new win.MessageEvent('message', { data, source: win as unknown as Window, origin: win.location.origin })));
+  const instant = { powerSettingIndex: 0, model: 'gpt-6', modelLabel: 'GPT-6', reasoningEffort: 'none', labels: { effort: 'Instant' } };
+  const high = { powerSettingIndex: 1, model: 'gpt-6-thinking', modelLabel: 'GPT-6', reasoningEffort: 'high', labels: { effort: 'High' } };
+  const props = { powerSelections: [instant, high], selectedPowerSelection: instant,
+    modelListConfig: { options: [{ id: 'gpt-6', label: 'GPT-6', selected: true }] }, modelSelectionDisabled: false };
+  const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
+  (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
+  trigger.setAttribute('data-clf-picker-route', '/');
+  const enters = vi.fn(), arrows = vi.fn();
+  trigger.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    enters();
+    if (doc.querySelector('[data-model-picker-view]')) return;
+    const menu = doc.createElement('div'); menu.setAttribute('role', 'menu');
+    const panel = doc.createElement('div'); panel.setAttribute('data-model-picker-view', '');
+    (panel as any).__reactFiber$test = { memoizedProps: props, return: null };
+    panel.innerHTML = '<div role="menuitem" data-model-picker-view-toggle></div><div role="menuitem" aria-keyshortcuts="ArrowLeft ArrowRight"></div>';
+    panel.querySelector('[aria-keyshortcuts]')!.addEventListener('keydown', (key: any) => {
+      arrows();
+      if (key.key === 'ArrowRight') props.selectedPowerSelection = high;
+      trigger.setAttribute('data-selected-reasoning-effort', props.selectedPowerSelection.reasoningEffort);
+    });
+    panel.addEventListener('keydown', (key: any) => { if (key.key === 'Escape') menu.remove(); });
+    menu.append(panel); doc.body.append(menu);
+  });
+  win.eval(fiberSource); win.eval(domSource);
+  const api = (win as any).CLF_DOM;
+  expect(await api.selectModelSettings('gpt-6', 'high')).toBe(true);
+  expect(enters).toHaveBeenCalledTimes(1);
+  expect(arrows).toHaveBeenCalledTimes(1);
+  expect(doc.querySelector('[data-model-picker-view]')).toBeNull();
+  expect(props.selectedPowerSelection).toBe(high);
+  expect(api.modelSelectionFailureReason()).toBeNull();
 });
 it('does not treat current-model proof as confirmation when the requested effort differs', async () => {
   const f = fixture(), trigger = page.window.document.querySelector('button')!;

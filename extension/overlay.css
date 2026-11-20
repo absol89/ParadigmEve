@@ -228,6 +228,11 @@
      input — because the composer's parent centres its children rather than stretching
      them. The exact width is measured from the composer and set inline; these two are the
      fallback for the tick before that measurement exists. */
+  /* ChatGPT's conversation can scroll underneath the composer area. Without its own
+     stacking order the panel was painted under the message text; the composer that follows
+     it is lifted one step higher (below) so it still covers the panel's padded lower edge. */
+  position: relative;
+  z-index: 2;
   box-sizing: border-box;
   align-self: stretch;
   width: 100%;
@@ -236,11 +241,16 @@
   padding: 0.78rem 1rem 3.75rem;
   border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
   border-radius: 1.55rem;
-  background: var(--main-surface-secondary, color-mix(in srgb, currentColor 9%, transparent));
+  background: var(--main-surface-secondary, Canvas);
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
   color: inherit;
   font-size: 0.9rem;
   line-height: 1.55;
+}
+
+.clf-stage + form {
+  position: relative;
+  z-index: 3;
 }
 
 .clf-stage-head {

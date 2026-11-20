@@ -5390,7 +5390,8 @@ async function placeSuccessorChat(raw, tabId) {
     const model = commandModelSlug(raw.model);
     const effort = commandReasoningEffort(raw.reasoningEffort);
     const query = [marker];
-    if (model) query.push(`model=${encodeURIComponent(model)}`);
+    // Model intent is proven by the page, never forced by the URL (see bridge.ts commandUrl).
+    void model;
     if (effort) query.push(`reasoning_effort=${encodeURIComponent(effort)}`);
     let created;
     const url = `https://chatgpt.com/?${query.join('&')}#${marker}`;
@@ -5429,7 +5430,8 @@ async function placeSuccessorChat(raw, tabId) {
   const model = commandModelSlug(raw && raw.model);
   const reasoningEffort = commandReasoningEffort(raw && raw.reasoningEffort);
   const query = [marker];
-  if (model) query.push(`model=${encodeURIComponent(model)}`);
+  // Model intent is proven by the page, never forced by the URL (see bridge.ts commandUrl).
+  void model;
   if (reasoningEffort) query.push(`reasoning_effort=${encodeURIComponent(reasoningEffort)}`);
   // Compaction may prepare chat B while the user is still speaking or typing in chat A.
   // Preserve that source tab as the human-owned foreground surface and create B beside it in

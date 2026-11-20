@@ -2743,17 +2743,55 @@ var CLF_DOM = (() => {
     modelSelectionFailure = null;
     modelSelectionFailureDetail = null;
     if (!model && !effort) return true;
+    // Free/native-default accounts have no model picker. A paid choice saved earlier must never
+    // block their messages or open any menu: they send on ChatGPT's own default.
     if (await nativeDefaultModelSurface(stillCurrent)) return true;
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
     let current = visibleModelSelection();
     if (stillCurrent() && confirms(current)) return true;
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-    await readPickerState();
+    const pickerWasOpen = !!document.querySelector(PICKER);
+    const passive = await readPickerState();
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     current = visibleModelSelection();
     if (confirms(current)) return true;
-    const pickerWasOpen = !!document.querySelector(PICKER);
+    // A fresh worker or successor chat normally opens on the model Prime last used. When the
+    // provider's own closed-picker state already shows the requested family and effort, keep
+    // ChatGPT untouched: no picker, no click. The match must hold for 200 ms so a transient
+    // render cannot authorize Send; otherwise the exact picker path below still decides.
+    if (!pickerWasOpen && !document.querySelector(PICKER)) {
+      const deadline = Date.now() + 1500;
+      let matchingSince = null, state = passive;
+      // A fresh chat's provider state can hydrate late, so it gets the whole window to settle on
+      // the requested lane before the picker is used. An existing chat is read once.
+      const freshChat = !/\/c\//.test(location.pathname);
+      for (;;) {
+        const selected = state?.choices.find(choice => choice.bucket === state.currentBucket);
+        const matches = selected?.available === true &&
+          // Same identity test as the picker path below, so the shortcut accepts nothing it would not.
+          (!model || sameModelIdentity(selected.familyId, model) || sameModelIdentity(selected.id, model) ||
+            normalizeModelLabel(selected.familyLabel) === normalizeModelLabel(model) ||
+            normalizeModelLabel(selected.label) === normalizeModelLabel(model)) &&
+          (!effort || selected.effort === effort);
+        // An owned native reasoning control must agree too (upstream #2142).
+        const native = modelPickerTrigger();
+        const nativeOwned = native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
+          native.getAttribute('data-clf-picker-route') === location.pathname;
+        const nativeAgrees = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(selected?.effort) ||
+          native.getAttribute('data-selected-reasoning-effort') === selected.effort;
+        if (matches && nativeAgrees) {
+          if (matchingSince === null) matchingSince = Date.now();
+          if (Date.now() - matchingSince >= 200) return true;
+        } else if (!freshChat) break;
+        else matchingSince = null;
+        if (Date.now() >= deadline || document.querySelector(PICKER)) break;
+        await new Promise(resolve => setTimeout(resolve, 90));
+        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+        state = await readPickerState();
+        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+      }
+    }
     const nativeReasoningOwned = () => {
       const trigger = modelPickerTrigger();
       return trigger?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
@@ -2763,6 +2801,12 @@ var CLF_DOM = (() => {
       const deadline = Date.now() + 1500;
       let matchingSince = null;
       let samples = 0, everMatched = false, lastMismatch = 'no_closed_snapshot';
+      // What the page reported right after close and at the end, so a real provider switch can
+      // be told apart from an identity comparison that is wrong (ids are [A-Za-z0-9._-] only).
+      const seen = (choice, native) => choice
+        ? `${choice.id}/${choice.familyId}/${choice.effort}/${native?.getAttribute('data-selected-reasoning-effort') ?? '-'}`
+        : '-';
+      let firstSeen = null, lastSeen = null;
       do {
         if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
         const after = await readPickerState();
@@ -2770,6 +2814,8 @@ var CLF_DOM = (() => {
         samples++;
         const now = after?.choices.find(choice => choice.bucket === after.currentBucket);
         const native = nativeOwned ? modelPickerTrigger() : null;
+        lastSeen = seen(now, native ?? modelPickerTrigger());
+        if (firstSeen === null) firstSeen = lastSeen;
         const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
           (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
             native.getAttribute('data-clf-picker-route') === location.pathname &&
@@ -2794,7 +2840,10 @@ var CLF_DOM = (() => {
         if (Date.now() >= deadline) break;
         await new Promise(resolve => setTimeout(resolve, 90));
       } while (stillCurrent());
-      modelSelectionFailureDetail = (everMatched ? 'reverted_' : '') + lastMismatch + ';samples=' + samples;
+      const urlModel = new URLSearchParams(location.search).get('model');
+      modelSelectionFailureDetail = (everMatched ? 'reverted_' : '') + lastMismatch + ';samples=' + samples +
+        ';want=' + seen(expected, null) + ';first=' + (firstSeen ?? '-') + ';last=' + (lastSeen ?? '-') +
+        ';url_model=' + (urlModel && /^[a-zA-Z0-9._-]{1,80}$/.test(urlModel) ? urlModel : '-');
       return noteModelSelectionFailure(stillCurrent() ? 'selection_changed_after_close' : 'target_changed');
     };
     const ui = modelPickerAccess(stillCurrent), original = await ui.open();

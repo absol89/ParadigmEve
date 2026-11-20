@@ -6157,7 +6157,14 @@ export function commandUrl(
   const entry = normalizeProjectId(project) && conversationId(sourceConversationId);
   const marker = `clf=${encodeURIComponent(id)}${entry ? '&clf_project=1' : ''}`;
   const params = [marker];
-  if (model) params.push(`model=${encodeURIComponent(model)}`);
+  // A requested model no longer rides the URL. ChatGPT treats `?model=` as the exact
+  // execution slug, and a family id such as `gpt-6` is also its automatic Instant lane, so a
+  // GPT-6 High worker opened on Instant, had to move in the picker, and was pulled back
+  // after the picker closed (selection_changed_after_close). It also left Instant as the
+  // account's last-used model, so the next Compact & Resume chat opened on Instant. Without
+  // it a fresh chat opens on the model Prime last used; the content script still proves the
+  // requested model and effort, and uses the native picker only when they differ.
+  void model;
   if (reasoningEffort) params.push(`reasoning_effort=${encodeURIComponent(reasoningEffort)}`);
   const base = entry ? chatUrl(entry) : 'https://chatgpt.com/';
   return `${base}?${params.join('&')}#${marker}`;
