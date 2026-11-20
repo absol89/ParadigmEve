@@ -386,6 +386,8 @@ tests and `npm run verify` for production edits. Build/package when that layer c
 npm run dev
 npm run typecheck
 npm test -- --run test/<target>.test.ts
+npm run test:affected -- --list           # preview tests affected by uncommitted edits
+npm run test:affected -- --base HEAD~1    # include the latest committed change
 npm run verify:privacy
 npm run verify:notices
 npm run verify
@@ -393,6 +395,33 @@ npm run build
 npm run dist                       # current OS, x64 + arm64
 npm run dist:dir:mac:x64            # example unpacked target on a matching host
 ```
+
+`test:affected` is a development feedback shortcut. It compares tracked and
+untracked paths to `HEAD` by default, or to `--base <commit>` to include changes
+already committed by an agent. `--list` previews the selected suites. It uses
+Vitest's dependency mapping and keeps `computer.test.ts` and
+`mcp-shutdown.test.ts` in separate processes. Changes to the runner, build
+scripts, browser extension, native/resources and shared test setup force the
+whole Vitest suite; source changes with no mapped tests do too. An empty result
+for a clean `HEAD` says nothing about tests run before that commit. On Windows
+PowerShell use `npm.cmd` if the `npm.ps1` execution policy blocks `npm`.
+
+This command is an iteration aid, not an acceptance receipt. For a changed
+protocol, also run the neighboring integration suites from the table above.
+Before a reviewed production change is accepted, the full `verify:ci` gate
+remains required. Partial tests do not make `npm run build` an incremental
+installer or verify an installed application.
+
+A remote agent with its own permitted cloud sandbox can use the same locked
+Node/Vitest tooling without the Windows laptop: `npm ci`, then
+`npm run test:affected -- --base <comparison-commit>` for iteration and
+`npm run verify:ci` when the full suite is warranted. The comparison commit
+must exist in that checkout (shallow Git clones may need more history).
+`npm run build` bundles the application in that sandbox when an actual build
+is needed; Windows and macOS packaging and live acceptance still require their
+respective platform checks. GitHub's existing manual `workflow_dispatch`
+runs the full cross-platform CI for an authorized pushed ref; do not treat
+unpublished local 2.4.7 edits as available there.
 
 Use `npm ci` for an intentionally needed reproducible dependency install, not as routine
 cleanup of this shared tree. `verify:ci` fetches rg, checks privacy/notices/native-source metadata,

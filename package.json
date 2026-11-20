@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:affected": "node scripts/test-affected.mjs",
     "accept:fresh-install": "vitest run test/fresh-install-acceptance.test.ts test/renderer-state.test.ts test/setup-assistant.test.ts test/connection.test.ts test/recovery-memory.test.ts test/window-lifecycle.test.ts",
     "verify": "npm run verify:ci",
     "verify:ci": "npm run rg && npm run audit:locales && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run test/computer.test.ts && vitest run test/mcp-shutdown.test.ts",

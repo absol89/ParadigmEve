@@ -2771,20 +2771,35 @@ var CLF_DOM = (() => {
     // Upstream #2142: the in-picker read is not the final word. ChatGPT can keep High in its
     // picker state while the native control reverts to Medium as the menu closes. Re-read the
     // closed picker and require the same version, model and effort, plus agreement from an
-    // owned native reasoning control, before reporting success.
+    // owned native reasoning control, before reporting success. React may publish the updated
+    // native control shortly after closing; give that exact proof a bounded settling window.
+    // A persistent mismatch still fails closed, and the picker is never clicked again.
     const confirmAfterClose = async (expected, version, nativeOwned) => {
-      if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-      const after = await readPickerState();
-      if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-      const now = after?.choices.find(choice => choice.bucket === after.currentBucket);
-      const native = nativeOwned ? modelPickerTrigger() : null;
-      const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
-        (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
-          native.getAttribute('data-clf-picker-route') === location.pathname &&
-          native.getAttribute('data-selected-reasoning-effort') === now.effort);
-      return (after?.version === version && now?.available === true && now.id === expected.id &&
-        now.familyId === expected.familyId && now.effort === expected.effort && nativeMatches) ||
-        noteModelSelectionFailure('selection_changed_after_close');
+      const deadline = Date.now() + 1500;
+      let matchingSince = null;
+      do {
+        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+        const after = await readPickerState();
+        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+        const now = after?.choices.find(choice => choice.bucket === after.currentBucket);
+        const native = nativeOwned ? modelPickerTrigger() : null;
+        const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
+          (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
+            native.getAttribute('data-clf-picker-route') === location.pathname &&
+            native.getAttribute('data-selected-reasoning-effort') === now.effort);
+        const matches = after?.version === version && now?.available === true && now.id === expected.id &&
+          now.familyId === expected.familyId && now.effort === expected.effort && nativeMatches;
+        if (matches) {
+          if (matchingSince === null) matchingSince = Date.now();
+          // A transient matching render followed by an effort rollback must not authorize Send.
+          if (Date.now() - matchingSince >= 200) return true;
+        } else {
+          matchingSince = null;
+        }
+        if (Date.now() >= deadline) break;
+        await new Promise(resolve => setTimeout(resolve, 90));
+      } while (stillCurrent());
+      return noteModelSelectionFailure(stillCurrent() ? 'selection_changed_after_close' : 'target_changed');
     };
     const ui = modelPickerAccess(stillCurrent), original = await ui.open();
     if (!original) {

@@ -274,6 +274,43 @@ it('accepts the selection when the owned native reasoning control agrees after c
   });
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
 });
+it('waits for the closed native reasoning control to settle before rejecting a matching selection', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-composer-navigation-target', 'reasoning');
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  let updates = 0;
+  page.window.document.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Escape') return;
+    page.window.setTimeout(() => {
+      updates++;
+      f.trigger.setAttribute('data-selected-reasoning-effort', 'high');
+    }, 40);
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(updates).toBe(1);
+  expect(f.api.modelSelectionFailureReason()).toBeNull();
+});
+it('refuses a closed native reasoning control that briefly matches then reverts', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-composer-navigation-target', 'reasoning');
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  let reverted = false;
+  page.window.document.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Escape') return;
+    f.trigger.setAttribute('data-selected-reasoning-effort', 'high');
+    page.window.setTimeout(() => {
+      reverted = true;
+      f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+    }, 100);
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
+  expect(reverted).toBe(true);
+  expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+});
 // Upstream #2173, adapted: an Enter that changes effort without opening is never repeated.
 it('reports a selection changed by a failed opening Enter and never presses again', async () => {
   const f = fixture(false, null, true);

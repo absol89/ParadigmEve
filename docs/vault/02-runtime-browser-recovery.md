@@ -101,7 +101,10 @@ character allowlist. An unreadable selected slug never authorizes a model change
 Selecting a model or effort succeeds only after the picker is proven closed and a fresh read of
 the closed picker still shows the same version, model and effort; when fiber.js has stamped a
 native reasoning control as this route's owner, that control must show the same effort too
-(adapted from upstream #2142). If the opening Enter changes the selection without mounting the
+(adapted from upstream #2142). The closed native control may settle after React closes the
+menu, so this final exact-match check waits for 200 ms of matching readback within a 1.5-second
+window, without opening or changing the picker again. A rollback or persistent disagreement
+still fails closed. If the opening Enter changes the selection without mounting the
 menu, the attempt fails as `picker_selection_changed` and no second Enter or click is sent
 (adapted from upstream #2173).
 
