@@ -4426,6 +4426,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       }
     }
     const described = describe(command, client, claimedSummary);
+    if (described.text && command.spec.type === 'resume') {
+      const from = continuationByToken(command.spec.token)?.from ?? null;
+      const selected = from ? (await getSession(command.spec.sessionId))?.selectedModel : undefined;
+      if (selected && selected.conversationId === from) {
+        described.model = selected.model;
+        described.reasoningEffort = selected.reasoningEffort ?? null;
+      }
+    }
     if (described.text && command.spec.type === 'worker') {
       // A newly spawned worker gets setup once. Revival and Compact & Resume
       // carry their own continuation text without repeating executor setup.

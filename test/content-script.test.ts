@@ -1914,6 +1914,24 @@ describe('desktop input delivery and helper ownership', () => {
     expect(clicks).toBe(1);
   });
 
+  it('still sends a resume whose requested source model cannot be proven in the new chat', async () => {
+    const commandId = 'cmd-resume-source-model';
+    const prompt = '[[CLF-RESUME:0123456789abcdef0123456789abcdef]]\nContinue on the source model.';
+    let clicks = 0;
+    live = await harness(`https://chatgpt.com/?clf=${commandId}`, {
+      redeem: () => ({ ok: true, command: { id: commandId, type: 'resume', text: prompt, agent: null,
+        model: 'gpt-5-6-thinking', reasoningEffort: 'high' } }),
+      ack: () => ({ ok: true })
+    }, (document) => {
+      document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => { clicks++; });
+    }, false, true);
+    await settle();
+    await new Promise(resolve => globalThis.setTimeout(resolve, 2500));
+    await settle();
+    expect(clicks).toBe(1);
+    expect(live.sent.some(message => message.type === 'ack' && message.status === 'failed')).toBe(false);
+  });
+
   it('does not acknowledge a sent resume from the browser route alone when the authored bubble never mounts', async () => {
     const commandId = 'cmd-route-only-resume';
     const sourceConversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';

@@ -3723,6 +3723,21 @@ describe('delivering a bootstrap', () => {
     expect(pendingCommands()).toEqual([]);
   });
 
+  it('asks the replacement chat for the model the compacted chat was last seen on', async () => {
+    await pair();
+    const from = '21212121-2222-3333-4444-555555555555';
+    const { sessionId, token } = await compactedSession(from, 'NEXT — keep Prime on its model.');
+    const { observeSessionModel } = await import('../src/main/session/store.js');
+    await observeSessionModel(sessionId, from, 'gpt-5-6-thinking', Date.now(), 'high');
+    const command = queueResume(sessionId, token)!;
+    await waitForOpened(1);
+    expect(opened[0]).not.toContain('model=');
+    const redeemed = await redeem(command.id);
+    expect(redeemed.type).toBe('resume');
+    expect(redeemed.model).toBe('gpt-5-6-thinking');
+    expect(redeemed.reasoningEffort).toBe('high');
+  });
+
   it('leases Project entry only to its exact durable source and returns the native navigation intent', async () => {
     await pair();
     const source = '91919191-1111-2222-3333-444444444444';

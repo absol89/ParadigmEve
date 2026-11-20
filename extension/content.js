@@ -11063,10 +11063,18 @@
       }
     }
     if (await failIfRetargeted()) return;
+    let modelProven = true;
     if ((boot.model || boot.reasoningEffort) && !(await CLF_DOM.selectModelSettings(boot.model, boot.reasoningEffort, stillOnTarget))) {
+      modelProven = false;
+      if (boot.type === 'resume' && stillOnTarget()) {
+        console.warn('[ParadigmEve] Resume kept the opened model:', CLF_DOM.modelSelectionFailureReason?.());
+      } else {
       const reason = CLF_DOM.modelSelectionFailureReason?.();
-      const diagnostic = reason === 'selection_changed_after_close' ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
-      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}${diagnostic ? ` [closed_picker=${diagnostic}]` : ''}`));
+      const diagnostic = reason === 'selection_changed_after_close' || reason === 'worker_model_unconfirmed'
+        ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
+      const diagnosticType = reason === 'selection_changed_after_close' ? 'closed_picker' : 'provider';
+      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}${diagnostic ? ` [${diagnosticType}=${diagnostic}]` : ''}`));
+      }
     }
     // ChatGPT's Chat/Work/model transition can replace the entire home composer after the
     // picker has already confirmed the requested selection. Do not treat that transient unmount
@@ -11079,7 +11087,7 @@
     }
     const selectionConfirmedAt = Date.now();
     const publishBootstrapSelection = (id) => {
-      if (!boot.model || CLF_DOM.conversationId() !== id) return;
+      if (!boot.model || !modelProven || CLF_DOM.conversationId() !== id) return;
       // The picker proved this selection before the new worker had a conversation.
       // Once Send supplies its identity, journal that proof through the ordinary
       // model-selection owner. The closed picker cannot rediscover it passively.
