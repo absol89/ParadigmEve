@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Local fast feedback only. Release/CI acceptance still runs verify:ci.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -50,8 +49,6 @@ if (changed.length === 0) {
   process.exit(0);
 }
 
-// Vitest's import graph cannot see dynamically read assets, generated inputs,
-// or changes to the test runner itself. These edits require the whole suite.
 const needsFullSuite = changed.filter((file) =>
   /^(?:scripts|extension|native|resources|\.github)\//.test(file) ||
   /^(?:package(?:-lock)?\.json|vitest\.config\.ts|tsconfig\.json|electron\.vite\.config\.ts)$/.test(file) ||
@@ -115,7 +112,6 @@ if (listOnly) {
 } else {
   const isolated = new Set(['test/computer.test.ts', 'test/mcp-shutdown.test.ts']);
   const regular = files.filter((file) => !isolated.has(file));
-  // Preserve the same dedicated process isolation as verify:ci.
   if (regular.length) run(regular);
   if (files.includes('test/computer.test.ts')) run(['test/computer.test.ts']);
   if (files.includes('test/mcp-shutdown.test.ts')) run(['test/mcp-shutdown.test.ts']);

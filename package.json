@@ -13,9 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:affected": "node scripts/test-affected.mjs",
+    "audit:comments": "node scripts/comment-ratchet.mjs --inventory",
+    "lint:comments": "node scripts/comment-ratchet.mjs --check",
     "accept:fresh-install": "vitest run test/fresh-install-acceptance.test.ts test/renderer-state.test.ts test/setup-assistant.test.ts test/connection.test.ts test/recovery-memory.test.ts test/window-lifecycle.test.ts",
     "verify": "npm run verify:ci",
-    "verify:ci": "npm run rg && npm run audit:locales && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run test/computer.test.ts && vitest run test/mcp-shutdown.test.ts",
+    "verify:ci": "npm run rg && npm run audit:locales && npm run lint:comments && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run test/computer.test.ts && vitest run test/mcp-shutdown.test.ts",
     "audit:locales": "node scripts/audit-locales.mjs",
     "verify:notices": "node scripts/generate-third-party-notices.mjs --check && node scripts/package-native-sources.mjs --check",
     "verify:privacy": "node scripts/verify-public-history.mjs",
@@ -75,6 +77,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.8",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.15.0",
     "@types/ws": "8.18.1",

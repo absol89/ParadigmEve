@@ -34,7 +34,6 @@ jobs:
   package:
     name: Package ${{ matrix.name }}
     env:
-      # Every published build is debug for now, so the GPT Chat agent lane ships with it.
       PARADIGMEVE_BUILD_FLAVOR: debug
     strategy:
       fail-fast: false

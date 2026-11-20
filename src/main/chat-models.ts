@@ -1,5 +1,4 @@
 import { REASONING_EFFORTS } from '../shared/session.js';
-/** Successful account choices survive restart; request/opening authority never does. */
 import { randomUUID } from 'node:crypto';
 import { wakeBrowserWork } from './browser-wake.js';
 import { z } from 'zod';
@@ -55,7 +54,6 @@ export function requestChatModels(allowOpen = true): ChatModelCatalog {
     changed();
     wakeBrowserWork();
   } else if (allowOpen && !request.allowOpen) {
-    // Explicit refresh promotes the existing nonce; it cannot create a competing request.
     request.allowOpen = true;
     wakeBrowserWork();
   }

@@ -1,16 +1,3 @@
-/**
- * Status UI, and the one place that answers "where did the stream stop?".
- *
- * Everything this browser observes has to survive three hand-offs before the desktop app
- * has it: this extension reads it off the page, the service worker delivers it, and the
- * app records it into a session for this chat. All three used to fail the same way from
- * here — nothing happens — so "Reaching the app" opens onto those three stages stated
- * separately, and names the one that did not complete.
- *
- * It opens itself when something is wrong and stays shut when nothing is, because a panel
- * that is always expanded is a panel nobody reads.
- */
-
 const $ = (id) => document.getElementById(id);
 const RENDER_STREAM_KEY = 'renderStreamEnabled';
 const SHOW_TIMES_KEY = 'showStreamTimes';
@@ -21,9 +8,6 @@ let showTimes = false;
 let latest = { status: null, tab: null };
 let openedOnFailure = false;
 
-// ------------------------------------------------------------------ formatting
-
-/** Ids are long and only their ends identify them, so keep both ends rather than one. */
 function shorten(value, keep = 6) {
   const text = String(value || '');
   if (text.length <= keep + 5) return text;
@@ -38,7 +22,6 @@ function ago(at) {
   return `${Math.round(seconds / 3600)}h`;
 }
 
-/** One capture row: ok, no, wait or off, plus whatever it wants to say on the right. */
 function row(name, state, meta) {
   $(`r-${name}`).className = `row ${state}`;
   const value = $(`d-${name}`);
@@ -57,9 +40,6 @@ function stage(name, state, meta) {
   $(`n-${name}`).textContent = meta || '';
 }
 
-// -------------------------------------------------------------------- pipeline
-
-/** How the app describes what it placed a call on, in its own words. */
 const ATTRIBUTION = {
   request_id: 'exact request id',
   unattributed: 'request id not resolved',
@@ -69,14 +49,6 @@ const ATTRIBUTION = {
   inferred: 'not placed in a chat'
 };
 
-/**
- * The three stages, from evidence each layer produced independently.
- *
- * Deliberately not one flag set by whoever ran last: "picked up" is the page's own count,
- * "sent to app" is the service worker's delivery log, and "app processed" is the app
- * naming a session for this chat on the feed the page polls. A stage is only green when
- * the layer that owns it said so.
- */
 function pipeline(info, ready) {
   const page = info && info.page;
   const sent = info && info.delivery;
@@ -108,11 +80,6 @@ function pipeline(info, ready) {
       why: ['bad', `The app rejected the last delivery (${sent.error || 'failed'}).`]
     };
   }
-  // Refused by the extension itself, before anything could be queued for the app. `pending`
-  // counts only what the service worker already owns, so a document it is rejecting outright
-  // reported nothing pending and this drawer went on to say "Delivered" — which is what it
-  // said all through the 2026-08-21 blackout while the tab was reading ChatGPT perfectly and
-  // sending none of it. The page is the only layer that knows, so it is the layer that says so.
   if (page.blocked) {
     return {
       read: readStage,
@@ -140,8 +107,6 @@ function pipeline(info, ready) {
       read: readStage,
       sent: ['running'],
       proc: ['running'],
-      // The worker's delivery counters cover every tab. Only the page's session
-      // receipt proves that this particular chat reached the app.
       why: ['', 'App reachable. Waiting for this chat’s session receipt.']
     };
   }
@@ -169,7 +134,6 @@ function pipeline(info, ready) {
   };
 }
 
-/** One row per request id: three dots, the tool, the id. Newest first. */
 function paintCalls(page) {
   const box = $('calls');
   box.textContent = '';
@@ -200,15 +164,10 @@ function paintCalls(page) {
   }
 }
 
-// ------------------------------------------------------------------- rendering
-
 function paintHeader(status) {
   const connected = status && status.connected === true;
   const paired = status && status.paired === true;
   const incompatible = connected && status.compatible === false;
-  // Disconnected on purpose. This has to say so plainly rather than describing it as a
-  // connection that has not finished yet, which is what it looked like back when the next
-  // poll would silently undo it.
   const off = status && status.disconnected === true && !paired;
   const ready = connected && paired && status.compatible === true;
 
@@ -220,7 +179,6 @@ function paintHeader(status) {
       : !connected
         ? 'App not reachable'
         : ready
-          // Health + pairing prove reachability, not the recorder/command flow.
           ? `App reachable · Port ${status.port}`
           : `Port ${status.port} · connecting`;
 
@@ -258,12 +216,6 @@ function detail(list, term, value, bad) {
   list.append(dt, dd);
 }
 
-/**
- * Only what changes the reading of the three stages.
- *
- * An earlier draft of this drawer listed twenty-eight fields, which is a different thing
- * from being informative: nothing in it told you which layer had stopped.
- */
 function paintDetails(status, info) {
   if (!$('more').open) return;
   const grid = $('grid');
@@ -341,8 +293,6 @@ async function refresh() {
     !isChat ? 'off' : broken ? 'no' : flowing ? 'ok' : 'wait',
     !isChat ? '' : broken ? 'blocked' : flowing ? ago(info.delivery && info.delivery.at) || 'live' : 'waiting'
   );
-  // Opens itself the first time something is actually wrong, so the panel that explains
-  // the failure is already open when the popup is opened to look at one.
   if (broken && !openedOnFailure) {
     openedOnFailure = true;
     $('stream').open = true;
@@ -351,8 +301,6 @@ async function refresh() {
   paintAlert(status, info);
   paintDetails(status, info);
 }
-
-// -------------------------------------------------------------------- controls
 
 function syncOverwrite() {
   $('overwriteToggle').checked = overwriteEnabled;
@@ -366,7 +314,6 @@ async function loadPreferences() {
   $('timeToggle').checked = showTimes;
 }
 
-/** Puts one value on the clipboard and says so in place, without moving anything. */
 async function copyInto(button, text) {
   if (!text) return;
   const was = button.textContent;
@@ -398,7 +345,6 @@ $('copyBtn').addEventListener('click', (event) => {
 $('more').addEventListener('toggle', () => paintDetails(latest.status, latest.tab));
 
 $('reloadBtn').addEventListener('click', () => {
-  // The old worker may be stuck: this explicit action belongs to the popup itself.
   chrome.runtime.reload();
 });
 
@@ -420,8 +366,6 @@ $('overwriteToggle').addEventListener('change', async () => {
   syncOverwrite();
   try {
     await chrome.storage.local.set({ [RENDER_STREAM_KEY]: overwriteEnabled });
-    // The toggle is the action. Enabling it immediately pulls the latest app timeline into
-    // every known ChatGPT tab; there is deliberately no second "Overwrite now" button.
     if (overwriteEnabled) await chrome.runtime.sendMessage({ type: 'overwriteNow' });
   } catch {
     overwriteEnabled = previous;
@@ -434,7 +378,6 @@ $('timeToggle').addEventListener('change', async () => {
   await chrome.storage.local.set({ [SHOW_TIMES_KEY]: showTimes });
 });
 
-// A popup is open for seconds at a time and the three stages move within those seconds.
 void loadPreferences().catch(() => undefined);
 void refresh().catch(() => undefined);
 setInterval(() => void refresh().catch(() => undefined), POLL_MS);

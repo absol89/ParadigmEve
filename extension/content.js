@@ -11065,7 +11065,8 @@
     if (await failIfRetargeted()) return;
     if ((boot.model || boot.reasoningEffort) && !(await CLF_DOM.selectModelSettings(boot.model, boot.reasoningEffort, stillOnTarget))) {
       const reason = CLF_DOM.modelSelectionFailureReason?.();
-      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}`));
+      const diagnostic = reason === 'selection_changed_after_close' ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
+      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}${diagnostic ? ` [closed_picker=${diagnostic}]` : ''}`));
     }
     // ChatGPT's Chat/Work/model transition can replace the entire home composer after the
     // picker has already confirmed the requested selection. Do not treat that transient unmount

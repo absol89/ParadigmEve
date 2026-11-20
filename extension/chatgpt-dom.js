@@ -2415,8 +2415,10 @@ var CLF_DOM = (() => {
   const normalizeModelLabel = value => String(value || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
   const SOL_MODEL_IDENTITIES = new Set(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-instant', 'gpt-5-6-thinking']);
   let modelSelectionFailure = null;
+  let modelSelectionFailureDetail = null;
   const noteModelSelectionFailure = reason => { modelSelectionFailure = reason; return false; };
   const modelSelectionFailureReason = () => modelSelectionFailure;
+  const modelSelectionFailureDiagnostic = () => modelSelectionFailureDetail;
   function sameModelIdentity(actual, requested) {
     if (!actual || !requested) return actual === requested;
     const left = String(actual).trim().toLowerCase(), right = String(requested).trim().toLowerCase();
@@ -2739,48 +2741,33 @@ var CLF_DOM = (() => {
   }
   async function selectModelSettings(model, effort, stillCurrent = () => true) {
     modelSelectionFailure = null;
+    modelSelectionFailureDetail = null;
     if (!model && !effort) return true;
-    // Free/native-default accounts have no model picker. A paid choice saved earlier must never
-    // block their messages or open any menu: they send on ChatGPT's own default.
     if (await nativeDefaultModelSurface(stillCurrent)) return true;
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-    // MAIN-world provider state is already route-bound and is invalidated when the
-    // composer/model proof becomes ambiguous. If it proves the exact requested pair,
-    // leave ChatGPT alone: reopening the picker can fail during hydration even though
-    // the requested model is already active. Known Sol family ids are compatibility
-    // names for that same provider family; arbitrary models still require exact proof.
     const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
     let current = visibleModelSelection();
     if (stillCurrent() && confirms(current)) return true;
-    // A fresh ChatGPT document can expose its composer before the passive Fiber scan has
-    // stamped the closed picker. Ask MAIN world for one bounded provider snapshot first;
-    // pickerSnapshot() refreshes that route-bound stamp without opening or changing UI.
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     await readPickerState();
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     current = visibleModelSelection();
     if (confirms(current)) return true;
     const pickerWasOpen = !!document.querySelector(PICKER);
-    // A separately reported native reasoning trigger is extra proof only when fiber.js has
-    // stamped it as this route's picker owner. Legacy pickers have no such control.
     const nativeReasoningOwned = () => {
       const trigger = modelPickerTrigger();
       return trigger?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
         trigger.getAttribute('data-clf-picker-route') === location.pathname;
     };
-    // Upstream #2142: the in-picker read is not the final word. ChatGPT can keep High in its
-    // picker state while the native control reverts to Medium as the menu closes. Re-read the
-    // closed picker and require the same version, model and effort, plus agreement from an
-    // owned native reasoning control, before reporting success. React may publish the updated
-    // native control shortly after closing; give that exact proof a bounded settling window.
-    // A persistent mismatch still fails closed, and the picker is never clicked again.
     const confirmAfterClose = async (expected, version, nativeOwned) => {
       const deadline = Date.now() + 1500;
       let matchingSince = null;
+      let samples = 0, everMatched = false, lastMismatch = 'no_closed_snapshot';
       do {
         if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
         const after = await readPickerState();
         if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+        samples++;
         const now = after?.choices.find(choice => choice.bucket === after.currentBucket);
         const native = nativeOwned ? modelPickerTrigger() : null;
         const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
@@ -2790,15 +2777,24 @@ var CLF_DOM = (() => {
         const matches = after?.version === version && now?.available === true && now.id === expected.id &&
           now.familyId === expected.familyId && now.effort === expected.effort && nativeMatches;
         if (matches) {
+          everMatched = true;
           if (matchingSince === null) matchingSince = Date.now();
-          // A transient matching render followed by an effort rollback must not authorize Send.
           if (Date.now() - matchingSince >= 200) return true;
         } else {
           matchingSince = null;
+          lastMismatch = !after ? 'snapshot_unreadable'
+            : after.version !== version ? 'version_changed'
+            : !now ? 'choice_missing'
+            : now.available !== true ? 'choice_unavailable'
+            : now.id !== expected.id ? 'model_changed'
+            : now.familyId !== expected.familyId ? 'family_changed'
+            : now.effort !== expected.effort ? 'effort_changed'
+            : !nativeMatches ? 'native_reasoning_disagrees' : 'unknown';
         }
         if (Date.now() >= deadline) break;
         await new Promise(resolve => setTimeout(resolve, 90));
       } while (stillCurrent());
+      modelSelectionFailureDetail = (everMatched ? 'reverted_' : '') + lastMismatch + ';samples=' + samples;
       return noteModelSelectionFailure(stillCurrent() ? 'selection_changed_after_close' : 'target_changed');
     };
     const ui = modelPickerAccess(stillCurrent), original = await ui.open();
@@ -2812,12 +2808,8 @@ var CLF_DOM = (() => {
       if (triggerCount > 1) return noteModelSelectionFailure('picker_trigger_ambiguous');
       return noteModelSelectionFailure('picker_open_failed');
     }
-    // Observed before selection: provider transitions may drop the ownership marker meanwhile,
-    // but a control that owned the route must still corroborate the result after close.
     let selected = false, closed = false, expectedChoice = null, expectedVersion = null, nativeOwned = nativeReasoningOwned();
     try {
-      // Exact provider slug is preferred. Existing saved display slugs may resolve
-      // only to an actually observed, available pair; never to an account default.
       const matches = c => c.available && (!effort || c.effort === effort) && (!model || sameModelIdentity(c.familyId, model) || sameModelIdentity(c.id, model) || normalizeModelLabel(c.familyLabel) === normalizeModelLabel(model) || normalizeModelLabel(c.label) === normalizeModelLabel(model));
       for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)]) {
         const state = await ui.version(version.id); if (!state) return noteModelSelectionFailure('picker_state_unavailable');
@@ -3120,6 +3112,7 @@ var CLF_DOM = (() => {
     enterProject,
     visibleModelSelection,
     modelSelectionFailureReason,
+    modelSelectionFailureDiagnostic,
     inspectModelSettings,
     uploadImages,
     uploadFailureReason,

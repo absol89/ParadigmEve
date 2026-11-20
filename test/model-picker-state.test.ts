@@ -261,6 +261,7 @@ it('refuses success when the owned native reasoning control disagrees after the 
   });
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^native_reasoning_disagrees;samples=\d+$/);
   expect(f.state.currentSelection).toMatchObject({ thinkingEffort: 'extended' });
 });
 it('accepts the selection when the owned native reasoning control agrees after close', async () => {
@@ -310,6 +311,7 @@ it('refuses a closed native reasoning control that briefly matches then reverts'
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
   expect(reverted).toBe(true);
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^reverted_native_reasoning_disagrees;samples=\d+$/);
 });
 // Upstream #2173, adapted: an Enter that changes effort without opening is never repeated.
 it('reports a selection changed by a failed opening Enter and never presses again', async () => {
