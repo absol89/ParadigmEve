@@ -372,8 +372,6 @@ it('accepts fresh GPT-6 Thinking High worker URL from the account-selected famil
   const clock = win.Date.now.bind(win.Date);
   let advance = 0;
   win.Date.now = () => clock() + (advance += 2200);
-  // A lane that differs from the chat's own goes through the native picker, which this page
-  // never opens, so the request fails closed and the provider lane is untouched.
   expect(await api.selectModelSettings('gpt-6', 'medium')).toBe(false);
   expect(enters).toHaveBeenCalled();
   expect(props.selectedPowerSelection).toBe(lanes[2]);

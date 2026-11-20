@@ -228,9 +228,6 @@
      input — because the composer's parent centres its children rather than stretching
      them. The exact width is measured from the composer and set inline; these two are the
      fallback for the tick before that measurement exists. */
-  /* ChatGPT's conversation can scroll underneath the composer area. Without its own
-     stacking order the panel was painted under the message text; the composer that follows
-     it is lifted one step higher (below) so it still covers the panel's padded lower edge. */
   position: relative;
   z-index: 2;
   box-sizing: border-box;

@@ -6517,8 +6517,6 @@ describe('delivering a bootstrap', () => {
       caller: { conversationId: PRIME_CHAT }
     });
     await waitForOpened(1);
-    // The marker carries the bridge command id, not the worker id: the worker binds to its
-    // chat later, by the extension's report. The model is proven in the page, never forced by URL.
     expect(opened).toEqual([commandUrl(pendingCommands()[0]!.id, 'cheap-high-reasoning')]);
     expect(opened[0]).not.toContain('model=');
   });

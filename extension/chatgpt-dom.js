@@ -2743,8 +2743,6 @@ var CLF_DOM = (() => {
     modelSelectionFailure = null;
     modelSelectionFailureDetail = null;
     if (!model && !effort) return true;
-    // Free/native-default accounts have no model picker. A paid choice saved earlier must never
-    // block their messages or open any menu: they send on ChatGPT's own default.
     if (await nativeDefaultModelSurface(stillCurrent)) return true;
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
@@ -2756,25 +2754,17 @@ var CLF_DOM = (() => {
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     current = visibleModelSelection();
     if (confirms(current)) return true;
-    // A fresh worker or successor chat normally opens on the model Prime last used. When the
-    // provider's own closed-picker state already shows the requested family and effort, keep
-    // ChatGPT untouched: no picker, no click. The match must hold for 200 ms so a transient
-    // render cannot authorize Send; otherwise the exact picker path below still decides.
     if (!pickerWasOpen && !document.querySelector(PICKER)) {
       const deadline = Date.now() + 1500;
       let matchingSince = null, state = passive;
-      // A fresh chat's provider state can hydrate late, so it gets the whole window to settle on
-      // the requested lane before the picker is used. An existing chat is read once.
       const freshChat = !/\/c\//.test(location.pathname);
       for (;;) {
         const selected = state?.choices.find(choice => choice.bucket === state.currentBucket);
         const matches = selected?.available === true &&
-          // Same identity test as the picker path below, so the shortcut accepts nothing it would not.
           (!model || sameModelIdentity(selected.familyId, model) || sameModelIdentity(selected.id, model) ||
             normalizeModelLabel(selected.familyLabel) === normalizeModelLabel(model) ||
             normalizeModelLabel(selected.label) === normalizeModelLabel(model)) &&
           (!effort || selected.effort === effort);
-        // An owned native reasoning control must agree too (upstream #2142).
         const native = modelPickerTrigger();
         const nativeOwned = native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
           native.getAttribute('data-clf-picker-route') === location.pathname;
@@ -2801,8 +2791,6 @@ var CLF_DOM = (() => {
       const deadline = Date.now() + 1500;
       let matchingSince = null;
       let samples = 0, everMatched = false, lastMismatch = 'no_closed_snapshot';
-      // What the page reported right after close and at the end, so a real provider switch can
-      // be told apart from an identity comparison that is wrong (ids are [A-Za-z0-9._-] only).
       const seen = (choice, native) => choice
         ? `${choice.id}/${choice.familyId}/${choice.effort}/${native?.getAttribute('data-selected-reasoning-effort') ?? '-'}`
         : '-';
