@@ -81,4 +81,4 @@ jobs:
         run: node -e "const l=Intl.DateTimeFormat().resolvedOptions().locale; console.log(l); if(!l.startsWith('sv')) process.exit(1)"
 
       - name: Test
-        run: npm run rg && npx vitest run --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts
+        run: npm run rg && npx vitest run --mode verify --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts

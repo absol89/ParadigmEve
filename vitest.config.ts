@@ -1,13 +1,21 @@
+import { readFileSync } from 'node:fs';
 import { configDefaults, defineConfig } from 'vitest/config';
 
-export default defineConfig({
+const fullVerifySkips = JSON.parse(readFileSync('test/skip-in-full-verify.json', 'utf8')) as { files: Array<{ file: string }> };
+
+export default defineConfig(({ mode }) => ({
   test: {
     include: ['test/**/*.test.ts'],
     // Fails any run, even a single test file, when a text file has CRLF (`npm run fix:eol`).
     globalSetup: ['test/global-line-endings.ts'],
     // Transcription/Whisper are optional, candidate-tested features. Keep every
     // dedicated suite on the laptop, but do not require them on GitHub CI hosts.
-    exclude: [...configDefaults.exclude, ...(process.env.CI ? ['test/transcription-*.test.ts'] : [])],
+    exclude: [
+      ...configDefaults.exclude,
+      ...(process.env.CI ? ['test/transcription-*.test.ts'] : []),
+      ...(mode === 'verify' ? fullVerifySkips.files.map((entry) => entry.file) : [])
+    ],
+    setupFiles: mode === 'verify' ? ['test/skip-in-full-verify.ts'] : [],
     environment: 'node',
     // This suite mixes real filesystem work, child processes, HTTP servers, Electron/native
     // helpers and worker threads. On an 8-way Windows host Vitest's full file parallelism can
@@ -29,4 +37,4 @@ export default defineConfig({
       CLF_EVIDENCE_MS: '1500'
     }
   }
-});
+}));

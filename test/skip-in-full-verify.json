@@ -1,0 +1,138 @@
+{
+  "about": "Tests left out of `npm run verify` (vitest --mode verify). They stay in the repo and run with `npm test`. Each entry has never been modified since it was written and matches a testectomy junk pattern; see docs/testectomy-report-2026-11-21.md. Remove an entry to put the test back in full verify.",
+  "files": [
+    {
+      "file": "test/candidate-eval.test.ts",
+      "pattern": "dormant developer tool",
+      "evidence": "Exercises the Phase-0 candidate-eval experiment harness (scripts/candidate-eval), which no package script, CI job or shipped code runs; its experiment closed with 2.3.8. 13 of 14 tests never changed since 2026-10-10. Run `npx vitest run test/candidate-eval.test.ts` before the next harness run."
+    }
+  ],
+  "tests": [
+    {
+      "file": "test/archive-preload.test.ts",
+      "name": "types Archive IPC with the renderer-safe contract instead of main-process runtime DTOs",
+      "pattern": "exact source grep",
+      "evidence": "Greps src/preload/index.ts for an import string; the import is type-only, so it has no runtime effect and typecheck already enforces what compiles."
+    },
+    {
+      "file": "test/exec-output-budget.test.ts",
+      "name": "exec output budget > separates the default budget from the safety ceiling",
+      "pattern": "restates constants",
+      "evidence": "Restates the default budget and ceiling numbers; the kept outcome tests in the same file fail if either budget stops truncating or the ceiling stops clamping."
+    },
+    {
+      "file": "test/installer-art.test.ts",
+      "name": "ParadigmEve installer artwork contract > keeps the two approved goddess PNGs as the canonical locked artwork",
+      "pattern": "duplicates another test",
+      "evidence": "The SHA-256 lock of the two source PNGs lives in scripts/make-installer-art.mjs; the kept `--check` and bitmap-size tests in this file run that script."
+    },
+    {
+      "file": "test/long-running-request-continuity-acceptance.test.ts",
+      "name": "long-running request continuity acceptance > keeps an optional Pin-to-%Thread prompt inert until the explicit Pin owner is invoked",
+      "pattern": "depends on nothing",
+      "evidence": "\"Prompt stays inert\" asserts pins stay empty, but the check-in owner has no path that creates pins, so it cannot fail; notice links are covered in request-checkins.test.ts."
+    },
+    {
+      "file": "test/long-running-request-continuity-acceptance.test.ts",
+      "name": "long-running request continuity acceptance > navigates %Thread/#Quilt and request/result sources by durable ids and fails closed on ambiguity",
+      "pattern": "duplicates another test",
+      "evidence": "Same %Thread/#Quilt navigation and ambiguity refusal as workspace-reference-links.test.ts (exact-source link and ambiguous-name cases)."
+    },
+    {
+      "file": "test/long-running-request-continuity-acceptance.test.ts",
+      "name": "long-running request continuity acceptance > recovers a missed meaningful progress ping and dedupes progress + terminal pings across process restart",
+      "pattern": "fixture supplies the owner result",
+      "evidence": "Dedupe comes from the test's own DurableAcceptanceCheckInSource claim ledger, not production; request-checkins.test.ts covers the owner's dedupe and restart behavior."
+    },
+    {
+      "file": "test/model-picker-state.test.ts",
+      "name": "uses the alternate shell picker owner and portal without requiring the classic picker test id",
+      "pattern": "duplicates another test",
+      "evidence": "The alternate shell picker owner + portal flow is run again, with a second reasoning control, by the kept test \"collapses equivalent intelligence and reasoning controls to one exact shell picker owner\"."
+    },
+    {
+      "file": "test/native-notification-dedupe.test.ts",
+      "name": "does not merge distinct turns or request states",
+      "pattern": "duplicates another test",
+      "evidence": "Distinct keys staying distinct is also exercised by the kept bounded-set test (513 distinct keys, then a repeat refused)."
+    },
+    {
+      "file": "test/pet-choreography.test.ts",
+      "name": "keeps carried text on the authored hand anchors through the whole carry loop",
+      "pattern": "depends on nothing",
+      "evidence": "Only checks carried-text points are finite and within 0-160 px of an arbitrary bound; the kept test \"releases at the attached position in both directions without a discontinuity\" pins the hand anchor geometry."
+    },
+    {
+      "file": "test/preload-plans.test.ts",
+      "name": "exposes only the named Plans CRUD/lifecycle IPC calls",
+      "pattern": "restates mock call arguments",
+      "evidence": "Asserts the preload passes channel names to a mocked ipcRenderer.invoke; the main-process side of the Plans channels is exercised by ipc.test.ts."
+    },
+    {
+      "file": "test/renderer-timeline.test.ts",
+      "name": "does not expose the retired End turn menu action",
+      "pattern": "depends on the past",
+      "evidence": "Asserts a retired End turn menu action stays absent; bringing it back would be a decision, not a regression. Boots the whole renderer (≈1.9 s)."
+    },
+    {
+      "file": "test/schedule-acceptance-core.test.ts",
+      "name": "schedule acceptance: wall-clock time and authority > never interprets unknown user time as free time",
+      "pattern": "duplicates another test",
+      "evidence": "Unknown availability is never free time is asserted by user-schedule.test.ts at the same resolver."
+    },
+    {
+      "file": "test/schedule-acceptance-core.test.ts",
+      "name": "schedule acceptance: wall-clock time and authority > resolves Stockholm fall-back folds once at the first occurrence",
+      "pattern": "duplicates another test",
+      "evidence": "Same input and expected instant as schedule.test.ts \"uses only the first real instant in an autumn DST fold\"."
+    },
+    {
+      "file": "test/schedule-acceptance-core.test.ts",
+      "name": "schedule acceptance: wall-clock time and authority > resolves Stockholm spring-forward gaps once at the first valid wall-clock minute",
+      "pattern": "duplicates another test",
+      "evidence": "Same input and expected instant as schedule.test.ts \"moves a spring DST gap to the first real local minute\"."
+    },
+    {
+      "file": "test/schedule-acceptance-e2e.test.ts",
+      "name": "schedule acceptance: end-to-end runner and projection > resolves overlap only after Eve has an explicit bounded duration",
+      "pattern": "duplicates another test",
+      "evidence": "Overlap resolution needing an explicit bounded duration is covered by schedule-projection.test.ts."
+    },
+    {
+      "file": "test/schedule-acceptance-main.test.ts",
+      "name": "schedule acceptance: durable core > rejects executable schedule creation when context prose/provenance has no user authority",
+      "pattern": "duplicates another test",
+      "evidence": "Bare `.rejects.toThrow()` passes on any error; schedule.test.ts \"requires the authorization hash to match executable work and never treats provenance as authority\" guards the same rule with the authority message."
+    },
+    {
+      "file": "test/schedule-acceptance-main.test.ts",
+      "name": "schedule acceptance: durable core > uses optimistic CAS for edits and rejects a stale revision",
+      "pattern": "duplicates another test",
+      "evidence": "Optimistic revision fencing on edit is covered by schedule.test.ts \"uses optimistic revision fencing and rejects exceptions outside the next seven local dates\"."
+    },
+    {
+      "file": "test/search.test.ts",
+      "name": "name search > keeps the breadth-first directory queue append-only instead of shifting its front",
+      "pattern": "exact source grep",
+      "evidence": "Greps src/main/search.ts for `let directoryHead = 0;`; a rename fails it with no behavior change. The search behavior stays covered by the other name-search tests in the same file."
+    },
+    {
+      "file": "test/tray-image.test.ts",
+      "name": "native tray image policy > retains the colored status raster as a Windows fallback if the branded asset is unavailable",
+      "pattern": "duplicates another test",
+      "evidence": "Same RGBA pixel asserts as the Linux status-dot test (kept) through the same trayRgba path; the per-platform PNG encoding test still runs win32."
+    },
+    {
+      "file": "test/window-icon.test.ts",
+      "name": "native BrowserWindow icon policy > uses the packaged branded runtime PNG on Linux",
+      "pattern": "restates constants",
+      "evidence": "Asserts the exact resource path browserWindowIconPath returns (runtime-icon.png); fails only on a rename. It cannot detect a missing packaged file; the macOS and dev-run policy rows still run."
+    },
+    {
+      "file": "test/window-icon.test.ts",
+      "name": "native BrowserWindow icon policy > uses the packaged goddess PNG explicitly for Windows taskbar/window identity",
+      "pattern": "restates constants",
+      "evidence": "Asserts the exact connector/icon.png path the helper builds; fails only on a rename, not on a missing or wrong icon."
+    }
+  ]
+}
