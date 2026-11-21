@@ -24,6 +24,9 @@ operation.
   worker slots fairly (three managers run one worker each at six GPT slots); a parked family's
   free slots subtract its open managers. The per-class worker limit in Settings goes up to 12
   (was 8), so 9 GPT slots run three managers with two workers each.
+- c3 after the c2 dogfood: a repeated `agents action=wait` in one turn is no longer refused as an
+  already-completed effect (wait is read-only, like status). LAN peers announce and accept up to 12
+  workers.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 

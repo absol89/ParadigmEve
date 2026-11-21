@@ -165,7 +165,7 @@ export function makeLanPeerUnsignedAnnouncement(input: {
   if (!canonicalBase64Url(input.peerId, LAN_PEER_ID_BYTES)) throw new Error('LAN peer fingerprint is invalid');
   if (!canonicalBase64Url(input.publicKey, LAN_PEER_PUBLIC_KEY_BYTES)) throw new Error('LAN peer public key is invalid');
   if (!SAFE_VERSION.test(input.appVersion)) throw new Error('LAN peer app version is invalid');
-  if (!Number.isInteger(input.workerCapacity) || input.workerCapacity < 1 || input.workerCapacity > 8) {
+  if (!Number.isInteger(input.workerCapacity) || input.workerCapacity < 1 || input.workerCapacity > 12) {
     throw new Error('LAN peer worker capacity is invalid');
   }
   const sentAt = input.sentAt ?? Date.now();
@@ -230,7 +230,7 @@ export function parseLanPeerAnnouncement(value: unknown): LanPeerAnnouncement | 
       !canonicalBase64Url(row.signature, LAN_PEER_SIGNATURE_BYTES)) return null;
   if (row.protocol !== LAN_PEER_PROTOCOL) return null;
   if (typeof row.appVersion !== 'string' || !SAFE_VERSION.test(row.appVersion)) return null;
-  if (typeof row.workerCapacity !== 'number' || !Number.isInteger(row.workerCapacity) || row.workerCapacity < 1 || row.workerCapacity > 8) return null;
+  if (typeof row.workerCapacity !== 'number' || !Number.isInteger(row.workerCapacity) || row.workerCapacity < 1 || row.workerCapacity > 12) return null;
   if (!safeTime(row.sentAt)) return null;
   if (!row.heartbeat || typeof row.heartbeat !== 'object' || Array.isArray(row.heartbeat)) return null;
   const heartbeat = row.heartbeat as Record<string, unknown>;

@@ -153,6 +153,13 @@ export const ok = (text: string): ToolResult => ({ content: [{ type: 'text', tex
 export const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true });
 
 /** Maps runtime errors to short model-facing text without ever exposing real paths. */
+export function isReadOnlyToolAction(name: string, args: unknown): boolean {
+  if (args === null || typeof args !== 'object') return false;
+  const action = (args as { action?: unknown }).action;
+  return (name === 'pins' || name === 'schedule') && action === 'list' ||
+    name === 'agents' && (action === 'status' || action === 'wait');
+}
+
 export function friendlyError(err: unknown): string {
   if (err instanceof SandboxError || err instanceof ComputerError) return err.message;
   const code = (err as NodeJS.ErrnoException).code;
@@ -845,9 +852,7 @@ async function dispatchTracked(
     let receiptId: string | null = null;
     // A mixed read/write tool's read action is not an external effect even
     // though its top-level MCP declaration cannot carry per-action hints.
-    const readAction = args !== null && typeof args === 'object' &&
-      ((name === 'pins' || name === 'schedule') && (args as { action?: unknown }).action === 'list' ||
-        name === 'agents' && (args as { action?: unknown }).action === 'status');
+    const readAction = isReadOnlyToolAction(name, args);
     if (effectful && !readAction && context.agent?.startsWith('worker-')) {
       // A worker's existing broker identity is proof, not the shared Eve
       // permission. The durable receipt must precede the actual handler.
