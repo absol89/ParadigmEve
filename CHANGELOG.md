@@ -27,6 +27,8 @@ operation.
 - c3 after the c2 dogfood: a repeated `agents action=wait` in one turn is no longer refused as an
   already-completed effect (wait is read-only, like status). LAN peers announce and accept up to 12
   workers.
+- c4: `agents action=wait` always waits up to 30 seconds (still returning on the first report), and
+  the manager brief says to wait instead of polling status, roughly halving manager tool calls.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 

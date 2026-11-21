@@ -2000,7 +2000,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
 
         if (input.action === 'wait') {
           const caller = await callerNow(startedAt, { preferExact: true });
-          const seconds = input.seconds ?? 25;
+          const seconds = 30;
           const wait = beginInboxWait(caller);
           try {
             const deadline = Date.now() + seconds * 1000;
