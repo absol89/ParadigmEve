@@ -123,7 +123,7 @@ Important distinctions:
 - **detached** = browser tab disappeared, but the server-side turn may still exist, so the slot remains occupied;
 - **waking** = revival is in progress and owns a slot.
 
-By default config starts with 2 workers; settings allow up to 8. The product/tool surface can support more concurrent workers when configured, but availability is also constrained by ChatGPT/model/rate-limit behavior.
+By default config starts with 2 workers; settings allow up to 12 per worker class. The product/tool surface can support more concurrent workers when configured, but availability is also constrained by ChatGPT/model/rate-limit behavior.
 
 ## Spawn
 

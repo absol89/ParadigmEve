@@ -493,10 +493,10 @@ const configSchema = z.object({
       }).optional(),
     defaultModel: z.string().max(80).optional(),
     defaultReasoning: z.enum(['', ...REASONING_EFFORTS]).optional(),
-      maxWorkers: z.number().int().min(1).max(8).optional().default(DEFAULT_MULTI_AGENT.maxWorkers),
-      maxGptWorkers: z.number().int().min(1).max(8).optional(),
-      maxOllamaLocalWorkers: z.number().int().min(1).max(8).optional(),
-      maxOllamaCloudWorkers: z.number().int().min(1).max(8).optional(),
+      maxWorkers: z.number().int().min(1).max(12).optional().default(DEFAULT_MULTI_AGENT.maxWorkers),
+      maxGptWorkers: z.number().int().min(1).max(12).optional(),
+      maxOllamaLocalWorkers: z.number().int().min(1).max(12).optional(),
+      maxOllamaCloudWorkers: z.number().int().min(1).max(12).optional(),
       allowUnattributedCalls: z.boolean().optional().default(DEFAULT_MULTI_AGENT.allowUnattributedCalls),
       recoverAgentTabs: z.boolean().optional().default(DEFAULT_MULTI_AGENT.recoverAgentTabs)
     })

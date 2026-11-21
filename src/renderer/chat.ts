@@ -3051,9 +3051,9 @@ export function chatSettingsPatch(current: Config): {
     return Math.min(max, Math.max(min, Math.round(raw)));
   };
   const threshold = number('autoCompactTokens', current.compaction.autoTokens, 10_000, 4_000_000);
-  const maxGptWorkers = number('maGptWorkers', current.multiAgent.maxGptWorkers ?? current.multiAgent.maxWorkers, 1, 8);
-  const maxOllamaLocalWorkers = number('maOllamaLocalWorkers', current.multiAgent.maxOllamaLocalWorkers ?? current.multiAgent.maxWorkers, 1, 8);
-  const maxOllamaCloudWorkers = number('maOllamaCloudWorkers', current.multiAgent.maxOllamaCloudWorkers ?? current.multiAgent.maxWorkers, 1, 8);
+  const maxGptWorkers = number('maGptWorkers', current.multiAgent.maxGptWorkers ?? current.multiAgent.maxWorkers, 1, 12);
+  const maxOllamaLocalWorkers = number('maOllamaLocalWorkers', current.multiAgent.maxOllamaLocalWorkers ?? current.multiAgent.maxWorkers, 1, 12);
+  const maxOllamaCloudWorkers = number('maOllamaCloudWorkers', current.multiAgent.maxOllamaCloudWorkers ?? current.multiAgent.maxWorkers, 1, 12);
   const providerKind = ($<HTMLSelectElement>('goalProvider').value || current.goal.provider?.kind || 'openrouter') as GoalProviderKind;
   const apiModels = goalModelListsForSave();
   const workerMode = $<HTMLSelectElement>('workerExecutionMode').value as 'chatgpt' | 'native' | 'openrouter' | 'ollama';

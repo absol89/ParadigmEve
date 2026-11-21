@@ -244,6 +244,21 @@ describe('task-scoped managers', () => {
     expect(spawn({ caller: { conversationId: 'c-manager-0' }, workers: [{ task: 'P0 part 2' }] }).created).toHaveLength(1);
   });
 
+  it('runs three managers with two workers each at nine slots', async () => {
+    await configure(9);
+    const managers = spawn({
+      caller: prime,
+      workers: [1, 2, 3].map((n) => ({ label: `Manager ${n}`, task: `Coordinate project ${n}.`, kind: 'manager' as const }))
+    }).created.map((agent) => agent.id);
+    managers.forEach((id, index) => expect(bindConversation(id, `c-nine-manager-${index}`)).toBe(true));
+    for (const [index] of managers.entries()) {
+      const created = spawn({ caller: { conversationId: `c-nine-manager-${index}` }, workers: [{ task: `N${index} a` }, { task: `N${index} b` }] }).created;
+      expect(created).toHaveLength(2);
+    }
+    expect(swarmStateForCaller(prime).agents.filter((agent) => agent.role === 'worker')).toHaveLength(9);
+    expect(() => spawn({ caller: { conversationId: 'c-nine-manager-0' }, workers: [{ task: 'N0 c' }] })).toThrow(/MANAGER_CHILD_LIMIT/);
+  });
+
   it('lets only a manager wait on its inbox and returns when a report arrives', () => {
     const { manager, a } = startTask();
     expect(() => beginInboxWait(childA)).toThrow(/for task managers/);

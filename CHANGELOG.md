@@ -22,7 +22,8 @@ operation.
 - c2 after the c1 dogfood: managers receive reports in-band with `agents action=wait` instead of
   depending on a typed revival; a failed manager wake reaches Prime once; open managers share
   worker slots fairly (three managers run one worker each at six GPT slots); a parked family's
-  free slots subtract its open managers.
+  free slots subtract its open managers. The per-class worker limit in Settings goes up to 12
+  (was 8), so 9 GPT slots run three managers with two workers each.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 
