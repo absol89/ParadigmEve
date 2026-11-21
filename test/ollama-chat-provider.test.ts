@@ -1086,7 +1086,7 @@ it('continues the same Microsoft chat on the next Eve turn without replaying pri
     null, '00000000-0000-4000-8000-000000000001'
   ]);
   const initialPrompt = requests[0]!.body.messages[0].content as string;
-  expect(initialPrompt).toContain('ParadigmEve 2.4.7');
+  expect(initialPrompt).toContain('ParadigmEve 2.4.8');
   expect(initialPrompt).toContain('"name":"session"');
   expect(initialPrompt).toContain('"name":"skills"');
   expect(initialPrompt).toContain('"name":"update_plan"');

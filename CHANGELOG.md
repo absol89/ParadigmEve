@@ -13,6 +13,13 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.4.8] — Task-scoped manager orchestration
+
+- Prime can delegate one task to a manager chat (`workers[].kind = "manager"`). The manager starts
+  and reviews its own workers one hop deep, and their reports go only to it. Its turn ends stay
+  quiet, its slot stays reserved while it sleeps, and an explicit finish closes the task with one
+  Prime report (ADR 0005). Unmanaged workers are unchanged. Broker tests only; no live proof yet.
+
 ## [2.4.7] — Multilingual UI and continuation hardening
 
 - C12 development: fix Copilot multi-turn identity. Each accepted gateway response

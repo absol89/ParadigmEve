@@ -47,12 +47,12 @@ describe('CopilotEve structured tool decisions', () => {
       expect(stage).toHaveBeenCalledTimes(1);
       expect(sent[0]!.prompt).toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
       expect(sent[0]!.prompt.startsWith('FIRST_ONLY_DISTINCT_TASK_MARKER')).toBe(true);
-      expect(sent[0]!.prompt).toContain('# ParadigmEve 2.4.7');
+      expect(sent[0]!.prompt).toContain('# ParadigmEve 2.4.8');
       expect(sent[0]!.prompt).toContain('Plans and checklists: use update_plan');
       expect(sent[0]!.prompt).toContain('native recording, transcription and local speaker diarization');
       expect(sent[0]!.prompt).toContain('scheduled chat-review heartbeat');
       expect(sent[1]!.prompt).not.toContain('FIRST_ONLY_DISTINCT_TASK_MARKER');
-      expect(sent[1]!.prompt).not.toContain('ParadigmEve 2.4.7');
+      expect(sent[1]!.prompt).not.toContain('ParadigmEve 2.4.8');
       expect(sent[1]!.prompt).toContain('VERIFIED_FROM_EVE_ONLY');
       expect(sent[1]!.prompt).toMatch(/^EVE VERIFIED TOOL RESULT/);
       expect(sent[1]!.prompt).not.toContain('Available Eve tools');
@@ -216,7 +216,7 @@ describe('CopilotEve structured tool decisions', () => {
     expect(prompt).toContain('Where is the file?');
     expect(prompt.startsWith('Where is the file?')).toBe(true);
     expect(prompt).toContain('answer normally as helpful prose, not JSON');
-    expect(prompt).toContain('ParadigmEve 2.4.7');
+    expect(prompt).toContain('ParadigmEve 2.4.8');
     expect(prompt).toContain('speaker diarization');
     expect(prompt).toContain('Request at most 8 calls');
     expect(prompt).toContain('Allowed paths are exact.');
