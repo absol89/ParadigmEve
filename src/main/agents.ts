@@ -420,6 +420,7 @@ interface FinishStageState {
   agent: Agent;
   info: AgentInfo;
   report: AgentMessage;
+  quiet: boolean;
   /**
    * Normal inbox rows whose delivery this finish observation itself proves.
    *
@@ -1097,6 +1098,23 @@ Your task:
 ${task}`;
 }
 
+function managerBrief(task: string, slotLimit: number): string {
+  return `You are the task manager for this task. ${configuredAgentName()} delegated it to you and stays free for the user.
+- Start your own workers with agents action=spawn (they share the ${slotLimit}-slot limit, and your slot stays reserved). Give each worker distinct files and a clear handoff.
+- Your workers report only to you. Their results and messages arrive on your later tool results, or wake this chat when you are idle. Review them and send corrections or follow-ups with agents action=message.
+- Ending a turn is quiet: ${configuredAgentName()} is not told. Send a milestone to "prime" with agents action=message only if it matters before the task is done.
+- When the task is done and none of your workers is still running, call agents action=finish once with one consolidated RESULT / CHANGES / VALIDATION / BLOCKERS report. If you need a user decision, finish with "DECISION NEEDED:" and the question; ${configuredAgentName()} can answer by messaging you, which reopens the task.
+- Never redo a worker's tool calls as yourself, and never approve anything on the user's behalf.
+
+${task}`;
+}
+
+function managedWorkerBrief(managerId: string, task: string): string {
+  return `You work for task manager ${managerId}, not for ${configuredAgentName()}. Address every agents action=message to "${managerId}". When done, call agents action=finish; your report goes to ${managerId}.
+
+${task}`;
+}
+
 function makeWorker(
   id: string,
   label: string,
@@ -1212,11 +1230,84 @@ function workingWorkersInClass(run: Run | null, kind: WorkerCapacityClass): Agen
  * seven of them to sleep has seven free slots and eight chats it can go back to, which is the
  * whole shape this mode is now built around.
  */
-export function freeWorkerSlots(runId?: string, kind: WorkerCapacityClass = configuredWorkerClass()): number {
+export function freeWorkerSlots(runId?: string, kind: WorkerCapacityClass = configuredWorkerClass(), exceptId?: string): number {
   const run = scopedRun(runId);
   const max = workerLimitForClass(kind);
   if (!run) return runId === undefined && runs.size === 0 ? max : 0;
-  return Math.max(0, max - workingWorkersInClass(run, kind).length);
+  return Math.max(0, max - workingWorkersInClass(run, kind).length - reservedManagerSlots(run, kind, exceptId));
+}
+
+export function isOpenManager(info: Pick<AgentInfo, 'role' | 'kind' | 'taskState'>): boolean {
+  return info.role === 'worker' && info.kind === 'manager' && info.taskState === 'open';
+}
+
+function reservedManagerSlots(run: Run | null, kind: WorkerCapacityClass, exceptId?: string): number {
+  if (!run) return 0;
+  return [...run.agents.values()].filter((agent) =>
+    agent.info.id !== exceptId &&
+    isOpenManager(agent.info) &&
+    agent.info.state === 'sleeping' &&
+    agent.info.revivable &&
+    !unpublishedAgents.has(agent) &&
+    workerCapacityClass(agent.backend, agent.info.model) === kind
+  ).length;
+}
+
+function ownerAgentsFor(agent: Agent): Map<string, Agent> | null {
+  const run = runForAgent(agent);
+  if (run) return run.agents;
+  for (const dormant of dormantRuns.values()) if (dormant.agents.get(agent.info.id) === agent) return dormant.agents;
+  return null;
+}
+
+function managesWorker(manager: Agent | undefined, worker: Agent): manager is Agent {
+  return Boolean(
+    manager &&
+    manager !== worker &&
+    manager.info.role === 'worker' &&
+    manager.info.kind === 'manager' &&
+    manager.info.reportsTo === undefined &&
+    typeof manager.info.taskId === 'string' &&
+    manager.info.taskId === worker.info.taskId
+  );
+}
+
+function reportRecipient(agent: Agent): Agent | null {
+  const agents = ownerAgentsFor(agent);
+  if (!agents) return null;
+  if (agent.info.reportsTo === undefined) return agents.get(PRIME_ID) ?? null;
+  const manager = agents.get(agent.info.reportsTo);
+  return managesWorker(manager, agent) ? manager : null;
+}
+
+function reportRecipientId(agent: Agent): string {
+  return agent.info.reportsTo ?? PRIME_ID;
+}
+
+function deliverReport(agent: Agent, report: AgentMessage, critical = false, includeMaintenance = false): boolean {
+  if (heartbeatReviewAgent(agent) && !includeMaintenance) return false;
+  if (!critical && isOpenManager(agent.info)) return false;
+  const recipient = reportRecipient(agent);
+  if (!recipient) {
+    logWarn(`multi-agent: ${agent.info.id} has no verifiable report recipient; its report stays on its own row`);
+    return false;
+  }
+  report.to = recipient.info.id;
+  recipient.queue.push(report);
+  recount(recipient);
+  return true;
+}
+
+export function managersAwaitingReports(runId: string): string[] {
+  const run = scopedRun(runId);
+  if (!run) return [];
+  return [...run.agents.values()]
+    .filter((agent) =>
+      agent.info.kind === 'manager' &&
+      agent.info.state === 'sleeping' &&
+      agent.queue.some((message) => message.ackedAt === null && message.offeredAt === null && !unpublishedMessages.has(message))
+    )
+    .map((agent) => agent.info.id);
 }
 
 function recount(agent: Agent): void {
@@ -1225,11 +1316,6 @@ function recount(agent: Agent): void {
   agent.info.awaitingAck = live.filter((message) => message.offeredAt !== null).length;
 }
 
-function primeAgent(run: Run | null): Agent {
-  const agent = run?.agents.get(PRIME_ID);
-  if (!agent) throw new AgentError('No sub-agent run is active.');
-  return agent;
-}
 
 /**
  * Ends the run: agents, queues, credentials, and — through the end listeners — any worker
@@ -1357,7 +1443,7 @@ export function forgetRetiredWorker(conversationId: string): void {
 // -------------------------------------------------------------------- spawn
 
 export interface SpawnInput {
-  workers: ReadonlyArray<{ label?: string; task: string; model?: string | null; reasoning_effort?: string | null }>;
+  workers: ReadonlyArray<{ label?: string; task: string; model?: string | null; reasoning_effort?: string | null; kind?: 'worker' | 'manager' }>;
   /**
    * What every worker in this spawn needs to know, written once.
    *
@@ -2071,7 +2157,13 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     // the browser types, the repeated-spawn match, the status table, the snapshot — then
     // sees the same single string a worker actually receives, with no second field to keep
     // in step and no way for the two halves to be delivered apart.
-    return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort };
+    const manager = worker.kind === 'manager';
+    if (manager && (options.internalMaintenance || execution.worker !== 'gpt-chat')) {
+      throw new AgentError(
+        `MANAGER_REQUIRES_CHAT_WORKER: worker ${index + 1} asks to be a task manager, but managers must be revivable ChatGPT chat workers. No worker was created.`
+      );
+    }
+    return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort, manager };
   });
 
   const conversationId = input.caller.conversationId ?? null;
@@ -2086,19 +2178,31 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     );
   }
 
+  let owningManager: Agent | null = null;
   if (run) {
     const caller = resolve(input.caller);
     if (caller && caller.info.role === 'worker') {
-      throw new AgentError(
-        `${caller.info.id} is a worker in this run. Workers must not create workers of their own — send ${configuredAgentName()} ` +
-          'a message instead and let that conversation decide.'
-      );
+      if (!isOpenManager(caller.info) || caller.info.reportsTo !== undefined || !occupiesSlot(caller.info.state)) {
+        throw new AgentError(
+          `${caller.info.id} is a worker in this run. Workers must not create workers of their own — send ${caller.info.reportsTo ?? configuredAgentName()} ` +
+            'a message instead and let that conversation decide.'
+        );
+      }
+      owningManager = caller;
+    } else if (conversationId !== run.primeConversationId) {
+      throw new AgentsBusyError();
     }
-    if (conversationId !== run.primeConversationId) throw new AgentsBusyError();
     if (run.transfer) throw new AgentError(`PRIME_TRANSFER_IN_PROGRESS: this ${configuredAgentName()} conversation is being compacted/resumed.`);
   }
+  if (owningManager && planned.some((worker) => worker.manager)) {
+    throw new AgentError('MANAGER_DEPTH_LIMIT: a task manager cannot start another manager. No worker was created.');
+  }
+  for (const worker of planned) {
+    if (worker.manager) worker.task = managerBrief(worker.task, max);
+    else if (owningManager) worker.task = managedWorkerBrief(owningManager.info.id, worker.task);
+  }
 
-  if (isWorkerConversation(conversationId) || retiredWorkerForConversation(conversationId)) throw new AgentError("Workers must not create workers of their own.");
+  if (!owningManager && (isWorkerConversation(conversationId) || retiredWorkerForConversation(conversationId))) throw new AgentError("Workers must not create workers of their own.");
   const becamePrime = run === null;
   let resumedDormant: DormantRun | null = null;
   let createdFreshRun = false;
@@ -2133,7 +2237,8 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
 
   // Slot accounting, not membership. Sleeping workers are part of the run and are not counted:
   // a run may own far more of them than it can ever have awake at once, and that is the point.
-  const live = workingWorkersInClass(run, capacityKind);
+  const allLive = workingWorkersInClass(run, capacityKind);
+  const live = allLive.filter((agent) => agent.info.reportsTo === (owningManager?.info.id ?? undefined));
   // The same request arriving twice is one request. A tool result that never reached
   // ChatGPT leaves a model with no idea its workers exist, and the obvious thing for it to
   // do is ask again; creating a second identical set is how a user ends up with four
@@ -2149,8 +2254,16 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     return { created: repeat.map((agent) => ({ ...agent.info })), becamePrime, runId, ...(defaultNotes.size ? { defaultNotes: [...defaultNotes] } : {}) };
   }
 
-  if (live.length + planned.length > max) {
-    const total = live.length + planned.length;
+  const reservedManagers = reservedManagerSlots(run, capacityKind);
+  if (allLive.length + reservedManagers + planned.length > max) {
+    const total = allLive.length + planned.length;
+    if (reservedManagers > 0) {
+      if (resumedDormant) parkRun(run, 'a new spawn was rejected before changing its dormant history');
+      else if (createdFreshRun) runs.delete(run.runId);
+      throw new AgentError(
+        `NO_FREE_SLOT: that would make ${total} live workers while ${reservedManagers} sleeping task manager slot(s) stay reserved; the limit set in the app is ${max}.`
+      );
+    }
     if (resumedDormant) parkRun(run, 'a new spawn was rejected before changing its dormant history');
     else if (createdFreshRun) runs.delete(run.runId);
     throw new AgentError(`That would make ${total} live workers; the limit set in the app is ${max}.`);
@@ -2172,6 +2285,14 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
   for (const [index, worker] of planned.entries()) {
     const id = ids[index] as string;
     const agent = makeWorker(id, worker.label || id, worker.task, worker.backend, worker.model, worker.reasoningEffort);
+    if (worker.manager) {
+      agent.info.kind = 'manager';
+      agent.info.taskId = `task-${randomUUID()}`;
+      agent.info.taskState = 'open';
+    } else if (owningManager) {
+      agent.info.reportsTo = owningManager.info.id;
+      agent.info.taskId = owningManager.info.taskId;
+    }
     // Only this app-internal spawn path can stamp the reviewer principal. The marker in
     // ordinary task text is display context, not a trusted tool-authorization signal.
     if (options.internalMaintenance) agent.info.maintenanceKind = 'heartbeat-review';
@@ -2288,6 +2409,21 @@ function retiredAgent(caller: Caller): Agent | null {
  */
 function assertRoute(from: Agent, to: Agent): void {
   if (from.info.id === to.info.id) throw new AgentError('An agent cannot message itself');
+  if (from.info.reportsTo !== undefined) {
+    if (to.info.id !== from.info.reportsTo || !managesWorker(to, from)) {
+      throw new AgentError(`${from.info.id} reports to task manager ${from.info.reportsTo}. Send it there and let that manager decide.`);
+    }
+    return;
+  }
+  if (from.info.kind === 'manager' && to.info.role === 'worker') {
+    if (to.info.reportsTo !== from.info.id || !managesWorker(from, to)) {
+      throw new AgentError(`Task manager ${from.info.id} may message only ${configuredAgentName()} and its own workers.`);
+    }
+    return;
+  }
+  if (from.info.role === 'prime' && to.info.reportsTo !== undefined) {
+    throw new AgentError(`${to.info.id} works for task manager ${to.info.reportsTo}. Message that manager instead.`);
+  }
   if (from.info.role === 'worker' && to.info.role !== 'prime') {
     throw new AgentError(`Workers may only message ${configuredAgentName()}. Send it there and let that conversation decide.`);
   }
@@ -2533,7 +2669,7 @@ function stageMessagesActive(
       // sits unread in a chat nobody is going to open is worse than being told to wait.
       const targetKind = workerCapacityClass(to.backend, to.info.model);
       const reservedInClass = [...reserved].filter(agent => workerCapacityClass(agent.backend, agent.info.model) === targetKind).length;
-      if (!reserved.has(to) && freeWorkerSlots(run?.runId, targetKind) - reservedInClass <= 0) {
+      if (!reserved.has(to) && freeWorkerSlots(run?.runId, targetKind, to.info.id) - reservedInClass <= 0) {
         throw new AgentError(
           `NO_FREE_SLOT: ${toId} is asleep and all ${workerLimitForClass(targetKind)} ${targetKind} worker slots are busy, so it ` +
             `cannot be woken right now${where}. Nothing was sent. Wait for a worker to report and try again.`
@@ -2553,6 +2689,10 @@ function stageMessagesActive(
     unpublishedMessages.add(message);
     enqueue(to, message);
   }
+  const reopened = from.info.role === 'prime'
+    ? [...new Set(planned.map(({ to }) => to))].filter((to) => to.info.kind === 'manager' && to.info.taskState === 'closed')
+    : [];
+  for (const manager of reopened) manager.info.taskState = 'open';
   // Reservation is part of the same all-or-nothing plan as the queue entries: every check
   // above has passed by now, so no recipient can still turn out to be unreachable.
   for (const agent of reserved) beginRevival(agent);
@@ -2582,6 +2722,7 @@ function stageMessagesActive(
         const index = to.queue.indexOf(message);
         if (index >= 0) to.queue.splice(index, 1);
       }
+      for (const manager of reopened) manager.info.taskState = 'closed';
       // The slot goes back with the message it was reserved for. A rejected write must not
       // leave a worker `waking` with nothing on its way to wake it.
       for (const agent of reserved) {
@@ -2834,8 +2975,20 @@ function finishTarget(caller: Caller): Agent {
   throw new AgentError(`${dormant.info.id} is dormant but has not finished, so finish cannot be retried from this state.`);
 }
 
-function planFinish(agent: Agent, result: string): { info: AgentInfo; report: AgentMessage } {
+function planFinish(agent: Agent, result: string, explicit = true): { info: AgentInfo; report: AgentMessage; quiet: boolean } {
   const run = runForAgent(agent);
+  const closesTask = explicit && agent.info.kind === 'manager';
+  if (closesTask) {
+    const running = [...(ownerAgentsFor(agent)?.values() ?? [])].filter(
+      (other) => other.info.reportsTo === agent.info.id && occupiesSlot(other.info.state)
+    );
+    if (running.length > 0) {
+      throw new AgentError(
+        `MANAGER_WORKERS_RUNNING: ${running.map((other) => other.info.id).join(', ')} still ${running.length === 1 ? 'holds' : 'hold'} a slot. ` +
+          'Wait for their reports, or message them to stop, before finishing the task. Nothing was finished.'
+      );
+    }
+  }
   // What the prime told this worker and cannot be shown to have reached it. Taken before
   // terminalisation and said out loud, because this app cannot prove a tool result arrived —
   // the guarantee it can keep is "either the worker got it or you are told it may not have".
@@ -2867,8 +3020,10 @@ function planFinish(agent: Agent, result: string): { info: AgentInfo; report: Ag
     sleptAt: now,
     detachedAt: null,
     result: result.slice(0, MAX_MESSAGE_CHARS),
-    revivable: !terminal
+    revivable: !terminal,
+    ...(closesTask ? { taskState: 'closed' as const } : {})
   };
+  const quiet = !explicit && !terminal && isOpenManager(agent.info);
   const caveat =
     unconfirmed.length > 0
       ? `\n(${agent.info.id} ended without ever confirming ${unconfirmed.length} message(s) you sent it — ` +
@@ -2892,7 +3047,7 @@ function planFinish(agent: Agent, result: string): { info: AgentInfo; report: Ag
           workerCapacityClass(other.backend, other.info.model) === capacityKind
       ).length
     : 0;
-  const free = Math.max(0, max - stillWorking);
+  const free = Math.max(0, max - stillWorking - reservedManagerSlots(run, capacityKind, agent.info.id));
   const slots =
     free > 0
       ? `${free} of ${max} worker slot${max === 1 ? '' : 's'} ${free === 1 ? 'is' : 'are'} free. `
@@ -2908,13 +3063,14 @@ function planFinish(agent: Agent, result: string): { info: AgentInfo; report: Ag
     : `
 (${agent.info.id} sleeping; ${slots}Reuse first: agents action=message to="${agent.info.id}". ` +
       'Spawn only when no sleeping worker is suitable or more parallel capacity is needed.)';
+  const taskLine = closesTask ? `[task ${agent.info.taskId} closed by manager ${agent.info.id}] ` : '';
   const report = newMessage(
     agent.info.id,
-    PRIME_ID,
-    `[${agent.info.id} ${terminal ? 'finished' : 'reported'}] ${info.result}${caveat}${capacity}`
+    reportRecipientId(agent),
+    `${taskLine}[${agent.info.id} ${terminal ? 'finished' : 'reported'}] ${info.result}${caveat}${capacity}`
   );
   report.finishReport = true;
-  return { info, report };
+  return { info, report, quiet };
 }
 
 /**
@@ -2938,7 +3094,8 @@ function upgradeStagedFinishAtCeiling(agent: Agent): boolean {
   ) {
     return false;
   }
-  const terminal = planFinish(agent, stage.info.result ?? '');
+  const terminal = planFinish(agent, stage.info.result ?? '', false);
+  stage.quiet = false;
   stage.info.state = 'finished';
   stage.info.finishedAt = stage.info.sleptAt ?? terminal.info.finishedAt ?? Date.now();
   stage.info.revivable = false;
@@ -2947,7 +3104,7 @@ function upgradeStagedFinishAtCeiling(agent: Agent): boolean {
   return true;
 }
 
-function publishFinish(agent: Agent, info: AgentInfo, report: AgentMessage, durability: SwarmMutationDurability): void {
+function publishFinish(agent: Agent, info: AgentInfo, report: AgentMessage, durability: SwarmMutationDurability, quiet = false): void {
   // Only the authority fields are committed from the plan. Liveness/detach telemetry may
   // legitimately have advanced while an immediate disk write was awaiting I/O and must not be
   // rewound to the copy captured before that await.
@@ -2957,20 +3114,17 @@ function publishFinish(agent: Agent, info: AgentInfo, report: AgentMessage, dura
   agent.info.detachedAt = null;
   agent.info.result = info.result;
   agent.info.revivable = info.revivable;
+  if (info.taskState !== undefined) agent.info.taskState = info.taskState;
   if (!occupiesSlot(agent.info.state)) revokeLocalPrincipalForAgent(agent);
   // The conversation is kept either way, and for two reasons now: a retried finish from that
   // same chat is recognised as the retry it is, and — while the worker is only sleeping — that
   // id is the whole of what a later revival needs to reopen the chat and type into it.
-  const prime = primeForOwnedAgent(agent);
-  if (!prime) throw new AgentError(`Cannot find the ${configuredAgentName()} conversation that owns ${agent.info.id}.`);
+  if (!reportRecipient(agent)) throw new AgentError(`Cannot find the conversation that receives reports from ${agent.info.id}.`);
   // Heartbeat review workers hand their one semantic result through the heartbeat receipt/outbox.
   // A second generic worker-finished report would duplicate that finding in Prime.
-  if (!heartbeatReviewAgent(agent)) {
-    // Over the queue limit on purpose: the worker is about to stop calling tools and has no way
-    // to retry its own report.
-    prime.queue.push(report);
-    recount(prime);
-  }
+  // Over the queue limit on purpose: the worker is about to stop calling tools and has no way
+  // to retry its own report.
+  if (!quiet) deliverReport(agent, report, true);
   logInfo(`multi-agent: ${agent.info.id} ${info.state === 'finished' ? 'finished for good' : 'is sleeping'}`);
   changed(durability);
 }
@@ -2981,7 +3135,7 @@ function runProjectionStillOwned(owner: Run): boolean {
   return [...dormantRuns.values()].some((history) => history.agents === owner.agents);
 }
 
-function stageFinish(agent: Agent, result: string, acknowledgedMessageIds: readonly string[] = []): StagedFinish {
+function stageFinish(agent: Agent, result: string, acknowledgedMessageIds: readonly string[] = [], explicit = true): StagedFinish {
   const run = runForAgent(agent);
   if (!canStop(agent.info.state)) {
     logInfo(`multi-agent: ${agent.info.id} called finish again after it had already stopped (${agent.info.state})`);
@@ -2999,7 +3153,7 @@ function stageFinish(agent: Agent, result: string, acknowledgedMessageIds: reado
     );
   }
   if (!run) throw new AgentError('No sub-agent run is active.');
-  const planned = planFinish(agent, result);
+  const planned = planFinish(agent, result, explicit);
   const stage: FinishStageState = {
     run,
     agent,
@@ -3036,7 +3190,7 @@ function stageFinish(agent: Agent, result: string, acknowledgedMessageIds: reado
       // finish is still the accepted authority projection and carries the worker's real result
       // plus its prime report, so publish it into the same parked owner map rather than dropping
       // it merely because the active incarnation was released while the fsync was in flight.
-      publishFinish(agent, stage.info, stage.report, 'telemetry');
+      publishFinish(agent, stage.info, stage.report, 'telemetry', stage.quiet);
       return;
     }
     // A failed write generation can remain queued for durable.ts retry. Emit a newer safe
@@ -3049,7 +3203,7 @@ function stageFinish(agent: Agent, result: string, acknowledgedMessageIds: reado
     // these same objects so both the durable snapshot and the eventual tool/bridge result say
     // what actually committed.
     info: stage.info,
-    report: stage.report,
+    report: stage.quiet ? null : stage.report,
     repeat: false,
     commit: () => settle(true),
     rollback: () => settle(false)
@@ -3089,14 +3243,17 @@ export function stageSharedEveWorkerFinish(ownerConversationId: string, workerId
  * prime was told the same thing twice with no way to tell that from two genuine reports.
  */
 export function finishAgent(caller: Caller, result: string): FinishResult {
-  const agent = finishTarget(caller);
+  return finishResolvedAgent(finishTarget(caller), result, true);
+}
+
+function finishResolvedAgent(agent: Agent, result: string, explicit: boolean): FinishResult {
   if (!canStop(agent.info.state)) {
     logInfo(`multi-agent: ${agent.info.id} called finish again after it had already stopped (${agent.info.state})`);
     return { info: { ...agent.info }, report: null, repeat: true };
   }
-  const planned = planFinish(agent, result);
-  publishFinish(agent, planned.info, planned.report, 'critical');
-  return { info: { ...agent.info }, report: { ...planned.report }, repeat: false };
+  const planned = planFinish(agent, result, explicit);
+  publishFinish(agent, planned.info, planned.report, 'critical', planned.quiet);
+  return { info: { ...agent.info }, report: planned.quiet ? null : { ...planned.report }, repeat: false };
 }
 
 /**
@@ -3122,7 +3279,8 @@ export function finishWorkerConversation(conversationId: string, result: string)
     publishFinish(agent, planned.info, planned.report, 'critical');
     return { info: { ...agent.info }, report: { ...planned.report }, repeat: false };
   }
-  return finishAgent({ conversationId }, result);
+  requireEnabled();
+  return finishResolvedAgent(agent, result, false);
 }
 
 /** Browser-owned counterpart to stageFinishAgent(), resolved from the worker's bound chat. */
@@ -3139,7 +3297,7 @@ export function stageWorkerConversationFinish(conversationId: string, result: st
   const acknowledged = agent.queue
     .filter((message) => message.ackedAt === null && message.offeredAt !== null && !message.offeredOnFinish)
     .map((message) => message.id);
-  return stageFinish(agent, result, acknowledged);
+  return stageFinish(agent, result, acknowledged, false);
 }
 
 /**
@@ -3180,16 +3338,12 @@ export function failAgent(
 
   const report = newMessage(
     id,
-    PRIME_ID,
+    reportRecipientId(agent),
     note ??
       `[${id} failed] Its ChatGPT tab never came up: ${agent.info.result}. It will not report. Do that part of the ` +
         'work yourself or spawn a replacement worker.'
   );
-  if (!heartbeatReviewAgent(agent)) {
-    const prime = primeAgent(run);
-    prime.queue.push(report);
-    recount(prime);
-  }
+  deliverReport(agent, report, true);
   logWarn(`multi-agent: ${id} failed — ${reason}`);
   changed();
   return { info: { ...agent.info }, report: { ...report }, repeat: false };
@@ -3229,21 +3383,17 @@ function sleepAgent(agent: Agent, reason: string): FinishResult | null {
   recount(agent);
   const report = newMessage(
     agent.info.id,
-    PRIME_ID,
+    reportRecipientId(agent),
     terminal
       ? `[${agent.info.id} finished] ${reason} Its chat has also reached the context limit, so it cannot be woken ` +
         'again. Its worker slot is free; spawn a new worker if that work still matters.'
       : `[${agent.info.id} is sleeping] ${reason} Its worker slot is free and its chat is intact — wake it with ` +
         `agents action=message to="${agent.info.id}" when you have more for it, rather than spawning a new worker.`
   );
-  if (!heartbeatReviewAgent(agent)) {
-    const prime = primeAgent(run);
-    prime.queue.push(report);
-    recount(prime);
-  }
+  const delivered = deliverReport(agent, report, terminal);
   logInfo(`multi-agent: ${agent.info.id} ${terminal ? 'finished for good' : 'is sleeping'} — ${reason}`);
   changed();
-  return { info: { ...agent.info }, report: { ...report }, repeat: false };
+  return { info: { ...agent.info }, report: delivered || heartbeatReviewAgent(agent) ? { ...report } : null, repeat: false };
 }
 
 /**
@@ -3556,7 +3706,7 @@ export function stageQueuedWorkerRevivals(ids: readonly string[], runId?: string
         message.offeredAt === null &&
         !unpublishedMessages.has(message)
     );
-    if (!hasUnseen || freeWorkerSlots(run.runId, workerCapacityClass(agent.backend, agent.info.model)) <= 0) continue;
+    if (!hasUnseen || freeWorkerSlots(run.runId, workerCapacityClass(agent.backend, agent.info.model), agent.info.id) <= 0) continue;
     const sleptAt = agent.info.sleptAt;
     beginRevival(agent);
     reserved.push({ agent, sleptAt });
@@ -3681,26 +3831,15 @@ function finishStoppedWorkerAtCeiling(agent: Agent, reason: string, sleptAt = Da
       : '';
   const report = newMessage(
     agent.info.id,
-    PRIME_ID,
+    reportRecipientId(agent),
     `[${agent.info.id} finished for good] ${reason} Its chat has reached the context limit, so it cannot be woken again.` +
       `${missed} Its worker slot is free; spawn a new worker for any remaining work.`
   );
-  const prime = primeForOwnedAgent(agent);
-  if (!prime) throw new AgentError(`Cannot find the ${configuredAgentName()} conversation that owns ${agent.info.id}.`);
-  prime.queue.push(report);
-  recount(prime);
+  if (!reportRecipient(agent)) throw new AgentError(`Cannot find the conversation that receives reports from ${agent.info.id}.`);
+  deliverReport(agent, report, true, true);
   return report;
 }
 
-/** Finds the prime row that owns this exact Agent object, active or dormant. */
-function primeForOwnedAgent(agent: Agent): Agent | null {
-  const run = runForAgent(agent);
-  if (run && [...run.agents.values()].includes(agent)) return run.agents.get(PRIME_ID) ?? null;
-  for (const dormant of dormantRuns.values()) {
-    if ([...dormant.agents.values()].includes(agent)) return dormant.agents.get(PRIME_ID) ?? null;
-  }
-  return null;
-}
 
 /** Returns a failed/rolled-back wake to the only stopped state its current context permits. */
 function returnWakingWorkerToStopped(agent: Agent, sleptAt: number, reason: string): AgentMessage | null {
@@ -3768,18 +3907,16 @@ export function failWorkerRevival(id: string, why: string, runId?: string): Agen
   }
   const report = newMessage(
     id,
-    PRIME_ID,
+    reportRecipientId(agent),
     `[${id} could not be woken] ${why} It is still asleep and still holds everything it knew. Any revival text ChatGPT ` +
       'accepted remains offered but was not proven read, so it will not be injected twice. Its slot is free again: try agents action=message to="' +
       id +
       '" once more, or do that work another way.'
   );
-  const prime = primeAgent(run);
-  prime.queue.push(report);
-  recount(prime);
+  const delivered = deliverReport(agent, report, false, true);
   logWarn(`multi-agent: could not wake ${id} — ${why}`);
   changed();
-  return report;
+  return delivered ? report : null;
 }
 
 /**
@@ -4065,7 +4202,7 @@ export function noteAgentAlive(
       source === 'page' ? 'reappeared in the browser' : source === 'turn' ? 'started another turn' : 'made another tool call';
     report = newMessage(
       agent.info.id,
-      PRIME_ID,
+      reportRecipientId(agent),
       was === 'failed'
         ? `[${agent.info.id} is back] It was reported gone, but it is working again — it just ${how}. ` +
           'Ignore that earlier report: do not redo its work, and expect its result normally.'
@@ -4073,13 +4210,7 @@ export function noteAgentAlive(
           `stopped — it just ${how}. It is working, it holds its slot again, and its result will arrive the ` +
           'ordinary way. You do not need to wake it.'
     );
-    if (!heartbeatReviewAgent(agent)) {
-      const prime = primeAgent(run);
-      prime.queue.push(report);
-      recount(prime);
-    } else {
-      report = null;
-    }
+    if (!deliverReport(agent, report, was === 'failed')) report = null;
   }
   logInfo(`multi-agent: ${agent.info.id} revived from ${was} — conversation ${conversationId} is still alive (${source})`);
   changed();
@@ -5014,8 +5145,10 @@ function serializeAgents(agents: Map<string, Agent>, includeUnpublished: boolean
         info.pending = queue.length;
         info.awaitingAck = queue.filter((message) => message.offeredAt !== null).length;
       }
-      if (includeUnpublished && agent.info.id === PRIME_ID) {
-        queue.push(...stagedFinishes.map((stage) => ({ ...stage.report })));
+      if (includeUnpublished) {
+        queue.push(...stagedFinishes
+          .filter((stage) => !stage.quiet && stage.report.to === agent.info.id)
+          .map((stage) => ({ ...stage.report })));
       }
       return {
         info,
@@ -5301,6 +5434,26 @@ function deserializeAgents(entries: readonly SerializedAgent[], savedAt: number)
     }
     recount(agent);
     agents.set(entry.info.id, agent);
+  }
+  for (const agent of agents.values()) {
+    if (agent.info.role !== 'worker' || (agent.info.kind === undefined && agent.info.reportsTo === undefined && agent.info.taskId === undefined && agent.info.taskState === undefined)) continue;
+    const validManager = agent.info.kind === 'manager' &&
+      agent.info.reportsTo === undefined &&
+      typeof agent.info.taskId === 'string' && agent.info.taskId.length > 0 &&
+      (agent.info.taskState === 'open' || agent.info.taskState === 'closed') &&
+      agent.backend === 'gpt-chat';
+    const validManaged = agent.info.kind === undefined &&
+      agent.info.taskState === undefined &&
+      typeof agent.info.reportsTo === 'string' &&
+      managesWorker(agents.get(agent.info.reportsTo), agent);
+    if (validManager || validManaged || isOver(agent.info.state)) continue;
+    agent.info.state = 'failed';
+    agent.info.finishedAt ??= savedAt || Date.now();
+    agent.info.result = 'Task manager relationship could not be restored safely.';
+    agent.info.revivable = false;
+    agent.info.sleptAt = null;
+    repaired = true;
+    logWarn(`multi-agent: retired restored ${agent.info.id} because its task manager relationship was invalid`);
   }
   return { agents, repaired };
 }

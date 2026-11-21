@@ -847,6 +847,10 @@ export interface AgentInfo {
   role: AgentRole;
   /** App-stamped broker principal; ordinary model-authored worker task text cannot set this. */
   maintenanceKind?: 'heartbeat-review';
+  kind?: 'manager';
+  taskId?: string;
+  taskState?: 'open' | 'closed';
+  reportsTo?: string;
   label: string;
   task: string;
   /**

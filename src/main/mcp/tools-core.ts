@@ -140,6 +140,8 @@ import {
   stageSharedEvePrimeSpawn,
   stageSharedEveWorkerFinish,
   stageSpawn,
+  stageQueuedWorkerRevivals,
+  managersAwaitingReports,
   swarmRunning,
   swarmStateForCaller,
   type Caller
@@ -1700,6 +1702,23 @@ async function measureSleepingWorkers(caller: Caller): Promise<void> {
   }
 }
 
+async function wakeManagersAwaitingReports(runId: string): Promise<void> {
+  const staged = stageQueuedWorkerRevivals(managersAwaitingReports(runId), runId);
+  if (staged.waking.length === 0) return;
+  try {
+    if (!(await persistCriticalSwarmNow())) {
+      staged.rollback();
+      logWarn('agents: a worker report could not reserve a durable revival of its task manager');
+      return;
+    }
+    staged.commit();
+    requestWorkerRevivals(staged.waking, runId);
+  } catch (error) {
+    staged.rollback();
+    logWarn(`agents: a worker report could not reserve a durable revival of its task manager — ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 function registerAgentsTool(reg: SurfaceRegistrar): void {
   const agentName = (): string => getConfig().mcp?.connectorName?.trim() || DEFAULT_CORE_CONNECTOR_NAME;
   reg.register(
@@ -1743,6 +1762,12 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .optional()
                 .describe(
                   'Optional user-selected reasoning override. Defaults to app settings and does not select or change a model.'
+                ),
+              kind: z
+                .enum(['worker', 'manager'])
+                .optional()
+                .describe(
+                  'manager: runs its own workers, reports once when done. Coordinator only.'
                 )
             }).strict()
           )
@@ -1857,7 +1882,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           // Browser tabs are a publication side effect, never part of planning. They become
           // visible only after the exact broker revision above is durable.
           requestWorkerBootstraps(created.map((worker) => worker.id), runId);
-          if (!sharedOwner) await adoptAgent(PRIME_ID);
+          if (!sharedOwner && caller.conversationId && primeForOwnedConversation(caller.conversationId) === caller.conversationId) await adoptAgent(PRIME_ID);
           const invited = created.filter((worker) => worker.state === 'invited');
           const sleeping = created.filter((worker) => worker.state === 'sleeping' && worker.revivable);
           return {
@@ -2014,6 +2039,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           if (report) {
             await recordAgentMessage(report, 'sent', sharedOwner ?? info.conversationId);
           }
+          if (!repeat && info.reportsTo !== undefined && info.runId) await wakeManagersAwaitingReports(info.runId);
           // A retry is answered as a retry. Repeating "marked finished" would read as a
           // second finish and invite the model to keep going until it gets a different
           // answer, which is how one lost result became a queue of identical reports.
@@ -2024,14 +2050,15 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 text: sharedOwner
                   ? `Shared Eve connector accepted the explicitly addressed finish for ${info.id}; the browser caller is not proven to be that worker. ${repeat ? 'That result was already recorded; nothing was sent again.' : 'The report was durably queued for Eve.'}`
                   : repeat
-                  ? `${info.id} was already ${info.state} and that result was already queued for ${agentName()}, so nothing was ` +
+                  ? `${info.id} was already ${info.state} and that result was already queued for ${info.reportsTo ?? agentName()}, so nothing was ` +
                     'sent again. Stop working and stop calling tools.'
                   : info.state === 'finished'
-                    ? `${info.id} is finished. Your result is durably queued for ${agentName()}. This chat has also reached its context ` +
+                    ? `${info.id} is finished. Your result is durably queued for ${info.reportsTo ?? agentName()}. This chat has also reached its context ` +
                       'limit, so there will be no more work in it: stop working and stop calling tools.'
-                    : `${info.id} finished its report and is now asleep but remains reusable. Your result is durably queued for ${agentName()} and ` +
+                    : `${info.id} finished its report and is now asleep but remains reusable. Your result is durably queued for ${info.reportsTo ?? agentName()} and ` +
                       'your worker slot is free. Stop working and stop calling tools; for related follow-up work the ' +
-                      `${agentName()} conversation should wake this same chat with agents action=message before spawning a replacement.`
+                      `${info.reportsTo ?? agentName()} conversation should wake this same chat with agents action=message before spawning a replacement.` +
+                      (info.kind === 'manager' ? ` Task ${info.taskId} is closed.` : '')
               }
             ],
             structuredContent: { action: 'finish', self: info.id, state: info.state, repeat }
@@ -2092,6 +2119,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                         ? `${agentName()}  coordinator`
                         : `${info.id}  ${info.role}`;
                       return `${identity}  ${shown(info)}  waiting ${info.pending}` +
+                        (info.kind === 'manager' ? `  task manager ${info.taskId} (${info.taskState})` : '') +
+                        (info.reportsTo ? `  reports to ${info.reportsTo}` : '') +
                         (info.role === 'prime' ? '' : `  ${info.label}`) +
                         (info.model ? `  model ${info.model}` : '') +
                         (info.reasoningEffort ? `  reasoning ${info.reasoningEffort}` : '') +
@@ -2105,7 +2134,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 (recordings.size > 0
                   ? '\n\nTo see what a worker is doing, session action=read with its recording id; pass the update_cursor from that read next time to get only what is new.'
                   : '') +
-                (me.id === PRIME_ID
+                (me.id === PRIME_ID || me.kind === 'manager'
                   ? `\n\n${slots} of your worker slots ${slots === 1 ? 'is' : 'are'} free.` +
                     (asleep.length > 0
                       ? ` REUSE FIRST: ${asleep.map((info) => info.id).join(', ')} ${asleep.length === 1 ? 'is' : 'are'} asleep and ` +
@@ -2140,7 +2169,9 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
               state: info.state,
               revivable: info.revivable,
               waiting: info.pending,
-              result: info.result ?? null
+              result: info.result ?? null,
+              ...(info.kind ? { kind: info.kind, task_id: info.taskId, task_state: info.taskState } : {}),
+              ...(info.reportsTo ? { reports_to: info.reportsTo, task_id: info.taskId } : {})
             }))
           }
         };

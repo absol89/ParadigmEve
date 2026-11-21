@@ -166,6 +166,8 @@ import {
   noteAgentContextTokens,
   persistCriticalSwarmNow,
   stageWorkerConversationFinish,
+  managersAwaitingReports,
+  isOpenManager,
   workerConversationGone,
   workerInfo,
   workerRevivalDeliveredSince,
@@ -1581,6 +1583,7 @@ async function queuePrimeWorkerAttention(workerConversationId: string, final: Wo
   const worker = agentInfoForOwnedConversation(workerConversationId);
   const primeConversationId = primeForOwnedConversation(workerConversationId);
   if (!worker || worker.role !== 'worker' || !primeConversationId) return;
+  if (worker.reportsTo !== undefined || isOpenManager(worker)) return;
   if (!['sleeping', 'finished'].includes(worker.state)) return;
   const primeSession = await findSessionByConversation(primeConversationId, { requireUnique: true });
   if (!primeSession) {
@@ -2771,7 +2774,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       }
       if (stableFinal && workerAgent) {
         const staged = stageWorkerConversationFinish(id, stableFinal.text);
-        if (staged?.report) {
+        if (staged && !staged.repeat) {
           // The browser treats HTTP 200 as permission to retire this final observation from
           // its durable journal. The session transcript above is already durable, but the
           // broker's terminal worker state and exact worker→prime report are a separate crash
@@ -2791,8 +2794,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
             return json(res, 503, { error: 'worker_state_not_durable', retryable: true }, origin);
           }
           staged.commit();
-          await recordAgentMessage(staged.report, 'sent', id);
-          if (staged.info.runId) await wakeQueuedStoppedWorkers([workerAgent], staged.info.runId);
+          if (staged.report) await recordAgentMessage(staged.report, 'sent', id);
+          if (staged.info.runId) await wakeQueuedStoppedWorkers([workerAgent, ...managersAwaitingReports(staged.info.runId)], staged.info.runId);
           // Browser-owned completion has no later MCP call whose dispatcher can run the
           // ordinary quiescent-release hook. If this was the last slot-holder, release/park the
           // active incarnation here; wakeQueuedStoppedWorkers() runs first so already-accepted
@@ -5086,8 +5089,8 @@ async function sweepOwnedSwarm(runId: string, spent: readonly string[], now: num
         worker.conversationId,
         'Worker turn completed and remained durably inactive for the orphan grace period.'
       );
-      if (finished?.report) {
-        await recordAgentMessage(finished.report, 'sent', finished.info.conversationId);
+      if (finished && !finished.repeat) {
+        if (finished.report) await recordAgentMessage(finished.report, 'sent', finished.info.conversationId);
         stoppedWorkers.push(worker.id);
       }
     } else {
@@ -5097,14 +5100,14 @@ async function sweepOwnedSwarm(runId: string, spent: readonly string[], now: num
           ? 'Its ChatGPT chat was closed and its work has been durably quiet since.'
           : `Its last ChatGPT turn ended ${proof.lastOutcome ?? 'without a completed outcome'} and it has been durably quiet since.`, runId
       );
-      if (slept?.report) {
-        await recordAgentMessage(slept.report, 'sent', slept.info.conversationId);
+      if (slept) {
+        if (slept.report) await recordAgentMessage(slept.report, 'sent', slept.info.conversationId);
         stoppedWorkers.push(worker.id);
       }
     }
   }
 
-  await wakeQueuedStoppedWorkers(stoppedWorkers, runId);
+  await wakeQueuedStoppedWorkers([...new Set([...stoppedWorkers, ...managersAwaitingReports(runId)])], runId);
 
   if (!swarmRunning(runId) || swarmTransferActive(runId) || inFlightMcpRequests() > 0 || observationWritesInFlight > 0) return false;
   return releaseQuiescentRun({}, runId) || stoppedWorkers.length > 0;
