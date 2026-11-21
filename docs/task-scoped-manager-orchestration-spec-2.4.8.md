@@ -74,7 +74,9 @@ Every lifecycle report about an agent (finish, sleep, failure, failed wake, ceil
 - **A managed worker's report wakes a sleeping manager through the worker revival path** (`stageQueuedWorkerRevivals`, after the critical persist). This happens from the bridge after a stable final and from the `agents finish` handler after an explicit finish.
 - **Explicit `agents action=finish` by a manager closes the task.** It is refused while any of the manager's workers holds a slot. On commit, `taskState` becomes `closed`, the consolidated report goes to Prime's queue, and the stable final that follows produces exactly one Prime attention turn.
 - **Escalation:** in the first slice, a manager that needs a user decision finishes with `DECISION NEEDED: <question>`. Prime answers by messaging the manager, which reopens the task (`taskState: open`) and revives the same chat. Milestones that need no answer are ordinary manager → Prime messages, delivered in-band on Prime's next tool call.
-- Failures that Prime must know about are never quiet: a manager that fails, or that finishes for good at the context ceiling, reports to Prime.
+- Failures that Prime must know about are never quiet: a manager that fails, cannot be woken, or finishes for good at the context ceiling, reports to Prime.
+- **Managers wait in-band (after the c1 dogfood).** While any of its workers runs, a manager calls `agents action=wait` (at most 30 seconds). It returns as soon as a report or message arrives, and the kernel offers it on that result. This avoids depending on the browser recording and typing into the manager page, which failed in c1. The bridge never parks a manager that is inside a wait. A typed revival remains the fallback.
+- **Fair share:** each open manager may run `max(1, floor((class limit - open managers) / open managers))` workers at once. Six GPT slots with three managers gives three managers plus three workers. A manager over its share gets `MANAGER_CHILD_LIMIT` and starts the rest after a report.
 
 ## 6. Capacity
 

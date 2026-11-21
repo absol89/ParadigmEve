@@ -16,6 +16,11 @@ vi.mock('electron', () => ({
 const { defaultConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
 const {
   PRIME_ID,
+  agentInInboxWait,
+  beginInboxWait,
+  failWorkerRevival,
+  releaseQuiescentRun,
+  statusForCaller,
   bindConversation,
   finishAgent,
   finishWorkerConversation,
@@ -200,6 +205,69 @@ describe('task-scoped managers', () => {
     const plain = spawn({ caller: prime, workers: [{ task: 'Plain job' }] }).created[0]!.id;
     expect(bindConversation(plain, 'c-plain')).toBe(true);
     expect(finishAgent({ conversationId: 'c-plain' }, 'RESULT: plain').report?.to).toBe(PRIME_ID);
+  });
+
+  it('escalates a failed manager wake to Prime once and keeps the reports unread', () => {
+    const { runId, manager } = startTask();
+    finishWorkerConversation(managerChat.conversationId!, 'Waiting.');
+    finishAgent(childA, 'RESULT: A done');
+    const wake = stageQueuedWorkerRevivals([manager], runId);
+    wake.commit();
+    expect(wake.waking).toEqual([manager]);
+    const primeBefore = queueOf(PRIME_ID).length;
+    const report = failWorkerRevival(manager, 'the chat this app opened did not report back in time', runId);
+    expect(report?.to).toBe(PRIME_ID);
+    const added = queueOf(PRIME_ID).slice(primeBefore);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.text).toMatch(/task manager worker-\d+ could not be woken/);
+    expect(info(manager)).toMatchObject({ state: 'sleeping', taskState: 'open', revivable: true });
+    expect(queueOf(manager).filter((message) => message.ackedAt === null && message.text.includes('A done'))).toHaveLength(1);
+  });
+
+  it('shares six slots fairly between three managers instead of refusing or overcommitting', async () => {
+    await configure(6);
+    const managers = spawn({
+      caller: prime,
+      workers: [1, 2, 3].map((n) => ({ label: `Manager ${n}`, task: `Coordinate project ${n}.`, kind: 'manager' as const }))
+    }).created.map((agent) => agent.id);
+    managers.forEach((id, index) => expect(bindConversation(id, `c-manager-${index}`)).toBe(true));
+    for (const [index] of managers.entries()) {
+      const caller = { conversationId: `c-manager-${index}` };
+      expect(() => spawn({ caller, workers: [{ task: `P${index} part 1` }, { task: `P${index} part 2` }] })).toThrow(/MANAGER_CHILD_LIMIT/);
+      const child = spawn({ caller, workers: [{ task: `P${index} part 1` }] }).created[0]!.id;
+      expect(bindConversation(child, `c-p${index}-child-1`)).toBe(true);
+    }
+    const live = swarmStateForCaller(prime).agents.filter((agent) => agent.role === 'worker' && ['invited', 'active', 'detached', 'waking'].includes(agent.state));
+    expect(live).toHaveLength(6);
+    expect(() => spawn({ caller: { conversationId: 'c-manager-0' }, workers: [{ task: 'P0 part 2' }] })).toThrow(/MANAGER_CHILD_LIMIT/);
+    finishAgent({ conversationId: 'c-p0-child-1' }, 'RESULT: P0 part 1 done');
+    expect(spawn({ caller: { conversationId: 'c-manager-0' }, workers: [{ task: 'P0 part 2' }] }).created).toHaveLength(1);
+  });
+
+  it('lets only a manager wait on its inbox and returns when a report arrives', () => {
+    const { manager, a } = startTask();
+    expect(() => beginInboxWait(childA)).toThrow(/for task managers/);
+    const wait = beginInboxWait(managerChat);
+    expect(agentInInboxWait(manager)).toBe(true);
+    expect(wait.unread()).toBe(0);
+    expect(wait.runningWorkers()).toBe(2);
+    finishAgent(childA, 'RESULT: A done');
+    expect(wait.unread()).toBe(1);
+    expect(wait.runningWorkers()).toBe(1);
+    expect(info(a).state).toBe('sleeping');
+    wait.release();
+    expect(agentInInboxWait(manager)).toBe(false);
+  });
+
+  it("counts a parked family's open manager against its free slots", () => {
+    const { runId } = startTask();
+    finishWorkerConversation(managerChat.conversationId!, 'Waiting.');
+    finishAgent(childA, 'A done');
+    finishAgent(childB, 'B done');
+    releaseQuiescentRun({}, runId);
+    const status = statusForCaller(prime);
+    expect(status.runId).toBeNull();
+    expect(status.freeWorkerSlots).toBe(2);
   });
 
   it('fails a restored worker closed when its manager relationship is broken', () => {

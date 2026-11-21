@@ -19,6 +19,10 @@ operation.
   and reviews its own workers one hop deep, and their reports go only to it. Its turn ends stay
   quiet, its slot stays reserved while it sleeps, and an explicit finish closes the task with one
   Prime report (ADR 0005). Unmanaged workers are unchanged. Broker tests only; no live proof yet.
+- c2 after the c1 dogfood: managers receive reports in-band with `agents action=wait` instead of
+  depending on a typed revival; a failed manager wake reaches Prime once; open managers share
+  worker slots fairly (three managers run one worker each at six GPT slots); a parked family's
+  free slots subtract its open managers.
 
 ## [2.4.7] — Multilingual UI and continuation hardening
 

@@ -142,6 +142,8 @@ import {
   stageSpawn,
   stageQueuedWorkerRevivals,
   managersAwaitingReports,
+  beginInboxWait,
+  onSwarmChange,
   swarmRunning,
   swarmStateForCaller,
   type Caller
@@ -1726,9 +1728,10 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
     toolDeclaration('agents', () => ({
       title: 'Multi-agent run',
       description:
-        `ChatGPT worker coordination for ${agentName()}. App settings supply model/reasoning defaults; overrides correspond to explicit user choices. Existing sleeping workers can be revived with message, while sleeping and terminal workers remain in durable history. message routes ${agentName()}↔worker, and replies arrive on subsequent tool results. status shows worker history. finish records a worker report and normally changes it to sleeping. review_key identifies the current ParadigmEve heartbeat review, when present.`,
+        `ChatGPT worker coordination for ${agentName()}. App settings supply model/reasoning defaults; overrides correspond to explicit user choices. Existing sleeping workers can be revived with message, while sleeping and terminal workers remain in durable history. message routes ${agentName()}↔worker, and replies arrive on subsequent tool results. status shows worker history. finish records a worker report and normally makes it sleep. review_key identifies the current ParadigmEve heartbeat review, when present.`,
       inputSchema: z.object({
-        action: z.enum(['spawn', 'message', 'status', 'finish']).describe('What to do.'),
+        action: z.enum(['spawn', 'message', 'status', 'finish', 'wait']).describe('What to do.'),
+        seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
           'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
         ),
@@ -1767,7 +1770,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .enum(['worker', 'manager'])
                 .optional()
                 .describe(
-                  'manager: runs its own workers, reports once when done. Coordinator only.'
+                  'Task manager.'
                 )
             }).strict()
           )
@@ -1810,9 +1813,10 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
         )
       })
       .superRefine((input, ctx) => {
-        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key', message: string): void => {
+        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key' | 'seconds', message: string): void => {
           if (input[field] !== undefined) ctx.addIssue({ code: 'custom', path: [field], message });
         };
+        if (input.action !== 'wait') reject('seconds', 'seconds is only valid with action=wait');
         if (input.action !== 'spawn') {
           reject('context', 'context is only valid with action=spawn');
           reject('workers', 'workers is only valid with action=spawn');
@@ -1991,6 +1995,37 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
               queued: sent.map((message) => ({ to: message.to })),
               waking: woken
             }
+          };
+        }
+
+        if (input.action === 'wait') {
+          const caller = await callerNow(startedAt, { preferExact: true });
+          const seconds = input.seconds ?? 25;
+          const wait = beginInboxWait(caller);
+          try {
+            const deadline = Date.now() + seconds * 1000;
+            while (wait.unread() === 0 && wait.runningWorkers() > 0 && Date.now() < deadline) {
+              await new Promise<void>((resolve) => {
+                const timer = setTimeout(done, Math.min(1000, Math.max(1, deadline - Date.now())));
+                const drop = onSwarmChange(done);
+                function done(): void { clearTimeout(timer); drop(); resolve(); }
+              });
+            }
+          } finally {
+            wait.release();
+          }
+          const unread = wait.unread();
+          const running = wait.runningWorkers();
+          return {
+            content: [{
+              type: 'text' as const,
+              text: unread > 0
+                ? `${unread} new message(s) for ${wait.agentId} are below. Review them, then continue.`
+                : running > 0
+                  ? `No new report yet; ${running} of your workers ${running === 1 ? 'is' : 'are'} still running. Call agents action=wait again.`
+                  : 'None of your workers is running and nothing new arrived. Start more work, or finish the task with agents action=finish.'
+            }],
+            structuredContent: { action: 'wait', self: wait.agentId, unread, running_workers: running }
           };
         }
 

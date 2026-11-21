@@ -955,7 +955,12 @@ export function statusForCaller(caller: Caller): CallerSwarmStatus {
       self: { ...prime.info },
       state: stateForAgents(dormant.agents, false),
       runId: null,
-      freeWorkerSlots: getConfig().multiAgent.maxWorkers
+      freeWorkerSlots: Math.max(
+        0,
+        workerLimitForClass(configuredWorkerClass()) -
+          [...dormant.agents.values()].filter((agent) => isOpenManager(agent.info) && agent.info.state === 'sleeping' && agent.info.revivable &&
+            workerCapacityClass(agent.backend, agent.info.model) === configuredWorkerClass()).length
+      )
     };
   }
   if (runs.size > 0) throw new AgentsBusyError();
@@ -1100,9 +1105,9 @@ ${task}`;
 
 function managerBrief(task: string, slotLimit: number): string {
   return `You are the task manager for this task. ${configuredAgentName()} delegated it to you and stays free for the user.
-- Start your own workers with agents action=spawn (they share the ${slotLimit}-slot limit, and your slot stays reserved). Give each worker distinct files and a clear handoff.
-- Your workers report only to you. Their results and messages arrive on your later tool results, or wake this chat when you are idle. Review them and send corrections or follow-ups with agents action=message.
-- Ending a turn is quiet: ${configuredAgentName()} is not told. Send a milestone to "prime" with agents action=message only if it matters before the task is done.
+- Start your own workers with agents action=spawn. They share the ${slotLimit}-slot limit with other task managers, so you may be allowed fewer at once than you have assignments (MANAGER_CHILD_LIMIT); start the rest when one reports. Give each worker distinct files and a clear handoff.
+- Your workers report only to you. While any of them is running, do not end your turn: call agents action=wait, which returns as soon as a report or message arrives (or after about 30 seconds), and call it again until you have what you need. Review each report and send corrections or follow-ups with agents action=message.
+- Ending a turn is quiet: ${configuredAgentName()} is not told. If you end it anyway, a later report wakes this chat. Send a milestone to "prime" with agents action=message only if it matters before the task is done.
 - When the task is done and none of your workers is still running, call agents action=finish once with one consolidated RESULT / CHANGES / VALIDATION / BLOCKERS report. If you need a user decision, finish with "DECISION NEEDED:" and the question; ${configuredAgentName()} can answer by messaging you, which reopens the task.
 - Never redo a worker's tool calls as yourself, and never approve anything on the user's behalf.
 
@@ -1296,6 +1301,74 @@ function deliverReport(agent: Agent, report: AgentMessage, critical = false, inc
   recipient.queue.push(report);
   recount(recipient);
   return true;
+}
+
+function managerChildShare(run: Run, kind: WorkerCapacityClass): number {
+  const openManagers = [...run.agents.values()].filter(
+    (agent) => isOpenManager(agent.info) && workerCapacityClass(agent.backend, agent.info.model) === kind
+  ).length;
+  return Math.max(1, Math.floor((workerLimitForClass(kind) - openManagers) / Math.max(1, openManagers)));
+}
+
+function runningChildrenOf(run: Run, manager: Agent, kind: WorkerCapacityClass): number {
+  return [...run.agents.values()].filter(
+    (agent) =>
+      agent.info.reportsTo === manager.info.id &&
+      occupiesSlot(agent.info.state) &&
+      workerCapacityClass(agent.backend, agent.info.model) === kind
+  ).length;
+}
+
+function assertManagerChildShare(run: Run, manager: Agent, kind: WorkerCapacityClass, adding: number): void {
+  const share = managerChildShare(run, kind);
+  const running = runningChildrenOf(run, manager, kind);
+  if (running + adding > share) {
+    throw new AgentError(
+      `MANAGER_CHILD_LIMIT: ${manager.info.id} may run ${share} worker${share === 1 ? '' : 's'} at once while the task managers share the slots, and ${running} ${running === 1 ? 'is' : 'are'} running. ` +
+        'Nothing was started. Start the rest after a worker reports: call agents action=wait to receive reports.'
+    );
+  }
+}
+
+const inboxWaits = new Map<Agent, number>();
+
+function unreadInbox(agent: Agent): number {
+  return agent.queue.filter((message) => message.ackedAt === null && message.offeredAt === null && !unpublishedMessages.has(message)).length;
+}
+
+export interface InboxWait {
+  agentId: string;
+  unread: () => number;
+  runningWorkers: () => number;
+  release: () => void;
+}
+
+export function beginInboxWait(caller: Caller): InboxWait {
+  const agent = requireMember(caller);
+  if (agent.info.kind !== 'manager') {
+    throw new AgentError('agents action=wait is for task managers waiting on their own workers. Workers report with finish; the coordinator receives reports on later tool results.');
+  }
+  inboxWaits.set(agent, (inboxWaits.get(agent) ?? 0) + 1);
+  let released = false;
+  return {
+    agentId: agent.info.id,
+    unread: () => unreadInbox(agent),
+    runningWorkers: () => [...(ownerAgentsFor(agent)?.values() ?? [])].filter(
+      (other) => other.info.reportsTo === agent.info.id && occupiesSlot(other.info.state)
+    ).length,
+    release: () => {
+      if (released) return;
+      released = true;
+      const left = (inboxWaits.get(agent) ?? 1) - 1;
+      if (left > 0) inboxWaits.set(agent, left);
+      else inboxWaits.delete(agent);
+    }
+  };
+}
+
+export function agentInInboxWait(id: string, runId?: string): boolean {
+  const agent = scopedRun(runId)?.agents.get(id);
+  return Boolean(agent && inboxWaits.has(agent));
 }
 
 export function managersAwaitingReports(runId: string): string[] {
@@ -2254,6 +2327,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     return { created: repeat.map((agent) => ({ ...agent.info })), becamePrime, runId, ...(defaultNotes.size ? { defaultNotes: [...defaultNotes] } : {}) };
   }
 
+  if (owningManager) assertManagerChildShare(activeRun, owningManager, capacityKind, planned.length);
   const reservedManagers = reservedManagerSlots(run, capacityKind);
   if (allLive.length + reservedManagers + planned.length > max) {
     const total = allLive.length + planned.length;
@@ -2669,6 +2743,10 @@ function stageMessagesActive(
       // sits unread in a chat nobody is going to open is worse than being told to wait.
       const targetKind = workerCapacityClass(to.backend, to.info.model);
       const reservedInClass = [...reserved].filter(agent => workerCapacityClass(agent.backend, agent.info.model) === targetKind).length;
+      if (run && from.info.kind === 'manager' && to.info.reportsTo === from.info.id && !reserved.has(to)) {
+        const wakingSiblings = [...reserved].filter((agent) => agent.info.reportsTo === from.info.id && workerCapacityClass(agent.backend, agent.info.model) === targetKind).length;
+        assertManagerChildShare(run, from, targetKind, wakingSiblings + 1);
+      }
       if (!reserved.has(to) && freeWorkerSlots(run?.runId, targetKind, to.info.id) - reservedInClass <= 0) {
         throw new AgentError(
           `NO_FREE_SLOT: ${toId} is asleep and all ${workerLimitForClass(targetKind)} ${targetKind} worker slots are busy, so it ` +
@@ -3905,15 +3983,18 @@ export function failWorkerRevival(id: string, why: string, runId?: string): Agen
     changed();
     return terminal;
   }
+  const manager = agent.info.kind === 'manager';
+  const waiting = agent.queue.filter((message) => message.ackedAt === null).length;
   const report = newMessage(
     id,
     reportRecipientId(agent),
+    (manager ? `[task manager ${id} could not be woken for task ${agent.info.taskId}; ${waiting} inbox message(s) are kept unread] ` : '') +
     `[${id} could not be woken] ${why} It is still asleep and still holds everything it knew. Any revival text ChatGPT ` +
       'accepted remains offered but was not proven read, so it will not be injected twice. Its slot is free again: try agents action=message to="' +
       id +
       '" once more, or do that work another way.'
   );
-  const delivered = deliverReport(agent, report, false, true);
+  const delivered = deliverReport(agent, report, manager, true);
   logWarn(`multi-agent: could not wake ${id} — ${why}`);
   changed();
   return delivered ? report : null;
@@ -5461,6 +5542,7 @@ function deserializeAgents(entries: readonly SerializedAgent[], savedAt: number)
 /** Test seam: forgets everything without touching disk. */
 export function resetAgentsForTests(): void {
   heartbeatHanded.clear();
+  inboxWaits.clear();
   clearLocalWorkerPrincipals();
   runs.clear();
   dormantRuns.clear();

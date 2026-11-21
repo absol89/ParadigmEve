@@ -44,6 +44,27 @@ A review of the first draft spec against the 2.4.7 code found four gaps:
    Prime attention turn. A decision request is a finish with `DECISION NEEDED`. A Prime message
    to a closed manager reopens the task and revives the same chat.
 
+## Amendment after the c1 Windows dogfood (21 November 2026)
+
+In c1, the browser recorded none of the manager chat's turns, so the manager never reached a
+stable final. The broker parked it when the first worker reported and queued a typed revival. That
+revival needed the same page to become ready, timed out after 90 seconds, and the failure report
+was silenced as quiet manager progress. Two worker reports stayed unread. The decision now adds
+four rules:
+
+8. **Managers wait in-band.** `agents action=wait` (managers only, at most 30 seconds) returns as
+   soon as a report or message reaches the manager's inbox, and the kernel offers it on that same
+   result. While a manager waits, the bridge never parks it for typed delivery. A typed revival
+   remains the fallback when a manager ends its turn.
+9. **A failed manager wake is critical.** It reaches Prime once, with the task ID and the number
+   of unread inbox messages. Routine progress stays quiet.
+10. **Fair share.** Each open manager may run at most
+    `max(1, floor((class limit - open managers) / open managers))` workers at once. With six GPT
+    slots and three managers that is one each, so three managers and three workers run together.
+    A manager over its share gets `MANAGER_CHILD_LIMIT` and starts the rest after a report. The
+    user's slot setting is never raised.
+11. **Parked capacity.** The free-slot count of a parked family subtracts its sleeping open managers.
+
 ## Consequences
 
 - The behavior of unmanaged workers is unchanged, and older snapshots restore without migration

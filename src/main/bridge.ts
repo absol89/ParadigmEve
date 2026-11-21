@@ -168,6 +168,7 @@ import {
   stageWorkerConversationFinish,
   managersAwaitingReports,
   isOpenManager,
+  agentInInboxWait,
   workerConversationGone,
   workerInfo,
   workerRevivalDeliveredSince,
@@ -4892,10 +4893,11 @@ async function deliverQueuedActiveWorkerMessages(ids: readonly string[], runId: 
   for (const id of ids) {
     const info = workerInfo(id, runId);
     if (!info?.conversationId || (info.state !== 'active' && info.state !== 'detached') || info.pending <= 0) continue;
+    if (agentInInboxWait(id, runId)) continue;
     const live = liveConversations().find((entry) => entry.conversationId === info.conversationId);
     if (live) {
       if (live.generating || live.activeTurnId) continue;
-      if (!sleepWorker(id, 'Prime sent new work after this worker turn had already settled.', runId)) continue;
+      if (!sleepWorker(id, 'New inbox work arrived after this worker turn had already settled.', runId)) continue;
       if (!(await persistCriticalSwarmNow())) {
         logWarn(`multi-agent: could not durably park ${id} for idle-message delivery`);
         continue;
