@@ -529,3 +529,71 @@ it('starts Plans Create through the durable starter Thread while Review stays an
   expect(input.value).toBe('Review #plans with me.');
   expect(inputEvents).toBe(1);
 });
+
+it('folds a burst of Plan updates into one read and leaves the hidden Plans screen unbuilt', async () => {
+  dom = new JSDOM('<!doctype html><html><head><title>Eve</title></head><body><div id="pinsLibraryHost"></div><div id="plansLibraryHost"></div></body></html>', {
+    url: 'https://eve.local/'
+  });
+  const w = dom.window;
+  Object.assign(globalThis, {
+    window: w,
+    document: w.document,
+    HTMLElement: w.HTMLElement,
+    HTMLButtonElement: w.HTMLButtonElement,
+    HTMLInputElement: w.HTMLInputElement,
+    HTMLSelectElement: w.HTMLSelectElement,
+    HTMLTextAreaElement: w.HTMLTextAreaElement,
+    Element: w.Element,
+    Node: w.Node
+  });
+  const ok = (data: unknown) => Promise.resolve({ ok: true, data });
+  let revision = 1;
+  const plan = () => ({
+    id: '22222222-2222-4222-8222-222222222222',
+    title: 'Worker plan',
+    items: [{ id: '55555555-5555-4555-8555-555555555555', text: 'Step', status: 'in_progress' }],
+    provenance: { kind: 'plan', sessionId: 'worker-session' },
+    createdAt: 1,
+    updatedAt: revision,
+    archivedAt: null,
+    section: 'live',
+    audience: 'eve',
+    readyToArchive: false,
+    currentItemId: '55555555-5555-4555-8555-555555555555',
+    nextItemId: null,
+    nextReminderAt: null
+  });
+  const listPlans = vi.fn(() => ok({ live: [plan()], done: [] }));
+  const listeners: { plansChanged?: () => void } = {};
+  Object.defineProperty(w, 'api', {
+    configurable: true,
+    value: {
+      getPinsLibrary: () => ok({ version: 1, quilts: [], pins: [], collections: [] }),
+      listPlans,
+      onPlansChanged(listener: () => void) { listeners.plansChanged = listener; return () => undefined; },
+      onPinsChanged: () => () => undefined,
+      onSessionChanged: () => () => undefined
+    }
+  });
+
+  const navigation = await import('../src/renderer/workspace-navigation.js');
+  navigation.initWorkspaceNavigation({ screen: 'chat' });
+  const library = await import('../src/renderer/workspace-library.js');
+  let pinRepaints = 0;
+  library.onPinStateChanged(() => { pinRepaints += 1; });
+  library.initWorkspaceLibrary();
+  await vi.waitFor(() => expect(pinRepaints).toBe(1));
+  const reads = listPlans.mock.calls.length;
+
+  for (let index = 0; index < 20; index += 1) {
+    revision += 1;
+    listeners.plansChanged?.();
+  }
+  await vi.waitFor(() => expect(listPlans.mock.calls.length).toBe(reads + 1));
+  expect(pinRepaints).toBe(1);
+  expect(w.document.getElementById('plansLibraryHost')!.childElementCount).toBe(0);
+
+  navigation.navigateWorkspace({ screen: 'plans' });
+  await library.refreshPlansSurface();
+  expect(w.document.querySelector('.plans-library')).not.toBeNull();
+});

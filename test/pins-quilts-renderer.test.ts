@@ -1644,5 +1644,5 @@ it('refreshes open Plans and Pins surfaces when source-session activity changes'
 
   expect(start).toBeGreaterThan(0);
   expect(listener).toContain("screen === 'plans' || screen === 'pins'");
-  expect(listener).toContain('refreshPlansSurface()');
+  expect(listener).toContain('schedulePlansRefresh()');
 });

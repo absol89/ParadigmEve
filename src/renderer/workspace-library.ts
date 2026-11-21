@@ -106,6 +106,7 @@ let plansController: PlansLibraryController | null = null;
 let planLibrary: PlanLibrary = { live: [], done: [] };
 let initialized = false;
 const pinStateListeners = new Set<() => void>();
+const PLANS_REFRESH_DELAY_MS = 250;
 
 export function setConceptPreviewSettings(next: ConceptPreviewSettings): void {
   if (
@@ -147,9 +148,9 @@ export function decoratePinsWorkspaceReferences(root: HTMLElement): void {
   );
 }
 
-function plansRevision(library: PlanLibrary): string {
-  return JSON.stringify([...library.live, ...library.done].map(plan => [
-    plan.id, plan.updatedAt, plan.archivedAt, plan.provenance?.threadId ?? null
+function planPinRevision(library: PlanLibrary): string {
+  return JSON.stringify(library.live.map(plan => [
+    plan.id, plan.provenance?.sessionId ?? null, plan.provenance?.threadId ?? null
   ]));
 }
 
@@ -752,6 +753,7 @@ function allPlans(): PlanView[] {
 }
 
 function paintPlans(): void {
+  if (currentWorkspaceNavigation()?.screen !== 'plans') return;
   const views = allPlans().map(planCard);
   if (!plansController) {
     plansController = createPlansLibrary({
@@ -879,14 +881,40 @@ function applyPinsNavigation(state: WorkspaceNavigationState): void {
   paintPins();
 }
 
-export async function refreshPlansSurface(): Promise<void> {
+let plansRefresh: Promise<void> | null = null;
+let plansRefreshAgain = false;
+let plansRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function refreshPlansSurface(): Promise<void> {
+  if (plansRefresh) {
+    plansRefreshAgain = true;
+    return plansRefresh;
+  }
+  plansRefresh = (async () => {
+    do {
+      plansRefreshAgain = false;
+      await readPlansSurface();
+    } while (plansRefreshAgain);
+  })().finally(() => { plansRefresh = null; });
+  return plansRefresh;
+}
+
+function schedulePlansRefresh(): void {
+  if (plansRefreshTimer !== undefined) return;
+  plansRefreshTimer = setTimeout(() => {
+    plansRefreshTimer = undefined;
+    void refreshPlansSurface();
+  }, PLANS_REFRESH_DELAY_MS);
+}
+
+async function readPlansSurface(): Promise<void> {
   const library = await run(window.api.listPlans());
   if (!library) return;
-  const previousRevision = plansRevision(planLibrary);
+  const previousRevision = planPinRevision(planLibrary);
   planLibrary = library;
   paintPlans();
   if (currentWorkspaceNavigation()?.screen === 'pins') paintPins();
-  if (plansRevision(library) !== previousRevision) notifyPinStateChanged();
+  if (planPinRevision(library) !== previousRevision) notifyPinStateChanged();
 }
 
 export function initWorkspaceLibrary(): void {
@@ -895,14 +923,14 @@ export function initWorkspaceLibrary(): void {
   paintPins();
   paintPlans();
   onWorkspaceNavigation(applyPinsNavigation);
-  window.api.onPlansChanged(() => { void refreshPlansSurface(); });
+  window.api.onPlansChanged(schedulePlansRefresh);
   // Plan records change when update_plan runs, but the "Current" relation also depends on the
   // source session still having live work. A completed/final turn does not rewrite plans.json, so
   // while Plans or a Thread with an embedded Plan is actually open, repaint from that newer
   // session boundary instead of leaving a stale Current badge until the user navigates away.
   window.api.onSessionChanged(() => {
     const screen = currentWorkspaceNavigation()?.screen;
-    if (screen === 'plans' || screen === 'pins') void refreshPlansSurface();
+    if (screen === 'plans' || screen === 'pins') schedulePlansRefresh();
   });
   window.api.onPinsChanged(() => { void refreshPinsSurface(); });
   void refreshPinsSurface();
