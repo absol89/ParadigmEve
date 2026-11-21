@@ -529,8 +529,14 @@ is useful selection UI, not fresh send authorization. Model and reasoning select
 be confirmed after relevant native changes; navigation invalidates that confirmation.
 `chatgpt-dom.js::selectModelSettings` honors a proven native-default surface without opening a
 picker. With a model picker, an existing route-bound provider read of the exact requested model
-and effort also leaves it untouched. Otherwise the Companion selects an available
-account-observed model/effort pair, verifies the in-picker choice, proves the menu closed, then
+and effort also leaves it untouched. C49 additionally accepts a fresh worker tab's passive
+account-evaluated snapshot when the provider's selected, available execution ID **or computed
+family ID** matches the requested model and the exact reasoning effort matches. Thus a GPT-6
+High URL already applied as `gpt-6-thinking` High does not need a hidden picker interaction.
+The snapshot comes from MAIN-world Fiber on the current route, not merely a URL parameter or
+caption; a mismatched model or effort never passes this shortcut. Otherwise the Companion
+selects an available account-observed model/effort pair, verifies the in-picker choice, proves
+the menu closed, then
 rereads its selected version, execution model, family and effort. An
 independently stamped native reasoning control for the same route must also agree for the
 `none`, `low`, `medium` and `high` lanes; an unrelated trigger supplies no proof. A picker that
@@ -542,6 +548,27 @@ group/version IDs can be read, but a colon in an executable model slug remains i
 contracts are covered by `test/model-picker-state.test.ts` and
 `test/plus-model-discovery.test.ts` (8ed83987, f6d0589f); DOM test fixtures do not prove
 all live account entitlements, a future picker shape or any privately installed build.
+For command-marked fresh worker/resume bootstraps, C50 uses a stricter passive-only
+admission path: it waits up to six seconds for stable, available account-evaluated
+model-family and exact effort proof, never opens the picker or focuses the
+background tab, and refuses an unconfirmed selection as
+`worker_model_unconfirmed`. A stale route-stamped DOM model/effort marker or the
+creation URL alone cannot approve Send. The exact `gpt-6` / `gpt-6-thinking`
+family alias is recognized when only Thinking lanes have mounted; it never
+authorizes a different reasoning effort. Unmarked ordinary chat model changes
+retain the guarded picker path and post-close native verification. This is a
+source contract; installation and concurrent-worker behavior require separate
+live receipts.
+The C50 installed fresh-worker smoke subsequently failed closed as
+`worker_model_unconfirmed`, although a retained GPT-6 High worker could be
+revived successfully. C51 therefore permits one narrowly gated native picker
+interaction **only on the fresh marked worker's own page** after the passive
+hydration window: the account-evaluated same-family lower-effort selection
+and exactly one available requested High lane must both be present, and no
+transient match may have reverted. Exact provider model/version/effort proof
+after the picker closes remains mandatory; wrong/unreadable/ambiguous state
+does not cause a speculative picker opening or authorize Send. Failure
+diagnostics use categories, not private labels, conversation text or secrets.
 Opening Eve's model menu refreshes a catalog last observed over 24 hours ago without opening
 a browser at startup. A stale catalog remains readable through refresh failures, which surface
 the error and the full last-observed date rather than silently replacing the user's choice;
