@@ -232,6 +232,8 @@ describe('the chat the extension creates beside its source', () => {
     const makeTab = async (options: Created) => {
       const tab = { ...options, id: 100 + created.length };
       created.push(tab);
+      const marker = /[?&#]clf=([^&#]+)/.exec(options.url ?? '')?.[1];
+      if (marker) (context as unknown as { probe: { noteSuccessorRedeem(id: string): void } }).probe.noteSuccessorRedeem(decodeURIComponent(marker));
       return tab;
     };
     const context = vm.createContext({
@@ -269,7 +271,7 @@ describe('the chat the extension creates beside its source', () => {
       browserDriverModule: { installBrowserDriverLifecycle() {}, sweepStaleDrivenGroups: async () => {} }
     });
     vm.runInContext(`${workerSource}
-globalThis.probe = { placeSuccessorChat, projectFromUrl, successorChatBase };`, context);
+globalThis.probe = { placeSuccessorChat, projectFromUrl, successorChatBase, noteSuccessorRedeem };`, context);
     return { api: (context as unknown as { probe: Probe }).probe, created };
   }
 

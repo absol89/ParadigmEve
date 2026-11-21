@@ -96,9 +96,11 @@ afterAll(async () => {
   await removeTempDir(dir);
 });
 
+let storeIndex = 0;
 beforeEach(() => {
   resetRecorderForTests();
   resetSessionStoreForTests();
+  initSessionStore(path.join(dir, `store-${++storeIndex}`));
 });
 
 const evidence = (patch: Partial<ReturnType<typeof emptyEvidence>> = {}) => ({ ...emptyEvidence(), ...patch });

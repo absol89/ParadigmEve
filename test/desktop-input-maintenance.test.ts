@@ -471,8 +471,8 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
   const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; prepareDesktopInputTarget(tab: Tab, conversationId?: string | null): Promise<boolean>; returnScheduledInputToBackground(source: unknown): Promise<boolean>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; catalog(message: unknown, sender: unknown, source: unknown): Promise<any>; wakeReady(message: unknown, sender: unknown, source: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab>; setPrimeChatId(id: string): void };
   await api.load();
   Object.assign(api, { query });
-  vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand })', context);
-  return { ...api, update, inspectModels: (context.testMaintenance as any).inspectRequestedModels as (request: unknown, background: boolean) => Promise<void>, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, create, sendMessage, tabs, fetch, windows, remove, reload, local, localSaved, saved };
+  vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand, noteSuccessorRedeem })', context);
+  return { ...api, update, noteSuccessorRedeem: (context.testMaintenance as any).noteSuccessorRedeem as (id: string | null) => void, inspectModels: (context.testMaintenance as any).inspectRequestedModels as (request: unknown, background: boolean) => Promise<void>, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, create, sendMessage, tabs, fetch, windows, remove, reload, local, localSaved, saved };
 }
 
 describe('one browser maintenance flight per desktop outbox publication', () => {
@@ -866,6 +866,12 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
       offered = false;
       return { ok: true, placement, inputs: [], background: true };
     } }));
+    const place = h.create.getMockImplementation()!;
+    h.create.mockImplementation(async (options) => {
+      const tab = await place(options);
+      h.noteSuccessorRedeem(new URL(options.url).searchParams.get('clf'));
+      return tab;
+    });
     await h.maintain();
     expect(h.windows.create).toHaveBeenCalledWith(expect.objectContaining({ focused: false, width: 800, height: 600 }));
     expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });

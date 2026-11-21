@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
 const fiberSource = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
 let page: JSDOM;
-afterEach(() => { page?.window.close(); });
+afterEach(() => { vi.useRealTimers(); page?.window.close(); });
 it('reveals the native New Chat control through the compact sidebar before reuse', async () => {
   page = new JSDOM('<button data-testid="open-sidebar-button" aria-expanded="false" aria-controls="stage-popover-sidebar">Menu</button>', { url: 'https://chatgpt.com/c/existing', runScripts: 'outside-only' });
   Object.defineProperty(page.window.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
@@ -625,7 +625,11 @@ it('keeps conflicting provider picker owners ambiguous even when both controls s
   (doc.querySelector('[data-composer-navigation-target="reasoning"]') as any).__reactFiber$test = state('future-model');
   win.eval(fiberSource); win.eval(domSource);
   const api = (win as any).CLF_DOM;
-  expect(await api.selectModelSettings('5.6', 'medium')).toBe(false);
+  vi.useFakeTimers();
+  const selected = api.selectModelSettings('5.6', 'medium');
+  await vi.advanceTimersByTimeAsync(60_000);
+  vi.useRealTimers();
+  expect(await selected).toBe(false);
   expect(api.modelSelectionFailureReason()).toBe('picker_trigger_ambiguous');
   expect(doc.querySelectorAll('[data-clf-picker-route]')).toHaveLength(0);
 });
