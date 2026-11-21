@@ -1,10 +1,8 @@
 // Scores one EVE-Al v0.3 run (80 points): the v0.2 Quick reveal's 40 through v0.2's own scorer, plus
 // the five v0.3 tasks recomputed here from the run folder's files and the seed. Nothing a contestant
 // wrote about its own score is used. Keys and private tests exist only in memory, from the seed.
-//
 // Contestant code runs during scoring (general fix). Use a disposable VM or container with no network
 // and no secrets; v0.2's code scorer adds Node permission flags as defence in depth, not as a sandbox.
-//
 // usage: node score.mjs <run.json> [--seed <v0.3 seed>] [--seeds v02-seeds.json] [--hidden-root <v0.2 tier>]
 //                       [--v02 <agent-arena/v0.2>] [--out scored.json] [--unfrozen]
 //   Without --seed the run must use the public practice challenge.

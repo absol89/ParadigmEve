@@ -12,7 +12,6 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 }
 
-/** The greeting in the app language, from the same catalogs as the rest of the app. */
 function splashText(language: UiLanguage): { title: string; subtitle: string } {
   const catalog = language === 'en' ? null : catalogs[language];
   const translate = (source: string): string => (catalog && Object.hasOwn(catalog, source) ? catalog[source]! : source);

@@ -9,7 +9,6 @@
  * worth having in one named place whatever ends up reading it.
  */
 
-/** The rules and headings. */
 export const HANDOFF_BRIEF_RULES = `Rules:
 - Treat the user's messages as the highest-authority source in the entire handoff. They are the specification. Preserve the original task, every requirement, every later correction, every constraint, every explicit preference, and every request about what should happen next. If a later message changed an earlier requirement, state the final position and say that it changed. Never let an assistant plan, guess, TODO, or tool-side interpretation override what the user actually said.
 - Weight recency explicitly. The newest user correction or instruction overrides older user instructions on the same subject, and the newest verified tool/repository/install evidence overrides older operational state. Start from the latest relevant turns and work backward only as far as needed to explain the current task.

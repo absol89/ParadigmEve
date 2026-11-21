@@ -170,7 +170,6 @@ export function fingerprintDrift(before, after) {
 
 const FOCUS_OR_SKIP = /\b(?:it|test|describe|suite)\s*\.\s*(?:only|skip|todo|skipIf|runIf)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\(/;
 
-/** The changes in a workspace relative to its fixture commit, and whether they are in scope. */
 export function guardWorkspace(contract, attempt) {
   const dir = attempt.workspace;
   const hooks = noHooks(contract);

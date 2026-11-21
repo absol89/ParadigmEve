@@ -2,7 +2,6 @@
 // way, the reference fix must pass everything, and every known-bad mutant must fail exactly the declared
 // tag groups. Works for the public tier (default roots) and for a held-out tier (--root <dir>), which
 // must have the same fixtures/, reviewer/hidden/ and reviewer/variants/ layout.
-//
 // usage: node selftest.mjs [--root <tier-root>] [--json results.json]
 import fs from 'node:fs';
 import os from 'node:os';

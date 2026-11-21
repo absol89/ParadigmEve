@@ -130,8 +130,6 @@ export function reserveLanPeerNickname(
     if (existing?.peerId === peerId && existing.nickname === display) return 'owned';
 
     const currentNames = { ...(state.groups[groupId]?.names ?? {}) };
-    // One installation has one current LAN nickname. A deliberate rename releases only aliases
-    // that were owned by this exact cryptographic identity, never another installation's claim.
     for (const [name, reservation] of Object.entries(currentNames)) {
       if (reservation.peerId === peerId && name !== canonical) delete currentNames[name];
     }

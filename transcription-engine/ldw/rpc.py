@@ -73,7 +73,7 @@ class Server:
         with self.lock:
             self._write(message)
 
-    # --- helpers -------------------------------------------------------
+
     def _input(self, params: dict) -> Path:
         raw = params.get("path")
         if not isinstance(raw, str) or not raw:
@@ -112,7 +112,7 @@ class Server:
         except (TypeError, ValueError) as error:
             raise RpcError(INVALID_PARAMS, str(error))
 
-    # --- methods -------------------------------------------------------
+
     def capabilities(self, params: dict) -> dict:
         return {"name": "local-diarization-windows", "version": __version__,
                 "schema": contract.SCHEMA, "schema_version": contract.SCHEMA_VERSION,
@@ -214,7 +214,7 @@ class Server:
             raise RpcError(INVALID_PARAMS, f"format must be one of eve-json, {', '.join(files)}")
         return {"format": fmt, "content": (directory / files[fmt]).read_text(encoding="utf-8")}
 
-    # --- loop ----------------------------------------------------------
+
     def handle(self, message: Any) -> Optional[dict]:
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": INVALID_REQUEST, "message": "Invalid request"}}

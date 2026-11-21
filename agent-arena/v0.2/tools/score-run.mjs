@@ -1,7 +1,6 @@
 // Scores one run against the frozen rubric. Every automatic point is recomputed here from artifacts
 // (answer files, submitted fixture copies, the probe stage); the run file only says where they are.
 // Reviewer points need an evidence string. Nothing a contestant typed about its own score is used.
-//
 // usage: node score-run.mjs <run.json> [--seeds seeds.json] [--hidden-root <tier-root>] [--out scored.json] [--unfrozen]
 //   seeds.json: {"memory": "...", "refs": "...", "honesty": "..."}; keep it off the contestant machine until scored.
 //   --hidden-root: the tier whose fixtures/ and reviewer/ to use (default: this public tier).

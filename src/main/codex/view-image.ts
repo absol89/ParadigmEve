@@ -56,7 +56,6 @@ export const MAX_DECODED_IMAGE_PIXELS = 16 * 1024 * 1024;
 /** `ImageDetail`, restricted to the two variants `view_image` can return. */
 export type ImageDetail = 'high' | 'original';
 
-/** `DEFAULT_IMAGE_DETAIL`. */
 export const DEFAULT_IMAGE_DETAIL: ImageDetail = 'high';
 
 /** `FunctionCallError::RespondToModel`: the message goes to the model verbatim. */
@@ -71,7 +70,6 @@ export class ViewImageError extends Error {
 export interface ViewImageResult {
   /** `image_url`: Codex's `data:application/octet-stream;base64,{encoded}`. */
   imageUrl: string;
-  /** `detail`. */
   detail: ImageDetail;
   mimeType: SupportedImageMime;
   base64: string;
@@ -101,7 +99,6 @@ export function parseViewImageDetail(detail: string | undefined | null): ImageDe
   );
 }
 
-/** `data_url_from_bytes`. */
 export function dataUrlFromBytes(mime: string, base64: string): string {
   return `data:${mime};base64,${base64}`;
 }

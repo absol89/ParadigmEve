@@ -17,7 +17,6 @@ import { userPromptText } from '../../shared/user-prompt.js';
 
 export interface PrepareHandoffInput {
   sessionId: string;
-  /** The brief itself. */
   text: string;
   notes?: readonly string[];
   /** How the recording looked when the brief was written. Defaults to the session's own counts. */

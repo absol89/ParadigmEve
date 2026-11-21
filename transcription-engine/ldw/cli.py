@@ -154,7 +154,7 @@ def _console_progress():
 def main(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in COMMANDS and not argv[0].startswith("-"):
-        argv.insert(0, "run")  # upstream-compatible: `diarize file.m4a --speakers 2`
+        argv.insert(0, "run")
     if not argv:
         argv = ["--help"]
     args = build_parser().parse_args(argv)

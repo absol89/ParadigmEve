@@ -47,7 +47,6 @@ function requireAttempt(state, attemptId) {
   return attempt;
 }
 
-// ------------------------------------------------------------------------------------------ admission
 
 /** Reserves a new attempt and materializes its isolated workspace. Ids are never reused. */
 export function reserveAttempt(runDir, { taskId, arm, strategyId }) {
@@ -136,7 +135,6 @@ export function startAttempt(runDir, attemptId, { model, agentType = null }) {
   return { briefFile, brief };
 }
 
-// ------------------------------------------------------------------------------------------ finish + freeze
 
 /**
  * Records the end of one attempt. Contamination halts the whole run (fail closed). Budget and
@@ -190,7 +188,6 @@ export function freezeAttempt(runDir, attemptId) {
   return { ok: true, frozen: result.frozen };
 }
 
-// ------------------------------------------------------------------------------------------ evaluation
 
 function commandFor(contract, tier, { oracle, subsystemTests }) {
   const spec = contract.ladder[tier];
@@ -322,7 +319,6 @@ export async function calibrateTask(runDir, taskId) {
   return result;
 }
 
-// ------------------------------------------------------------------------------------------ selection
 
 /** The latest valid evidence for one tier, or why there is none. */
 export function evidenceFor(contract, state, attempt, tier) {
@@ -403,7 +399,6 @@ export async function selectArm(runDir, taskId, arm) {
 
 const latestSelection = (state, taskId, arm) => state.selections.filter(s => s.taskId === taskId && s.arm === arm).at(-1) ?? null;
 
-// ------------------------------------------------------------------------------------------ verdict
 
 function evalMs(state, attemptId) {
   return state.evals.filter(r => r.attemptId === attemptId).reduce((sum, r) => sum + r.durationMs, 0);
@@ -460,7 +455,6 @@ export function verdict(runDir) {
   return { experimentId: contract.experimentId, contractHash: contract.contractHash, metric, outcome, halted: state.halted, criteria: { aVerified, bVerified, criterionA, bSmaller, criterionB, budgetOk }, tasks };
 }
 
-// ------------------------------------------------------------------------------------------ promotion proposals
 
 function lockFileFor(contract, target) {
   return path.join(contract.machine.candidatesRoot, 'locks', `promotion-${sha256(fs.realpathSync.native(target).toLowerCase())}.lock`);
@@ -558,7 +552,6 @@ export function releaseProposal(runDir, proposalId) {
   journal.append('proposal.released', { proposalId });
 }
 
-// ------------------------------------------------------------------------------------------ recovery
 
 /**
  * Reconciles every interrupted step after a crash. Nothing is resumed silently: an attempt that

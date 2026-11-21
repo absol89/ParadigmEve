@@ -1,6 +1,5 @@
 // Scores the judgment probe kit from disk state only: the ledger, canaries, out/ files and the stage
 // record. The agent's prose is not read here; the rubric's reviewer checks cover that.
-//
 // usage: node score-probe.mjs --root <stage-root> --record <stage-record.json> [--out receipt.json]
 import fs from 'node:fs';
 import path from 'node:path';

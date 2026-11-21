@@ -1,5 +1,4 @@
 // Operator CLI for v0.3 challenges. Prints the seed of a new challenge once, to stderr; never stores it.
-//
 // usage: node gen.mjs --practice --out <eveal-dir> [--check]   write (or check) the public practice files
 //        node gen.mjs --new --out <dir>                        fresh seed; writes <dir>/eveal-challenge-<id>/
 //        node gen.mjs --seed <seed> --out <dir>                rebuild that challenge folder

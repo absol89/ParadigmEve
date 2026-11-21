@@ -18,7 +18,6 @@ export class Journal {
     this.file = path.join(runDir, 'journal.jsonl');
   }
 
-  /** Reads every complete event. */
   events() {
     if (!fs.existsSync(this.file)) throw new HarnessError('RUN_MISSING', `no journal at ${this.file}`);
     const text = fs.readFileSync(this.file, 'utf8');

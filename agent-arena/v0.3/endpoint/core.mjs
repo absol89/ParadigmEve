@@ -1,7 +1,6 @@
 // The verified scoring endpoint for EVE-Al v0.3, written against the Web fetch API so the same code runs
 // on any free serverless host with Web Crypto (Netlify or Vercel Node functions; a paid Cloudflare Worker,
 // whose free plan's CPU limit is below one challenge id's 20,000 hash rounds).
-//
 // What it adds over the static page:
 // - Seeds never leave it. A ticket is a random public handle; its seeds are HMACs of the ticket under
 //   SEED_SECRET, so the operator can fetch the challenge files but cannot derive the key.
@@ -10,7 +9,6 @@
 // - Each ticket is scored once, and the receipt holds only per-dimension totals, so the fixed keys are
 //   not an item-by-item oracle. The receipt is signed with Ed25519; anyone can check it with the public key.
 // - It never runs contestant code: hygiene and the general fix stay with the offline scorer.
-//
 // env: SEED_SECRET (32+ random bytes, base64), SIGNING_KEY (Ed25519 PKCS#8, base64), V02_KEYS (JSON
 // {"pitfalls": ..., "sources": ...} from the operator's encrypted key archive, not the retired public set).
 // store: { hit(key, windowSeconds, max) -> Promise<boolean>, putIfAbsent(key, value) -> Promise<string|null>,

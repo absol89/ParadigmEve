@@ -200,7 +200,6 @@ export function startOllamaWorkerExecutor(): () => void {
   };
 }
 
-/** Test seam. */
 export function resetOllamaWorkerExecutorForTests(): void {
   for (const controller of inFlight.values()) controller.abort();
   inFlight.clear();

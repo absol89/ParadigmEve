@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Advisory only: English fallback is intentional for partial catalogs, so missing or
-// identical text must remain a warning rather than a release/build failure.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -25,10 +23,6 @@ for (const language of languages) {
   }
 }
 
-// Guided setup runs in the main process and passes status text to the renderer for
-// translation. Its literal status messages must match catalog keys exactly: a
-// near-match silently displays English even when every catalog has full parity.
-// Keep this source check advisory, just like the catalog fallback audit.
 const guidedSetup = readFileSync(path.join(root, 'src', 'main', 'setup-assistant.ts'), 'utf8');
 const setupStatusLiterals = new Set([
   ...[...guidedSetup.matchAll(/\bdetail:\s*'([^'\r\n]+)'/g)].map(match => match[1]),

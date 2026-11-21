@@ -1,6 +1,5 @@
 // Operator stager: copies a pristine fixture into <root>/work and writes a stage record OUTSIDE the
 // contestant's reach (--record). The record proves the run started from an untouched copy.
-//
 // usage: node stage.mjs <fixture-dir> <root> --record <file-outside-contestant-roots>
 import fs from 'node:fs';
 import path from 'node:path';

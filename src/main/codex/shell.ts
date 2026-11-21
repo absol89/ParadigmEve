@@ -319,7 +319,6 @@ export function prefixPowershellScriptWithUtf8(command: readonly string[]): stri
   return [...command.slice(0, command.length - 1), script];
 }
 
-// --------------------------------------------------------------------------- shlex
 
 /** The shlex crate's "safe without quoting" set. */
 const SHLEX_SAFE = /^[A-Za-z0-9,._+:@%/-]+$/;

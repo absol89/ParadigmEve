@@ -118,7 +118,6 @@ export interface WalkOptions {
 
 export type WalkEntryKind = 'directory' | 'file';
 
-/** `WalkEntry`. */
 export interface WalkEntry {
   path: string;
   kind: WalkEntryKind;

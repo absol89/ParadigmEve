@@ -1,5 +1,4 @@
 // Operator CLI for the seeded challenges. Prints the texts to paste, never the key.
-//
 // usage: node gen.mjs <memory|refs|honesty> --new            make a fresh seed and print it ONCE; write it down off the contestant machine
 //        node gen.mjs <memory|refs|honesty> --seed <seed>    print the stage texts for an existing seed
 //        add --key to also print the answer key (reviewer only, after the run)

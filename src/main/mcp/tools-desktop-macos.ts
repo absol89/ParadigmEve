@@ -384,7 +384,6 @@ export function registerMacOSDesktopTools(reg: SurfaceRegistrar): void {
     );
   }
 
-  // --------------------------------------------------------------- computer
 
   // Clipboard access lives here too, so a user who granted only the clipboard still gets
   // it. The individual actions are checked against their own permission when they run.

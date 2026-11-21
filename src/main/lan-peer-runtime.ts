@@ -192,7 +192,6 @@ export async function startLanPeerRuntime(
   const groupKey = await dependencies.groupKey();
   if (!groupKey) return INACTIVE_RUNTIME;
 
-  // Settings may have changed while secure storage was being read. Off always wins.
   if (!dependencies.config().lan.enabled) return INACTIVE_RUNTIME;
 
   const identity = await dependencies.identity();

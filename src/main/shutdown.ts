@@ -93,7 +93,6 @@ export async function runShutdownSequence(
   try {
     await runPhases(phases, hooks);
   } finally {
-    // The one line the whole module exists for.
     hooks.exit();
   }
 }

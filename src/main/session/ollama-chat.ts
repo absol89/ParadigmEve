@@ -534,7 +534,6 @@ export async function deliverLocalInputById(id: string): Promise<void> {
   if (entry) await deliverLocalInput(entry);
 }
 
-/** Test seam. */
 export function resetOllamaChatForTests(): void {
   for (const turn of active.values()) turn.controller.abort();
   active.clear();

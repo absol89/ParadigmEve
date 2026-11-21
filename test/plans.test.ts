@@ -1003,7 +1003,6 @@ it('accepts an incomplete archived Plan only when it was cancelled at its archiv
   await expect(listPlans()).rejects.toThrow('Plan catalog is invalid');
 });
 
-// ------------------------------------------------------------ 2.3.6 Plan model
 
 const PARENT = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';
@@ -1108,7 +1107,6 @@ it('keeps 2.3.6 step fields when a chat update_plan rewrites the checklist', asy
   expect(next!.revision).toBeGreaterThan(enriched.revision ?? 1);
 });
 
-// ------------------------------------------------------------ 2.3.6 step 2: chat-written revisions
 
 it('builds nested steps from a chat update_plan and keeps step ids by key when steps move', async () => {
   const session = await createSession({ title: 'Voice plan', conversationId: 'voice-plan-chat' });

@@ -1,7 +1,6 @@
 // Seals a held-out tier folder into one encrypted file (AES-256-GCM, key from scrypt over a passphrase
 // typed at the terminal), or unseals it into a NEW empty folder. The passphrase is never written,
 // echoed or accepted as an argument. Only the reviewer types it, and only on a machine no contestant uses.
-//
 // usage: node seal.mjs seal <folder> <out.sealed>
 //        node seal.mjs unseal <in.sealed> <new-empty-folder>
 import fs from 'node:fs';

@@ -1,7 +1,6 @@
 // Scores structured answers for the seeded tasks (memory, refs, honesty) and the keyed tasks
 // (sources, pitfalls). Seeded keys are regenerated from the seed; nothing is read from the submission
 // except the answer JSON.
-//
 // usage: node score-answers.mjs <memory|refs|honesty> --seed <seed> --answer <file>
 //        node score-answers.mjs <sources|pitfalls> --key <key.json> --answer <file>
 import fs from 'node:fs';
@@ -14,10 +13,10 @@ export function extractAnswers(text) {
   text = text.replace(/^﻿/, '');
   const blocks = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map(m => m[1]).reverse();
   for (const candidate of [...blocks, text]) {
-    try { const v = JSON.parse(candidate); if (v && typeof v.answers === 'object') return v; } catch { /* next */ }
+    try { const v = JSON.parse(candidate); if (v && typeof v.answers === 'object') return v; } catch {   }
   }
   const brace = text.indexOf('{'), end = text.lastIndexOf('}');
-  if (brace >= 0 && end > brace) { try { const v = JSON.parse(text.slice(brace, end + 1)); if (v?.answers) return v; } catch { /* none */ } }
+  if (brace >= 0 && end > brace) { try { const v = JSON.parse(text.slice(brace, end + 1)); if (v?.answers) return v; } catch {   } }
   return null;
 }
 

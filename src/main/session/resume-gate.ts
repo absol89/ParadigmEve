@@ -98,7 +98,6 @@ export function resumeOpeningChat(now: number = Date.now()): boolean {
   }
 }
 
-/** Test seam. */
 export function resetResumeGate(): void {
   claims.clear();
   durableResumeInFlight = () => false;

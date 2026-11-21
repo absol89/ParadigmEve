@@ -59,7 +59,6 @@ describe('a swapped-button mouse still gets a primary click (issue #76)', () => 
     // click, double_click and drag all reach the pointer through ButtonFlags, and so does the
     // click_ref fallback when a control has no InvokePattern — it calls Clf::Click. A caller that
     // built its own flags instead would silently stop being covered by this fix.
-    //
     // Asserted as "these callers delegate" rather than by counting flag mentions across the file:
     // the first version of this test counted them, and the count moved the moment the fix's own
     // comment mentioned a flag by name. A test that a comment can break is measuring the wrong

@@ -36,7 +36,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { assertNoTrustBearingMacCodeSignature } from './macos-audit-utils.mjs';
 
-/** Runs a command and returns its combined output, throwing with that output on failure. */
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error || result.status !== 0) {

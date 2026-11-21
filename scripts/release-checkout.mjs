@@ -1,4 +1,3 @@
-// Shared Git helpers for the maintainer scripts (build-candidate, publish-commit, sync-status).
 import { spawnSync } from 'node:child_process';
 
 export function git(cwd, args, { allowFailure = false, env } = {}) {

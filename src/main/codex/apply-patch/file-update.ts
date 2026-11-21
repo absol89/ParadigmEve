@@ -14,7 +14,6 @@ import { seekSequence } from './seek-sequence.js';
 import { SourceFile, type Replacement } from './text-file.js';
 import { readFileText } from '../filesystem.js';
 
-/** `AppliedPatch`. */
 export interface AppliedPatch {
   originalContents: string;
   newContents: string;
@@ -176,7 +175,6 @@ function applyReplacements(lines: readonly string[], replacements: readonly Repl
   for (let index = replacements.length - 1; index >= 0; index--) {
     const [startIndex, oldLength, newSegment] = replacements[index] as Replacement;
 
-    // Remove old lines.
     for (let removed = 0; removed < oldLength; removed++) {
       if (startIndex < result.length) result.splice(startIndex, 1);
     }

@@ -1,6 +1,5 @@
 import type { TaskProgressUpdate } from '../shared/task-progress.js';
 
-/** One explicit native invocation, including its bounded pre-delivery retries. */
 export class TaskRequestError extends Error {
   constructor(message: string, readonly retryable = false, readonly retryAfterMs?: number) { super(message); }
 }

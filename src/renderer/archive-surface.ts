@@ -28,8 +28,6 @@ export function paintArchiveRecording(enabled: boolean): void {
 }
 
 function api(): ArchiveRendererApi {
-  // Prime owns the preload contract. This renderer slice stays narrow and compiles while that
-  // separately-owned AppApi addition lands in the shared worktree.
   return (window as unknown as { api: unknown }).api as ArchiveRendererApi;
 }
 

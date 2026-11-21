@@ -1,4 +1,3 @@
-/** Stable local assets used while creating the ParadigmEve ChatGPT connector. */
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';

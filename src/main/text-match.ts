@@ -88,7 +88,6 @@ const SPAN_TIERS: readonly MatchTier[] = [
   { label: 'ignoring unicode punctuation', normalize: foldUnicodeSameLength }
 ];
 
-// ---------------------------------------------------------------- logical lines
 
 export interface LogicalText {
   lines: string[];
@@ -175,7 +174,6 @@ export function matchingPositions(
   return found;
 }
 
-// ---------------------------------------------------------------- byte spans
 
 export interface TextSpan {
   start: number;

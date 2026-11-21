@@ -47,7 +47,6 @@ export function diagnose(state, { now = Date.now(), stuckMs = 10 * 60_000 } = {}
   const sessionOfChat = new Map();
   for (const s of state.sessions) for (const chat of [s.conversationId, ...s.chatIds]) if (chat) sessionOfChat.set(chat, s);
 
-  // Input queue.
   const counts = {};
   for (const row of state.input) counts[row.state] = (counts[row.state] ?? 0) + 1;
   add('info', 'queue', `${state.input.length} input row(s): ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ') || 'empty'}`);
@@ -57,7 +56,6 @@ export function diagnose(state, { now = Date.now(), stuckMs = 10 * 60_000 } = {}
     if (age >= stuckMs) add('warn', 'queue', `row ${row.id} stuck in "${row.state}" for ${minutes(age)} (session ${row.sessionId}, mode ${row.mode}${row.purpose ? `, ${row.purpose}` : ''})`);
   }
 
-  // State that points at sessions which no longer exist.
   const dangling = (label, rows) => {
     const ids = [...new Set(rows.map(r => r.sessionId).filter(id => id && !sessionIds.has(id)))];
     if (ids.length) add('warn', 'sessions', `${label} reference ${ids.length} deleted session(s): ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ', …' : ''}`);
@@ -67,7 +65,6 @@ export function diagnose(state, { now = Date.now(), stuckMs = 10 * 60_000 } = {}
   dangling('goal replies', state.goalReplies);
   dangling('request correlations', state.correlations);
 
-  // Compact & Resume tickets.
   for (const t of state.continuations) {
     const age = minutes(now - (t.touchedAt ?? t.openedAt ?? now));
     if (!CLOSED_TICKET.has(t.state)) {
@@ -80,13 +77,11 @@ export function diagnose(state, { now = Date.now(), stuckMs = 10 * 60_000 } = {}
   const open = state.continuations.filter(t => !CLOSED_TICKET.has(t.state)).length;
   add('info', 'compact', `${state.continuations.length} ticket(s), ${open} open`);
 
-  // Bridge commands waiting for the extension.
   for (const cmd of state.bridge.commands ?? []) {
     const age = now - (cmd.createdAt ?? cmd.queuedAt ?? now);
     if (age >= stuckMs) add('warn', 'bridge', `command ${cmd.id ?? '?'} (${cmd.type ?? cmd.kind ?? 'unknown'}) pending for ${minutes(age)}`);
   }
 
-  // Eva identity pointer.
   const pointer = state.identity?.conversationId ?? null;
   if (!pointer) add('warn', 'identity', 'no Eva identity pointer (state/agent-identity.json)');
   else {

@@ -1439,7 +1439,6 @@ function apply(next: AppState): void {
   const running = isRunning(status.state);
   const missing = missingStep(next);
 
-  // ---- theme
   const dark = config.ui.theme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const themeBtn = $('themeBtn');
@@ -1447,7 +1446,6 @@ function apply(next: AppState): void {
   ui(themeBtn, 'aria-label', () => dark ? t("Switch to light mode") : t("Switch to dark mode"));
   themeBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
 
-  // ---- header
   const live = $('live');
   live.className = `live${
     connected ? ' is-connected' : offline ? ' is-offline' : busy ? ' is-busy' : failed ? ' is-error' : ''
@@ -1601,14 +1599,11 @@ function apply(next: AppState): void {
     }
   }
 
-  // ---- folders
   paintRoots(config.roots);
   $('rootsEmpty').hidden = config.roots.length > 0;
 
-  // ---- nav badge
   $('setupBadge').hidden = missing === null;
 
-  // ---- wizard
   const instanceName = config.mcp?.connectorName ?? DEFAULT_CORE_CONNECTOR_NAME;
   applyValue(
     $<HTMLInputElement>('instanceName'),

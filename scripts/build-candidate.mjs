@@ -2,13 +2,9 @@
 // Builds a numbered Windows x64 debug candidate from the files in this checkout, as they are, on the
 // current branch: no extra worktree, no build branch, no commit. Dogfood the candidate, then commit what
 // passed or revert what broke, so nothing broken gets committed.
-//
-//   node scripts/build-candidate.mjs c11 [--skip-verify] [--cpu-only] [--remote NAME] [--dry-run]
-//
 // Windows x64 candidates include the Vulkan GPU transcription engine (EVE_PACKAGE_VULKAN=1) so
 // Settings > Transcription can detect and enable the GPU; --cpu-only leaves it out. CI release
 // packaging is unaffected: prepare-transcription-runtime never includes Vulkan under CI.
-//
 // Output goes to <installers>/<version>/<label>, where installers is PARADIGMEVE_INSTALLERS or
 // `git config paradigmeve.installers` (default: ParadigmEve-installers next to this checkout): the installer, blockmap, .sha256, COMMIT.txt and, when files were
 // uncommitted, uncommitted.patch (every change against HEAD, untracked files included; `git apply` it on
@@ -67,7 +63,6 @@ if (flags['dry-run']) process.exit(0);
 const env = { ...process.env };
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 if (process.platform === 'win32') env[pathKey] = `${path.join(env.SystemRoot ?? 'C:\\Windows', 'System32')};${env[pathKey]}`;
-// Every Windows x64 candidate carries the GPU engine unless asked not to (see the header).
 const withGpu = process.platform === 'win32' && !flags['cpu-only'];
 if (withGpu) env.EVE_PACKAGE_VULKAN = '1';
 

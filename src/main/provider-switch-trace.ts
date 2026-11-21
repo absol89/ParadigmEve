@@ -18,7 +18,6 @@ interface Trace {
 
 const store = new AsyncLocalStorage<Trace>();
 
-/** Runs `work` with a trace; logs its start and end (or failure). */
 export async function traceProviderSwitch<T>(id: string, origin: string, work: () => Promise<T>): Promise<T> {
   const trace: Trace = { id: id.slice(0, 8), startedAt: Date.now(), lastAt: Date.now() };
   return store.run(trace, async () => {

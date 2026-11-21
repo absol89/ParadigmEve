@@ -57,7 +57,6 @@ async function streamText(stream: AsyncIterable<unknown>): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-// ------------------------------------------------------------------ fetch gateway
 
 describe('artifact file gateway', () => {
   it.each(['sdmntprnortheu.oaiusercontent.com', 'sdmntpritalynorth.oaiusercontent.com'])(
@@ -162,7 +161,6 @@ describe('artifact file gateway', () => {
 
 });
 
-// ------------------------------------------------------------------ secure target
 
 describe('artifact secure target', () => {
   let dir: string;
@@ -260,7 +258,6 @@ describe('artifact secure target', () => {
   });
 });
 
-// ------------------------------------------------------------------ orchestration
 
 describe('downloadArtifactFile', () => {
   let base: string;
@@ -357,7 +354,6 @@ describe('downloadArtifactFile', () => {
   });
 });
 
-// ------------------------------------------------------------------ MCP surface
 
 describe('download_artifact MCP surface', () => {
   let base: string;

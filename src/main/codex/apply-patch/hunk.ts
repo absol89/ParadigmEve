@@ -17,7 +17,6 @@ export const EOF_MARKER = '*** End of File';
 export const CHANGE_CONTEXT_MARKER = '@@ ';
 export const EMPTY_CHANGE_CONTEXT_MARKER = '@@';
 
-/** `UpdateFileChunk`. */
 export interface UpdateFileChunk {
   /**
    * A single line of context used to narrow down the position of the chunk (this is usually a
@@ -87,7 +86,6 @@ export interface UpdateFileHunk {
   chunks: UpdateFileChunk[];
 }
 
-/** `Hunk`. */
 export type Hunk = AddFileHunk | DeleteFileHunk | UpdateFileHunk;
 
 /**

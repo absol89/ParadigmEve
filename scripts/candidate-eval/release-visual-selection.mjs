@@ -54,7 +54,6 @@ export function selectReleaseVisual(brief, candidates) {
       reviewNotes: candidate.reviewNotes
     };
   });
-  // If tied, prefer easier action and clearer benefit before aesthetics.
   const eligible = rows.filter(row => row.eligible);
   eligible.sort((a, b) => b.score - a.score ||
     b.actionableSteps - a.actionableSteps ||

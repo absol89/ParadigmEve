@@ -40,7 +40,7 @@ const PRIVATE = [/[A-Za-z]:[\\/]+Users[\\/]/, /\/c\/Users\//i, /eval-hold/i, /@g
 const scan = dir => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (p === fileURLToPath(import.meta.url)) continue; // this file holds the patterns
+    if (p === fileURLToPath(import.meta.url)) continue;
     if (e.isDirectory()) { if (e.name !== 'node_modules') scan(p); continue; }
     const text = fs.readFileSync(p).toString('latin1');
     for (const re of PRIVATE) need(!re.test(text), `private-looking text ${re} in ${path.relative(arena, p)}`);

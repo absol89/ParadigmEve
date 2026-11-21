@@ -171,7 +171,6 @@ for (const name of sourceEveal) {
   }
 }
 
-// Bundled desktop pets ship as exactly their three validated package files, byte for byte.
 const sourcePetsDir = path.join(repository, 'pets');
 const sourcePets = readdirSync(sourcePetsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 const packagedPets = readdirSync(path.join(resourcesDir, 'pets'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();

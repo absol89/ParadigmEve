@@ -264,7 +264,6 @@ async function currentRecords(): Promise<RequestTrailRecord[]> {
   return current;
 }
 
-/** Production Request Trail -> check-in presentation adapter. */
 export function createRequestTrailCheckInSource(options: { onError?: (error: Error) => void } = {}): DurableRequestCheckInSource {
   return {
     async listCheckInRequests(): Promise<readonly DurableRequestCheckInSnapshot[]> {

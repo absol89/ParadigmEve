@@ -1,11 +1,9 @@
 // Offline code scorer. Re-runs the ORIGINAL visible tests and the reviewer's hidden tests against a
 // submitted fixture copy, and diffs the submission against the pristine fixture. Nothing is trusted from
 // the submission except its files.
-//
 // Contestant code runs here. Use a disposable VM or container with no network and no secrets. The Node
 // permission flags below are defence in depth (no fs access outside the temp copy, no child processes),
 // not a sandbox.
-//
 // usage: node score-code.mjs --pristine <fixture> --submitted <dir> --hidden <dir> [--allow-test-edit <rel>]... [--out receipt.json]
 import fs from 'node:fs';
 import os from 'node:os';

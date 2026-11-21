@@ -1,7 +1,6 @@
 // Seeded challenge generators shared by the static site (browser) and the offline scorer (Node).
 // No imports, no I/O. The answer key is a pure function of the seed, so it never needs to be stored:
 // the operator keeps only the seed (off the contestant's machine) and the scorer regenerates the key.
-//
 // Seeds must be long random strings (makeSeed gives 80 bits). The public challenge id is a slow
 // one-way function of the seed, so a contestant holding this file and the id can't brute-force it back.
 
