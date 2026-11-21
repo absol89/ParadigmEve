@@ -408,9 +408,16 @@ PowerShell use `npm.cmd` if the `npm.ps1` execution policy blocks `npm`.
 
 This command is an iteration aid, not an acceptance receipt. For a changed
 protocol, also run the neighboring integration suites from the table above.
-Before a reviewed production change is accepted, the full `verify:ci` gate
-remains required. Partial tests do not make `npm run build` an incremental
-installer or verify an installed application.
+Before a reviewed production change is accepted, the `verify:ci` gate remains
+required. Since the 21 November 2026 testectomy, it uses a **filtered CI
+verification selection**, not every test in the repository: `vitest run --mode
+verify` excludes the dormant `candidate-eval.test.ts` file and skips 21
+individually listed tests through `test/skip-in-full-verify.json` and
+`test/skip-in-full-verify.ts`. Skipped tests remain available under plain
+`npm test` or ordinary targeted `vitest run` invocations. See
+[the testectomy evidence](../testectomy-report-2026-11-21.md) when comparing test
+counts and elapsed times. Partial tests do not make `npm run build` an
+incremental installer or verify an installed application.
 
 A remote agent with its own permitted cloud sandbox can use the same locked
 Node/Vitest tooling without the Windows laptop: `npm ci`, then
@@ -424,9 +431,12 @@ runs the full cross-platform CI for an authorized pushed ref; do not treat
 unpublished local 2.4.7 edits as available there.
 
 Use `npm ci` for an intentionally needed reproducible dependency install, not as routine
-cleanup of this shared tree. `verify:ci` fetches rg, checks privacy/notices/native-source metadata,
-typechecks, verifies Electron resolves, runs Vitest excluding `mcp-shutdown`, then runs that
-socket-drain suite alone. `vitest.config.ts` forces Node, bounded hooks/tests, `CLF_BRIDGE_PORTS=0`
+cleanup of this shared tree. `verify:ci` fetches rg, checks locales, the comment ratchet,
+privacy/notices/native-source metadata, typechecks and verifies Electron resolves.
+It then runs Vitest in `--mode verify`: the main batch excludes both
+`computer.test.ts` and `mcp-shutdown.test.ts`, which run in separate processes
+in that same mode. For changes touching any skipped test, also run its ordinary
+targeted suite. `vitest.config.ts` forces Node, bounded hooks/tests, `CLF_BRIDGE_PORTS=0`
 and test-only `CLF_EVIDENCE_MS=1500`; never let tests contact the installed production bridge.
 Opt-in live plugin/macOS probes are separate evidence, not implied by the ordinary suite.
 

@@ -483,6 +483,16 @@ Relevant renderer modules:
 
 The UI should be thought of as a projection of the durable libraries. Repaint bugs must be fixed by refreshing/projecting the authoritative state, not by creating a second browser-local Pin/Plan truth.
 
+In the 2.4.7 source after `9c9e79f0`, `workspace-library.ts` coalesces bursts of
+`onPlansChanged` and relevant `onSessionChanged` notifications into a refresh
+after 250 ms. A pending read absorbs further requests and re-reads if needed.
+It does not build the Plans view while that screen is hidden. Pins change
+notifications from Plan updates are limited to live Plan identity and
+session/Thread linkage changes, not every checklist revision. This prevents
+the previous repeated renderer rebuild and memory/CPU churn under frequent
+worker `update_plan` calls. Source tests verify coalescing; sustained installed
+memory behavior needs separate live observation.
+
 ---
 
 > **Implementation contracts.** The sections below moved here unchanged from the former single-file
