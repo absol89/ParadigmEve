@@ -130,6 +130,48 @@ authorize an unconfirmed send. The diagnostic is reproduced in
 `test/model-picker-mixed.test.ts`; an installed live acceptance remains
 separate.
 
+**Private C13 candidate (source-only until separately installed):** Manual
+Computer Use on the C12 test conversation confirmed that the native picker
+has two distinct stages. Clicking the **text heading** (for example
+`Medium >`) opens the model-version radio list; clicking the slider changes
+the currently selected version's effort instead. Choosing `GPT-5.6 Sol`
+from the version list may inherit `Medium`. The Companion must therefore
+select the exact provider-owned version radio row **first**, reread and
+confirm that version, then move only that version's native effort lane to
+`High`. Never send a slider arrow while the version list is visible, and
+never round an unavailable effort. A failed/partial version transition
+restores or verifies the original model and effort before closing. The
+existing stable post-close proof and broker-side no-wrong-model Send gate
+remain mandatory; picker clicks alone are not successful acceptance.
+The focused DOM tests cover version-before-effort ordering, unavailable
+effort, unreadable version restoration and after-close reversion. Installed
+live acceptance is a separate step and must not be inferred from tests.
+
+**Private C14 candidate:** Explicit model/effort requests always open the
+native picker and click the requested version row, including a row already
+checked. They then actuate the native effort control and verify the exact
+lane, even when it was already selected. Where the control needs a change
+to reselect the lane, a verified adjacent available same-family lane is
+selected and returned from before Send. Missing or ambiguous controls or
+unavailable lanes fail closed. A matching passive snapshot is not selection
+proof. Close the picker, verify the stable model and effort, verify the
+composer and route, and read fresh proof immediately before Send. The
+desktop bridge must receive and validate the ordered selection trace; the
+content script checks again after authorization. Worker and resume
+bootstraps also require fresh proof before native Send. No uncertain send
+may be replayed.
+
+At 2026-12-23 00:00 Europe/Stockholm (2026-12-22 23:00 UTC), stop selecting
+GPT-5.6. For a new explicitly configured GPT chat, read the provider's
+preselected supported version, explicitly reselect that version, and
+select and verify the requested exact effort. No fixed replacement model
+is assumed. Refuse an unreadable or retired preselection. Do not silently
+switch an existing conversation. This is a local user-specified cutoff
+policy, not a prediction of the provider's retirement schedule. Native
+default accounts without an explicit model/effort request retain their
+separate native-mode flow. C14 source/test verification is distinct from
+installation and live acceptance.
+
 If App Stop targets an exact turn still open locally after ChatGPT is idle and has no native Stop
 control, the Companion records that turn as user-stopped and closes it through the observation path.
 It does not require a native button that no longer exists.

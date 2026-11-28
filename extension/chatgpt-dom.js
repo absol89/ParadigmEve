@@ -2413,18 +2413,36 @@ var CLF_DOM = (() => {
   }
 
   const normalizeModelLabel = value => String(value || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
-  const SOL_MODEL_IDENTITIES = new Set(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-instant', 'gpt-5-6-thinking']);
+  const modelFamily = value => {
+    const normalized = String(value ?? '').trim().toLowerCase().replace(/\s+/g, '-').replace(/^(?:chatgpt|gpt)-?/, 'gpt-')
+      .replace(/(\d)\.(?=\d)/g, '$1-').replace(/-(?:instant|thinking)$/, '');
+    return /^(?:gpt-)?5-6(?:-sol)?$/.test(normalized) ? 'gpt-5-6' : normalized;
+  };
+  const retiredSol = value => modelFamily(value) === 'gpt-5-6';
   let modelSelectionFailure = null;
   let modelSelectionFailureDetail = null;
   let modelSelectionPath = null;
+  let modelSelectionEvidence = null;
+  let modelSelectionSteps = [];
+  const modelStep = (step, state, target = null) => {
+    const selected = state?.choices?.find(choice => choice.bucket === state.currentBucket);
+    modelSelectionSteps.push({ step, version: state?.version ?? null, model: selected?.id ?? null, effort: selected?.effort ?? null, target });
+  };
+  const retirementActive = () => Date.now() >= Date.UTC(2026, 11, 22, 23);
   const noteModelSelectionFailure = reason => { modelSelectionFailure = reason; return false; };
   const modelSelectionFailureReason = () => modelSelectionFailure;
   const modelSelectionFailureDiagnostic = () => modelSelectionFailureDetail;
+  const pickerPanels = () => [...document.querySelectorAll(PICKER)].filter(node =>
+      !node.closest('[hidden],[aria-hidden="true"],[inert],[data-state="closed"]') && node.getClientRects().length > 0);
+  const activePicker = () => {
+    const panels = pickerPanels();
+    return panels.length === 1 ? panels[0] : panels.find(node => panels.every(other => other === node || node.contains(other))) ?? null;
+  };
   function sameModelIdentity(actual, requested) {
     if (!actual || !requested) return actual === requested;
     const left = String(actual).trim().toLowerCase(), right = String(requested).trim().toLowerCase();
     if (left === right) return true;
-    if (SOL_MODEL_IDENTITIES.has(left) && SOL_MODEL_IDENTITIES.has(right)) return true;
+    if (modelFamily(left) === modelFamily(right)) return true;
     return normalizeModelLabel(actual) === normalizeModelLabel(requested);
   }
   /** One bounded read through the existing MAIN-world helper; no provider API or setters. */
@@ -2539,7 +2557,7 @@ var CLF_DOM = (() => {
   }
   function modelPickerAccess(stillCurrent) {
     const shown = node => node && !node.closest('[hidden],[aria-hidden="true"],[inert]') && node.getClientRects().length > 0;
-    const picker = () => document.querySelector(PICKER);
+    const picker = activePicker;
     const trigger = modelPickerTrigger;
     let motion = null;
     const openPicker = () => {
@@ -2566,21 +2584,27 @@ var CLF_DOM = (() => {
     const readyTrigger = () => wait(async () => { await readPickerState(); return trigger(); }, 15000);
     const key = (node, value) => { if (!node || !stillCurrent()) return false; node.focus(); node.dispatchEvent(new KeyboardEvent('keydown', { key: value, code: value, bubbles: true, cancelable: true })); return true; };
     const selectedOf = value => value?.choices.find(choice => choice.bucket === value.currentBucket) || null;
+    const versionRows = () => [...(picker()?.querySelectorAll('[role="menuitemradio"]') || [])].filter(shown);
     let openingRefusal = null;
+    let openingState = null;
     return {
       state,
+      openingState: () => openingState,
       /** 'changed' when opening moved the selection without mounting the picker (upstream #2173). */
       openingRefusal: () => openingRefusal,
       async open() {
         if (!stillCurrent()) return null;
         openingRefusal = null;
+        openingState = null;
         motion = document.createElement('style');
         motion.textContent = '[role="menu"]:has(> [data-testid="composer-intelligence-picker-content"]),[role="dialog"]:has([data-testid="composer-intelligence-picker-content"]),[role="menu"]:has([data-model-picker-view]),[role="menu"][data-model-picker-view]{animation:none!important}';
         document.head.append(motion);
         if (!await readyTrigger() || !await prepareChatModelSurface(stillCurrent)) return null;
+        if (pickerPanels().length && !openPicker()) return null;
         if (!openPicker()) {
           const button = await readyTrigger();
           const before = await readPickerState(), nativeBefore = button?.getAttribute('data-selected-reasoning-effort') ?? null;
+          openingState = before;
           if (!key(button, 'Enter') || !await wait(openPicker)) {
             // A native Enter can change the effort without mounting the menu. Never press or
             // click again to "retry" (that toggles the changed selection once more); report the
@@ -2593,26 +2617,26 @@ var CLF_DOM = (() => {
             }
             return null;
           }
-        }
+        } else openingState = await readPickerState();
         return state();
       },
       async close() {
         try {
           if (!stillCurrent()) return false;
           const panel = picker();
-          if (!panel) return true;
+          if (!panel) return pickerPanels().length === 0;
           const dialog = panel.closest('[role="dialog"]'), active = document.activeElement;
           if (!shown(panel) && !shown(dialog)) return true;
           if (!key(panel.contains(active) || dialog?.contains(active) ? active : panel, 'Escape')) return false;
-          const closed = Boolean(await wait(() => !shown(picker()) && (!dialog?.isConnected || !shown(dialog))));
+          const closed = Boolean(await wait(() => pickerPanels().length === 0 && (!dialog?.isConnected || !shown(dialog))));
           if (closed && stillCurrent()) await readPickerState();
           return closed && stillCurrent();
         } finally { motion?.remove(); motion = null; }
       },
-      async version(version, home) {
+      async version(version, home, explicit = false) {
+        if (!picker()) return null;
         const before = await state(); if (!before) return null;
-        const versionRows = () => [...(picker()?.querySelectorAll('[role="menuitemradio"]') || [])].filter(shown);
-        if (before.version === version && !versionRows().length) return before;
+        if (!explicit && before.version === version && !versionRows().length) return before;
         const label = before.versions.find(v => v.id === version)?.label;
         if (!label) return null;
         const homeLabel = home && home !== version ? before.versions.find(v => v.id === home)?.label : undefined;
@@ -2621,8 +2645,9 @@ var CLF_DOM = (() => {
         // Select that row to return to its effort view; never assume the slider is open.
         const listWasOpen = versionRows().length > 0;
         if (!listWasOpen) {
-          const toggle = [...picker().querySelectorAll('[role="menuitem"][aria-expanded], [role="menuitem"][data-model-picker-view-toggle]')].filter(shown);
-          if (toggle.length !== 1) return null;
+          const toggle = [...picker().querySelectorAll('[role="menuitem"][aria-expanded], [role="menuitem"][data-model-picker-view-toggle]')]
+            .filter(node => shown(node) && !node.hasAttribute('aria-keyshortcuts'));
+          if (toggle.length !== 1 || !stillCurrent()) return null;
           toggle[0].click();
         }
         const enabledNamed = name => versionRows().filter(node => pickerVersionNamed(node, name) && node.getAttribute('aria-disabled') !== 'true');
@@ -2630,20 +2655,56 @@ var CLF_DOM = (() => {
           const rows = enabledNamed(label);
           return rows.length === 1 && (!homeLabel || enabledNamed(homeLabel).length === 1) ? rows[0] : null;
         }, listWasOpen ? 600 : 3000);
-        if (!key(option, 'Enter')) return null;
-        return state(next => next.version === version && !versionRows().length);
+        if (!option || !stillCurrent()) return null;
+        if (explicit) modelStep('version-list', before);
+        option.click();
+        if (explicit) modelStep('version-click', before, version);
+        const after = await state(next => !!picker() && next.version === version && !versionRows().length);
+        if (explicit && after) modelStep('version-confirmed', after);
+        return after;
       },
-      async bucket(bucket) {
+      async bucket(bucket, explicit = false) {
+        if (!picker() || versionRows().length) return null;
         let current = await state();
+        if (!current) return null;
+        const control = () => {
+          const controls = [...(picker()?.querySelectorAll('[role="menuitem"][aria-keyshortcuts]') || [])]
+            .filter(node => shown(node) && node.getAttribute('aria-disabled') !== 'true' && node.getAttribute('aria-keyshortcuts').includes('ArrowRight'));
+          return controls.length === 1 ? controls[0] : null;
+        };
+        if (explicit && current.currentBucket === bucket) {
+          const at = current.choices.findIndex(c => c.bucket === bucket);
+          const choice = current.choices[at];
+          const alternate = [at - 1, at + 1].find(index => current.choices[index]?.available &&
+            current.choices[index].familyId === choice?.familyId);
+          const native = control();
+          if (!native || !stillCurrent() || !choice?.available) return null;
+          if (alternate === undefined) {
+            if (current.choices.some(c => c.available && c.bucket !== bucket)) return null;
+            native.click();
+            modelStep('effort-click', current, choice.effort);
+            const after = await state(next => !!picker() && next.version === current.version && next.currentBucket === bucket && !versionRows().length);
+            if (after) modelStep('effort-confirmed', after);
+            return after;
+          }
+          const version = current.version, expected = current.choices[alternate].bucket;
+          if (!key(native, alternate > at ? 'ArrowRight' : 'ArrowLeft')) return null;
+          modelStep('effort-reselect-step', current, current.choices[alternate].effort);
+          current = await state(next => !!picker() && next.version === version && next.currentBucket === expected && !versionRows().length);
+          if (!current) return null;
+        }
         for (let count = 0; current && count < 12; count++) {
-          if (current.currentBucket === bucket) return current;
+          if (current.currentBucket === bucket) {
+            if (explicit) modelStep('effort-confirmed', current);
+            return current;
+          }
           const from = current.choices.findIndex(c => c.bucket === current.currentBucket), to = current.choices.findIndex(c => c.bucket === bucket);
           if (from < 0 || to < 0) return null;
           const expected = current.choices[from + (to > from ? 1 : -1)].bucket;
-          const controls = [...picker().querySelectorAll('[role="menuitem"][aria-keyshortcuts]')].filter(node => shown(node) && node.getAttribute('aria-keyshortcuts').includes('ArrowRight'));
-          if (controls.length !== 1 || !key(controls[0], to > from ? 'ArrowRight' : 'ArrowLeft')) return null;
+          if (versionRows().length || !key(control(), to > from ? 'ArrowRight' : 'ArrowLeft')) return null;
+          if (explicit) modelStep('effort-click', current, current.choices[from + (to > from ? 1 : -1)].effort);
           const version = current.version;
-          current = await state(next => next.version === version && next.currentBucket === expected);
+          current = await state(next => !!picker() && next.version === version && next.currentBucket === expected && !versionRows().length);
         }
         return null;
       }
@@ -2652,7 +2713,7 @@ var CLF_DOM = (() => {
   // The current native picker or closed trigger carries the MAIN-world snapshot.
   // The route stamp prevents a retained composer from lending another chat proof.
   function visibleModelSelection() {
-    const node = document.querySelector(PICKER) || modelPickerTrigger();
+    const node = activePicker() || modelPickerTrigger();
     if (node?.getAttribute('data-clf-selected-route') !== location.pathname) return null;
     const model = node?.getAttribute('data-clf-selected-model'), reasoningEffort = node?.getAttribute('data-clf-selected-effort');
     return model && /^[a-zA-Z0-9._-]{1,80}$/.test(model) && ['none','minimal','low','medium','high','xhigh','max','ultra','pro'].includes(reasoningEffort)
@@ -2746,11 +2807,14 @@ var CLF_DOM = (() => {
     } catch { failure('model_unconfirmed'); result.clear(); }
     finally {
       const at = stillCurrent() ? await ui.state() : null;
-      if (stillCurrent() && (at?.version === original.version || await ui.version(original.version))) {
+      const previous = original.choices.find(c => c.bucket === original.currentBucket);
+      const selectedAt = at?.choices.find(c => c.bucket === at.currentBucket);
+      if (at?.version === original.version && at.currentBucket === original.currentBucket &&
+          selectedAt?.id === previous?.id && selectedAt?.effort === previous?.effort) restored = true;
+      else if (stillCurrent() && await ui.version(original.version)) {
         const state = await ui.bucket(original.currentBucket);
-        const previous = original.choices.find(c => c.bucket === original.currentBucket);
         const selected = state?.choices.find(c => c.bucket === state.currentBucket);
-        restored = selected?.id === previous.id && selected?.effort === previous.effort;
+        restored = state?.version === original.version && selected?.id === previous?.id && selected?.effort === previous?.effort;
       }
       await ui.close();
     }
@@ -2761,7 +2825,13 @@ var CLF_DOM = (() => {
     modelSelectionFailure = null;
     modelSelectionFailureDetail = null;
     modelSelectionPath = null;
+    modelSelectionEvidence = null;
+    modelSelectionSteps = [];
     if (!model && !effort) { modelSelectionPath = 'none-requested'; return true; }
+    const fresh = !/\/c\//.test(location.pathname);
+    const retired = retirementActive();
+    if (retired && !fresh && retiredSol(model)) return noteModelSelectionFailure('retired_model');
+    const preselected = retired && fresh;
     if (await nativeDefaultModelSurface(stillCurrent)) {
       const hydrated = await new Promise(resolve => {
         let done = false;
@@ -2776,43 +2846,7 @@ var CLF_DOM = (() => {
       if (!hydrated) return noteModelSelectionFailure('native_default_surface');
     }
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-    const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
-    let current = visibleModelSelection();
-    if (stillCurrent() && confirms(current)) { modelSelectionPath = 'visible-before-open'; return true; }
-    if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-    const pickerWasOpen = !!document.querySelector(PICKER);
-    const passive = await readPickerState();
-    if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-    current = visibleModelSelection();
-    if (confirms(current)) { modelSelectionPath = 'visible-after-read'; return true; }
-    if (!pickerWasOpen && !document.querySelector(PICKER)) {
-      const deadline = Date.now() + 1500;
-      let matchingSince = null, state = passive;
-      const freshChat = !/\/c\//.test(location.pathname);
-      for (;;) {
-        const selected = state?.choices.find(choice => choice.bucket === state.currentBucket);
-        const matches = selected?.available === true &&
-          (!model || sameModelIdentity(selected.familyId, model) || sameModelIdentity(selected.id, model) ||
-            normalizeModelLabel(selected.familyLabel) === normalizeModelLabel(model) ||
-            normalizeModelLabel(selected.label) === normalizeModelLabel(model)) &&
-          (!effort || selected.effort === effort);
-        const native = modelPickerTrigger();
-        const nativeOwned = native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
-          native.getAttribute('data-clf-picker-route') === location.pathname;
-        const nativeAgrees = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(selected?.effort) ||
-          native.getAttribute('data-selected-reasoning-effort') === selected.effort;
-        if (matches && nativeAgrees) {
-          if (matchingSince === null) matchingSince = Date.now();
-          if (Date.now() - matchingSince >= 200) return true;
-        } else if (!freshChat) break;
-        else matchingSince = null;
-        if (Date.now() >= deadline || document.querySelector(PICKER)) break;
-        await new Promise(resolve => setTimeout(resolve, 90));
-        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-        state = await readPickerState();
-        if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
-      }
-    }
+    const pickerWasOpen = !!activePicker();
     const nativeReasoningOwned = () => {
       const trigger = modelPickerTrigger();
       return trigger?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
@@ -2836,10 +2870,9 @@ var CLF_DOM = (() => {
         lastSeen = seen(now, native ?? modelPickerTrigger());
         if (firstSeen === null) firstSeen = lastSeen;
         const nativeMatches = !nativeOwned || !['none', 'low', 'medium', 'high'].includes(now?.effort) ||
-          (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
-            native.getAttribute('data-clf-picker-route') === location.pathname &&
+          (native?.getAttribute('data-clf-picker-route') === location.pathname &&
             native.getAttribute('data-selected-reasoning-effort') === now.effort);
-        const matches = after?.version === version && now?.available === true && now.id === expected.id &&
+        const matches = pickerPanels().length === 0 && after?.version === version && now?.available === true && now.id === expected.id &&
           now.familyId === expected.familyId && now.effort === expected.effort && nativeMatches;
         if (matches) {
           everMatched = true;
@@ -2876,31 +2909,47 @@ var CLF_DOM = (() => {
       if (triggerCount > 1) return noteModelSelectionFailure('picker_trigger_ambiguous');
       return noteModelSelectionFailure('picker_open_failed');
     }
+    modelStep('picker-open', original);
     let selected = false, closed = false, expectedChoice = null, expectedVersion = null, nativeOwned = nativeReasoningOwned();
     const skipped = [];
     try {
-      const matches = c => c.available && (!effort || c.effort === effort) && (!model || sameModelIdentity(c.familyId, model) || sameModelIdentity(c.id, model) || normalizeModelLabel(c.familyLabel) === normalizeModelLabel(model) || normalizeModelLabel(c.label) === normalizeModelLabel(model));
-      const alreadySelected = original.choices.find(c => c.bucket === original.currentBucket);
-      if (alreadySelected && matches(alreadySelected)) {
-        selected = stillCurrent();
-        expectedChoice = alreadySelected;
-        expectedVersion = original.version;
-      } else {
-        for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)].filter(Boolean)) {
-          if (version.id === original.version && !original.choices.some(matches)) continue;
-          const state = version.id === original.version ? original : await ui.version(version.id, original.version);
-          if (!state) { skipped.push(version.id); continue; }
-          const choices = state.choices.filter(matches);
-          if (!choices.length) continue;
-          const choice = choices.find(c => c.bucket === state.currentBucket) || choices[0];
-          const after = await ui.bucket(choice.bucket);
-          const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
-          selected = stillCurrent() && confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
-          if (!selected) return noteModelSelectionFailure(stillCurrent() ? 'selection_unconfirmed' : 'target_changed');
-          expectedChoice = confirmed; expectedVersion = after.version;
-          nativeOwned = nativeOwned || nativeReasoningOwned();
-          break;
-        }
+      const initial = original.choices.find(c => c.bucket === original.currentBucket);
+      if (preselected) {
+        const before = ui.openingState();
+        const prior = before?.choices.find(c => c.bucket === before.currentBucket);
+        if (before?.version !== original.version || !prior || !initial || !sameModelIdentity(prior.id, initial.id))
+          return noteModelSelectionFailure('preselected_model_unconfirmed');
+      }
+      const matchesModel = c => c.available && (!retired || !retiredSol(c.id)) &&
+        (preselected || !model ? sameModelIdentity(c.id, initial?.id) || sameModelIdentity(c.familyId, initial?.familyId) :
+          sameModelIdentity(c.familyId, model) || sameModelIdentity(c.id, model) || normalizeModelLabel(c.familyLabel) === normalizeModelLabel(model) || normalizeModelLabel(c.label) === normalizeModelLabel(model));
+      const matchesEffort = c => !effort || c.effort === effort;
+      const preferredVersion = version => !!model && (sameModelIdentity(version.id, model) || sameModelIdentity(version.label, model));
+      const originalVersion = original.versions.find(version => version.id === original.version);
+      const preferred = original.versions.filter(preferredVersion);
+      const versions = preselected || !model ? [originalVersion] : preferred.length ? preferred :
+        original.choices.some(matchesModel) ? [originalVersion] : original.versions.filter(version => version.id !== original.version);
+      if (versions.length !== 1) return noteModelSelectionFailure(versions.length ? 'requested_version_ambiguous' : 'requested_choice_unavailable');
+      if (preselected && (retiredSol(original.version) || retiredSol(initial?.id))) {
+        return noteModelSelectionFailure('retired_preselected_model');
+      }
+      for (const version of versions) {
+        const state = await ui.version(version.id, original.version, true);
+        if (!state) { skipped.push(version.id); continue; }
+        if (state.version !== version.id) return noteModelSelectionFailure('selection_unconfirmed');
+        const choices = state.choices.filter(matchesModel);
+        if (!choices.length) continue;
+        const matching = choices.filter(matchesEffort);
+        if (!matching.length) break;
+        const choice = matching.find(c => c.bucket === state.currentBucket) || matching[0];
+        const after = await ui.bucket(choice.bucket, true);
+        const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
+        selected = stillCurrent() && after?.version === version.id &&
+          confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
+        if (!selected) return noteModelSelectionFailure(stillCurrent() ? 'effort_selection_unconfirmed' : 'target_changed');
+        expectedChoice = confirmed; expectedVersion = after.version;
+        nativeOwned = nativeOwned || nativeReasoningOwned();
+        break;
       }
       if (!selected && skipped.length) {
         modelSelectionFailureDetail = 'unreadable_versions=' + skipped.slice(0, 8).map(id => String(id).replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40)).join(',');
@@ -2909,12 +2958,26 @@ var CLF_DOM = (() => {
       if (!selected) return noteModelSelectionFailure('requested_choice_unavailable');
     } finally {
       const at = !selected && stillCurrent() ? await ui.state() : null;
-      if (!selected && stillCurrent() && (at?.version === original.version || await ui.version(original.version))) await ui.bucket(original.currentBucket);
+      if (!selected && stillCurrent()) {
+        const before = original.choices.find(c => c.bucket === original.currentBucket);
+        const current = at?.choices.find(c => c.bucket === at.currentBucket);
+        const unchanged = at?.version === original.version && at.currentBucket === original.currentBucket &&
+          current?.id === before?.id && current?.effort === before?.effort;
+        if (!unchanged && await ui.version(original.version)) await ui.bucket(original.currentBucket);
+      }
       closed = await ui.close();
     }
     if (!closed) return noteModelSelectionFailure(stillCurrent() ? 'picker_close_failed' : 'target_changed');
+    modelStep('picker-closed', null);
     const confirmed = await confirmAfterClose(expectedChoice, expectedVersion, nativeOwned);
-    if (confirmed) modelSelectionPath = expectedVersion === original.version && expectedChoice?.bucket === original.currentBucket ? 'already-selected' : 'picker-selected';
+    if (confirmed) {
+      modelSelectionPath = 'picker-selected';
+      modelSelectionEvidence = { model: model ?? null, effort: effort ?? null, route: location.pathname,
+        initialVersion: original.version, initialModel: original.choices.find(c => c.bucket === original.currentBucket)?.id ?? null,
+        version: expectedVersion, selectedModel: expectedChoice.id,
+        selectedEffort: expectedChoice.effort, policy: preselected ? 'provider-preselected' : 'explicit', nativeOwned };
+      modelStep('closed-confirmed', { version: expectedVersion, currentBucket: expectedChoice.bucket, choices: [expectedChoice] });
+    }
     return confirmed;
   }
 
@@ -3198,10 +3261,28 @@ var CLF_DOM = (() => {
     visibleModelSelection,
     modelSelectionFailureReason,
     modelSelectionFailureDiagnostic,
-    modelSelectionProof: (model, effort) => {
+    modelSelectionTrace: () => modelSelectionSteps.slice(),
+    modelSelectionProof: async (model, effort, stillCurrent = () => true) => {
+      const evidence = modelSelectionEvidence;
+      const state = evidence && stillCurrent() ? await readPickerState() : null;
+      const choice = state?.choices.find(c => c.bucket === state.currentBucket);
       const visible = visibleModelSelection();
-      const matches = !!visible && (!model || sameModelIdentity(visible.model, model)) && (!effort || visible.reasoningEffort === effort);
-      return { path: modelSelectionPath, visibleModel: visible?.model ?? null, visibleEffort: visible?.reasoningEffort ?? null, matches };
+      const native = modelPickerTrigger();
+      const nativeAgrees = !evidence?.nativeOwned || !['none', 'low', 'medium', 'high'].includes(choice?.effort) ||
+        (native?.getAttribute('data-composer-navigation-target') === 'reasoning' &&
+          native.getAttribute('data-clf-picker-route') === location.pathname &&
+          native.getAttribute('data-selected-reasoning-effort') === choice.effort);
+      const matches = !!evidence && stillCurrent() && evidence === modelSelectionEvidence &&
+        evidence.model === (model ?? null) && evidence.effort === (effort ?? null) &&
+        evidence.route === location.pathname && pickerPanels().length === 0 &&
+        state?.version === evidence.version && choice?.available === true &&
+        choice.id === evidence.selectedModel && choice.effort === evidence.selectedEffort &&
+        visible?.model === choice.id && visible?.reasoningEffort === choice.effort && nativeAgrees &&
+        (!retirementActive() || !retiredSol(choice.id)) &&
+        (evidence.policy === 'provider-preselected') === (retirementActive() && !/\/c\//.test(location.pathname));
+      return { path: modelSelectionPath, visibleModel: visible?.model ?? null, visibleEffort: visible?.reasoningEffort ?? null,
+        matches, version: state?.version ?? null, initialVersion: evidence?.initialVersion ?? null, initialModel: evidence?.initialModel ?? null,
+        policy: evidence?.policy ?? null, steps: modelSelectionSteps.slice() };
     },
     inspectModelSettings,
     uploadImages,

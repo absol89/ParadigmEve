@@ -22,7 +22,7 @@ import { compactingConversation } from './continuation.js';
 import { MAX_FILED_PER_TURN, ROTATION_MESSAGE } from '../turn-rotation.js';
 import { claimAgentConversation, currentAgentConversationId, replaceAgentConversation } from '../agent-identity.js';
 import { dispatchHeartbeatReviewWorker, selectedBrokerOwnerConversationId } from '../agents.js';
-import { isAstraModel, isProModel } from '../../shared/chat-models.js';
+import { isAstraModel, isProModel, validExplicitPickerProof } from '../../shared/chat-models.js';
 import { inFlightToolCalls } from '../mcp/call-context.js';
 import { automaticFinishEnabled } from '../goal.js';
 import { finishInstruction } from '../../shared/finish.js';
@@ -2161,12 +2161,13 @@ export function editQueuedInput(id: string, text: string, afterTurn?: boolean): 
 }
 
 /** Revalidate the same durable claim immediately before sending; never hand out text again. */
-export function authorizeBrowserInput(id: string, owner: string, conversationId: string | null): Promise<boolean> {
+export function authorizeBrowserInput(id: string, owner: string, conversationId: string | null, modelProof?: unknown): Promise<boolean> {
   return serial(async () => {
     const current = await load();
     const row = current.find(row => row.id === id && row.owner === owner && row.state === 'browser' && row.conversationId === conversationId);
     if (!row || row.sendAuthorizedAt !== undefined) return false;
     if (!(await browserInputAllowed(row)) || await target(row) !== conversationId) return false;
+    if (!validExplicitPickerProof(browserInputModel(row), conversationId === null, modelProof)) return false;
     await commit(current.map(entry => entry === row ? { ...row, sendAuthorizedAt: Date.now() } : entry));
     return true;
   });

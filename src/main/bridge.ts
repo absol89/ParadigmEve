@@ -2499,6 +2499,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (route === '/input/fail') {
       const detail = typeof body.detail === 'string' && /^[a-z][a-z0-9 _-]{0,79}$/.test(body.detail) ? body.detail : undefined;
       const ok = await failBrowserInput(body.id, body.owner, typeof body.error === 'string' ? body.error : 'Unable to prepare ChatGPT', detail);
+      if (ok && Array.isArray(body.modelTrace)) {
+        const token = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(value) ? value : '-';
+        logInfo(`input ${body.id}: refused picker steps ${body.modelTrace.slice(0, 64).map(s => s && typeof s === 'object'
+          ? [s.step, s.version, s.model, s.effort, s.target].map(token).join('/') : '-').join(' ')}`);
+      }
       // A rejected picker choice invalidates cached availability. Reobserve existing
       // browser documents through the catalog owner; failure grants no new-tab authority.
       if (ok && body.error === 'Requested model or reasoning could not be confirmed') requestChatModels(false);
@@ -2549,7 +2554,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       if (typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id)) {
         logInfo(`input ${body.id}: send authorization model_proof path=${token(proof?.['path'])} visible=${token(proof?.['visibleModel'])}/${token(proof?.['visibleEffort'])} matches=${proof?.['matches'] === true}`);
       }
-      return json(res, 200, { ok: await authorizeBrowserInput(body.id, body.owner, target) }, origin);
+      const allowed = await authorizeBrowserInput(body.id, body.owner, target, proof);
+      if (proof && Array.isArray(proof.steps)) {
+        const trace = proof.steps.slice(0, 64).map(s => s && typeof s === 'object'
+          ? [s.step, s.version, s.model, s.effort, s.target].map(token).join('/') : '-').join(' ');
+        logInfo(`input ${body.id}: picker steps ${trace} authorized=${allowed}`);
+      }
+      return json(res, 200, { ok: allowed }, origin);
     }
     // A new core tunnel may still route this existing chat through the previous client.
     // This is before exclusive outbox claim; never interrupt an already-claimed/send-ambiguous item.

@@ -11063,9 +11063,9 @@
       }
     }
     if (await failIfRetargeted()) return;
-    let modelProven = true;
+    let bootstrapModelProof = null;
+    let bootstrapModelRefused = false;
     if ((boot.model || boot.reasoningEffort) && !(await CLF_DOM.selectModelSettings(boot.model, boot.reasoningEffort, stillOnTarget))) {
-      modelProven = false;
       const reason = CLF_DOM.modelSelectionFailureReason?.();
       const diagnostic = reason === 'selection_changed_after_close' || reason === 'worker_model_unconfirmed' || reason === 'requested_choice_unreadable'
         ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
@@ -11083,13 +11083,13 @@
     }
     const selectionConfirmedAt = Date.now();
     const publishBootstrapSelection = (id) => {
-      if (!boot.model || !modelProven || CLF_DOM.conversationId() !== id) return;
+      if (!bootstrapModelProof?.matches || CLF_DOM.conversationId() !== id) return;
       // The picker proved this selection before the new worker had a conversation.
       // Once Send supplies its identity, journal that proof through the ordinary
       // model-selection owner. The closed picker cannot rediscover it passively.
       observe();
-      if (conversationId === id) emit({ kind: 'model_selection', model: boot.model,
-        ...(boot.reasoningEffort ? { reasoningEffort: boot.reasoningEffort } : {}), time: selectionConfirmedAt });
+      if (conversationId === id) emit({ kind: 'model_selection', model: bootstrapModelProof.visibleModel,
+        reasoningEffort: bootstrapModelProof.visibleEffort, time: selectionConfirmedAt });
     };
     if (await failIfRetargeted()) return;
     let insertionFailure = '';
@@ -11279,7 +11279,15 @@
     rememberUserSend();
     // The instant before the native click: from here a fresh worker's model may call tools.
     // Set only at the native click's own authorization, the last step before button.click().
-    const authorizeBootstrapSend = () => {
+    const authorizeBootstrapSend = async (sendCurrent) => {
+      if (boot.model || boot.reasoningEffort) {
+        bootstrapModelProof = await CLF_DOM.modelSelectionProof?.(boot.model, boot.reasoningEffort, stillOnTarget);
+        if (bootstrapModelProof?.path !== 'picker-selected' || bootstrapModelProof.matches !== true) {
+          bootstrapModelRefused = true;
+          return false;
+        }
+      }
+      if (!sendCurrent() || !stillOnTarget() || !exactBootstrapDraft()) return false;
       bootstrapClickReached = true;
       bootstrapClickedAt = Date.now();
       accountNoticesAtClick = new Set(accountNotices().map(error => error.node));
@@ -11328,7 +11336,8 @@
     // Compact & Resume successor that went silent until the bridge gave up on it. With the click
     // provably never reached, the same pre-click rules apply as above: restore into an empty
     // replacement (or release / preserve as they decide), then ask once more, within the bound.
-    for (let retry = 0; !bootstrapSent && boot.type === 'resume' && !bootstrapClickReached && retry < 2; retry++) {
+    for (let retry = 0; !bootstrapSent && boot.type === 'resume' && !bootstrapClickReached &&
+         !bootstrapModelRefused && retry < 2; retry++) {
       if (await rejectChangedBootstrap()) return;
       if (!stillOnTarget() || !exactBootstrapDraft()) return;
       bootstrapSent = await sendBootstrap();
@@ -11357,7 +11366,7 @@
       // chat-on-steroids 6661b27).
       await bootstrapDraft.clear();
       return void (await fail((boot.type === 'worker' && !target && bootstrapClickReached && accountChangedRefusal()) ||
-        'ChatGPT did not accept the bootstrap send'));
+        (bootstrapModelRefused ? 'ChatGPT model or reasoning changed before bootstrap Send; no message was sent' : 'ChatGPT did not accept the bootstrap send')));
     }
     agent = boot.agent || null;
     agentCommandId = agent && typeof boot.id === 'string' ? boot.id : null;
@@ -11889,9 +11898,11 @@
       const preparedBy = Date.now() + 50_000;
       const inTime = () => onTarget() && Date.now() < preparedBy;
       const fail = async (error, detail = 'page-prepare-failure') => {
-        await ask({ type: 'desktop_input', id: input.id, owner: input.owner, fail: true, error, detail });
+        await ask({ type: 'desktop_input', id: input.id, owner: input.owner, fail: true, error, detail,
+          ...(selectionStarted ? { modelTrace: CLF_DOM.modelSelectionTrace?.() } : {}) });
         return false;
       };
+      let selectionStarted = false;
       if (recoveryTurnId && input.recoveryTurnId !== recoveryTurnId) return fail('Restart recovery ownership changed before delivery.', 'recovery-owner-changed');
       if (!target) {
         // Destination proof for a fresh chat: exactly the claimed native Project's home, or the
@@ -11943,6 +11954,7 @@
       const limitation = providerLimitation();
       if (limitation) return fail(limitation);
       const outOfTime = () => onTarget() && Date.now() >= preparedBy;
+      selectionStarted = true;
       if (!(await CLF_DOM.selectModelSettings(input.model, input.reasoningEffort, inTime))) {
         if (outOfTime()) return fail("ChatGPT's model picker did not settle in time. The message was not sent.", 'model-picker-deadline');
         const reason = CLF_DOM.modelSelectionFailureReason?.();
@@ -11986,10 +11998,10 @@
       }
       await Promise.resolve();
       if (!onTarget() || !draftCurrent() || sendText(CLF_DOM.composer()?.textContent) !== sendText(input.text)) return fail('The composer changed; your draft was preserved');
-      const modelProof = CLF_DOM.modelSelectionProof?.(input.model, input.reasoningEffort) ?? null;
-      if ((input.model || input.reasoningEffort) && modelProof?.path !== 'native-default' && !modelProof?.matches) {
-        return fail(`ChatGPT no longer shows the requested model and reasoning just before Send (shows ${modelProof?.visibleModel ?? 'unknown'}/${modelProof?.visibleEffort ?? 'unknown'}). The message was not sent.`, 'model-drift-before-send');
-      }
+      const requiresModelProof = !!(input.model || input.reasoningEffort);
+      const freshModelProof = () => CLF_DOM.modelSelectionProof?.(input.model, input.reasoningEffort, onTarget);
+      const validModelProof = proof => proof?.path === 'picker-selected' && proof.matches === true;
+      const refuseModelDrift = proof => fail(`ChatGPT no longer shows the requested model and reasoning just before Send (shows ${proof?.visibleModel ?? 'unknown'}/${proof?.visibleEffort ?? 'unknown'}). The message was not sent.`, 'model-drift-before-send');
       const previousUserId = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
       rememberUserSend();
       const submittedText = sendText(CLF_DOM.composer()?.textContent);
@@ -12004,9 +12016,17 @@
           await fail('ChatGPT could not load this conversation. The message was not sent.', 'conversation-unavailable');
           return false;
         }
+        const modelProof = requiresModelProof ? await freshModelProof() : null;
+        if (requiresModelProof && !validModelProof(modelProof)) return refuseModelDrift(modelProof);
+        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         authorizing = true;
         const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof });
-        if (!sendCurrent() || authorized?.data?.ok !== true || !onTarget() || !draft.current()) return false;
+        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
+        if (authorized?.data?.ok !== true) return fail('Eve refused native Send authorization. Nothing was sent.', 'send-authorization-refused');
+        const finalProof = requiresModelProof ? await freshModelProof() : null;
+        if (requiresModelProof && (!validModelProof(finalProof) || finalProof.visibleModel !== modelProof.visibleModel ||
+            finalProof.visibleEffort !== modelProof.visibleEffort || finalProof.version !== modelProof.version)) return refuseModelDrift(finalProof);
+        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         sendAttempted = true;
         return true;
       });

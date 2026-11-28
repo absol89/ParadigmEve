@@ -104,8 +104,7 @@ function plusComposer(options: { hydratePickerAfterMs?: number; initialBucket?: 
         const row = doc.createElement('div');
         row.setAttribute('role', 'menuitemradio');
         row.textContent = version.displayTextForIntelligence;
-        row.addEventListener('keydown', event => {
-          if (event.key !== 'Enter') return;
+        row.addEventListener('click', () => {
           pickerActions('version');
           state.selectedVersionEntry = version;
           state.bucketSelections = choices;

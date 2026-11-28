@@ -1748,6 +1748,24 @@ describe('desktop input delivery and helper ownership', () => {
     expect(String(failure?.error)).toContain('gpt-6-2-thinking/medium');
   });
 
+  it('rechecks exact model and effort after browser Send authorization', async () => {
+    live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed({ model: '5.6', reasoningEffort: 'high' }) } })
+    });
+    const api = (live.window as any).CLF_DOM;
+    api.selectModelSettings = vi.fn(async () => true);
+    api.modelSelectionProof = vi.fn()
+      .mockResolvedValueOnce({ path: 'picker-selected', visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high', matches: true })
+      .mockResolvedValue({ path: 'picker-selected', visibleModel: 'gpt-6-2-thinking', visibleEffort: 'medium', matches: false });
+    const sent = vi.fn();
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', sent);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null })).toEqual({ ok: false });
+    expect(api.modelSelectionProof).toHaveBeenCalledTimes(2);
+    expect(live.sent.filter(message => message.type === 'desktop_input' && message.authorize)).toHaveLength(1);
+    expect(sent).not.toHaveBeenCalled();
+    expect(live.sent.find(message => message.type === 'desktop_input' && message.fail)?.detail).toBe('model-drift-before-send');
+  });
+
   it.each([false, true])('sends Free Think only after the native mode is confirmed (%s)', async (confirmed) => {
     live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
       desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed({ model: null, reasoningEffort: null, nativeMode: 'think' }) } })
@@ -14396,6 +14414,7 @@ the carried handoff behind a lost reply`;
       return prepareChat(current);
     });
     api.selectModelSettings = vi.fn(async () => { order.push('model'); return true; });
+    api.modelSelectionProof = vi.fn(async () => { order.push('model-proof'); return { path: 'picker-selected', matches: true, visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high' }; });
     api.insertPrompt = vi.fn((...args: any[]) => {
       order.push('prompt');
       return insertPrompt(...args);
@@ -14411,6 +14430,8 @@ the carried handoff behind a lost reply`;
     expect(order.indexOf('chat-proof')).toBeLessThan(order.indexOf('model'));
     expect(order.indexOf('model')).toBeLessThan(order.indexOf('prompt'));
     expect(order.indexOf('prompt')).toBeLessThan(order.indexOf('send'));
+    expect(order.indexOf('model-proof')).toBeLessThan(order.indexOf('send'));
+    expect(order).toContain('model-proof');
     expect(live.sent.filter(message => message.type === 'ack' && message.status === 'sent')).toHaveLength(1);
   });
 
@@ -14567,11 +14588,12 @@ the carried handoff behind a lost reply`;
       });
     });
     (live.window as any).CLF_DOM.selectModelSettings = vi.fn(async () => confirmed);
+    (live.window as any).CLF_DOM.modelSelectionProof = vi.fn(async () => ({ path: 'picker-selected', matches: confirmed, visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high' }));
     release({ ok: true, command: { id: 'cmd-model', type: 'worker', text: 'Worker task', agent: 'worker-1', model: 'gpt-5.6-sol', reasoningEffort: 'high' } });
     await settle(400); await live.hook.flush();
     const selections = live.sent.filter(message => message.type === 'events').flatMap(message => message.entries).filter(entry => entry.event.kind === 'model_selection');
     expect(selections).toEqual(confirmed ? [expect.objectContaining({ conversationId: workerChat,
-      event: expect.objectContaining({ model: 'gpt-5.6-sol', reasoningEffort: 'high' }) })] : []);
+      event: expect.objectContaining({ model: 'gpt-5-6-thinking', reasoningEffort: 'high' }) })] : []);
   });
 
   it('reacquires a home composer replaced after model selection before placing a worker bootstrap (upstream #470)', async () => {
@@ -14601,6 +14623,7 @@ the carried handoff behind a lost reply`;
       live!.window.setTimeout(() => parent.prepend(replacement), 50);
       return true;
     });
+    (live.window as any).CLF_DOM.modelSelectionProof = vi.fn(async () => ({ path: 'picker-selected', matches: true, visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high' }));
     try {
       release({ ok: true, command: { id: 'cmd-model-remount', type: 'worker', text: 'Worker task after remount',
         agent: 'worker-1', model: 'gpt-5.6-sol', reasoningEffort: 'high' } });
