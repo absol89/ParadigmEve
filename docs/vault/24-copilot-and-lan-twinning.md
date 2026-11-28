@@ -99,6 +99,15 @@ The local gateway's private Edge profile also has its own sign-in, separate
 from a regular `copilot.com` browser tab. Never treat a working personal route
 as proof that a tenant-authorized organizational route works, or vice versa.
 
+**Workers from a Copilot chat (2.4.8 source).** A personal account gets the
+`agents` broker tool and may start any configured worker, including Gemini.
+A work account gets it too, but every spawn is refused with
+`COPILOT_BUSINESS_LOCAL_WORKERS_ONLY` unless the worker runtime is Ollama with
+a model on this computer: business data stays local, and other services are
+connected through the organization's IT department, not through Eve. An
+account Eve cannot classify gets no broker tool. The tool catalog reaches
+Copilot when its conversation starts, so a change appears in a new Copilot chat.
+
 For **C16** installed payload/hash and the user's newer Eva organizational-account
 observation, see the dated [C16 review dossier](25-c16-review-and-product-positioning.md).
 That report does not promote the observation to independently verified org tool execution.

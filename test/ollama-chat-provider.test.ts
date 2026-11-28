@@ -58,7 +58,7 @@ const { ArchiveRuntime } = await import('../src/main/archive/archive-runtime.js'
 const { registerIpc } = await import('../src/main/ipc.js');
 const { bridgePort, startBridge, stopBridge } = await import('../src/main/bridge.js');
 const input = await import('../src/main/session/input.js');
-const { resetOllamaChatForTests } = await import('../src/main/session/ollama-chat.js');
+const { businessWorkerRefusal, resetOllamaChatForTests } = await import('../src/main/session/ollama-chat.js');
 const { configureSelfMaintenanceRuntime, resetSelfMaintenanceRuntimeForTests } = await import('../src/main/self-maintenance.js');
 const { createSkill, initSkillStore, resetSkillStoreForTests } = await import('../src/main/skills.js');
 const history = await import('../src/main/session/provider-history.js');
@@ -1050,6 +1050,28 @@ it('offers the worker broker to a personal Copilot account so it can dispatch Ge
   await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'Use a worker.' });
   const chat = copilotRequests.find((request) => request.url.endsWith('/v1/chat/completions'))!;
   expect(JSON.stringify(chat.body)).toContain('\\"name\\":\\"agents\\"');
+});
+
+it('lets a work Copilot account start only local Ollama workers, never cloud ones', async () => {
+  const base = defaultConfig();
+  const workers = (workerRuntime: 'ollama' | 'antigravity' | 'chatgpt' | 'openrouter', model: string, endpoint = '') => saveConfig({
+    ...base,
+    multiAgent: { ...base.multiAgent, enabled: true, workerRuntime,
+      experimentalApiWorkers: { enabled: true, provider: workerRuntime === 'ollama' || workerRuntime === 'openrouter' ? workerRuntime : null, model } },
+    agentRuntime: { ...base.agentRuntime, ollama: { ...base.agentRuntime.ollama, endpoint } }
+  });
+  await workers('ollama', 'llama3.2');
+  expect(businessWorkerRefusal()).toBeNull();
+  for (const [runtime, model, endpoint] of [
+    ['ollama', 'gpt-oss:120b-cloud', ''],
+    ['ollama', 'llama3.2', 'https://ollama.com/v1'],
+    ['antigravity', '', ''],
+    ['chatgpt', '', ''],
+    ['openrouter', 'some/model', '']
+  ] as const) {
+    await workers(runtime, model, endpoint);
+    expect(businessWorkerRefusal(), `${runtime} ${model} ${endpoint}`).toMatch(/^COPILOT_BUSINESS_LOCAL_WORKERS_ONLY/);
+  }
 });
 
 it('executes a genuine Eve Core read from a mocked Copilot tool request and returns its result to Copilot', async () => {

@@ -262,6 +262,18 @@ async function claimAndFail(entry: InputEntry, reason: string): Promise<void> {
   changed();
 }
 
+export function businessWorkerRefusal(): string | null {
+  const config = getConfig();
+  const multi = config.multiAgent;
+  const runtime = multi.workerRuntime === 'api' ? multi.experimentalApiWorkers?.provider : multi.workerRuntime;
+  const model = multi.experimentalApiWorkers?.provider === 'ollama' ? multi.experimentalApiWorkers.model?.trim() ?? '' : '';
+  const endpoint = resolveOllamaEndpoint(config.agentRuntime.ollama.endpoint);
+  if (runtime === 'ollama' && model && endpoint && providerRoute({ id: 'ollama', model }, endpoint) === 'ollama-local') return null;
+  return 'COPILOT_BUSINESS_LOCAL_WORKERS_ONLY: a work Microsoft Copilot account may start only workers that run on this computer ' +
+    '(Ollama with a local model). Cloud workers such as Gemini, ChatGPT or OpenRouter are not available to it; ' +
+    'connect other services through your IT department. No worker was created.';
+}
+
 const providerName = (provider: ChatProvider): string => provider.id === 'openrouter' ? 'OpenRouter'
   : provider.id === 'llamacpp' ? 'llama.cpp'
     : provider.id === 'copilot' ? 'Microsoft Copilot'
@@ -347,8 +359,14 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           route: 'copilot',
           mode: 'direct'
         })).filter(tool => COPILOT_TOOL_NAMES.has(tool.name) ||
-          (tool.name === 'agents' && health.accountType === 'consumer')).map(tool =>
-          tool.name !== 'read' ? tool : {
+          (tool.name === 'agents' && (health.accountType === 'consumer' || health.accountType === 'organization'))).map(tool =>
+          tool.name === 'agents' && health.accountType === 'organization' ? {
+            ...tool,
+            invoke: async (args: unknown, toolPrincipal: typeof principal) => {
+              const refusal = (args as { action?: unknown } | null)?.action === 'spawn' ? businessWorkerRefusal() : null;
+              return refusal ? { content: refusal, isError: true } : tool.invoke(args, toolPrincipal);
+            }
+          } : tool.name !== 'read' ? tool : {
             ...tool,
             invoke: async (args: unknown, toolPrincipal: typeof principal) => {
               const result = await tool.invoke(args, toolPrincipal);
