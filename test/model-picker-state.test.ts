@@ -344,6 +344,48 @@ it('actively refreshes fresh-document provider proof before opening the picker',
   expect(page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]')).toBeNull();
   expect(f.actions).not.toHaveBeenCalled();
 });
+it('keeps an already-selected Sol Medium in a newly hydrated picker without re-entering its version submenu', async () => {
+  const f = fixture();
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  const originalFiber = (f.trigger as any).__reactFiber$test;
+  delete (f.trigger as any).__reactFiber$test;
+  let opened = 0;
+  f.trigger.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Enter') return;
+    opened++;
+    (f.trigger as any).__reactFiber$test = originalFiber;
+    const panel = page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]');
+    if (panel) panel.innerHTML = '<div role="menuitemradio">Other picker control</div>';
+  });
+  const api = f.api;
+  const confirmed = await api.selectModelSettings('5.6', 'medium');
+  expect(confirmed, `${api.modelSelectionFailureReason()}; ${api.modelSelectionFailureDiagnostic()}`).toBe(true);
+  expect(opened).toBe(1);
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'standard' });
+  expect(page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]')).toBeNull();
+  expect(api.modelSelectionFailureReason()).toBeNull();
+});
+it('refuses the newly hydrated Sol shortcut when the provider changes effort before the picker closes', async () => {
+  const f = fixture();
+  f.state.currentBucket = f.selections[0]![0]!.bucket;
+  f.state.currentSelection = f.selections[0]![0]!;
+  const originalFiber = (f.trigger as any).__reactFiber$test;
+  delete (f.trigger as any).__reactFiber$test;
+  f.trigger.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Enter') return;
+    (f.trigger as any).__reactFiber$test = originalFiber;
+    const panel = page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]');
+    if (panel) panel.innerHTML = '<div role="menuitemradio">Other picker control</div>';
+  });
+  page.window.document.addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key !== 'Escape') return;
+    f.state.currentBucket = f.selections[0]![1]!.bucket;
+    f.state.currentSelection = f.selections[0]![1]!;
+  });
+  expect(await f.api.selectModelSettings('5.6', 'medium')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+});
 it('accepts fresh GPT-6 Thinking High worker URL from the account-selected family without touching its picker', async () => {
   page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox"></div><button type="button" data-codex-intelligence-trigger data-selected-reasoning-effort="high">Models</button><button type="submit">Send</button></form>',
     { url: 'https://chatgpt.com/?clf=worker-test&model=gpt-6&reasoning_effort=high', runScripts: 'outside-only' });

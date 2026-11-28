@@ -2848,18 +2848,25 @@ var CLF_DOM = (() => {
     let selected = false, closed = false, expectedChoice = null, expectedVersion = null, nativeOwned = nativeReasoningOwned();
     try {
       const matches = c => c.available && (!effort || c.effort === effort) && (!model || sameModelIdentity(c.familyId, model) || sameModelIdentity(c.id, model) || normalizeModelLabel(c.familyLabel) === normalizeModelLabel(model) || normalizeModelLabel(c.label) === normalizeModelLabel(model));
-      for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)]) {
-        const state = await ui.version(version.id); if (!state) return noteModelSelectionFailure('picker_state_unavailable');
-        const choices = state.choices.filter(matches);
-        if (!choices.length) continue;
-        const choice = choices.find(c => c.bucket === state.currentBucket) || choices[0];
-        const after = await ui.bucket(choice.bucket);
-        const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
-        selected = stillCurrent() && confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
-        if (!selected) return noteModelSelectionFailure(stillCurrent() ? 'selection_unconfirmed' : 'target_changed');
-        expectedChoice = confirmed; expectedVersion = after.version;
-        nativeOwned = nativeOwned || nativeReasoningOwned();
-        break;
+      const alreadySelected = original.choices.find(c => c.bucket === original.currentBucket);
+      if (alreadySelected && matches(alreadySelected)) {
+        selected = stillCurrent();
+        expectedChoice = alreadySelected;
+        expectedVersion = original.version;
+      } else {
+        for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)]) {
+          const state = await ui.version(version.id); if (!state) return noteModelSelectionFailure('picker_state_unavailable');
+          const choices = state.choices.filter(matches);
+          if (!choices.length) continue;
+          const choice = choices.find(c => c.bucket === state.currentBucket) || choices[0];
+          const after = await ui.bucket(choice.bucket);
+          const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
+          selected = stillCurrent() && confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
+          if (!selected) return noteModelSelectionFailure(stillCurrent() ? 'selection_unconfirmed' : 'target_changed');
+          expectedChoice = confirmed; expectedVersion = after.version;
+          nativeOwned = nativeOwned || nativeReasoningOwned();
+          break;
+        }
       }
       if (!selected) return noteModelSelectionFailure('requested_choice_unavailable');
     } finally {

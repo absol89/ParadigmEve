@@ -108,6 +108,17 @@ still fails closed. If the opening Enter changes the selection without mounting 
 menu, the attempt fails as `picker_selection_changed` and no second Enter or click is sent
 (adapted from upstream #2173).
 
+**Post-C8 source-only picker repair (2026-11-28):** A newly hydrated ChatGPT
+composer can expose the already-selected model/effort after its native picker
+opens while that menu also presents unrelated radio controls. The previous
+selection loop tried to re-enter the selected version and failed with
+`picker_state_unavailable` before Send. If the freshly read provider snapshot
+already proves the requested available choice, it now skips the redundant
+menu transition. The picker must still close, and the exact model/effort and
+native reasoning control (when owned) must match for 200 ms in a fresh
+post-close read. No unreadable selection is accepted or failed input replayed.
+This is source-only until installed in a later candidate.
+
 If App Stop targets an exact turn still open locally after ChatGPT is idle and has no native Stop
 control, the Companion records that turn as user-stopped and closes it through the observation path.
 It does not require a native button that no longer exists.
