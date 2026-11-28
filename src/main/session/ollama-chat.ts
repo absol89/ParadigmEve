@@ -519,11 +519,6 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
   }
 }
 
-/**
- * One Gemini orchestrator turn. The chat's text history goes to Google through the user's own
- * Gemini API key; attachments are refused rather than silently dropped. Tool work is delegated
- * through this chat's own broker identity (see gemini-orchestrator.ts).
- */
 async function answerWithGemini(sessionId: string, turnId: string, signal: AbortSignal, onText: (chunk: string) => void): Promise<string> {
   const turns = await archivedTurns(sessionId);
   const currentUser = [...turns].reverse().find((turn) => turn.role === 'user');
@@ -536,8 +531,6 @@ async function answerWithGemini(sessionId: string, turnId: string, signal: Abort
   if (!getConfig().agentRuntime.antigravity?.executablePath.trim()) {
     throw new ProviderCapabilityError('Gemini needs the official Antigravity CLI. Set its full path under Settings → Agents & automation, then send again.');
   }
-  // A durable session project is the chat's working folder: Gemini reads there, and Gemini
-  // workers it delegates to edit there. Validated by resolveProject; a moved project throws.
   const project = await getSessionProject(sessionId);
   if (project) setWorkspaceFor(`chat:${conversationId}`, project);
   const principal = issueLocalAgentExecutionPrincipal({ backend: 'antigravity', runId: `chat:${sessionId}`, agentId: turnId });
@@ -549,7 +542,6 @@ async function answerWithGemini(sessionId: string, turnId: string, signal: Abort
       'You are Gemini running inside ParadigmEve. You may read files in your working directory, but you do not edit files or run commands yourself. ' +
       'When the request needs files changed, commands run or anything verified, call the delegate_worker tool of the paradigmeve MCP server with one clear task and wait for its result. ' +
       'Report only what the worker actually did; never claim work you did not see completed.';
-    // Only turns with text: an attachment-only turn has nothing this text transport can carry.
     const history = turns.filter(turn => turn.text.trim()).map(turn => ({ role: turn.role, text: turn.text }));
     return await runGeminiChatTurn({ sessionId, conversationId, history, system, principal, delegateTools, signal, onText });
   } catch (error) {

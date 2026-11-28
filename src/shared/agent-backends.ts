@@ -54,10 +54,6 @@ export interface AgentRuntimeSettings {
   };
   antigravity?: {
     executablePath: string;
-    /**
-     * Native shell for Gemini coding workers. `off` refuses every command; `contained`
-     * allows recognised project commands only while an OS containment proof is active.
-     */
     shell?: 'off' | 'contained';
   };
 }

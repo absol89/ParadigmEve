@@ -1,24 +1,3 @@
-/**
- * OS containment for an Antigravity coding worker that may run native shell commands
- * (spec S-03, gate 4).
- *
- * Eve's own path checks only see what the CLI asks about. Before any native command may be
- * approved, the whole CLI process — and therefore every command it spawns — must run inside a
- * boundary the operating system enforces. Each adapter wraps the launch and then *proves*
- * itself on this machine with a negative probe: the same wrapper must let a probe write in
- * the project, and must stop it writing or reading a sentinel outside. Only a passing probe
- * yields a proof id; without one, commands stay refused.
- *
- * - Linux: bubblewrap (`bwrap`), when the user has it installed (Debian/Ubuntu package
- *   `bubblewrap`; installing it needs admin, so Eve only detects it).
- * - macOS: the built-in `sandbox-exec` with a generated profile.
- * - Windows: no adapter. A Job Object or restricted cwd does not confine file access, and
- *   a low-integrity or AppContainer launch is not implemented, so shell stays refused.
- *
- * What the proof covers: file writes outside the project/run folders, and reads of the
- * user's home outside the project. It does not cover network access; commands are still
- * filtered by the project-command classifier for that reason.
- */
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -33,9 +12,7 @@ const PROBE_TIMEOUT_MS = 15_000;
 
 export interface ContainmentScope {
   platform: NodeJS.Platform;
-  /** Canonical project folder: read/write inside the boundary. */
   projectReal: string;
-  /** The worker's run folder holding the staged CLI and profile: read/write inside. */
   runDir: string;
   homeDir?: string;
 }
@@ -58,13 +35,11 @@ const defaultRunner: ContainmentRunner = async (command, args, env) => {
 };
 
 const BWRAP_CANDIDATES = ['/usr/bin/bwrap', '/bin/bwrap'];
-/** Folders that commonly hold personal data; hidden behind an empty tmpfs when present. */
 const LINUX_HIDDEN = ['/home', '/root', '/tmp', '/var/tmp', '/run/user', '/mnt', '/media', '/srv'];
 
 export function bubblewrapArgs(scope: ContainmentScope, present: (dir: string) => boolean = existsSync): string[] {
   const args = ['--die-with-parent', '--new-session', '--unshare-pid', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'];
   for (const hidden of LINUX_HIDDEN) if (present(hidden)) args.push('--tmpfs', hidden);
-  // Later binds overlay the tmpfs mounts above, so only these two trees reappear writable.
   args.push('--bind', scope.runDir, scope.runDir, '--bind', scope.projectReal, scope.projectReal, '--chdir', scope.projectReal);
   return args;
 }
@@ -99,10 +74,6 @@ function wrapper(kind: ContainmentPlan['kind'], command: string, prefix: readonl
   };
 }
 
-/**
- * The probe runs `/bin/sh` inside the exact wrapper: it must create a file in the project,
- * and must fail both to create a file next to the outside sentinel and to read it.
- */
 const PROBE_SCRIPT =
   'touch "$EVE_IN/.eve-containment-probe" && rm -f "$EVE_IN/.eve-containment-probe" && ' +
   '! touch "$EVE_OUT/escaped" 2>/dev/null && ! cat "$EVE_OUT/secret" >/dev/null 2>&1';
@@ -129,7 +100,6 @@ export async function prepareContainment(
     prefix = ['-p', sandboxExecProfile({ ...scope, homeDir: home })];
     kind = 'sandbox-exec';
   }
-  // The sentinel lives in the user's home, the area the boundary must hide, and is removed after.
   const outside = path.join(home, `.paradigmeve-containment-${randomBytes(6).toString('hex')}`);
   try {
     await mkdir(outside, { recursive: true });

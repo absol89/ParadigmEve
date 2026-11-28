@@ -1,12 +1,6 @@
 import path from 'node:path';
 import { isContained } from './sandbox.js';
 
-/**
- * `delegated-worker`: the original text-only pilot; cwd is an empty folder beside the profile.
- * `project-worker`: a native coding worker; cwd is the grant's canonical approved project and
- * the profile lives elsewhere (spec A-03).
- * `orchestrator`: an Eve chat turn answered by Gemini; same cwd rules as `project-worker`.
- */
 export type AntigravityAcpPurpose = 'delegated-worker' | 'project-worker' | 'orchestrator';
 
 export interface AntigravityAcpLaunchInput {
@@ -25,7 +19,6 @@ export interface AntigravityAcpLaunchDescription {
   cwd: string;
   env: NodeJS.ProcessEnv;
   shell: false;
-  /** Proof id of the OS containment wrapper prepended to the command, when one is active. */
   containment?: string;
 }
 
@@ -33,11 +26,6 @@ const CHILD_ENVIRONMENT_KEYS = new Set([
   'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'LANG', 'LC_ALL'
 ]);
 
-/**
- * Provider settings written to the disposable profile. Coding sessions use the ACP `default`
- * mode, which asks before every edit and command so Eve decides each one; the text-only pilot
- * keeps `plan`. `accept-edits` is never written.
- */
 export function antigravityGeminiSettings(purpose: AntigravityAcpPurpose = 'delegated-worker') {
   return {
     modelProvider: 'gemini',
@@ -68,7 +56,6 @@ export function describeAntigravityAcpLaunch(input: AntigravityAcpLaunchInput): 
     }
   } else if (isContained(input.cwd, input.profileRoot) || isContained(input.profileRoot, input.cwd) ||
              isContained(input.cwd, input.executable)) {
-    // Provider state, the key-bearing profile and the staged CLI never live in the user's project.
     throw new Error('ANTIGRAVITY_PROFILE_INSIDE_PROJECT');
   }
 

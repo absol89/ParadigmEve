@@ -1,9 +1,3 @@
-/**
- * Gemini as an Eve chat orchestrator (spec gate 5), offline.
- *
- * The MCP shim is the real script, run by this test's Node exactly as the CLI would start it
- * from the `mcpServers` declaration. Only the Antigravity process itself is faked.
- */
 import { spawn as spawnProcess } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -51,7 +45,6 @@ afterAll(async () => {
   await removeTempDir(dir);
 });
 
-/** Starts the shim like the CLI does and returns a tiny MCP client over its stdio. */
 function mcpClient(command: string, args: string[], env: Record<string, string>) {
   const child = spawnProcess(command, args, { env: { ...process.env, ...env }, stdio: 'pipe' });
   let buffer = '';
@@ -175,7 +168,6 @@ describe('Gemini chat turn (T-21)', () => {
         await ask({ kind: 'edit', locations: [{ path: path.join(project, 'README.md') }] });
         await ask({ kind: 'execute', rawInput: { command: 'npm test', cwd: project } });
         await ask({ kind: 'other', title: 'delegate_worker (paradigmeve MCP Server)', rawInput: { task: 'Update README' } });
-        // Start the MCP server exactly as declared, as the CLI would, and call it.
         const server = input.mcpServers![0] as { command: string; args: string[]; env: Array<{ name: string; value: string }> };
         const client = mcpClient(server.command, server.args, Object.fromEntries(server.env.map(row => [row.name, row.value])));
         const called = await client.call('tools/call', { name: 'delegate_worker', arguments: { task: 'Update README' } });
@@ -203,7 +195,6 @@ describe('Gemini chat turn (T-21)', () => {
     }, {
       verifyCli: async () => 'hash', apiKey: async () => 'k', nodeExecutable: process.execPath,
       runAcp: async (input) => {
-        // No chat project: an empty disposable folder, never the user's files.
         expect(input.launch.cwd).not.toContain(project);
         const server = input.mcpServers![0] as { command: string; args: string[]; env: Array<{ name: string; value: string }> };
         const client = mcpClient(server.command, server.args, Object.fromEntries(server.env.map(row => [row.name, row.value])));

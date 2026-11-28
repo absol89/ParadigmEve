@@ -1,21 +1,3 @@
-/**
- * Gemini as the orchestrator of an Eve chat (spec §9, gate 5).
- *
- * The user picks Gemini in Eve's own composer. Each turn is one Antigravity ACP session that
- * answers in the chat and may delegate tool work to ParadigmEve workers. Identity is the real
- * app-owned chat session and conversation (O-01/O-02): delegation goes through the same
- * `delegate_worker` the other app chats use, so the broker sees this chat as the parent, and a
- * worker's result returns to exactly this chat.
- *
- * Gemini reaches `delegate_worker` through a stdio MCP server that the CLI starts: a tiny shim
- * run by Eve's own Node (Electron as Node). The shim holds no authority. It forwards each call
- * over a per-turn local pipe guarded by a random token; Eve checks the token, then runs the
- * call as this chat. The bridge closes when the turn ends, so a later call cannot reach it.
- *
- * The orchestrator itself never edits or runs commands: permission requests for those are
- * refused, and it may read only the chat's current project. Delegation is Gemini → Gemini
- * only (O-04); other worker providers need their own consent design first.
- */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
@@ -34,13 +16,8 @@ import { workspaceForChat } from './workspace.js';
 export const ORCHESTRATOR_MCP_SERVER = 'paradigmeve';
 const DELEGATE_TOOL = 'delegate_worker';
 const MAX_BRIDGE_LINE = 64 * 1024;
-/** A delegated worker may run for minutes; the turn must outlive the broker's own wait. */
 const ORCHESTRATOR_TURN_TIMEOUT_MS = 15 * 60_000;
 
-/**
- * The MCP stdio server the CLI starts. Plain Node, no dependencies; it is written into the
- * disposable run folder per turn. It forwards `tools/call` to Eve and nothing else.
- */
 export const BRIDGE_SHIM_SOURCE = String.raw`'use strict';
 const net = require('node:net');
 const readline = require('node:readline');
@@ -96,16 +73,11 @@ export interface DelegationBridge {
   close(): Promise<void>;
 }
 
-/** Pipe name for this turn: a named pipe on Windows, a socket in the run folder elsewhere. */
 export function bridgePipePath(runDir: string, platform: NodeJS.Platform = process.platform): string {
   const id = randomBytes(8).toString('hex');
   return platform === 'win32' ? `\\\\.\\pipe\\paradigmeve-acp-${id}` : path.join(runDir, `b-${id}.sock`);
 }
 
-/**
- * Serves exactly one turn. Each connection carries one call; a wrong token, an oversized line
- * or a call after close is refused without running anything.
- */
 export async function startDelegationBridge(
   pipe: string,
   handle: (name: string, args: unknown) => Promise<BridgeResult>
@@ -160,7 +132,6 @@ export async function startDelegationBridge(
   };
 }
 
-/** True only for a permission request that is a call to this chat's own delegate tool. */
 export function isBridgeToolCall(toolCall: unknown): boolean {
   if (!toolCall || typeof toolCall !== 'object') return false;
   const row = toolCall as { kind?: unknown; title?: unknown; rawInput?: unknown };
@@ -174,7 +145,6 @@ export function isBridgeToolCall(toolCall: unknown): boolean {
     args.task.length > 0 && args.task.length <= 4000 && (args.label === undefined || typeof args.label === 'string');
 }
 
-/** The chat's current project as a read-only grant, or null. Never a write grant. */
 export function orchestratorGrant(conversationId: string | null): AcpProjectGrant | null {
   const workspace = workspaceForChat(conversationId);
   if (!workspace) return null;
@@ -190,11 +160,9 @@ export function orchestratorGrant(conversationId: string | null): AcpProjectGran
 export interface GeminiChatTurnInput {
   sessionId: string;
   conversationId: string;
-  /** Prior turns, oldest first, already text-only. */
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   system: string;
   principal: LocalAgentExecutionPrincipal;
-  /** The app chat's broker tools (delegate mode); only `delegate_worker` is used. */
   delegateTools: LocalAgentTool[];
   signal: AbortSignal;
   onText(chunk: string): void;
@@ -248,7 +216,6 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
         const once = parsePermissionOptions(request.options).find(option => option.kind === 'allow_once');
         return once ? { outcome: 'selected', optionId: once.optionId } : { outcome: 'cancelled' };
       }
-      // The orchestrator only reads its chat's project; it never edits or runs commands itself.
       const decision = await decideAcpPermission(request.toolCall, request.options, grant, {
         globalReadOnly: true, editCapability: false, commandCapability: false, shellContainmentProofId: null
       });

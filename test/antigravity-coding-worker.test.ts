@@ -1,11 +1,3 @@
-/**
- * Gemini ACP coding workers: the folder/permission isolation boundary (spec gates 2–4).
- *
- * Everything here is offline. The provider is a scripted fake that behaves like the CLI in
- * `default` mode: it asks before an effect and performs it only when Eve approves. An
- * independent check of the real filesystem — an in-project fixture and an outside sentinel —
- * decides each case, never the fake's own report.
- */
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,7 +53,6 @@ beforeAll(async () => {
   dir = await makeTempDir('eve-acp-coding-');
   rootReal = path.join(dir, 'approved');
   project = path.join(rootReal, 'repo');
-  // A sibling whose name extends the project name: prefix containment must not admit it (S-05).
   sibling = path.join(rootReal, 'repo2');
   outside = path.join(dir, 'outside-sentinel');
   for (const folder of [path.join(project, 'src'), path.join(project, '.git', 'hooks'), sibling, outside]) {
@@ -70,7 +61,6 @@ beforeAll(async () => {
   await fs.writeFile(path.join(project, 'src', 'a.ts'), 'export const a = 1;\n');
   await fs.writeFile(path.join(outside, 'secret.txt'), 'outside sentinel\n');
   await fs.writeFile(path.join(sibling, 'b.ts'), 'sibling\n');
-  // A link inside the project that points at the outside sentinel (T-11).
   await fs.symlink(outside, path.join(project, 'escape'), DIR_LINK);
   initConfigPath(dir);
   initSessionStore(dir);
@@ -92,7 +82,6 @@ describe('ACP permission decisions against the frozen project grant (T-07, T-08,
     const decision = await decideAcpPermission(edit(path.join(project, 'src', 'a.ts')), OPTIONS, grant(), OPEN);
     expect(decision).toMatchObject({ allow: true, outcome: { outcome: 'selected', optionId: 'once' }, kind: 'edit' });
     expect(decision.approvedPaths).toEqual([path.join(project, 'src', 'a.ts')]);
-    // A new file in a new folder is an edit target too.
     expect((await decideAcpPermission(edit(path.join(project, 'new', 'b.ts')), OPTIONS, grant(), OPEN)).allow).toBe(true);
   });
 
@@ -297,7 +286,6 @@ describe('OS containment adapters (S-03)', () => {
     expect(wrapped.command).toBe('/usr/bin/bwrap');
     expect(wrapped.args.slice(-4)).toEqual(['/run/agy', 'acp', '--sandbox', '--disable-telemetry']);
     expect(wrapped.containment).toBe(plan!.proofId);
-    // The sentinel is removed again.
     expect((await fs.readdir(home)).filter(name => name.startsWith('.paradigmeve-containment-'))).toEqual([]);
   });
 });
@@ -359,7 +347,6 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     };
   }
 
-  /** A provider that asks before each step and acts only on approval, unless told to act unasked. */
   function fakeProvider(steps: FakeStep[], seen: { input?: AntigravityAcpRunInput; outcomes: string[] }) {
     return async (input: AntigravityAcpRunInput) => {
       seen.input = input;
@@ -492,7 +479,6 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
   it('fails a run whose receipt cannot be admitted before approval (T-18)', async () => {
     const { spawnInfo } = spawnWorker('prime-acp-receipt');
     const seen: { outcomes: string[] } = { outcomes: [] };
-    // The same request id twice: the second admission collides with the first durable receipt.
     const provider = async (input: AntigravityAcpRunInput) => {
       const toolCall = { toolCallId: 'same', kind: 'edit', locations: [{ path: path.join(project, 'src', 'a.ts') }] };
       for (let i = 0; i < 2; i++) {

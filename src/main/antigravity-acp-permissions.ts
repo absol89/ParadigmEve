@@ -1,45 +1,23 @@
-/**
- * Eve's decision for one Antigravity ACP `session/request_permission`.
- *
- * Antigravity keeps its own native editor and terminal (spec G-03). It runs in the ACP
- * `default` mode, which asks before edits and commands, so every native effect it announces
- * arrives here first. This module decides that request against the worker's frozen
- * project grant; it never widens the grant and never trusts the request title.
- *
- * Path containment is not reimplemented: each candidate path is resolved through the same
- * `resolvePath` the Core file tools use (segment checks, ADS/UNC/device refusal,
- * realpath of the deepest existing ancestor, junction/symlink escape detection), against a
- * single synthetic root that is the grant's canonical project folder.
- *
- * This is policy control (spec S-02), not hard containment: a native effect the CLI performs
- * without asking is not stopped here. The executor's change inventory and the optional OS
- * containment adapter cover that separately and say so in the worker report.
- */
 import path from 'node:path';
 import { isContained, resolvePath, SandboxError } from './sandbox.js';
 import type { Root } from '../shared/types.js';
 
 export type AcpWorkerAccess = 'read-only' | 'read-write';
 
-/** Frozen at spawn by the broker. Model text cannot create or change one. */
 export interface AcpProjectGrant {
   grantId: string;
   access: AcpWorkerAccess;
-  /** Approved root this project belongs to, as configured when the grant was issued. */
   rootName: string;
   rootPath: string;
-  /** Canonical project folder used as ACP `cwd`; always inside `rootPath`. */
   projectReal: string;
   projectVirtual: string;
   issuedAt: number;
 }
 
-/** Live narrowing inputs, read again for every request. They can only remove authority. */
 export interface AcpLiveLimits {
   globalReadOnly: boolean;
   editCapability: boolean;
   commandCapability: boolean;
-  /** Proof id from a containment adapter whose negative probe passed, or null. */
   shellContainmentProofId: string | null;
 }
 
@@ -52,14 +30,10 @@ export interface AcpPermissionOption {
 
 export interface AcpPermissionDecision {
   allow: boolean;
-  /** ACP response `outcome` object to send back. */
   outcome: { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' };
   kind: AcpEffectKind;
-  /** Canonical in-project paths this approval covers; empty for a denial or a command. */
   approvedPaths: string[];
-  /** Redacted, bounded description for the parent report. Never includes raw env or secrets. */
   summary: string;
-  /** Machine code for the denial; null when allowed. */
   reason: string | null;
 }
 
@@ -69,7 +43,6 @@ const PATH_KEYS = [
   'source', 'destination', 'src', 'dest', 'from', 'to', 'old_path', 'new_path', 'oldPath', 'newPath',
   'paths', 'files', 'AbsolutePath', 'TargetFile'
 ];
-/** Working-directory fields: checked for commands, not treated as an edit target. */
 const CWD_KEYS = ['cwd', 'workdir', 'directory', 'dir', 'Cwd'];
 const COMMAND_KEYS = ['command', 'commandLine', 'command_line', 'cmd', 'CommandLine', 'script'];
 const MAX_PATHS = 64;
@@ -84,7 +57,6 @@ function bounded(text: string): string {
   return oneLine.length > MAX_SUMMARY ? `${oneLine.slice(0, MAX_SUMMARY - 1)}…` : oneLine;
 }
 
-/** Secrets that commonly appear inline in commands; replaced before anything is reported. */
 export function redactCommand(command: string): string {
   return bounded(command
     .replace(/\b(AIza[0-9A-Za-z_-]{20,})/g, '[redacted-key]')
@@ -92,7 +64,6 @@ export function redactCommand(command: string): string {
     .replace(/((?:api[_-]?key|token|password|secret)\s*[=:]\s*)\S+/gi, '$1[redacted]'));
 }
 
-/** Every path-like string the request names, from structured fields only. */
 export function candidatePaths(toolCall: Record<string, unknown>, keys: readonly string[] = PATH_KEYS): string[] | null {
   const found: string[] = [];
   const push = (value: unknown): boolean => {
@@ -120,7 +91,6 @@ export function candidatePaths(toolCall: Record<string, unknown>, keys: readonly
   const raw = record(toolCall.rawInput);
   if (raw) {
     for (const key of keys) {
-      // A structured field that is present but not a string/array of strings is ambiguous.
       if (key in raw && !push(raw[key])) return null;
     }
   }
@@ -138,12 +108,6 @@ export function commandText(toolCall: Record<string, unknown>): string | null {
   return null;
 }
 
-/**
- * Canonical in-project path for one candidate, or a refusal code.
- *
- * Requires an absolute native path lexically under the project, then resolves it through the
- * shared sandbox so a link inside the project that points outside is refused.
- */
 export async function resolveGrantPath(grant: AcpProjectGrant, candidate: string): Promise<{ real: string } | { refused: string }> {
   if (!path.isAbsolute(candidate) || /^\\\\[?.]\\/.test(candidate)) return { refused: 'ACP_PATH_NOT_ABSOLUTE_LOCAL' };
   if (candidate.split(/[\\/]+/).includes('..')) return { refused: 'ACP_PATH_TRAVERSAL' };
@@ -159,18 +123,11 @@ export async function resolveGrantPath(grant: AcpProjectGrant, candidate: string
   }
 }
 
-/** Repository internals whose edit becomes code execution later (hooks, config, filters). */
 function protectedProjectPath(grant: AcpProjectGrant, real: string): boolean {
   const relative = path.relative(grant.projectReal, real).split(path.sep).map(part => part.toLowerCase());
   return relative[0] === '.git';
 }
 
-/**
- * A command is eligible for automatic approval only when it is a recognisable local project
- * command with no network, install, publish, credential or privilege effect. Anything else is
- * refused even inside a proven containment boundary (spec S-08: folder scope is not a network
- * policy). Shell metacharacters that chain or substitute commands make it opaque.
- */
 export function classifyProjectCommand(command: string): { eligible: true } | { eligible: false; reason: string } {
   const text = command.trim();
   if (!text || text.length > 400) return { eligible: false, reason: 'ACP_COMMAND_OPAQUE' };
@@ -205,7 +162,6 @@ export function classifyProjectCommand(command: string): { eligible: true } | { 
 }
 
 function optionFor(options: readonly AcpPermissionOption[], allow: boolean): AcpPermissionDecision['outcome'] {
-  // Never an "always" option: each approval covers exactly this one request.
   const wanted = allow ? 'allow_once' : 'reject_once';
   const match = options.find(option => option.kind === wanted);
   return match ? { outcome: 'selected', optionId: match.optionId } : { outcome: 'cancelled' };
@@ -220,10 +176,6 @@ export function parsePermissionOptions(value: unknown): AcpPermissionOption[] {
   });
 }
 
-/**
- * Decide one permission request. `grant` null means a text-only session with no project:
- * every effect is refused, which is the original pilot behavior.
- */
 export async function decideAcpPermission(
   toolCallValue: unknown,
   optionsValue: unknown,
@@ -238,7 +190,6 @@ export async function decideAcpPermission(
     ({ allow: false, outcome: optionFor(options, false), kind, approvedPaths: [], summary: bounded(summary), reason });
   const allowWith = (approvedPaths: string[], summary: string): AcpPermissionDecision => {
     const outcome = optionFor(options, true);
-    // No allow_once option offered means the request cannot be approved narrowly.
     if (outcome.outcome !== 'selected') return deny('ACP_NO_SINGLE_USE_APPROVAL', summary);
     return { allow: true, outcome, kind, approvedPaths, summary: bounded(summary), reason: null };
   };
@@ -278,7 +229,6 @@ export async function decideAcpPermission(
   if (kind === 'read' || kind === 'search') return allowWith(approved, shown);
   if (!writable) return deny('ACP_WORKER_READ_ONLY', shown);
   if (approved.some(real => protectedProjectPath(grant, real))) return deny('ACP_PROTECTED_PROJECT_PATH', shown);
-  // The project folder itself is not a narrow target; approving it would cover every file.
   if (approved.some(real => isContained(real, grant.projectReal))) return deny('ACP_TARGET_TOO_BROAD', shown);
   if (kind === 'move' && approved.length < 2) return deny('ACP_MOVE_ENDPOINT_MISSING', shown);
   return allowWith(approved, shown);

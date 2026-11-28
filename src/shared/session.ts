@@ -845,7 +845,6 @@ export interface AgentInfo {
   primeConversationId?: string;
   id: string;
   role: AgentRole;
-  /** Access ceiling frozen at spawn; absence on older snapshots is read-only. */
   workerAccess?: 'read-only' | 'read-write';
   /** App-stamped broker principal; ordinary model-authored worker task text cannot set this. */
   maintenanceKind?: 'heartbeat-review';

@@ -598,7 +598,6 @@ function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
   return nodes;
 }
 
-/** Gemini has one choice for now: the CLI's default model (explicit model selection is a later gate). */
 function paintGemini(provider: ChatProvider | null): HTMLElement[] {
   $('ollamaModelStatus').textContent = '';
   $<HTMLInputElement>('ollamaModelSearch').hidden = true;

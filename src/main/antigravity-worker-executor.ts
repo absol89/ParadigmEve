@@ -40,7 +40,6 @@ function safeReason(error: unknown): string {
     ? error.message : 'ANTIGRAVITY_RUNTIME_FAILURE';
 }
 
-/** Test seam: replaces the provider transport and CLI identity checks, nothing else. */
 export interface AntigravityExecutorDeps {
   verifyCli(executable: string): Promise<string>;
   runAcp(input: AntigravityAcpRunInput): Promise<Awaited<ReturnType<typeof runAntigravityAcp>>>;
@@ -55,11 +54,6 @@ const defaultDeps: AntigravityExecutorDeps = {
   containment: scope => prepareContainment(scope)
 };
 
-/**
- * The grant is re-checked when work begins (spec §3): the root must still be approved at the
- * same place and the project must still resolve to the same canonical folder inside it.
- * Current settings may narrow the grant to read-only; nothing here can widen it.
- */
 async function revalidateGrant(grant: AcpProjectGrant): Promise<AcpProjectGrant> {
   const config = getConfig();
   const root = config.roots.find(candidate => candidate.name === grant.rootName);
@@ -128,7 +122,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   let staged: StagedAntigravityRun | null = null;
   const startedAt = Date.now();
   const receipts = new Map<string, string>();
-  // Set once the project was inventoried, so a failed turn still reports what it changed.
   let changedSoFar: (() => Promise<string>) | null = null;
   try {
     const config = getConfig();
@@ -146,7 +139,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     });
     let launch = staged.launch;
 
-    // Shell is opt-in and only ever approved behind a containment proof from this machine.
     const shellWanted = grant?.access === 'read-write' && config.agentRuntime.antigravity?.shell === 'contained';
     const containment = shellWanted && grant ? await deps.containment({
       platform: process.platform, projectReal: grant.projectReal, runDir: staged.workDir
@@ -174,7 +166,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
         return decision.outcome;
       }
       if (decision.kind !== 'read' && decision.kind !== 'search') {
-        // R-02: the durable intent precedes the approval that lets the provider act.
         const toolCallId = typeof (request.toolCall as { toolCallId?: unknown } | null)?.toolCallId === 'string'
           ? (request.toolCall as { toolCallId: string }).toolCallId : `request-${String(request.requestId)}`;
         const admitted = await admitWorkerExecution({
@@ -192,10 +183,8 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
           blocked.push(`${decision.summary} [${admitted.reason}]`);
           return { outcome: 'cancelled' };
         }
-        // A second approval for a call that already holds a receipt keeps the first receipt.
         if (!receipts.has(toolCallId)) receipts.set(toolCallId, admitted.id);
         if (decision.kind === 'execute') commandsApproved++;
-        // Only an approved write covers a later observed change; a read approval never does.
         else approvedPaths.push(...decision.approvedPaths);
       }
       return decision.outcome;
@@ -214,7 +203,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       ...(grant ? {
         decidePermission,
         requireMode: 'default' as const,
-        // A failed native call may have changed part of its target, so its outcome stays unknown.
         onToolCall: call => {
           if (call.status === 'completed') settle(call.toolCallId, 'completed');
           else if (call.status === 'failed') settle(call.toolCallId, 'unknown');
@@ -227,8 +215,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       const after = await takeInventory(grant.projectReal);
       const changes = compareInventories(before, after);
       const unexpected = grant.access === 'read-write' ? unapprovedChanges(grant.projectReal, changes, approvedPaths) : changes;
-      // An approved contained command (a build, a test run) may legitimately write in the project,
-      // so with one its unattributed in-project changes are listed rather than treated as a breach.
       const commandWritten = commandsApproved > 0 && containment ? unexpected : [];
       if (unexpected.length && !commandWritten.length) {
         const reason = 'ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED';
@@ -261,7 +247,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     const failed = failAgent(worker.id, reason, failureNote(worker, reason, changed), { revivable: false }, worker.runId);
     if (failed) logWarn(`multi-agent: ${worker.id} Antigravity ACP worker failed: ${reason}`);
   } finally {
-    // Any approved effect without a reported outcome is unknown, never retried.
     for (const receipt of receipts.values()) {
       await settleWorkerExecution(receipt, 'unknown').catch(() => undefined);
     }
@@ -273,7 +258,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   }
 }
 
-/** Test-only entry: one exact worker through the real broker, with a fake provider. */
 export function executeAntigravityWorkerForTests(worker: WorkerSpawn, deps: Partial<AntigravityExecutorDeps>): Promise<void> {
   return execute(worker, { ...defaultDeps, ...deps });
 }

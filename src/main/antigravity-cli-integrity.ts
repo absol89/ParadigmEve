@@ -59,7 +59,6 @@ async function inspectWindowsSignature(executable: string): Promise<AntigravityS
   }
 }
 
-/** Google LLC's Apple Developer ID team; the same team signs Chrome and Google's macOS tools. */
 const GOOGLE_APPLE_TEAM_ID = 'EQHXZ8M8AV';
 
 export function assertOfficialMacSignature(codesignDetails: string): void {
@@ -74,7 +73,6 @@ async function inspectMacSignature(executable: string): Promise<void> {
   const codesign = '/usr/bin/codesign';
   try {
     await execFileAsync(codesign, ['--verify', '--strict', executable], { timeout: 15_000, maxBuffer: 16_384 });
-    // codesign prints its details on stderr.
     const { stderr } = await execFileAsync(codesign, ['-dv', '--verbose=2', executable], { timeout: 15_000, maxBuffer: 65_536 });
     assertOfficialMacSignature(stderr);
   } catch (error) {
@@ -83,18 +81,12 @@ async function inspectMacSignature(executable: string): Promise<void> {
   }
 }
 
-/**
- * Linux binaries carry no vendor signature Eve can check. The guard is ownership: the file
- * must belong to root or the signed-in user and be writable by nobody else, so another local
- * account cannot swap it. The staged copy's hash is still compared before launch.
- */
 export function assertLinuxFileTrust(info: { uid: number; mode: number }, currentUid: number): void {
   if ((info.uid !== 0 && info.uid !== currentUid) || (info.mode & 0o022) !== 0 || (info.mode & 0o111) === 0) {
     throw new Error('ANTIGRAVITY_LINUX_FILE_TRUST_FAILED');
   }
 }
 
-/** The CLI file name each platform's official installer ships. */
 export function antigravityExecutableName(platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32' ? 'agy.exe' : 'agy';
 }

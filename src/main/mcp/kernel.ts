@@ -859,9 +859,6 @@ async function dispatchTracked(
     // A mixed read/write tool's read action is not an external effect even
     // though its top-level MCP declaration cannot carry per-action hints.
     const readAction = isReadOnlyToolAction(name, args);
-    // Frozen worker permissions, independent of current settings or Prime's broad
-    // capability grants. Worker coordination and the worker's own Plan are
-    // lifecycle operations, not permission to mutate local user files.
     if (ordinaryWorkerAccess === 'read-only' && effectful && !readAction &&
         name !== 'agents' && name !== 'update_plan') {
       return fail('WORKER_READ_ONLY: this worker was started without write access. No file, command, setting, or external action was changed. A user may grant Read & write to new workers in Worker file access.');

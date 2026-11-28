@@ -36,10 +36,8 @@ export function supportedAntigravityCliVersion(value: unknown): boolean {
   return true;
 }
 
-/** Outcome object Eve writes back for one `session/request_permission`. */
 export type AcpPermissionOutcome = { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' };
 
-/** One native tool call as the provider reported it; provider-native, never an Eve tool. */
 export interface AcpObservedToolCall {
   toolCallId: string;
   kind: string;
@@ -50,14 +48,8 @@ export interface AntigravityAcpRunInput {
   launch: AntigravityAcpLaunchDescription;
   task: string;
   signal?: AbortSignal;
-  /**
-   * Decides each permission request for this exact session. Absent means the text-only pilot:
-   * every request is declined and the run fails as needing a human.
-   */
   decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
-  /** ACP session mode to require; `default` asks before every edit and command. */
   requireMode?: 'default';
-  /** ACP stdio MCP server declarations passed to `session/new` (orchestrator bridge only). */
   mcpServers?: readonly unknown[];
   onText?: (chunk: string) => void;
   onToolCall?: (call: AcpObservedToolCall) => void;
@@ -76,11 +68,6 @@ export interface AntigravityAcpRunResult {
 
 const MAX_TOOL_CALLS = 512;
 
-/**
- * Google API failures the CLI can surface as ordinary assistant text inside an `end_turn`
- * (seen live in C6). This only ever turns a reported completion into a failure; it is never
- * used as evidence of success.
- */
 export function providerErrorInText(text: string): string | null {
   if (/\bAPI_KEY_INVALID\b|API key not valid/i.test(text)) return 'ANTIGRAVITY_PROVIDER_API_KEY_INVALID';
   if (/\bRESOURCE_EXHAUSTED\b|\b429\b[^\n]{0,80}(quota|rate)/i.test(text)) return 'ANTIGRAVITY_PROVIDER_QUOTA_EXHAUSTED';
@@ -89,7 +76,6 @@ export function providerErrorInText(text: string): string | null {
   return null;
 }
 
-/** The fixed provider argument tail; a containment wrapper may only prepend to it. */
 export const ANTIGRAVITY_ACP_ARGS = ['acp', '--sandbox', '--disable-telemetry'] as const;
 
 interface Pending {
@@ -228,7 +214,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       return;
     }
     messageText += content.text;
-    try { input.onText?.(content.text); } catch { /* A display sink cannot change the protocol outcome. */ }
+    try { input.onText?.(content.text); } catch {   }
   }
 
   function noteToolCall(update: RpcObject): void {
@@ -248,13 +234,9 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       status: typeof update.status === 'string' ? update.status.slice(0, 32) : known?.status ?? 'pending'
     };
     toolCalls.set(toolCallId, next);
-    try { input.onToolCall?.({ ...next }); } catch { /* Observation sink only. */ }
+    try { input.onToolCall?.({ ...next }); } catch {   }
   }
 
-  /**
-   * P-01: a permission request is answered only for this live child and this exact session,
-   * once per request id. Anything else is declined and poisons the run.
-   */
   function handlePermission(id: string | number, params: RpcObject | null): void {
     const decline = () => {
       rejectedPermissions++;
@@ -282,7 +264,6 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
         outcome = { outcome: 'cancelled' };
       }
       pendingDecisions--;
-      // The child may have exited or the run been aborted while Eve was deciding.
       if (fatal || closed) return;
       if (outcome.outcome === 'selected') approvedPermissions++; else rejectedPermissions++;
       try { send({ id, result: { outcome } }); }
@@ -369,7 +350,6 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
     sessionId = selectedSession;
     if (input.requireMode) {
-      // `accept-edits` would approve native edits without asking Eve; only the asking mode is valid.
       const modes = record(created?.modes);
       const available = Array.isArray(modes?.availableModes) ? modes.availableModes : [];
       if (!available.some(mode => record(mode)?.id === input.requireMode)) throw rpcError('ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE');

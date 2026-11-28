@@ -65,7 +65,6 @@ describe('Antigravity ACP launch isolation policy', () => {
   });
 
   it('writes the documented Gemini provider mode as well as ACP key authentication', () => {
-    // Coding sessions use the asking mode so Eve decides every edit and command; never accept-edits.
     expect(antigravityGeminiSettings('project-worker').agentMode).toBe('default');
     expect(antigravityGeminiSettings('orchestrator').agentMode).toBe('default');
     expect(antigravityGeminiSettings()).toEqual({

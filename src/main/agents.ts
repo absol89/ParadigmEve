@@ -567,7 +567,6 @@ export interface WorkerSpawn {
   model: string | null;
   /** Requested reasoning level, or null to inherit the default. */
   reasoningEffort: ReasoningEffort | null;
-  /** Frozen tool-access ceiling. Omitted legacy worker records are read-only. */
   workerAccess?: 'read-only' | 'read-write';
 }
 
@@ -1032,11 +1031,6 @@ export function agentForCaller(caller: Caller): string | null {
   return agent?.info.id ?? null;
 }
 
-/**
- * Project grants of Gemini ACP workers, keyed by exact run and worker. Kept out of AgentInfo
- * because worker status is shown to models and the grant holds native paths. Not persisted:
- * an Antigravity worker interrupted by restart is failed, never resumed with an old grant.
- */
 const acpGrants = new Map<string, AcpProjectGrant>();
 
 export function acpGrantForWorker(runId: string, agentId: string): AcpProjectGrant | null {
@@ -1044,10 +1038,6 @@ export function acpGrantForWorker(runId: string, agentId: string): AcpProjectGra
   return grant ? { ...grant } : null;
 }
 
-/**
- * The project a new Gemini worker may work in: Prime's current workspace, if it lies inside an
- * approved root. Read-write requires one; read-only without one stays the text-only pilot.
- */
 function issueAcpGrant(primeConversationId: string, access: 'read-only' | 'read-write'): AcpProjectGrant | null {
   const workspace = workspaceForChat(primeConversationId);
   const config = getConfig();
@@ -1066,11 +1056,9 @@ function issueAcpGrant(primeConversationId: string, access: 'read-only' | 'read-
   };
 }
 
-/** Exact broker-owned permission for an active worker; never inferred from current Settings. */
 export function workerAccessForCaller(caller: Caller): 'read-only' | 'read-write' | null {
   const agent = resolve(caller);
   if (!agent || agent.info.role !== 'worker') return null;
-  // Heartbeat is always read-only, regardless of the ordinary worker selection.
   return agent.info.maintenanceKind === 'heartbeat-review' ? 'read-only' :
     agent.info.workerAccess === 'read-write' ? 'read-write' : 'read-only';
 }
@@ -2322,7 +2310,6 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     );
   }
 
-  // Frozen before any run or worker exists, so a refusal leaves nothing behind.
   const grantPrime = run?.primeConversationId ?? conversationId;
   const plannedGrants = planned.map(worker => worker.backend === 'antigravity'
     ? issueAcpGrant(grantPrime, worker.workerAccess) : null);
