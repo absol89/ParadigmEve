@@ -12,24 +12,27 @@ import {
 
 describe('agent execution backend contract', () => {
   it('keeps the exact stable ids and user-facing labels', () => {
-    expect(AGENT_BACKEND_IDS).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom']);
+    expect(AGENT_BACKEND_IDS).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity']);
     expect(AGENT_BACKEND_LABELS).toEqual({
       'gpt-chat': 'GPT Chat',
       'gpt-work': 'GPT Work',
       ollama: 'Ollama',
       openrouter: 'OpenRouter',
-      custom: 'Custom OpenAI-compatible'
+      custom: 'Custom OpenAI-compatible',
+      antigravity: 'Antigravity ACP (experimental)'
     });
   });
 
   it('uses one exact backend capability matrix for debug, dev, and shipping', () => {
-    expect(agentBackendsForBuild('debug')).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom']);
+    expect(agentBackendsForBuild('debug')).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity']);
     expect(agentBackendsForBuild('dev')).toEqual(['gpt-work', 'ollama', 'openrouter', 'custom']);
     expect(agentBackendsForBuild('shipping')).toEqual(['gpt-work', 'ollama', 'openrouter']);
     expect(agentBackendAvailableInBuild('gpt-chat', 'debug')).toBe(true);
     expect(agentBackendAvailableInBuild('gpt-chat', 'dev')).toBe(false);
     expect(agentBackendAvailableInBuild('custom', 'dev')).toBe(true);
     expect(agentBackendAvailableInBuild('custom', 'shipping')).toBe(false);
+    expect(agentBackendAvailableInBuild('antigravity', 'debug')).toBe(true);
+    expect(agentBackendAvailableInBuild('antigravity', 'dev')).toBe(false);
   });
 
   it('defaults debug to GPT Chat and non-debug builds to GPT Work', () => {
@@ -74,6 +77,12 @@ describe('agent execution backend contract', () => {
       readiness: 'unavailable',
       reason: 'custom-agent-runtime-unavailable'
     });
+    expect(agentBackendExecutionStatus('antigravity', 'debug', 'worker')).toMatchObject({
+      support: 'supported', readiness: 'unknown', reason: null
+    });
+    expect(agentBackendExecutionStatus('antigravity', 'debug', 'orchestrator')).toMatchObject({
+      support: 'unsupported', reason: 'antigravity-orchestrator-unavailable'
+    });
   });
 
   it('refuses a backend excluded from the compiled flavor before executor readiness matters', () => {
@@ -85,6 +94,9 @@ describe('agent execution backend contract', () => {
       detail: expect.stringContaining('shipping')
     });
     expect(agentBackendExecutionStatus('custom', 'shipping')).toMatchObject({
+      reason: 'backend-excluded-by-build-flavor'
+    });
+    expect(agentBackendExecutionStatus('antigravity', 'shipping')).toMatchObject({
       reason: 'backend-excluded-by-build-flavor'
     });
   });

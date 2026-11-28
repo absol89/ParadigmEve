@@ -1,0 +1,77 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile, realpath, lstat } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const EXPECTED_SIGNERS = new Set(['google llc', 'google inc', 'google inc.']);
+
+export interface AntigravitySignatureInspection {
+  status: string;
+  subject: string;
+}
+
+function certificateField(subject: string, name: string): string | null {
+  const field = subject.split(/,\s*/).find(part => part.toLowerCase().startsWith(name.toLowerCase() + '='));
+  return field ? field.slice(name.length + 1).trim().toLowerCase() : null;
+}
+
+export function assertOfficialAntigravitySignature(inspection: AntigravitySignatureInspection): void {
+  if (inspection.status !== 'Valid' ||
+      !EXPECTED_SIGNERS.has(certificateField(inspection.subject, 'CN') ?? '') ||
+      !EXPECTED_SIGNERS.has(certificateField(inspection.subject, 'O') ?? '')) {
+    throw new Error('ANTIGRAVITY_GOOGLE_SIGNATURE_NOT_VERIFIED');
+  }
+}
+
+async function inspectWindowsSignature(executable: string): Promise<AntigravitySignatureInspection> {
+  const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT;
+  if (!systemRoot || !path.win32.isAbsolute(systemRoot)) {
+    throw new Error('ANTIGRAVITY_WINDOWS_TRUST_CHECK_UNAVAILABLE');
+  }
+  const powershell = path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    '$signature=Get-AuthenticodeSignature -LiteralPath $env:EVE_CLI_SIGNATURE_TARGET',
+    '$subject=if($signature.SignerCertificate){$signature.SignerCertificate.Subject}else{""}',
+    '@{status=[string]$signature.Status;subject=$subject}|ConvertTo-Json -Compress'
+  ].join(';');
+  try {
+    const { stdout } = await execFileAsync(powershell,
+      ['-NoProfile', '-NonInteractive', '-Command', script], {
+        windowsHide: true, timeout: 15_000, maxBuffer: 8_192,
+        env: {
+          SystemRoot: systemRoot,
+          WINDIR: systemRoot,
+          EVE_CLI_SIGNATURE_TARGET: executable
+        }
+      });
+    const parsed: unknown = JSON.parse(stdout.trim());
+    if (!parsed || typeof parsed !== 'object' ||
+        !('status' in parsed) || typeof parsed.status !== 'string' ||
+        !('subject' in parsed) || typeof parsed.subject !== 'string') {
+      throw new Error('ANTIGRAVITY_SIGNATURE_RESULT_INVALID');
+    }
+    return { status: parsed.status, subject: parsed.subject };
+  } catch {
+    throw new Error('ANTIGRAVITY_WINDOWS_TRUST_CHECK_FAILED');
+  }
+}
+
+export async function verifyOfficialAntigravityExecutable(executable: string): Promise<string> {
+  if (process.platform !== 'win32') throw new Error('ANTIGRAVITY_WINDOWS_ONLY_C6');
+  if (!path.isAbsolute(executable) || path.basename(executable).toLowerCase() !== 'agy.exe') {
+    throw new Error('ANTIGRAVITY_OFFICIAL_CLI_PATH_REQUIRED');
+  }
+  const info = await lstat(executable).catch(() => null);
+  if (!info?.isFile() || info.isSymbolicLink() || info.size === 0) {
+    throw new Error('ANTIGRAVITY_CLI_NOT_INSTALLED');
+  }
+  const canonical = await realpath(executable).catch(() => null);
+  if (!canonical || path.normalize(canonical).toLowerCase() !== path.normalize(executable).toLowerCase()) {
+    throw new Error('ANTIGRAVITY_CLI_REPARSE_PATH_UNTRUSTED');
+  }
+  assertOfficialAntigravitySignature(await inspectWindowsSignature(executable));
+  return createHash('sha256').update(await readFile(executable)).digest('hex');
+}

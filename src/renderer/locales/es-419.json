@@ -2138,5 +2138,21 @@
   "Send now": "Enviar ahora",
   "Reconnect Copilot": "Volver a conectar Copilot",
   "Retry authentication check": "Volver a comprobar el inicio de sesión",
-  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Elige un modelo de ChatGPT y un nivel de razonamiento disponibles antes de transferir este chat. No se envió ningún mensaje."
+  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Elige un modelo de ChatGPT y un nivel de razonamiento disponibles antes de transferir este chat. No se envió ningún mensaje.",
+  "Google Antigravity ACP (API key, experimental)": "Google Antigravity ACP (clave API, experimental)",
+  "Official Antigravity CLI": "CLI oficial de Antigravity",
+  "Defaults to %LOCALAPPDATA%\\agy\\bin\\agy.exe for this Windows account. Workers use a signed agy.exe (v1.5.1+), Gemini API-key mode and a temporary workspace. This is not Windows account isolation.": "De forma predeterminada, %LOCALAPPDATA%\\agy\\bin\\agy.exe para esta cuenta de Windows. Los trabajadores usan un agy.exe firmado (v1.5.1+), una clave API de Gemini y un espacio de trabajo temporal. Esto no aísla la cuenta de Windows.",
+  "Gemini API key for Antigravity ACP workers": "Clave API de Gemini para trabajadores ACP de Antigravity",
+  "Stored in secure OS credential storage; never in configuration or Git.": "Se guarda en el almacén seguro de credenciales del sistema, nunca en la configuración ni en Git.",
+  "Remove Antigravity key": "Eliminar clave de Antigravity",
+  "%LOCALAPPDATA%\\agy\\bin\\agy.exe": "%LOCALAPPDATA%\\agy\\bin\\agy.exe",
+  "Enter the key when ready to test": "Ingresa la clave cuando estés listo para probar",
+  "Antigravity ACP pilot: one signed CLI worker, API key only, no OAuth, model switching or automatic retries. Windows Credential Manager is not isolated.": "Prueba de Antigravity ACP: un trabajador con CLI firmado, solo clave API, sin OAuth, cambios de modelo ni reintentos automáticos. El Administrador de credenciales de Windows no está aislado.",
+  "Not ready: enter an absolute path to Google-signed agy.exe (v1.5.1+). The Gemini API key is saved separately below.": "No está listo: indica la ruta absoluta de agy.exe firmado por Google (v1.5.1+). La clave API de Gemini se guarda por separado abajo.",
+  "Enter Gemini API key": "Ingresa la clave API de Gemini",
+  "Gemini API key stored securely. Enter a replacement key or remove it.": "La clave API de Gemini se guardó de forma segura. Ingresa una nueva para reemplazarla o elimínala.",
+  "No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.": "No hay ninguna clave API de Gemini guardada. Los trabajadores de Eve no aceptan OAuth de cuentas personales.",
+  "Antigravity API key stored": "Clave API de Antigravity guardada",
+  "Antigravity API key removed": "Clave API de Antigravity eliminada",
+  "Secure OS credential storage is unavailable.": "El almacenamiento seguro de credenciales del sistema operativo no está disponible."
 }

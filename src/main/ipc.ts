@@ -258,7 +258,8 @@ const settingsPatch = z.object({
       model: z.string().max(160),
       chatDirectTools: z.boolean().optional()
     }).strict(),
-    openrouter: z.object({ model: z.string().max(160) }).strict().optional()
+    openrouter: z.object({ model: z.string().max(160) }).strict().optional(),
+    antigravity: z.object({ executablePath: z.string().max(4096) }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -332,10 +333,10 @@ const settingsPatch = z.object({
   multiAgent: z.object({
     enabled: z.boolean(),
     heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional(),
-    workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'api']).optional(),
+    workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
     experimentalApiWorkers: z.object({
       enabled: z.boolean(),
-      provider: z.enum(['openrouter', 'ollama']).nullable(),
+      provider: z.enum(['openrouter', 'ollama', 'antigravity']).nullable(),
       model: z.string().trim().max(160).nullable()
     }).optional(),
     experimentalNativeDelegation: z.boolean().optional(),
@@ -474,6 +475,13 @@ function mergeSettings(
           current.agentRuntime.openrouter?.model ?? '',
           base.agentRuntime?.openrouter?.model ?? current.agentRuntime.openrouter?.model ?? '',
           wanted.agentRuntime.openrouter?.model ?? current.agentRuntime.openrouter?.model ?? ''
+        )
+      },
+      antigravity: {
+        executablePath: pick(
+          current.agentRuntime.antigravity?.executablePath ?? '',
+          base.agentRuntime?.antigravity?.executablePath ?? current.agentRuntime.antigravity?.executablePath ?? '',
+          wanted.agentRuntime.antigravity?.executablePath ?? current.agentRuntime.antigravity?.executablePath ?? ''
         )
       }
     } : current.agentRuntime,
@@ -662,12 +670,13 @@ async function buildState(): Promise<AppState> {
   const config = getConfig();
   const status = getStatus();
   const binary = resolvedBinary(config);
-  const [secureStorage, hasApiKey, hasGoalKey, hasCustomProviderKey, hasOllamaKey, hasTranscriptionKey, bridge, windowOpen, lanGroupKey] = await Promise.all([
+  const [secureStorage, hasApiKey, hasGoalKey, hasCustomProviderKey, hasOllamaKey, hasAntigravityKey, hasTranscriptionKey, bridge, windowOpen, lanGroupKey] = await Promise.all([
     secureStorageStatus(),
     hasSecret('openaiApiKey'),
     hasSecret('openRouterApiKey'),
     hasSecret('customProviderApiKey'),
     hasSecret('ollamaApiKey'),
+    hasSecret('antigravityGeminiApiKey'),
     hasSecret('transcriptionGroqApiKey'),
     bridgeStatus(),
     paradigmeEveBrowserWindowOpen(),
@@ -694,6 +703,7 @@ async function buildState(): Promise<AppState> {
     hasGoalKey,
     hasCustomProviderKey,
     hasOllamaKey,
+    hasAntigravityKey,
     hasTranscriptionKey,
     transcriptionGpu: transcriptionGpuCapability(),
     ...(lanPeerRuntimeAvailable() ? { lan: lanPeerRuntimeStatus(lanGroupKey !== null) } : {}),
@@ -1330,7 +1340,7 @@ export function registerIpc(
     const { value, key } = z
       .object({
         value: z.string().max(500),
-        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
+        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'antigravityGeminiApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
       })
       .parse(payload);
     if (!(await isEncryptionAvailable())) {
@@ -1348,7 +1358,7 @@ export function registerIpc(
     }
     const activeGoalKey = getConfig().goal.provider.kind === 'custom' ? 'customProviderApiKey' : 'openRouterApiKey';
     if (key === activeGoalKey) retireGoalDrafts();
-    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
+    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
     logInfo(value.trim() === '' ? `${what} cleared` : `${what} stored`);
     return buildState();
   });

@@ -27,6 +27,37 @@ afterAll(async () => {
 });
 
 describe('settings migration', () => {
+  it('defaults the Antigravity CLI to this Windows account while preserving explicit executable paths', async () => {
+    const localAppData = process.env.LOCALAPPDATA;
+    const expected = process.platform === 'win32' && localAppData && path.win32.isAbsolute(localAppData)
+      ? path.win32.join(localAppData, 'agy', 'bin', 'agy.exe')
+      : '';
+    expect(defaultConfig().agentRuntime.antigravity?.executablePath).toBe(expected);
+    expect(defaultConfig('linux').agentRuntime.antigravity?.executablePath).toBe('');
+
+    const older = defaultConfig();
+    older.agentRuntime.antigravity = { executablePath: '' };
+    await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(older), 'utf8');
+    expect((await loadConfig()).agentRuntime.antigravity?.executablePath).toBe(expected);
+
+    if (expected) {
+      older.agentRuntime.antigravity = { executablePath: path.win32.dirname(expected) };
+      await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(older), 'utf8');
+      expect((await loadConfig()).agentRuntime.antigravity?.executablePath).toBe(expected);
+    }
+
+    delete older.agentRuntime.antigravity;
+    await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(older), 'utf8');
+    expect((await loadConfig()).agentRuntime.antigravity?.executablePath).toBe(expected);
+
+    const customPath = 'D:\\Tools\\agy.exe';
+    await saveConfig({
+      ...defaultConfig(),
+      agentRuntime: { ...defaultConfig().agentRuntime, antigravity: { executablePath: customPath } }
+    });
+    expect((await loadConfig()).agentRuntime.antigravity?.executablePath).toBe(customPath);
+  });
+
   it('keeps verbose desktop timings opt-in, including on older saved configs', async () => {
     expect(defaultConfig().ui.desktopTimingLogs).toBe(false);
     const old = defaultConfig();

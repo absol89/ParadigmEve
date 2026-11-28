@@ -118,6 +118,16 @@ Important policy: generated native/resources are outputs. Change their source/pi
 
 Windows uses assisted NSIS (`oneClick: false`, per-user by default). The installer includes app/extension/native runtime resources.
 
+Private Antigravity C7 evaluation builds from a committed experiment
+checkpoint with `scripts/build-candidate.mjs c7` on Windows x64 debug.
+The official Google-signed CLI is installed separately: on Windows the
+default executable path resolves `%LOCALAPPDATA%\agy\bin\agy.exe` for
+each installation's own account. Legacy empty and default CLI-directory
+settings adopt that executable path; an explicit custom executable path
+remains unchanged. Packaging never installs the CLI, stores an API key,
+authorizes a provider or installs Eva or Eve itself. Source and installer
+hashes must be recorded before any later controlled installation.
+
 The current engineering Vault is part of that installer payload as `resources\docs\vault\*.md` under the chosen installation directory. `scripts/smoke-packaged-runtime.mjs` compares the packaged Markdown page set and every page's bytes against the source `docs/vault/*.md` before a candidate is accepted. On first and later app startup, `syncVaultManualMirror()` then mirrors that installed canonical set to `%APPDATA%\ParadigmEve\docs\vault`, replacing current Markdown byte-for-byte and removing stale managed Markdown without touching unrelated neighboring files.
 
 The installer is designed to handle a running Eve. For an upgrade, **do not manually close Eve/Chrome first** just to help it. The external self-reinstall controller exists specifically so the installer may close/restart the app while the controller survives.
@@ -248,6 +258,20 @@ Measure app memory/CPU and archive write activity across startup, shutdown,
 dirty-chat refresh and Archive opening; note that full startup/shutdown
 indexing is still a known issue. Check Prime attribution and Request Trail
 on real tool calls before treating c3 as an acceptable main-branch candidate.
+
+## Private Antigravity ACP experimental branch (not installed)
+
+The local `experiment/2.4.8-antigravity-acp` branch adds a debug-only,
+optional, API-key-backed worker adapter. This **does not** change the
+currently installed C4 build or the release/update feed. The CLI executable
+must be explicitly installed and configured; Eve does not download one.
+The `antigravityGeminiApiKey` secret belongs in the OS-encrypted
+`secrets.bin` store, never a Git commit, config JSON, tool response or
+browser. Its separate worker runtime is limited to one concurrent task
+and a disposable isolated workspace; all permissions are declined.
+Only after an authorized private installer and live receipt review can this
+experiment be called an installed integration. Do not publish it as 2.4.8
+or promote a GitHub release from this experimental branch.
 
 ## Runtime updater
 

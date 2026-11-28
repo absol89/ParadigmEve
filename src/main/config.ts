@@ -64,6 +64,20 @@ import { logError } from './logger.js';
 import { RESERVED_ROOT_NAMES } from './sandbox.js';
 import { capabilitiesForPlatform } from './platform.js';
 
+function defaultAntigravityCliPath(platform: NodeJS.Platform = process.platform): string {
+  const localAppData = process.env.LOCALAPPDATA;
+  return platform === 'win32' && localAppData && path.win32.isAbsolute(localAppData)
+    ? path.win32.join(localAppData, 'agy', 'bin', 'agy.exe')
+    : '';
+}
+
+function antigravityCliPathWithDefault(saved: string): string {
+  const suggested = defaultAntigravityCliPath();
+  return !saved || (suggested && path.win32.normalize(saved).toLowerCase() === path.win32.dirname(suggested).toLowerCase())
+    ? suggested
+    : saved;
+}
+
 /**
  * Defaults for the newer sections, in one place so the schema and defaultConfig()
  * cannot drift apart.
@@ -354,10 +368,18 @@ const configSchema = z.object({
       openrouter: z
         .object({ model: z.string().trim().max(160).optional().default('') })
         .optional()
-        .default({ model: '' })
+        .default({ model: '' }),
+      antigravity: z
+        .object({ executablePath: z.string().trim().max(4096).optional().default('').transform(antigravityCliPathWithDefault) })
+        .optional()
+        .default(() => ({ executablePath: defaultAntigravityCliPath() }))
     })
     .optional()
-    .default({ ollama: { endpoint: '', model: '', chatDirectTools: true }, openrouter: { model: '' } }),
+    .default(() => ({
+      ollama: { endpoint: '', model: '', chatDirectTools: true },
+      openrouter: { model: '' },
+      antigravity: { executablePath: defaultAntigravityCliPath() }
+    })),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
   // after the live end-to-end checks have succeeded.
@@ -477,10 +499,10 @@ const configSchema = z.object({
     .object({
       enabled: z.boolean().optional().default(DEFAULT_MULTI_AGENT.enabled),
       heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional().default('off'),
-      workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'api']).optional(),
+      workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
       experimentalApiWorkers: z.object({
         enabled: z.boolean().optional().default(false),
-        provider: z.enum(['openrouter', 'ollama']).nullable().optional().default(null),
+        provider: z.enum(['openrouter', 'ollama', 'antigravity']).nullable().optional().default(null),
         model: z.string().trim().max(160).nullable().optional().default(null)
       }).optional(),
       // Missing legacy opt-in is off; explicit true must come from Settings.
@@ -717,7 +739,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
   return {
     bridge: { companionFloor: '' },
     execution: { ...DEFAULT_AGENT_EXECUTION_SETTINGS },
-    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' } },
+    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform) } },
     onboarding: { complete: false },
     roots: [],
     capabilities: firstLaunchCapabilities(platform, release),

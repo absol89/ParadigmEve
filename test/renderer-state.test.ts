@@ -508,7 +508,29 @@ async function mountChat(
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-it('offers four user-facing worker modes with one dropdown independently of heartbeat selection', async () => {
+it('shows the account-specific Antigravity executable path and saves a manual override', async () => {
+  const mounted = await mountChat();
+  const suggested = 'C:\\TestProfile\\AppData\\Local\\agy\\bin\\agy.exe';
+  mounted.push({
+    ...mounted.state,
+    config: {
+      ...mounted.state.config,
+      agentRuntime: {
+        ollama: { endpoint: '', model: '', chatDirectTools: true },
+        openrouter: { model: '' },
+        antigravity: { executablePath: suggested }
+      }
+    }
+  });
+  const cliPath = mounted.window.document.getElementById('antigravityCliPath') as HTMLInputElement;
+  expect(cliPath.value).toBe(suggested);
+  const custom = 'D:\\Portable\\agy.exe';
+  cliPath.value = custom;
+  cliPath.dispatchEvent(new mounted.window.Event('change'));
+  await vi.waitFor(() => expect(mounted.calls.at(-1)?.agentRuntime?.antigravity).toEqual({ executablePath: custom }));
+});
+
+it('offers five user-facing worker modes with one dropdown independently of heartbeat selection', async () => {
   const mounted = await mountChat();
   const doc = mounted.window.document;
   const mode = doc.getElementById('workerExecutionMode') as HTMLSelectElement;
@@ -523,7 +545,8 @@ it('offers four user-facing worker modes with one dropdown independently of hear
     ['chatgpt', 'ChatGPT workers'],
     ['native', 'Native subagents'],
     ['openrouter', 'OpenRouter'],
-    ['ollama', 'Ollama']
+    ['ollama', 'Ollama'],
+    ['antigravity', 'Google Antigravity ACP (API key, experimental)']
   ]);
   expect(modelRow.hidden).toBe(true);
   expect((doc.querySelector('.worker-legacy-settings') as HTMLDetailsElement).open).toBe(false);
@@ -557,6 +580,15 @@ it('offers four user-facing worker modes with one dropdown independently of hear
   expect(mounted.calls.at(-1)?.multiAgent).toMatchObject({
     workerRuntime: 'ollama', experimentalApiWorkers: { enabled: true, provider: 'ollama', model: null }
   });
+  mode.value = 'antigravity';
+  mode.dispatchEvent(new mounted.window.Event('change'));
+  await settle();
+  expect(modelRow.hidden).toBe(true);
+  expect((doc.getElementById('antigravityCliRow') as HTMLElement).hidden).toBe(false);
+  expect((doc.getElementById('antigravityKeyRow') as HTMLElement).hidden).toBe(false);
+  expect(mounted.calls.at(-1)?.multiAgent).toMatchObject({
+    workerRuntime: 'antigravity', experimentalApiWorkers: { enabled: true, provider: 'antigravity', model: null }
+  });
   mode.value = 'chatgpt';
   mode.dispatchEvent(new mounted.window.Event('change'));
   await settle();
@@ -564,6 +596,37 @@ it('offers four user-facing worker modes with one dropdown independently of hear
   expect(mounted.calls.at(-1)?.multiAgent.experimentalApiWorkers.enabled).toBe(false);
   expect(mounted.calls.at(-1)?.multiAgent.experimentalNativeDelegation).toBe(false);
 });
+
+it('keeps the Antigravity Gemini key out of settings patches and writes only to its inbound secret slot', async () => {
+  const submitted: string[] = [];
+  let currentState: any;
+  const mounted = await mountChat({
+    secureStorage: { available: true, detail: null },
+    hasAntigravityKey: false
+  }, [], {
+    setAntigravityKey: async (value: string) => {
+      submitted.push(value);
+      return { ok: true, data: { ...currentState, hasAntigravityKey: value !== '' } };
+    }
+  });
+  currentState = mounted.state;
+  const key = mounted.window.document.getElementById('antigravityKey') as HTMLInputElement;
+  expect(key.disabled).toBe(false);
+  key.value = 'fixture-gemini-key';
+  key.dispatchEvent(new mounted.window.Event('blur'));
+  await vi.waitFor(() => expect(submitted).toEqual(['fixture-gemini-key']));
+  await vi.waitFor(() => expect(key.value).toBe(''));
+  expect(mounted.calls).toHaveLength(0);
+  expect(mounted.window.document.getElementById('antigravityKeyState')?.textContent).toContain('stored securely');
+
+  (mounted.window.document.getElementById('antigravityKeyRemove') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(submitted).toEqual(['fixture-gemini-key', '']));
+  expect(mounted.calls).toHaveLength(0);
+  mounted.push({ ...mounted.state, secureStorage: { available: false, detail: 'Keyring locked' } });
+  expect(key.disabled).toBe(true);
+  expect(mounted.window.document.getElementById('antigravityKeyState')?.textContent).toContain('Keyring locked');
+});
+
 it('persists OFF / Auditable chat / Native subagent as a separate heartbeat dropdown', async () => {
   const mounted = await mountChat();
   const doc = mounted.window.document;
@@ -1255,7 +1318,8 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
     ['gpt-work', false],
     ['ollama', false],
     ['openrouter', false],
-    ['custom', false]
+    ['custom', false],
+    ['antigravity', false]
   ]);
 
   (doc.getElementById('ollamaWorkerEndpoint') as HTMLInputElement).value = 'http://127.0.0.1:11434/v1';
@@ -1268,7 +1332,8 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
   }));
   expect(mounted.calls.at(-1)?.agentRuntime).toEqual({
     ollama: { endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture-model:cloud', chatDirectTools: true },
-    openrouter: { model: '' }
+    openrouter: { model: '' },
+    antigravity: { executablePath: '' }
   });
 });
 

@@ -189,6 +189,7 @@ const api = {
   // The same, for a custom provider endpoint. Optional: keyless local servers need nothing stored.
   setCustomProviderKey: (value: string) => call<AppState>('secret:set', { value, key: 'customProviderApiKey' }),
   setOllamaKey: (value: string) => call<AppState>('secret:set', { value, key: 'ollamaApiKey' }),
+  setAntigravityKey: (value: string) => call<AppState>('secret:set', { value, key: 'antigravityGeminiApiKey' }),
   // Cloud transcription's own key. The tunnel key above is restricted to Tunnels and cannot transcribe.
   setTranscriptionKey: (value: string) => call<AppState>('secret:set', { value, key: 'transcriptionGroqApiKey' }),
   saveTranscription: (settings: TranscriptionSettings) => call<AppState>('transcription:save', { settings }),

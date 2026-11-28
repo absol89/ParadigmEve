@@ -30,6 +30,7 @@ const {
   workerInfo
 } = await import('../src/main/agents.js');
 const { startOllamaWorkerExecutor, resetOllamaWorkerExecutorForTests } = await import('../src/main/ollama-worker-executor.js');
+const { startAntigravityWorkerExecutor } = await import('../src/main/antigravity-worker-executor.js');
 const { localAgentExecutionPrincipalIssued } = await import('../src/main/local-agent-runtime.js');
 const { localAgentCoreTools, resetLocalAgentToolAdapterForTests } = await import('../src/main/local-agent-tools.js');
 const { lastToolCallAt, onMcpToolCallSeen, resetToolClock } = await import('../src/main/mcp/kernel.js');
@@ -297,6 +298,93 @@ function restoreAsOllamaWorker(): { runId: string } {
 }
 
 describe('broker-owned local worker principal', () => {
+  it('retires an invited Antigravity task after restart without starting or replaying ACP', async () => {
+    const base = getConfig();
+    await saveConfig({
+      ...base,
+      multiAgent: { ...base.multiAgent, enabled: true, workerRuntime: 'antigravity' },
+      agentRuntime: { ...base.agentRuntime, antigravity: { executablePath: path.join(dir, 'agy.exe') } }
+    });
+    const started = spawn({
+      caller: { conversationId: 'prime-antigravity-restart' },
+      workers: [{ task: 'This external effect must not be replayed after restore.' }]
+    });
+    const snapshot = structuredClone(snapshotSwarm()!);
+    resetAgentsForTests();
+    restoreSwarm(snapshot);
+    const stop = startAntigravityWorkerExecutor();
+    try {
+      expect(workerInfo('worker-1', started.runId)).toMatchObject({
+        state: 'failed', revivable: false,
+        result: 'ANTIGRAVITY_RESTART_REQUIRES_NEW_ASSIGNMENT'
+      });
+      expect(pendingCount('prime', started.runId)).toBe(1);
+      expect(offerMessages('prime').map(message => message.text).join('\n'))
+        .toContain('The previous external effect is not replayed');
+    } finally {
+      stop();
+    }
+  });
+
+  it('admits Antigravity only from an explicit debug worker selection and reports with its own principal', async () => {
+    const base = getConfig();
+    await saveConfig({
+      ...base,
+      execution: { orchestrator: 'gpt-chat', worker: 'gpt-chat' },
+      multiAgent: { ...base.multiAgent, enabled: true, workerRuntime: 'antigravity' },
+      agentRuntime: { ...base.agentRuntime, antigravity: { executablePath: '' } }
+    });
+    if (process.platform === 'win32' && process.env.LOCALAPPDATA && path.win32.isAbsolute(process.env.LOCALAPPDATA)) {
+      expect(getConfig().agentRuntime.antigravity?.executablePath).toBe(
+        path.win32.join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe')
+      );
+    } else {
+      expect(() => spawn({
+        caller: { conversationId: 'prime-antigravity-no-cli' }, workers: [{ task: 'not accepted' }]
+      })).toThrow(/ANTIGRAVITY_CLI_NOT_CONFIGURED/);
+    }
+    expect(snapshotSwarm()).toBeNull();
+
+    const cli = path.join(dir, 'agy.exe');
+    await saveConfig({
+      ...getConfig(),
+      agentRuntime: { ...getConfig().agentRuntime, antigravity: { executablePath: cli } }
+    });
+    expect(() => spawn({
+      caller: { conversationId: 'prime-antigravity-over-cap' },
+      workers: [{ task: 'one' }, { task: 'two' }]
+    })).toThrow();
+    expect(snapshotSwarm()).toBeNull();
+    expect(() => spawn({
+      caller: { conversationId: 'prime-antigravity-model-override' },
+      workers: [{ task: 'one', model: 'gemini-something' }]
+    })).toThrow(/Omit ChatGPT model\/reasoning overrides/);
+
+    const browser = vi.fn();
+    const dropBrowser = onExecutorSpawnRequest('gpt-chat', browser);
+    try {
+      const started = spawn({
+        caller: { conversationId: 'prime-antigravity' },
+        workers: [{ task: 'Return a bounded answer.' }]
+      });
+      const worker = workerInfo('worker-1', started.runId);
+      expect(worker).toMatchObject({ state: 'invited' });
+      expect(snapshotSwarm()?.activeRuns?.find(run => run.runId === started.runId)?.agents
+        .find(row => row.info.id === 'worker-1')?.backend).toBe('antigravity');
+      const principal = issueWorkerExecutionPrincipal(started.runId, 'worker-1')!;
+      expect(principal).toMatchObject({ backend: 'antigravity', agentId: 'worker-1', runId: started.runId });
+      expect(activateWorkerExecutionPrincipal(principal)).toBe(true);
+      expect(finishAgent({ localPrincipal: principal }, 'ACP_PILOT_OK').info).toMatchObject({
+        state: 'finished', revivable: false, result: 'ACP_PILOT_OK'
+      });
+      expect(pendingCount('prime', started.runId)).toBe(1);
+      expect(offerMessages('prime').map(message => message.text).join('\n')).toContain('ACP_PILOT_OK');
+      expect(browser).not.toHaveBeenCalled();
+    } finally {
+      dropBrowser();
+    }
+  });
+
   it('issues only for the exact local worker, activates it, and rotates stale process authority', () => {
     const { runId } = restoreAsOllamaWorker();
     const first = issueWorkerExecutionPrincipal(runId, 'worker-1');

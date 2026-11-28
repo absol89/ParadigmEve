@@ -8,6 +8,7 @@ import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme,
 import { browserExtensionRequired } from '../shared/types.js';
 import { getConfig, initConfigPath, loadConfig } from './config.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
+import { startAntigravityWorkerExecutor } from './antigravity-worker-executor.js';
 import { connect, disconnect, getStatus, onStatusChange, shutdownConnection } from './connection.js';
 import { registerIpc } from './ipc.js';
 import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
@@ -167,6 +168,7 @@ let stopSessionRetention: (() => void) | null = null;
 let stopRequestCheckIns: (() => void) | null = null;
 let stopScheduleMaintenance: (() => Promise<void>) | null = null;
 let stopOllamaWorkerExecutor: (() => void) | null = null;
+let stopAntigravityWorkerExecutor: (() => void) | null = null;
 let stopChatReviewHeartbeat: (() => void) | null = null;
 let stopChatReviewHeartbeatStatus: (() => void) | null = null;
 let lanHeartbeatStatus: ChatReviewHeartbeatPublicStatus | null = null;
@@ -855,6 +857,8 @@ void app.whenReady().then(async () => {
   // path as a fresh spawn. Prime/orchestrator execution remains in ChatGPT.
   stopOllamaWorkerExecutor?.();
   stopOllamaWorkerExecutor = startOllamaWorkerExecutor();
+  stopAntigravityWorkerExecutor?.();
+  stopAntigravityWorkerExecutor = startAntigravityWorkerExecutor();
   let savedAgentIdentity: unknown = null;
   let agentIdentityReadable = true;
   try {
@@ -1257,6 +1261,8 @@ app.on('will-quit', (event) => {
   stopLanPeerRuntime();
   stopOllamaWorkerExecutor?.();
   stopOllamaWorkerExecutor = null;
+  stopAntigravityWorkerExecutor?.();
+  stopAntigravityWorkerExecutor = null;
   tray?.destroy();
   tray = null;
 

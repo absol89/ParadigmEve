@@ -1,7 +1,7 @@
 import { BUILD_FLAVOR, type BuildFlavor } from './build-flavor.js';
 
 /** Stable product vocabulary for agent execution backends. */
-export const AGENT_BACKEND_IDS = ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom'] as const;
+export const AGENT_BACKEND_IDS = ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity'] as const;
 export type AgentBackendId = (typeof AGENT_BACKEND_IDS)[number];
 
 /** Exact labels shown anywhere this backend vocabulary is presented. */
@@ -10,7 +10,8 @@ export const AGENT_BACKEND_LABELS = {
   'gpt-work': 'GPT Work',
   ollama: 'Ollama',
   openrouter: 'OpenRouter',
-  custom: 'Custom OpenAI-compatible'
+  custom: 'Custom OpenAI-compatible',
+  antigravity: 'Antigravity ACP (experimental)'
 } as const satisfies Record<AgentBackendId, string>;
 
 /**
@@ -18,7 +19,7 @@ export const AGENT_BACKEND_LABELS = {
  * visibility authority: a backend absent here must not be offered by that flavor.
  */
 export const AGENT_BACKENDS_BY_BUILD_FLAVOR = {
-  debug: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom'],
+  debug: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity'],
   dev: ['gpt-work', 'ollama', 'openrouter', 'custom'],
   shipping: ['gpt-work', 'ollama', 'openrouter']
 } as const satisfies Record<BuildFlavor, readonly AgentBackendId[]>;
@@ -51,6 +52,9 @@ export interface AgentRuntimeSettings {
   openrouter?: {
     model: string;
   };
+  antigravity?: {
+    executablePath: string;
+  };
 }
 
 /** Local Ollama daemon. It also serves `<model>:cloud` models once the user ran `ollama signin`. */
@@ -61,7 +65,8 @@ export const OLLAMA_CLOUD_ENDPOINT = 'https://ollama.com/v1';
 /** A blank Ollama endpoint means the local daemon. */
 export const DEFAULT_AGENT_RUNTIME_SETTINGS: AgentRuntimeSettings = {
   ollama: { endpoint: '', model: '', chatDirectTools: true },
-  openrouter: { model: '' }
+  openrouter: { model: '' },
+  antigravity: { executablePath: '' }
 };
 
 export function defaultAgentExecutionSettings(flavor: BuildFlavor = BUILD_FLAVOR): AgentExecutionSettings {
@@ -89,6 +94,7 @@ export const AGENT_EXECUTION_UNAVAILABLE_REASONS = [
   'ollama-agent-runtime-unavailable',
   'openrouter-orchestrator-unavailable',
   'openrouter-worker-config-invalid',
+  'antigravity-orchestrator-unavailable',
   'custom-agent-runtime-unavailable'
 ] as const;
 export type AgentExecutionUnavailableReason = (typeof AGENT_EXECUTION_UNAVAILABLE_REASONS)[number];
@@ -173,6 +179,16 @@ export function agentBackendExecutionStatus(
       readiness: 'unavailable',
       reason: 'openrouter-orchestrator-unavailable',
       detail: 'OpenRouter is available as a worker executor, but the owning agent/orchestrator still runs through ChatGPT.'
+    };
+  }
+  if (backend === 'antigravity') {
+    if (role === 'worker') {
+      return { backend, label: AGENT_BACKEND_LABELS[backend], support: 'supported', readiness: 'unknown', reason: null, detail: null };
+    }
+    return {
+      backend, label: AGENT_BACKEND_LABELS[backend], support: 'unsupported', readiness: 'unavailable',
+      reason: 'antigravity-orchestrator-unavailable',
+      detail: 'Antigravity ACP can run only as an explicitly selected experimental one-shot worker; Prime remains in ChatGPT.'
     };
   }
   return {

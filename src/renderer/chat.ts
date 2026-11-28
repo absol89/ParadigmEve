@@ -3056,7 +3056,7 @@ export function chatSettingsPatch(current: Config): {
   const maxOllamaCloudWorkers = number('maOllamaCloudWorkers', current.multiAgent.maxOllamaCloudWorkers ?? current.multiAgent.maxWorkers, 1, 12);
   const providerKind = ($<HTMLSelectElement>('goalProvider').value || current.goal.provider?.kind || 'openrouter') as GoalProviderKind;
   const apiModels = goalModelListsForSave();
-  const workerMode = $<HTMLSelectElement>('workerExecutionMode').value as 'chatgpt' | 'native' | 'openrouter' | 'ollama';
+  const workerMode = $<HTMLSelectElement>('workerExecutionMode').value as 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'antigravity';
   return {
     sessions: {
       record: $<HTMLInputElement>('sessRecord').checked,
@@ -3074,9 +3074,9 @@ export function chatSettingsPatch(current: Config): {
       workerRuntime: current.multiAgent.workerRuntime === undefined && workerMode === 'chatgpt' &&
         ((current.execution?.worker ?? 'gpt-chat') === 'gpt-chat') ? undefined : workerMode,
       experimentalApiWorkers: {
-        enabled: workerMode === 'openrouter' || workerMode === 'ollama',
-        provider: workerMode === 'openrouter' || workerMode === 'ollama' ? workerMode : current.multiAgent.experimentalApiWorkers?.provider ?? null,
-        model: $<HTMLInputElement>('experimentalApiWorkerModel').value.trim() || null
+        enabled: workerMode === 'openrouter' || workerMode === 'ollama' || workerMode === 'antigravity',
+        provider: workerMode === 'openrouter' || workerMode === 'ollama' || workerMode === 'antigravity' ? workerMode : current.multiAgent.experimentalApiWorkers?.provider ?? null,
+        model: workerMode === 'antigravity' ? null : $<HTMLInputElement>('experimentalApiWorkerModel').value.trim() || null
       },
       experimentalNativeDelegation: workerMode === 'native',
       approvalRouting: {

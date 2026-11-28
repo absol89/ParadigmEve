@@ -98,7 +98,7 @@ function initAgentExecutionControls(): void {
   for (const id of ['agentOrchestratorBackend', 'agentWorkerBackend']) {
     const select = $<HTMLSelectElement>(id);
     const choices = id === 'agentOrchestratorBackend'
-      ? agentBackendsForBuild().filter((backend) => backend !== 'ollama' && backend !== 'openrouter')
+      ? agentBackendsForBuild().filter((backend) => backend !== 'ollama' && backend !== 'openrouter' && backend !== 'antigravity')
       : agentBackendsForBuild();
     select.replaceChildren(...choices.map((backend) => {
       const option = document.createElement('option');
@@ -116,10 +116,16 @@ function updateWorkerExperimentStatus(): void {
   const model = $<HTMLInputElement>('experimentalApiWorkerModel').value.trim();
   const otherProvider = mode === 'openrouter' || mode === 'ollama';
   $('experimentalWorkerModelRow').hidden = !otherProvider;
+  $('antigravityCliRow').hidden = mode !== 'antigravity';
+  $('antigravityKeyRow').hidden = mode !== 'antigravity';
   if (mode === 'chatgpt') {
     status.textContent = t('ChatGPT workers: reusable helper chats with individual Eve progress and review evidence. The exact worker chat must obtain its own ChatGPT approvals.');
   } else if (mode === 'native') {
     status.textContent = t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
+  } else if (mode === 'antigravity') {
+    status.textContent = $<HTMLInputElement>('antigravityCliPath').value.trim()
+      ? t('Antigravity ACP pilot: one signed CLI worker, API key only, no OAuth, model switching or automatic retries. Windows Credential Manager is not isolated.')
+      : t('Not ready: enter an absolute path to Google-signed agy.exe (v1.5.1+). The Gemini API key is saved separately below.');
   } else if (!model) {
     status.textContent = t('Not ready: choose an exact worker model. No new worker starts on this provider yet.');
   } else {
@@ -893,7 +899,8 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
         model: $<HTMLInputElement>('ollamaWorkerModel').value.trim(),
         chatDirectTools: $<HTMLInputElement>('ollamaChatDirectTools').checked
       },
-      openrouter: { model: $<HTMLInputElement>('openrouterWorkerModel').value.trim() }
+      openrouter: { model: $<HTMLInputElement>('openrouterWorkerModel').value.trim() },
+      antigravity: { executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim() }
     },
     capabilities,
     readOnly,
@@ -1545,6 +1552,22 @@ function apply(next: AppState): void {
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).openrouter?.model ?? '',
     (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).openrouter?.model ?? ''
   );
+  applyValue(
+    $<HTMLInputElement>('antigravityCliPath'),
+    (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? '',
+    (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? ''
+  );
+  const antigravityKey = $<HTMLInputElement>('antigravityKey');
+  const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
+  antigravityKey.disabled = !antigravityKeyStorageAvailable;
+  antigravityKey.placeholder = next.hasAntigravityKey ? t('•••••••• stored') : t('Enter Gemini API key');
+  $('antigravityKeyState').textContent = !antigravityKeyStorageAvailable
+    ? (next.secureStorage?.detail ?? t('Secure OS credential storage is unavailable.'))
+    : next.hasAntigravityKey
+      ? t('Gemini API key stored securely. Enter a replacement key or remove it.')
+      : t('No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.');
+  $<HTMLButtonElement>('antigravityKeyRemove').disabled = !next.hasAntigravityKey || !antigravityKeyStorageAvailable;
+  updateWorkerExperimentStatus();
   applyChecked(
     $<HTMLInputElement>('ollamaChatDirectTools'),
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).ollama.chatDirectTools ?? true,
@@ -2699,6 +2722,24 @@ $('removeApiKey').addEventListener('click', async () => {
   }
 });
 
+$('antigravityKey').addEventListener('blur', async () => {
+  const input = $<HTMLInputElement>('antigravityKey');
+  const submitted = input.value;
+  if (!submitted) return;
+  const next = await run(api.setAntigravityKey(submitted));
+  if (!next) return;
+  if (input.value === submitted) input.value = '';
+  apply(next);
+  toast(t('Antigravity API key stored'));
+});
+$('antigravityKeyRemove').addEventListener('click', async () => {
+  const next = await run(api.setAntigravityKey(''));
+  if (next) {
+    apply(next);
+    toast(t('Antigravity API key removed'));
+  }
+});
+
 for (const id of [
   'autoConnect',
   'startAtLogin',
@@ -2714,6 +2755,7 @@ for (const id of [
   'workerExecutionMode',
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
+  'antigravityCliPath',
   'ollamaWorkerEndpoint',
   'ollamaWorkerModel',
   'openrouterWorkerModel',
@@ -2731,7 +2773,7 @@ for (const id of [
         model.dataset.provider = mode;
       }
     }
-    if (id.startsWith('experimentalApiWorker') || id === 'workerExecutionMode') updateWorkerExperimentStatus();
+    if (id.startsWith('experimentalApiWorker') || id === 'workerExecutionMode' || id === 'antigravityCliPath') updateWorkerExperimentStatus();
     if (id === 'heartbeatExecutionMode') updateHeartbeatExecutionStatus();
     void save();
   });

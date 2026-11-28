@@ -755,7 +755,7 @@ export function issueWorkerExecutionPrincipal(runId: string, agentId: string): L
   const run = runs.get(runId);
   const agent = run?.agents.get(agentId);
   if (!run || !agent || agent.info.role !== 'worker' || unpublishedAgents.has(agent) || isOver(agent.info.state)) return null;
-  if (agent.backend !== 'ollama' && agent.backend !== 'openrouter' && agent.backend !== 'custom') return null;
+  if (agent.backend !== 'ollama' && agent.backend !== 'openrouter' && agent.backend !== 'custom' && agent.backend !== 'antigravity') return null;
   const key = localPrincipalKey(runId, agentId);
   const previous = localWorkerPrincipals.get(key);
   if (previous) revokeLocalAgentExecutionPrincipal(previous);
@@ -1195,7 +1195,7 @@ function workingWorkers(run: Run | null): Agent[] {
   );
 }
 
-type WorkerCapacityClass = 'gpt' | 'ollama-local' | 'ollama-cloud' | 'openrouter' | 'custom';
+type WorkerCapacityClass = 'gpt' | 'ollama-local' | 'ollama-cloud' | 'openrouter' | 'antigravity' | 'custom';
 
 function ollamaCapacityClass(model: string | null | undefined): WorkerCapacityClass {
   const configured = model?.trim() || getConfig().agentRuntime.ollama.model.trim();
@@ -1207,6 +1207,7 @@ function ollamaCapacityClass(model: string | null | undefined): WorkerCapacityCl
 function workerCapacityClass(backend: AgentBackendId | null, model?: string | null): WorkerCapacityClass {
   if (backend === 'ollama') return ollamaCapacityClass(model);
   if (backend === 'openrouter') return 'openrouter';
+  if (backend === 'antigravity') return 'antigravity';
   if (backend === 'gpt-chat' || backend === 'gpt-work') return 'gpt';
   return 'custom';
 }
@@ -1216,10 +1217,12 @@ function workerLimitForClass(kind: WorkerCapacityClass): number {
   if (kind === 'gpt') return settings.maxGptWorkers ?? settings.maxWorkers;
   if (kind === 'ollama-local') return settings.maxOllamaLocalWorkers ?? settings.maxWorkers;
   if (kind === 'ollama-cloud') return settings.maxOllamaCloudWorkers ?? settings.maxWorkers;
+  if (kind === 'antigravity') return 1;
   return settings.maxWorkers;
 }
 
 function configuredWorkerClass(): WorkerCapacityClass {
+  if (getConfig().multiAgent.workerRuntime === 'antigravity') return 'antigravity';
   const backend = getConfig().execution.worker;
   return workerCapacityClass(backend, backend === 'ollama' ? getConfig().agentRuntime.ollama.model : null);
 }
@@ -2109,6 +2112,12 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
     }
     worker = config.multiAgent.workerRuntime;
   }
+  if (!internalMaintenance && config.multiAgent.workerRuntime === 'antigravity') {
+    if (BUILD_FLAVOR !== 'debug') {
+      throw new AgentError('EXPERIMENTAL_WORKER_UNAVAILABLE: Antigravity ACP workers require a debug build.');
+    }
+    worker = 'antigravity';
+  }
   if (!internalMaintenance && config.multiAgent.workerRuntime === 'api') {
     if (BUILD_FLAVOR !== 'debug') {
       throw new AgentError('EXPERIMENTAL_WORKER_UNAVAILABLE: the new API-worker experiment is available only in debug builds.');
@@ -2141,6 +2150,9 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
           'Choose a model before spawning workers. No run or worker was created.'
       );
     }
+  }
+  if (worker === 'antigravity' && !getConfig().agentRuntime.antigravity?.executablePath.trim()) {
+    throw new AgentError('ANTIGRAVITY_CLI_NOT_CONFIGURED: select the official agy executable in debug Settings. No worker was created.');
   }
   return { orchestrator, worker };
 }
@@ -2225,6 +2237,13 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
       }
       // Frozen on admission, like Ollama: Settings changes never move a created worker.
       model = configuredWorkerModel('openrouter') || null;
+    } else if (execution.worker === 'antigravity') {
+      if (worker.model !== undefined || worker.reasoning_effort !== undefined) {
+        throw new AgentError(
+          `Worker ${index + 1} uses Antigravity ACP, which currently selects the CLI account-default model. ` +
+          'Omit ChatGPT model/reasoning overrides. No worker was created.'
+        );
+      }
     }
     // Composed once, here, and stored as *the* task. Everything downstream — the bootstrap
     // the browser types, the repeated-spawn match, the status table, the snapshot — then
@@ -3089,7 +3108,7 @@ function planFinish(agent: Agent, result: string, explicit = true): { info: Agen
   // App-owned local workers do not have a durable provider conversation to revive. Treat each
   // accepted local task as one bounded execution and keep its history/report as a terminal
   // broker row rather than advertising a "sleeping" worker whose model transcript is gone.
-  const terminal = ceilingCrossed(agent.info) || agent.backend === 'ollama' || agent.backend === 'openrouter' || agent.backend === 'custom';
+  const terminal = ceilingCrossed(agent.info) || agent.backend === 'ollama' || agent.backend === 'openrouter' || agent.backend === 'antigravity' || agent.backend === 'custom';
   const now = Date.now();
   const info: AgentInfo = {
     ...agent.info,

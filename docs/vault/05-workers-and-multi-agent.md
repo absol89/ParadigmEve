@@ -97,6 +97,40 @@ and Ollama Cloud (`:cloud` models or HTTPS endpoints). If you are asked about an
 chat that another model answered, read the session history rather than assuming you never saw it. `/models` or
 `/chat/completions` reachability alone is never agent-execution readiness proof.
 
+### Experimental Antigravity ACP backend (private candidate only)
+
+The private experiment/2.4.8-antigravity-acp branch supports an opt-in,
+debug-only, one-shot Antigravity ACP worker with **one active worker maximum**.
+It requires a separately stored Gemini API key and never accesses Google's
+internal quota/model APIs or impersonates allowlisted editor clients.
+It identifies as ParadigmEve via ACP. There is no automatic provider, auth,
+model or prompt retry, and no user chat-history transfer to this worker.
+
+The C6 source adds a fail-closed **Windows-only** CLI trust boundary: the chosen
+agy.exe must be a regular, non-reparse file with a valid Google Authenticode
+signature. The candidate compares the source and a separately staged signed
+copy before obtaining the key; the ACP server must report version 1.5.1 or
+newer (unknown and malformed versions fail before authentication or a prompt).
+ACP is launched with only documented acp, --sandbox and --disable-telemetry
+arguments. Eve supplies a disposable environment with no inherited OAuth/
+Cloud tokens, proxy or custom endpoint, with modelProvider: "gemini" and
+auth.type: "gemini-api-key" in the CLI settings. Its plan mode, strict tool
+review, no non-workspace access and sandbox settings narrow tool execution.
+It advertises no filesystem/terminal client capabilities, gives no Eve MCP
+server, rejects slash commands in worker tasks, and declines ACP tool
+permission requests. The result goes through the same broker-issued worker
+principal. No ambiguous prompt is replayed on restart.
+
+**Do not call the disposable profile an OS account sandbox.** The signed CLI
+still runs under the same Windows user, and Google documents that agy may
+read the shared Windows Credential Manager. The CLI's API-key-mode semantics,
+Windows sandbox availability, binary signing compatibility, API billing and
+actual Google request path remain **NOT PROVEN** until a separately approved
+controlled live trial. If the real CLI is unsigned, C6 refuses it rather than
+silently lowering the signature requirement. No CLI is auto-installed and no
+consumer Google OAuth worker, native /swarm control, write-capable project
+lane or public release is authorized by this experiment.
+
 ## Run and worker identities
 
 One conversation belonging to the installation's agent owns a worker garden. An active broker run has

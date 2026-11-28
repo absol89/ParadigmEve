@@ -360,11 +360,11 @@ export interface MultiAgentSettings {
   /** Independent 22-minute semantic review route. Off is the safe default after c20. */
   heartbeatMode?: 'off' | 'auditable-chat' | 'native-subagent';
   /** New assignments only. Absent on legacy configurations, which retain execution.worker. */
-  workerRuntime?: 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'api';
+  workerRuntime?: 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'antigravity' | 'api';
   /** Explicit debug experiment selection; an unconfigured API worker never falls back to ChatGPT. */
   experimentalApiWorkers?: {
     enabled: boolean;
-    provider: 'openrouter' | 'ollama' | null;
+    provider: 'openrouter' | 'ollama' | 'antigravity' | null;
     model: string | null;
   };
   /** Retained for legacy snapshots; the single Native worker route controls new opt-in. */
@@ -747,6 +747,7 @@ export interface AppState {
   hasCustomProviderKey: boolean;
   /** An Ollama API key is stored (used only for HTTPS endpoints such as https://ollama.com/v1). */
   hasOllamaKey: boolean;
+  hasAntigravityKey: boolean;
   /** Result of the engine's GPU compute probe. The GPU avenue can only be enabled when status is 'usable'. */
   transcriptionGpu?: TranscriptionGpuCapability;
   /** A Groq API key for cloud transcription is stored. Cloud transcription cannot be enabled without it. */

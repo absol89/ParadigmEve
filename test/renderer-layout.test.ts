@@ -598,7 +598,9 @@ describe('the settings sheet', () => {
       // on blur through its own channel rather than saved with the settings snapshot, so
       // that a half-typed key never travels. It still has to be wired to something.
       if (input.type === 'password') {
-        expect(chatSource, `#${input.id} is never read`).toContain(`$('${input.id}').addEventListener('blur'`);
+        expect(chatSource.includes(`$('${input.id}').addEventListener('blur'`) ||
+          mainSource.includes(`$('${input.id}').addEventListener('blur'`),
+          `#${input.id} is never read`).toBe(true);
         continue;
       }
       expect(savesOnChange(input.id), `#${input.id} never saves`).toBe(true);

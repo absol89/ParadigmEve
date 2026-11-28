@@ -2144,5 +2144,21 @@
   "Send now": "Skicka nu",
   "Reconnect Copilot": "Återanslut Copilot",
   "Retry authentication check": "Kontrollera inloggningen igen",
-  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Välj en tillgänglig ChatGPT-modell och resoneringsnivå innan du lämnar över den här chatten. Inget meddelande skickades."
+  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Välj en tillgänglig ChatGPT-modell och resoneringsnivå innan du lämnar över den här chatten. Inget meddelande skickades.",
+  "Google Antigravity ACP (API key, experimental)": "Google Antigravity ACP (API-nyckel, experimentell)",
+  "Official Antigravity CLI": "Officiell Antigravity-CLI",
+  "Defaults to %LOCALAPPDATA%\\agy\\bin\\agy.exe for this Windows account. Workers use a signed agy.exe (v1.5.1+), Gemini API-key mode and a temporary workspace. This is not Windows account isolation.": "Standard är %LOCALAPPDATA%\\agy\\bin\\agy.exe för det här Windows-kontot. Arbetare använder en signerad agy.exe (v1.5.1+), Gemini API-nyckel och en tillfällig arbetsyta. Detta isolerar inte Windows-kontot.",
+  "Gemini API key for Antigravity ACP workers": "Gemini API-nyckel för Antigravity ACP-arbetare",
+  "Stored in secure OS credential storage; never in configuration or Git.": "Lagras i operativsystemets säkra autentiseringslager, aldrig i konfigurationen eller Git.",
+  "Remove Antigravity key": "Ta bort Antigravity-nyckeln",
+  "%LOCALAPPDATA%\\agy\\bin\\agy.exe": "%LOCALAPPDATA%\\agy\\bin\\agy.exe",
+  "Enter the key when ready to test": "Ange nyckeln när du är redo att testa",
+  "Antigravity ACP pilot: one signed CLI worker, API key only, no OAuth, model switching or automatic retries. Windows Credential Manager is not isolated.": "Antigravity ACP-test: en signerad CLI-arbetare, endast API-nyckel, ingen OAuth, modellväxling eller automatisk omkörning. Windows Autentiseringshanteraren är inte isolerad.",
+  "Not ready: enter an absolute path to Google-signed agy.exe (v1.5.1+). The Gemini API key is saved separately below.": "Inte redo: ange en absolut sökväg till Googles signerade agy.exe (v1.5.1+). Gemini API-nyckeln sparas separat nedan.",
+  "Enter Gemini API key": "Ange Gemini API-nyckel",
+  "Gemini API key stored securely. Enter a replacement key or remove it.": "Gemini API-nyckeln är säkert lagrad. Ange en ny nyckel för att ersätta den eller ta bort den.",
+  "No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.": "Ingen Gemini API-nyckel lagrad. OAuth för privata konton tillåts inte för Eve-arbetare.",
+  "Antigravity API key stored": "Antigravity API-nyckel sparad",
+  "Antigravity API key removed": "Antigravity API-nyckel borttagen",
+  "Secure OS credential storage is unavailable.": "Säker lagring av inloggningsuppgifter i operativsystemet är inte tillgänglig."
 }
