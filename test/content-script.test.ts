@@ -1914,7 +1914,7 @@ describe('desktop input delivery and helper ownership', () => {
     expect(clicks).toBe(1);
   });
 
-  it('still sends a resume whose requested source model cannot be proven in the new chat', async () => {
+  it('refuses a resume whose requested source model cannot be proven in the new chat, like an ordinary send', async () => {
     const commandId = 'cmd-resume-source-model';
     const prompt = '[[CLF-RESUME:0123456789abcdef0123456789abcdef]]\nContinue on the source model.';
     let clicks = 0;
@@ -1928,8 +1928,8 @@ describe('desktop input delivery and helper ownership', () => {
     await settle();
     await new Promise(resolve => globalThis.setTimeout(resolve, 2500));
     await settle();
-    expect(clicks).toBe(1);
-    expect(live.sent.some(message => message.type === 'ack' && message.status === 'failed')).toBe(false);
+    expect(clicks).toBe(0);
+    expect(live.sent.some(message => message.type === 'ack' && message.status === 'failed')).toBe(true);
   });
 
   it('does not acknowledge a sent resume from the browser route alone when the authored bubble never mounts', async () => {

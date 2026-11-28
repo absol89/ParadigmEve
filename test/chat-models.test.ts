@@ -31,6 +31,11 @@ describe('durable observed ChatGPT model catalog', () => {
     observeChatModels({ nonce: pendingChatModelRequest()!.nonce, models: null });
     expect(getChatModels()).toMatchObject({ state: 'ready', models, error: expect.any(String) });
   });
+  it('publishes a partial catalog as partial when a picker version could not be read', () => {
+    requestChatModels();
+    expect(observeChatModels({ nonce: pendingChatModelRequest()!.nonce, models, error: 'versions_skipped' })).toBe(true);
+    expect(getChatModels()).toMatchObject({ state: 'ready', models, error: expect.stringContaining('may be incomplete') });
+  });
   it('explains a missing native picker without claiming sign-in failure or inventing models', () => {
     requestChatModels();
     observeChatModels({ nonce: pendingChatModelRequest()!.nonce, models: null, error: 'picker_unavailable' });

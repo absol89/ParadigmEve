@@ -7,7 +7,7 @@ import type { ChatModelCatalog } from '../shared/chat-models.js';
 import { readDurable, writeDurableSoon } from './durable.js';
 const observation = z.object({
   nonce: z.string().uuid(),
-  error: z.enum(['picker_unavailable', 'paid_picker_unreadable', 'model_unconfirmed', 'power_unknown', 'power_unconfirmed', 'power_changed', 'restore_failed', 'inspection_failed']).optional(),
+  error: z.enum(['picker_unavailable', 'paid_picker_unreadable', 'model_unconfirmed', 'power_unknown', 'power_unconfirmed', 'power_changed', 'restore_failed', 'inspection_failed', 'versions_skipped']).optional(),
   nativeDefault: z.literal(true).optional(),
   models: z.array(z.object({
     id: z.string().min(1).max(80).regex(/^[a-zA-Z0-9._-]+$/),
@@ -117,7 +117,11 @@ export function observeChatModels(raw: unknown): boolean {
     : parsed.data.error === 'picker_unavailable'
     ? 'ChatGPT\'s native model picker could not be read. If your account shows only Think and no model picker, model discovery is not supported for that interface yet.'
     : 'ChatGPT model choices could not be read. Open ChatGPT in the selected browser and check its model picker, then retry.';
-  if (models) {
+  if (models && parsed.data.error === 'versions_skipped') {
+    catalog = { ...catalog, state: 'ready', models, nativeDefault: false, observedAt: Date.now(),
+      error: 'Some ChatGPT model versions (for example under Older models) could not be read, so this list may be incomplete. A model missing here is not proven unavailable.' };
+    writeDurableSoon('chat-models', { observedAt: catalog.observedAt, models });
+  } else if (models) {
     catalog = { ...catalog, state: 'ready', models, nativeDefault: false, observedAt: Date.now(), error: undefined };
     writeDurableSoon('chat-models', { observedAt: catalog.observedAt, models });
   } else if (parsed.data.nativeDefault) {

@@ -125,7 +125,7 @@ it('fails Free Think closed when the native menu exposes no Think control', asyn
   });
   expect(await (page.window as any).CLF_DOM.selectNativeMode('think')).toBe(false);
 });
-function fixture(splitPickerOwners = false, brokenVersion: string | null = null, openFails = false) {
+function fixture(splitPickerOwners = false, brokenVersion: string | null = null, openFails = false, rows: { caption?: boolean; rowless?: string } = {}) {
   page = new JSDOM('<form><div id="prompt-textarea" contenteditable="true"></div><div data-testid="composer-trailing-actions"><button type="button" aria-haspopup="menu">Denkaufwand</button><button data-testid="send-button">Senden</button></div></form>', { url: 'https://chatgpt.com/', runScripts: 'outside-only' });
   const win = page.window, doc = win.document;
   Object.defineProperty(win.HTMLElement.prototype, 'getClientRects', { value() { return this.hidden ? [] : [{}]; } });
@@ -153,7 +153,10 @@ function fixture(splitPickerOwners = false, brokenVersion: string | null = null,
     panel.querySelector('[aria-expanded]')!.addEventListener('click', () => {
       panel.innerHTML = '';
       for (const version of versions) {
-        const row = doc.createElement('div'); row.setAttribute('role', 'menuitemradio'); row.textContent = version.displayTextForIntelligence;
+        if (version.id === rows.rowless) continue;
+        const row = doc.createElement('div'); row.setAttribute('role', 'menuitemradio');
+        if (rows.caption) row.innerHTML = `<span>${version.displayTextForIntelligence}</span><span>Older generation</span>`;
+        else row.textContent = version.displayTextForIntelligence;
         row.addEventListener('keydown', event => { if (event.key !== 'Enter') return; actions('version'); if (frozen || version.id === brokenVersion) return;
           state.selectedVersionEntry = version; state.bucketSelections = selections[versions.indexOf(version)]!;
           state.currentBucket = state.bucketSelections[0]!.bucket; state.currentSelection = state.bucketSelections[0]!; render(); }); panel.append(row);
@@ -208,7 +211,7 @@ it('keeps the families it could read when another picker version cannot be confi
   expect(await f.api.inspectModelSettings(() => true, failure)).toEqual([
     { id: 'gpt-5-6-thinking', label: 'GPT-5.6 Sol', efforts: ['medium', 'high'], aliases: ['gpt-5-6-thinking'] }
   ]);
-  expect(failure).not.toHaveBeenCalled();
+  expect(failure).toHaveBeenCalledWith('versions_skipped');
   expect(f.state.selectedVersionEntry.id).toBe('latest'); expect(f.state.currentBucket).toBe(2);
 });
 it('discovers account models when picker state and model data belong to adjacent React owners', async () => {
@@ -241,6 +244,37 @@ it('confirms the exact model and effort and refuses visible upgrade-only entries
   expect(f.state.currentSelection).toMatchObject({ modelSlug: 'future-model', thinkingEffort: 'ultra' });
   expect(await f.api.selectModelSettings('gpt-6-pro', 'pro')).toBe(false);
   expect(f.state.currentSelection).toMatchObject({ modelSlug: 'future-model', thinkingEffort: 'ultra' });
+});
+it('opens a version whose row shows a caption beside its name', async () => {
+  const f = fixture(false, null, false, { caption: true });
+  expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(true);
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'future-model', thinkingEffort: 'ultra' });
+});
+it('refuses a model in a version it cannot open as unreadable, not absent, and stays on the chat model', async () => {
+  const f = fixture(false, null, false, { rowless: 'future' });
+  expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('requested_choice_unreadable');
+  expect(f.api.modelSelectionFailureDiagnostic()).toBe('unreadable_versions=future');
+  expect(f.state.selectedVersionEntry.id).toBe('latest'); expect(f.state.currentBucket).toBe(2);
+});
+it('still selects a readable model when an unrelated version cannot be opened', async () => {
+  const f = fixture(false, null, false, { rowless: 'future' });
+  f.state.currentBucket = f.selections[0]![0]!.bucket; f.state.currentSelection = f.selections[0]![0]!;
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'extended' });
+});
+it('never leaves the opening version when its own row is missing, so it can always come back', async () => {
+  const f = fixture(false, null, false, { rowless: 'latest' });
+  expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('requested_choice_unreadable');
+  expect(f.actions.mock.calls.filter(([action]) => action === 'version')).toHaveLength(0);
+  expect(f.state.selectedVersionEntry.id).toBe('latest');
+  const failure = vi.fn();
+  expect(await f.api.inspectModelSettings(() => true, failure)).toEqual([
+    { id: 'gpt-5-6-thinking', label: 'GPT-5.6 Sol', efforts: ['medium', 'high'], aliases: ['gpt-5-6-thinking'] }
+  ]);
+  expect(failure).toHaveBeenCalledWith('versions_skipped');
+  expect(f.state.selectedVersionEntry.id).toBe('latest'); expect(f.state.currentBucket).toBe(2);
 });
 // Upstream #2142, adapted: success needs a proven close and a matching post-close read.
 it('does not report a selection while the picker refuses to close', async () => {

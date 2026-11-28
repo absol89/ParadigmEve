@@ -117,7 +117,18 @@ already proves the requested available choice, it now skips the redundant
 menu transition. The picker must still close, and the exact model/effort and
 native reasoning control (when owned) must match for 200 ms in a fresh
 post-close read. No unreadable selection is accepted or failed input replayed.
-This is source-only until installed in a later candidate.
+This first repair shipped in private C9. A separate **post-C9 source-only**
+repair covers a *different* failure: the new chat's provider-native default
+is GPT-6.2 while Eve requests GPT-5.6 Sol High. When the picker initially
+shows a list of model versions, reselecting the current GPT-6.2 version
+before visiting 5.6 can make the selected state unreadable. If the original
+provider snapshot proves that the current version has **no available
+matching choice**, skip that irrelevant version and navigate to 5.6
+directly. The change does not invent a model, force a URL `model=`,
+relax availability, skip the final stable post-close proof, or
+authorize an unconfirmed send. The diagnostic is reproduced in
+`test/model-picker-mixed.test.ts`; an installed live acceptance remains
+separate.
 
 If App Stop targets an exact turn still open locally after ChatGPT is idle and has no native Stop
 control, the Companion records that turn as user-stopped and closes it through the observation path.

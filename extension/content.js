@@ -11066,15 +11066,11 @@
     let modelProven = true;
     if ((boot.model || boot.reasoningEffort) && !(await CLF_DOM.selectModelSettings(boot.model, boot.reasoningEffort, stillOnTarget))) {
       modelProven = false;
-      if (boot.type === 'resume' && stillOnTarget()) {
-        console.warn('[ParadigmEve] Resume kept the opened model:', CLF_DOM.modelSelectionFailureReason?.());
-      } else {
       const reason = CLF_DOM.modelSelectionFailureReason?.();
-      const diagnostic = reason === 'selection_changed_after_close' || reason === 'worker_model_unconfirmed'
+      const diagnostic = reason === 'selection_changed_after_close' || reason === 'worker_model_unconfirmed' || reason === 'requested_choice_unreadable'
         ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
       const diagnosticType = reason === 'selection_changed_after_close' ? 'closed_picker' : 'provider';
       return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}${diagnostic ? ` [${diagnosticType}=${diagnostic}]` : ''}`));
-      }
     }
     // ChatGPT's Chat/Work/model transition can replace the entire home composer after the
     // picker has already confirmed the requested selection. Do not treat that transient unmount
@@ -11950,7 +11946,8 @@
       if (!(await CLF_DOM.selectModelSettings(input.model, input.reasoningEffort, inTime))) {
         if (outOfTime()) return fail("ChatGPT's model picker did not settle in time. The message was not sent.", 'model-picker-deadline');
         const reason = CLF_DOM.modelSelectionFailureReason?.();
-        return fail(providerLimitation() || `Requested model or reasoning could not be confirmed${reason ? ` (${reason})` : ''}`);
+        const unreadable = reason === 'requested_choice_unreadable' ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
+        return fail(providerLimitation() || `Requested model or reasoning could not be confirmed${reason ? ` (${reason})` : ''}${unreadable ? ` [${unreadable}]` : ''}`);
       }
       if (!(await CLF_DOM.selectNativeMode(input.nativeMode, inTime))) {
         if (outOfTime()) return fail("ChatGPT's Think mode did not settle in time. The message was not sent.", 'native-mode-deadline');

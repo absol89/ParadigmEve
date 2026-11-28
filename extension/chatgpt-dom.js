@@ -2525,6 +2525,17 @@ var CLF_DOM = (() => {
       const timer = setTimeout(() => finish(matches()), 350);
     });
   }
+  function pickerVersionNamed(row, expected) {
+    const text = node => String(node.textContent || '').replace(/\s+/g, ' ').trim();
+    const name = expected.replace(/\s+/g, ' ').trim();
+    for (let node = row, depth = 0; node && depth < 8; depth++) {
+      if (text(node) === name) return true;
+      node = [...node.childNodes].find(child => text(child) &&
+        (child.nodeType === Node.TEXT_NODE || child.nodeType === Node.ELEMENT_NODE &&
+          !child.matches('svg,[hidden],[aria-hidden="true"],[inert]')));
+    }
+    return false;
+  }
   function modelPickerAccess(stillCurrent) {
     const shown = node => node && !node.closest('[hidden],[aria-hidden="true"],[inert]') && node.getClientRects().length > 0;
     const picker = () => document.querySelector(PICKER);
@@ -2597,23 +2608,27 @@ var CLF_DOM = (() => {
           return closed && stillCurrent();
         } finally { motion?.remove(); motion = null; }
       },
-      async version(version) {
+      async version(version, home) {
         const before = await state(); if (!before) return null;
         const versionRows = () => [...(picker()?.querySelectorAll('[role="menuitemradio"]') || [])].filter(shown);
         if (before.version === version && !versionRows().length) return before;
         const label = before.versions.find(v => v.id === version)?.label;
         if (!label) return null;
+        const homeLabel = home && home !== version ? before.versions.find(v => v.id === home)?.label : undefined;
+        if (home && home !== version && !homeLabel) return null;
         // The picker may already show the version list (including a checked row).
         // Select that row to return to its effort view; never assume the slider is open.
-        if (!versionRows().length) {
+        const listWasOpen = versionRows().length > 0;
+        if (!listWasOpen) {
           const toggle = [...picker().querySelectorAll('[role="menuitem"][aria-expanded], [role="menuitem"][data-model-picker-view-toggle]')].filter(shown);
           if (toggle.length !== 1) return null;
           toggle[0].click();
         }
+        const enabledNamed = name => versionRows().filter(node => pickerVersionNamed(node, name) && node.getAttribute('aria-disabled') !== 'true');
         const option = await wait(() => {
-          const rows = versionRows().filter(node => node.textContent.trim() === label && node.getAttribute('aria-disabled') !== 'true');
-          return rows.length === 1 ? rows[0] : null;
-        });
+          const rows = enabledNamed(label);
+          return rows.length === 1 && (!homeLabel || enabledNamed(homeLabel).length === 1) ? rows[0] : null;
+        }, listWasOpen ? 600 : 3000);
         if (!key(option, 'Enter')) return null;
         return state(next => next.version === version && !versionRows().length);
       },
@@ -2717,18 +2732,20 @@ var CLF_DOM = (() => {
       // to discard every family already read, and an account never learned its models (2026-10-13,
       // c8: discovery ran, then reported model_unconfirmed with nothing).
       let unreadable = false;
+      collect(original);
       for (const version of original.versions) {
         if (!stillCurrent()) break;
-        if (passive?.version === version.id) continue;
+        if (version.id === original.version || passive?.version === version.id) continue;
         let state = null;
-        try { state = await ui.version(version.id); } catch { state = null; }
+        try { state = await ui.version(version.id, original.version); } catch { state = null; }
         if (!state) { unreadable = true; continue; }
         collect(state);
       }
-      if (unreadable && !result.size) failure('model_unconfirmed');
+      if (unreadable) failure(result.size ? 'versions_skipped' : 'model_unconfirmed');
     } catch { failure('model_unconfirmed'); result.clear(); }
     finally {
-      if (stillCurrent() && await ui.version(original.version)) {
+      const at = stillCurrent() ? await ui.state() : null;
+      if (stillCurrent() && (at?.version === original.version || await ui.version(original.version))) {
         const state = await ui.bucket(original.currentBucket);
         const previous = original.choices.find(c => c.bucket === original.currentBucket);
         const selected = state?.choices.find(c => c.bucket === state.currentBucket);
@@ -2846,6 +2863,7 @@ var CLF_DOM = (() => {
       return noteModelSelectionFailure('picker_open_failed');
     }
     let selected = false, closed = false, expectedChoice = null, expectedVersion = null, nativeOwned = nativeReasoningOwned();
+    const skipped = [];
     try {
       const matches = c => c.available && (!effort || c.effort === effort) && (!model || sameModelIdentity(c.familyId, model) || sameModelIdentity(c.id, model) || normalizeModelLabel(c.familyLabel) === normalizeModelLabel(model) || normalizeModelLabel(c.label) === normalizeModelLabel(model));
       const alreadySelected = original.choices.find(c => c.bucket === original.currentBucket);
@@ -2854,8 +2872,10 @@ var CLF_DOM = (() => {
         expectedChoice = alreadySelected;
         expectedVersion = original.version;
       } else {
-        for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)]) {
-          const state = await ui.version(version.id); if (!state) return noteModelSelectionFailure('picker_state_unavailable');
+        for (const version of [original.versions.find(v => v.id === original.version), ...original.versions.filter(v => v.id !== original.version)].filter(Boolean)) {
+          if (version.id === original.version && !original.choices.some(matches)) continue;
+          const state = version.id === original.version ? original : await ui.version(version.id, original.version);
+          if (!state) { skipped.push(version.id); continue; }
           const choices = state.choices.filter(matches);
           if (!choices.length) continue;
           const choice = choices.find(c => c.bucket === state.currentBucket) || choices[0];
@@ -2868,9 +2888,14 @@ var CLF_DOM = (() => {
           break;
         }
       }
+      if (!selected && skipped.length) {
+        modelSelectionFailureDetail = 'unreadable_versions=' + skipped.slice(0, 8).map(id => String(id).replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40)).join(',');
+        return noteModelSelectionFailure('requested_choice_unreadable');
+      }
       if (!selected) return noteModelSelectionFailure('requested_choice_unavailable');
     } finally {
-      if (!selected && stillCurrent() && await ui.version(original.version)) await ui.bucket(original.currentBucket);
+      const at = !selected && stillCurrent() ? await ui.state() : null;
+      if (!selected && stillCurrent() && (at?.version === original.version || await ui.version(original.version))) await ui.bucket(original.currentBucket);
       closed = await ui.close();
     }
     if (!closed) return noteModelSelectionFailure(stillCurrent() ? 'picker_close_failed' : 'target_changed');
