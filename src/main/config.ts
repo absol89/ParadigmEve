@@ -371,15 +371,18 @@ const configSchema = z.object({
         .optional()
         .default({ model: '' }),
       antigravity: z
-        .object({ executablePath: z.string().trim().max(4096).optional().default('').transform(antigravityCliPathWithDefault) })
+        .object({
+          executablePath: z.string().trim().max(4096).optional().default('').transform(antigravityCliPathWithDefault),
+          shell: z.enum(['off', 'contained']).optional().default('off').catch('off')
+        })
         .optional()
-        .default(() => ({ executablePath: defaultAntigravityCliPath() }))
+        .default(() => ({ executablePath: defaultAntigravityCliPath(), shell: 'off' as const }))
     })
     .optional()
     .default(() => ({
       ollama: { endpoint: '', model: '', chatDirectTools: true },
       openrouter: { model: '' },
-      antigravity: { executablePath: defaultAntigravityCliPath() }
+      antigravity: { executablePath: defaultAntigravityCliPath(), shell: 'off' as const }
     })),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
@@ -741,7 +744,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
   return {
     bridge: { companionFloor: '' },
     execution: { ...DEFAULT_AGENT_EXECUTION_SETTINGS },
-    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform) } },
+    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off' } },
     onboarding: { complete: false },
     roots: [],
     capabilities: firstLaunchCapabilities(platform, release),

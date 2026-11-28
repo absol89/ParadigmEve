@@ -640,7 +640,7 @@ describe('the session timeline', () => {
 describe('provider adoption in the composer', () => {
   it('keeps provider switching visible and Ollama Local, Think and Context on one row without horizontal scrolling', async () => {
     const providerButtons = [...document.querySelectorAll<HTMLButtonElement>('#composerProvider [data-provider]')];
-    expect(providerButtons.map(button => button.dataset.provider)).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot']);
+    expect(providerButtons.map(button => button.dataset.provider)).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot', 'gemini']);
     expect(document.querySelector('#composerProvider')?.parentElement?.classList.contains('composer-popover')).toBe(true);
     const controls = document.querySelector('.ollama-controls-row')!;
     expect([...controls.querySelectorAll('label')].map(label => label.textContent?.trim())).toEqual(['Local', 'Think', 'Context']);

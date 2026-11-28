@@ -385,7 +385,7 @@ describe('broker-owned local worker principal', () => {
     }
   });
 
-  it('refuses Gemini write assignments before creating a worker or spending API quota', async () => {
+  it('refuses a Read & write Gemini worker when Prime has no approved project, before any worker exists', async () => {
     const base = getConfig();
     await saveConfig({
       ...base,
@@ -393,7 +393,7 @@ describe('broker-owned local worker principal', () => {
       agentRuntime: { ...base.agentRuntime, antigravity: { executablePath: path.join(dir, 'agy.exe') } }
     });
     expect(() => spawn({ caller: { conversationId: 'prime-acp-write' }, workers: [{ task: 'Edit a file.' }] }))
-      .toThrow(/ANTIGRAVITY_WRITE_TOOLS_NOT_IMPLEMENTED/);
+      .toThrow(/ANTIGRAVITY_PROJECT_REQUIRED/);
     expect(snapshotSwarm()).toBeNull();
   });
 

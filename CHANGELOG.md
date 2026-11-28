@@ -30,9 +30,15 @@ operation.
   C7 was built and verified **privately**, but not installed or released.
 - **Later source only (not packaged):** One Worker file access choice
   freezes read-only or read-write grants per worker, bounded by
-  approved folders and existing tool permissions. Gemini ACP write
-  requests fail closed until a real filesystem/permission bridge
-  is implemented.
+  approved folders and existing tool permissions. All workers now
+  default to read-only.
+- **Later source only (not packaged, offline tests only):** Gemini
+  workers edit the project Prime is working in, with each native edit
+  approved by Eve inside that folder and the project checked afterwards;
+  shell commands are opt-in and need a proven OS sandbox (Linux
+  bubblewrap, macOS sandbox-exec; refused on Windows). Gemini is also a
+  chat provider in Eve's composer that delegates to Gemini workers.
+  macOS and Linux CLI identity checks added. No live Gemini run yet.
 - Prime can delegate one task to a manager chat (`workers[].kind = "manager"`). The manager starts
   and reviews its own workers one hop deep, and their reports go only to it. Its turn ends stay
   quiet, its slot stays reserved while it sleeps, and an explicit finish closes the task with one

@@ -55,7 +55,7 @@ const inputArgsBase = z.object({
    * Provider for this one turn. Absent means ChatGPT in the browser. A chat may switch provider
    * between turns; the session archive stays the single history both providers read.
    */
-  provider: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot']).optional(),
+  provider: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot', 'gemini']).optional(),
   /** Microsoft Copilot execution surface; omitted currently means the proven localhost gateway. */
   copilotTransport: z.enum(['browser', 'gateway']).optional(),
   /** Explicit Ollama native /api/chat thinking choice. Absent preserves Ollama's default. */
@@ -66,7 +66,7 @@ const inputArgsBase = z.object({
   localOnly: z.literal(true).optional(),
   /** The switch scope the user confirmed in the composer (see provider-history.ts). */
   providerConsent: z.object({
-    to: z.enum(['chatgpt', 'ollama-local', 'ollama-cloud', 'llamacpp-local', 'openrouter', 'copilot']),
+    to: z.enum(['chatgpt', 'ollama-local', 'ollama-cloud', 'llamacpp-local', 'openrouter', 'copilot', 'gemini-acp']),
     messages: z.number().int().nonnegative(),
     images: z.number().int().nonnegative(),
     files: z.number().int().nonnegative()
@@ -111,7 +111,7 @@ function validateOpeningContext(
     });
   }
   if (input.provider) {
-    const name = input.provider === 'openrouter' ? 'OpenRouter' : input.provider === 'llamacpp' ? 'llama.cpp' : input.provider === 'copilot' ? 'Microsoft Copilot' : 'Ollama';
+    const name = input.provider === 'openrouter' ? 'OpenRouter' : input.provider === 'llamacpp' ? 'llama.cpp' : input.provider === 'copilot' ? 'Microsoft Copilot' : input.provider === 'gemini' ? 'Gemini' : 'Ollama';
     const refuse = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
     if (!input.model?.trim()) refuse('model', `Choose an ${name} model before sending`);
     if (input.reasoningEffort !== null || input.nativeMode) refuse('reasoningEffort', `ChatGPT thinking levels do not apply to ${name}`);
@@ -619,7 +619,7 @@ const inBandHeartbeat = (row: InputEntry): boolean =>
 /** Rows answered in-process by a local provider. The browser and tool transports never claim them. */
 /** Rows ParadigmEve answers in-process (Ollama, OpenRouter): never offered to the browser. */
 export const isLocalProviderInput = (row: Pick<InputEntry, 'provider'>): boolean =>
-  row.provider === 'ollama' || row.provider === 'llamacpp' || row.provider === 'openrouter' || row.provider === 'copilot';
+  row.provider === 'ollama' || row.provider === 'llamacpp' || row.provider === 'openrouter' || row.provider === 'copilot' || row.provider === 'gemini';
 const preparable = (row: InputEntry): boolean => !nativeHeartbeatReview(row) &&
   !(row.purpose === 'heartbeat-finding' && getConfig().multiAgent.heartbeatMode === 'native-subagent') &&
   !inBandHeartbeat(row) && !isLocalProviderInput(row) && (row.state === 'queued' ||

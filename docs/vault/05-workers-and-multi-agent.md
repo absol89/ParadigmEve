@@ -133,6 +133,14 @@ No CLI is auto-installed, and the experiment does not enable consumer Google
 OAuth workers, native /swarm control, write-capable project lanes or a
 public release.
 
+**Later source (not installed):** the paragraphs above describe C6/C7. The
+branch now adds project-scoped native Gemini editing, an opt-in contained
+shell, macOS/Linux CLI checks and Gemini as an Eve chat orchestrator. The
+broker freezes each Gemini worker's project grant at spawn
+(`acpGrantForWorker`), and a Gemini chat delegates through the chat's own
+`delegate_worker` identity. The contract lives in
+[26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
+
 **Updated live boundary (28 November 2026):** On installed **C6**, a
 Google LLC-signed official CLI (v1.5.19), API key and paid Gemini API
 project successfully completed a real ACP prompt through `worker-102`,

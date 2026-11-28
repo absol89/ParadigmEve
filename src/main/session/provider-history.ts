@@ -33,7 +33,8 @@ export const PROVIDER_ROUTE_LABELS: Record<ProviderRoute, string> = {
   'ollama-cloud': 'Ollama Cloud',
   'llamacpp-local': 'llama.cpp on this computer',
   openrouter: 'OpenRouter',
-  copilot: 'Microsoft Copilot'
+  copilot: 'Microsoft Copilot',
+  'gemini-acp': 'Google Gemini (your Gemini API key)'
 };
 
 /** Ollama's cloud model ids end in `cloud` (`gemma4:cloud`, `gpt-oss:120b-cloud`). */
@@ -48,6 +49,7 @@ export function providerRoute(provider: ChatProvider | null | undefined, endpoin
   // OpenRouter is always a remote service, whichever model it routes to.
   if (provider.id === 'openrouter') return 'openrouter';
   if (provider.id === 'copilot') return 'copilot';
+  if (provider.id === 'gemini') return 'gemini-acp';
   if (!endpoint || endpoint.startsWith('https://') || isOllamaCloudModel(provider.model) || knownCloudModel(provider.model)) return 'ollama-cloud';
   return 'ollama-local';
 }

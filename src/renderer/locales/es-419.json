@@ -2154,5 +2154,21 @@
   "No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.": "No hay ninguna clave API de Gemini guardada. Los trabajadores de Eve no aceptan OAuth de cuentas personales.",
   "Antigravity API key stored": "Clave API de Antigravity guardada",
   "Antigravity API key removed": "Clave API de Antigravity eliminada",
-  "Secure OS credential storage is unavailable.": "El almacenamiento seguro de credenciales del sistema operativo no está disponible."
+  "Secure OS credential storage is unavailable.": "El almacenamiento seguro de credenciales del sistema operativo no está disponible.",
+  "Worker file access": "Acceso de los trabajadores a archivos",
+  "Applies to new ordinary workers only. Read & write still requires approved folders and live tool permissions; heartbeat stays read-only.": "Solo se aplica a los nuevos trabajadores comunes. Lectura y escritura sigue requiriendo carpetas aprobadas y permisos de herramientas activos; heartbeat sigue siendo de solo lectura.",
+  "Read & write": "Lectura y escritura",
+  "Full path to agy (Windows defaults to %LOCALAPPDATA%\\agy\\bin\\agy.exe). Workers use Gemini API-key mode. With Read & write, a Gemini worker edits the project Prime is working in; Eve approves each edit inside that folder and checks the project afterwards. This is not operating-system account isolation.": "Ruta completa de agy (en Windows, de forma predeterminada %LOCALAPPDATA%\\agy\\bin\\agy.exe). Los trabajadores usan el modo de clave de API de Gemini. Con Lectura y escritura, un trabajador de Gemini edita el proyecto en el que trabaja Prime; Eve aprueba cada edición dentro de esa carpeta y revisa el proyecto después. Esto no es aislamiento de cuentas del sistema operativo.",
+  "Full path to agy or agy.exe": "Ruta completa de agy o agy.exe",
+  "Gemini shell commands": "Comandos de shell de Gemini",
+  "Off refuses every command and reports it to Prime. Contained allows recognised project commands (tests, builds, git status/diff) only when Eve proves an OS sandbox on this computer: bubblewrap on Linux, sandbox-exec on macOS. Windows has no proven sandbox yet, so commands stay refused there.": "Desactivado rechaza todos los comandos y los informa a Prime. Contenidos permite comandos de proyecto reconocidos (pruebas, compilaciones, git status/diff) solo cuando Eve demuestra un entorno aislado del sistema en este equipo: bubblewrap en Linux, sandbox-exec en macOS. Windows aún no tiene un entorno aislado demostrado, así que allí los comandos siguen rechazados.",
+  "Contained project commands": "Comandos de proyecto contenidos",
+  "Gemini": "Gemini",
+  "Google Gemini": "Google Gemini",
+  "Gemini model": "Modelo de Gemini",
+  "Gemini · CLI default model": "Gemini · modelo predeterminado de la CLI",
+  "Answers with Google Antigravity using the Gemini API key saved under Settings → Agents & automation, billed to that key. Gemini can delegate work to Gemini workers.": "Responde con Google Antigravity usando la clave de API de Gemini guardada en Configuración → Agentes y automatización, y se factura a esa clave. Gemini puede delegar trabajo a trabajadores de Gemini.",
+  "Not ready: enter the full path to the official agy CLI (v1.5.1+). The Gemini API key is saved separately below.": "No está listo: ingresa la ruta completa de la CLI oficial agy (v1.5.1+). La clave de API de Gemini se guarda por separado abajo.",
+  "Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.": "Trabajadores de código de Gemini: editan solo dentro del proyecto en el que trabaja Prime; Eve aprueba cada edición y la revisa después. Las ediciones que la CLI hace sin preguntar se detectan dentro del proyecto, pero no se impiden. Usa la facturación de tu clave de API de Gemini.",
+  "Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.": "Trabajadores de Gemini de solo lectura: leen y buscan en el proyecto en el que trabaja Prime; sin ediciones ni comandos. Usa la facturación de tu clave de API de Gemini."
 }

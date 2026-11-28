@@ -22,7 +22,8 @@ import {
   type InputEntry
 } from './input.js';
 import { appendEvent, createSession, findSessionByConversation, getSession, listAllSessions, setSessionLocalOnly, upsertMessageEvent } from './store.js';
-import { assignSessionProject } from '../projects.js';
+import { assignSessionProject, getSessionProject } from '../projects.js';
+import { setWorkspaceFor } from '../workspace.js';
 import { userTitle } from './title.js';
 import { effectiveCapabilities, getConfig } from '../config.js';
 import { logInfo, logWarn } from '../logger.js';
@@ -35,6 +36,7 @@ import { copilotReadEvealGuide, createCopilotAgentModelRuntime } from '../copilo
 import { bindCopilotConversation, resolveCopilotConversation, stageCopilotSend, unstageCopilotSend, type CopilotSendStage } from '../copilot-conversations.js';
 import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
+import { runGeminiChatTurn } from '../gemini-orchestrator.js';
 import type { ToolContext } from '../mcp/kernel.js';
 import { archivedTurns, ollamaConversation, ProviderCapabilityError, providerRoute } from './provider-history.js';
 import {
@@ -212,7 +214,8 @@ async function run(entry: InputEntry): Promise<void> {
     id: entry.provider === 'openrouter' ? 'openrouter'
       : entry.provider === 'llamacpp' ? 'llamacpp'
         : entry.provider === 'copilot' ? 'copilot'
-          : 'ollama',
+          : entry.provider === 'gemini' ? 'gemini'
+            : 'ollama',
     model: entry.model,
     ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaThink !== undefined ? { think: entry.ollamaThink } : {}),
@@ -262,7 +265,8 @@ async function claimAndFail(entry: InputEntry, reason: string): Promise<void> {
 const providerName = (provider: ChatProvider): string => provider.id === 'openrouter' ? 'OpenRouter'
   : provider.id === 'llamacpp' ? 'llama.cpp'
     : provider.id === 'copilot' ? 'Microsoft Copilot'
-      : 'Ollama';
+      : provider.id === 'gemini' ? 'Gemini'
+        : 'Ollama';
 
 async function answer(sessionId: string, entry: InputEntry, provider: ChatProvider): Promise<void> {
   const turnId = (provider.id === 'copilot' ? COPILOT_TURN_PREFIX : OLLAMA_TURN_PREFIX) + entry.id;
@@ -413,6 +417,17 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       logInfo('session ' + sessionId + ': Microsoft Copilot ' + provider.model + ' answered input ' + entry.id + ' in ' + (Date.now() - startedAt) + ' ms');
       return;
     }
+    if (provider.id === 'gemini') {
+      reply = await answerWithGemini(sessionId, turnId, controller.signal, (chunk) => {
+        reply += chunk;
+        void write('streaming');
+      });
+      if (!reply.trim()) throw new Error('Gemini returned an empty reply.');
+      await write('final');
+      await appendEvent(sessionId, { time: Date.now(), source: 'app', kind: 'turn_end', turnId, outcome: 'completed' });
+      logInfo(`session ${sessionId}: Gemini orchestrator answered input ${entry.id} in ${Date.now() - startedAt} ms`);
+      return;
+    }
     const settings = getConfig().agentRuntime.ollama;
     // OpenRouter: the key Settings stores for Goal, its catalog for image and tool support.
     const routerKey = provider.id === 'openrouter' ? (await openRouterKey())?.trim() || null : null;
@@ -501,6 +516,48 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
   } finally {
     if (active.get(sessionId)?.controller === controller) active.delete(sessionId);
     changed();
+  }
+}
+
+/**
+ * One Gemini orchestrator turn. The chat's text history goes to Google through the user's own
+ * Gemini API key; attachments are refused rather than silently dropped. Tool work is delegated
+ * through this chat's own broker identity (see gemini-orchestrator.ts).
+ */
+async function answerWithGemini(sessionId: string, turnId: string, signal: AbortSignal, onText: (chunk: string) => void): Promise<string> {
+  const turns = await archivedTurns(sessionId);
+  const currentUser = [...turns].reverse().find((turn) => turn.role === 'user');
+  if (!currentUser) throw new ProviderCapabilityError('This Gemini chat has no user message to answer.');
+  if (currentUser.images.length || currentUser.files.length) {
+    throw new ProviderCapabilityError('The Gemini chat cannot receive Eve attachments yet. The files stay in this chat; remove them or use another provider for this turn.');
+  }
+  const conversationId = (await getSession(sessionId))?.conversationId ?? null;
+  if (!conversationId) throw new ProviderCapabilityError('This Gemini chat has no durable Eve conversation identity.');
+  if (!getConfig().agentRuntime.antigravity?.executablePath.trim()) {
+    throw new ProviderCapabilityError('Gemini needs the official Antigravity CLI. Set its full path under Settings → Agents & automation, then send again.');
+  }
+  // A durable session project is the chat's working folder: Gemini reads there, and Gemini
+  // workers it delegates to edit there. Validated by resolveProject; a moved project throws.
+  const project = await getSessionProject(sessionId);
+  if (project) setWorkspaceFor(`chat:${conversationId}`, project);
+  const principal = issueLocalAgentExecutionPrincipal({ backend: 'antigravity', runId: `chat:${sessionId}`, agentId: turnId });
+  try {
+    const delegateTools = await localChatCoreTools({
+      getContext: () => chatToolContext(sessionId), principal, sessionId, conversationId, route: 'gemini-acp', mode: 'delegate'
+    });
+    const system = SYSTEM_PROMPT_BASE +
+      'You are Gemini running inside ParadigmEve. You may read files in your working directory, but you do not edit files or run commands yourself. ' +
+      'When the request needs files changed, commands run or anything verified, call the delegate_worker tool of the paradigmeve MCP server with one clear task and wait for its result. ' +
+      'Report only what the worker actually did; never claim work you did not see completed.';
+    // Only turns with text: an attachment-only turn has nothing this text transport can carry.
+    const history = turns.filter(turn => turn.text.trim()).map(turn => ({ role: turn.role, text: turn.text }));
+    return await runGeminiChatTurn({ sessionId, conversationId, history, system, principal, delegateTools, signal, onText });
+  } catch (error) {
+    const message = (error as Error).message;
+    if (/^(ANTIGRAVITY|GEMINI)_[A-Z0-9_]+$/.test(message)) throw new ProviderCapabilityError(`Gemini stopped: ${message}. Nothing was retried.`);
+    throw error;
+  } finally {
+    revokeLocalAgentExecutionPrincipal(principal);
   }
 }
 

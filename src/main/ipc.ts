@@ -259,7 +259,7 @@ const settingsPatch = z.object({
       chatDirectTools: z.boolean().optional()
     }).strict(),
     openrouter: z.object({ model: z.string().max(160) }).strict().optional(),
-    antigravity: z.object({ executablePath: z.string().max(4096) }).strict().optional()
+    antigravity: z.object({ executablePath: z.string().max(4096), shell: z.enum(['off', 'contained']).optional() }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -483,6 +483,11 @@ function mergeSettings(
           current.agentRuntime.antigravity?.executablePath ?? '',
           base.agentRuntime?.antigravity?.executablePath ?? current.agentRuntime.antigravity?.executablePath ?? '',
           wanted.agentRuntime.antigravity?.executablePath ?? current.agentRuntime.antigravity?.executablePath ?? ''
+        ),
+        shell: pick(
+          current.agentRuntime.antigravity?.shell ?? 'off',
+          base.agentRuntime?.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off',
+          wanted.agentRuntime.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off'
         )
       }
     } : current.agentRuntime,
@@ -1686,7 +1691,7 @@ export function registerIpc(
   handle('sessions:providerPreview', async (payload) => {
     const { id, provider, traceId } = sessionIdArg.extend({
       provider: z.object({
-        id: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot']),
+        id: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot', 'gemini']),
         model: z.string().trim().min(1).max(160),
         transport: z.enum(['browser', 'gateway']).optional()
       }).strict().nullable(),

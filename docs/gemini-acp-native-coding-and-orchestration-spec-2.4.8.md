@@ -1,6 +1,7 @@
 # ParadigmEve 2.4.8 — Native Gemini ACP coding workers and orchestrator
 
-Status: **PROPOSED IMPLEMENTATION SPECIFICATION — NOT IMPLEMENTED OR ACCEPTED**
+Status: **GATES 2–5 IMPLEMENTED IN SOURCE WITH OFFLINE TESTS — NOT LIVE-ACCEPTED**
+Implementation status (28 November 2026): see [§16](#16-implementation-status-and-test-map). Gate 6 (paid dogfood) and live protocol probes remain open.
 Specification date: **28 November 2026**
 Decision owner: **user**. This document is a contract for later architecture review, implementation and code review. It does not authorize a paid live request, permission change, new installer, commit, tag, push or public release.
 Local baseline: `experiment/2.4.8-antigravity-acp`, committed HEAD `beef9fc74e9ff901810f62eb815ca3bd13151afd`, with **uncommitted source-only Worker file access edits** present at drafting time. Installed C6 demonstrated only a text-prompt Gemini ACP completion. The separately built C7 installer predates these source edits and was not installed.
@@ -308,3 +309,33 @@ NEXT AUTHORIZATION: implementation / offline tests / paid smoke / build / instal
 ~~~
 
 **Review principle:** T3 demonstrates that native ACP coding agents are feasible. Eve's differentiator is *not* wrapping Antigravity's shell in another shell; it is producing a narrowly authorized, independently testable execution boundary and keeping every delegation/effect attached to its rightful owner. Do not trade away that proof to make a coding demo look successful.
+
+## 16. Implementation status and test map
+
+Source on `experiment/2.4.8-antigravity-acp`, offline only. Each line names where the claim is
+tested; anything not listed is NOT PROVEN.
+
+| Gate / test | State | Evidence |
+| --- | --- | --- |
+| T-01 config migration | PASS | `test/agents.test.ts`, `test/local-agent-broker.test.ts` (from the worker access commit) |
+| T-02 frozen access | PASS | `antigravity-coding-worker.test.ts` "keeps an older worker read-only…" |
+| T-03 heartbeat stays read-only | PASS (existing) | `workerAccessForCaller`; heartbeat never spawns Antigravity |
+| T-04 native event shapes | NOT PROVEN | Modes observed without cost (vault 26); edit/command permission shapes need a live probe |
+| T-05 cwd is the canonical project | PASS | executor test asserts `launch.cwd`, profile outside |
+| T-06 protocol fail-closed | PASS | `antigravity-acp.test.ts`: wrong session, duplicate id, mode missing, unsafe launch |
+| T-07 path canonicalisation | PASS (Windows run) | permission tests: link, prefix sibling, `..`, relative, UNC, `\\?\`, ADS, reserved name, case alias |
+| T-08 read-only refuses effects | PASS | permission + executor tests |
+| T-09 in-project edit + report | PASS | executor test, independent file check |
+| T-10/T-11 outside sentinel | PASS for requests the CLI asks about; unasked outside writes NOT PREVENTED without the shell sandbox | executor + permission tests |
+| T-12, T-14, T-15 shell escapes | PASS at policy level; OS boundary proven per machine by the containment probe; Windows refuses | containment + shell gate tests |
+| T-13 unknown/spoofed requests | PASS | permission tests |
+| T-16 revocation before start | PASS | executor "approved root was removed" |
+| T-17 refusal reported, no replay | PASS | report lists refused actions; one-shot executor |
+| T-18 receipt before approval | PASS | executor "receipt cannot be admitted" |
+| T-19 unapproved change | PASS | executor "changes a project file without asking" |
+| T-20 provider error in end_turn | PASS | `antigravity-acp.test.ts` |
+| T-21 Gemini chat orchestrator | PASS offline | `gemini-orchestrator.test.ts` with the real MCP shim and pipe |
+| T-22 lineage | PASS (session binding); broker lineage unchanged | ACP session mismatch test; delegation uses the chat's own principal |
+| T-23 data transfer | Gemini → Gemini only | bridge refuses other worker runtimes |
+| T-24 lifecycle | PASS (existing restart failure, unknown receipts) | `local-agent-broker.test.ts` |
+| T-25/T-26 build and installed UI | NOT PROVEN | no candidate built |

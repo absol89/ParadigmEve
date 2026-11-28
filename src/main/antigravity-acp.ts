@@ -36,10 +36,31 @@ export function supportedAntigravityCliVersion(value: unknown): boolean {
   return true;
 }
 
+/** Outcome object Eve writes back for one `session/request_permission`. */
+export type AcpPermissionOutcome = { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' };
+
+/** One native tool call as the provider reported it; provider-native, never an Eve tool. */
+export interface AcpObservedToolCall {
+  toolCallId: string;
+  kind: string;
+  status: string;
+}
+
 export interface AntigravityAcpRunInput {
   launch: AntigravityAcpLaunchDescription;
   task: string;
   signal?: AbortSignal;
+  /**
+   * Decides each permission request for this exact session. Absent means the text-only pilot:
+   * every request is declined and the run fails as needing a human.
+   */
+  decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
+  /** ACP session mode to require; `default` asks before every edit and command. */
+  requireMode?: 'default';
+  /** ACP stdio MCP server declarations passed to `session/new` (orchestrator bridge only). */
+  mcpServers?: readonly unknown[];
+  onText?: (chunk: string) => void;
+  onToolCall?: (call: AcpObservedToolCall) => void;
 
   spawnProcess?: typeof spawn;
   initTimeoutMs?: number;
@@ -49,7 +70,27 @@ export interface AntigravityAcpRunResult {
   final: string;
   sessionId: string;
   rejectedPermissions: number;
+  approvedPermissions: number;
+  toolCalls: AcpObservedToolCall[];
 }
+
+const MAX_TOOL_CALLS = 512;
+
+/**
+ * Google API failures the CLI can surface as ordinary assistant text inside an `end_turn`
+ * (seen live in C6). This only ever turns a reported completion into a failure; it is never
+ * used as evidence of success.
+ */
+export function providerErrorInText(text: string): string | null {
+  if (/\bAPI_KEY_INVALID\b|API key not valid/i.test(text)) return 'ANTIGRAVITY_PROVIDER_API_KEY_INVALID';
+  if (/\bRESOURCE_EXHAUSTED\b|\b429\b[^\n]{0,80}(quota|rate)/i.test(text)) return 'ANTIGRAVITY_PROVIDER_QUOTA_EXHAUSTED';
+  if (/\bPERMISSION_DENIED\b[^\n]{0,120}(api|billing|project)/i.test(text)) return 'ANTIGRAVITY_PROVIDER_PERMISSION_DENIED';
+  if (/"code"\s*:\s*(4\d\d|5\d\d)[\s\S]{0,200}"status"\s*:\s*"[A-Z_]+"/.test(text)) return 'ANTIGRAVITY_PROVIDER_HTTP_ERROR';
+  return null;
+}
+
+/** The fixed provider argument tail; a containment wrapper may only prepend to it. */
+export const ANTIGRAVITY_ACP_ARGS = ['acp', '--sandbox', '--disable-telemetry'] as const;
 
 interface Pending {
   resolve(value: unknown): void;
@@ -61,8 +102,10 @@ interface Pending {
 export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<AntigravityAcpRunResult> {
   input.signal?.throwIfAborted();
   if (!input.task.trim()) throw rpcError('ANTIGRAVITY_EMPTY_TASK');
+  const tail = input.launch.args.slice(-ANTIGRAVITY_ACP_ARGS.length);
   if (input.launch.shell !== false ||
-      input.launch.args.join('\u0000') !== ['acp', '--sandbox', '--disable-telemetry'].join('\u0000') ||
+      tail.join('\u0000') !== ANTIGRAVITY_ACP_ARGS.join('\u0000') ||
+      (input.launch.args.length !== ANTIGRAVITY_ACP_ARGS.length && !input.launch.containment) ||
       !input.launch.env.GEMINI_API_KEY?.trim()) {
     throw rpcError('ANTIGRAVITY_UNSAFE_LAUNCH');
   }
@@ -91,7 +134,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let messageText = '';
   let messageBytes = 0;
   let rejectedPermissions = 0;
+  let approvedPermissions = 0;
   let peerViolation = false;
+  const seenPermissionIds = new Set<string | number>();
+  const toolCalls = new Map<string, AcpObservedToolCall>();
+  let pendingDecisions = 0;
   let closed = false;
   let fatal: Error | null = null;
   let diagnosticBytes = 0;
@@ -137,9 +184,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     const id = rpcId(message.id);
     if (id !== null && typeof message.method === 'string') {
       if (message.method === 'session/request_permission') {
-        rejectedPermissions++;
-        try { send({ id, result: { outcome: { outcome: 'cancelled' } } }); }
-        catch { fail(rpcError('ANTIGRAVITY_PERMISSION_DENIAL_FAILED')); }
+        handlePermission(id, record(message.params));
       } else {
         peerViolation = true;
         try { send({ id, error: { code: -32601, message: 'Method not available in this Eve worker' } }); }
@@ -170,6 +215,10 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     const params = record(message.params);
     if (!sessionId || params?.sessionId !== sessionId) return;
     const update = record(params.update);
+    if (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update') {
+      noteToolCall(update);
+      return;
+    }
     if (update?.sessionUpdate !== 'agent_message_chunk') return;
     const content = record(update.content);
     if (content?.type !== 'text' || typeof content.text !== 'string') return;
@@ -179,6 +228,66 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       return;
     }
     messageText += content.text;
+    try { input.onText?.(content.text); } catch { /* A display sink cannot change the protocol outcome. */ }
+  }
+
+  function noteToolCall(update: RpcObject): void {
+    const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : null;
+    if (!toolCallId || toolCallId.length > 512) {
+      fail(rpcError('ANTIGRAVITY_TOOL_CALL_INVALID'));
+      return;
+    }
+    const known = toolCalls.get(toolCallId);
+    if (!known && toolCalls.size >= MAX_TOOL_CALLS) {
+      fail(rpcError('ANTIGRAVITY_TOO_MANY_TOOL_CALLS'));
+      return;
+    }
+    const next: AcpObservedToolCall = {
+      toolCallId,
+      kind: typeof update.kind === 'string' ? update.kind.slice(0, 32) : known?.kind ?? 'other',
+      status: typeof update.status === 'string' ? update.status.slice(0, 32) : known?.status ?? 'pending'
+    };
+    toolCalls.set(toolCallId, next);
+    try { input.onToolCall?.({ ...next }); } catch { /* Observation sink only. */ }
+  }
+
+  /**
+   * P-01: a permission request is answered only for this live child and this exact session,
+   * once per request id. Anything else is declined and poisons the run.
+   */
+  function handlePermission(id: string | number, params: RpcObject | null): void {
+    const decline = () => {
+      rejectedPermissions++;
+      try { send({ id, result: { outcome: { outcome: 'cancelled' } } }); }
+      catch { fail(rpcError('ANTIGRAVITY_PERMISSION_DENIAL_FAILED')); }
+    };
+    if (seenPermissionIds.has(id)) {
+      peerViolation = true;
+      decline();
+      return;
+    }
+    seenPermissionIds.add(id);
+    if (!sessionId || params?.sessionId !== sessionId || !input.decidePermission) {
+      if (sessionId && params?.sessionId !== sessionId) peerViolation = true;
+      decline();
+      return;
+    }
+    const decide = input.decidePermission;
+    pendingDecisions++;
+    void (async () => {
+      let outcome: AcpPermissionOutcome = { outcome: 'cancelled' };
+      try {
+        outcome = await decide({ requestId: id, toolCall: params.toolCall, options: params.options });
+      } catch {
+        outcome = { outcome: 'cancelled' };
+      }
+      pendingDecisions--;
+      // The child may have exited or the run been aborted while Eve was deciding.
+      if (fatal || closed) return;
+      if (outcome.outcome === 'selected') approvedPermissions++; else rejectedPermissions++;
+      try { send({ id, result: { outcome } }); }
+      catch { fail(rpcError('ANTIGRAVITY_PERMISSION_REPLY_FAILED')); }
+    })();
   }
 
   function receive(chunk: Buffer | string): void {
@@ -252,23 +361,35 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     await request('authenticate', { methodId: 'gemini-api-key' }, input.initTimeoutMs ?? INIT_TIMEOUT_MS);
 
     const created = record(await request('session/new', {
-      cwd: input.launch.cwd, mcpServers: []
+      cwd: input.launch.cwd, mcpServers: [...(input.mcpServers ?? [])]
     }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
     const selectedSession = created?.sessionId;
     if (typeof selectedSession !== 'string' || selectedSession.length < 1 || selectedSession.length > 512) {
       throw rpcError('ANTIGRAVITY_SESSION_ID_INVALID');
     }
     sessionId = selectedSession;
+    if (input.requireMode) {
+      // `accept-edits` would approve native edits without asking Eve; only the asking mode is valid.
+      const modes = record(created?.modes);
+      const available = Array.isArray(modes?.availableModes) ? modes.availableModes : [];
+      if (!available.some(mode => record(mode)?.id === input.requireMode)) throw rpcError('ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE');
+      if (modes?.currentModeId !== input.requireMode) {
+        await request('session/set_mode', { sessionId, modeId: input.requireMode }, input.initTimeoutMs ?? INIT_TIMEOUT_MS);
+      }
+    }
 
     const completed = record(await request('session/prompt', {
       sessionId, prompt: [{ type: 'text', text: input.task }]
     }, input.turnTimeoutMs ?? TURN_TIMEOUT_MS));
     if (completed?.stopReason !== 'end_turn') throw rpcError('ANTIGRAVITY_PROMPT_NOT_COMPLETED');
+    if (pendingDecisions) throw rpcError('ANTIGRAVITY_PERMISSION_STILL_PENDING');
     if (peerViolation) throw rpcError('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
-    if (rejectedPermissions) throw rpcError('ANTIGRAVITY_PERMISSION_REQUIRES_HUMAN');
+    if (rejectedPermissions && !input.decidePermission) throw rpcError('ANTIGRAVITY_PERMISSION_REQUIRES_HUMAN');
     const final = messageText.trim();
     if (!final) throw rpcError('ANTIGRAVITY_EMPTY_ANSWER');
-    return { final, sessionId, rejectedPermissions };
+    const providerError = providerErrorInText(final);
+    if (providerError) throw rpcError(providerError);
+    return { final, sessionId, rejectedPermissions, approvedPermissions, toolCalls: [...toolCalls.values()] };
   } finally {
     input.signal?.removeEventListener('abort', onAbort);
     fail(rpcError('ANTIGRAVITY_PROCESS_CLOSED'));

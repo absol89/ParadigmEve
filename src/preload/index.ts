@@ -206,7 +206,7 @@ const api = {
   copilotHealth: () => call<import('../main/copilot-client.js').CopilotHealth>('copilot:health'),
   peekCopilotGateway: () => call<import('../main/copilot-client.js').CopilotHealth | null>('copilot:peek'),
   renewCopilotAuth: () => call<import('../main/copilot-client.js').CopilotRenewal>('copilot:renew'),
-  providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot'; model: string } | null, traceId?: string) =>
+  providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot' | 'gemini'; model: string } | null, traceId?: string) =>
     call<ProviderSwitchPreview>('sessions:providerPreview', { id, provider, ...(traceId ? { traceId } : {}) }),
   providerSwitchMark: (id: string, step: string, ms: number) => call<boolean>('diagnostics:providerSwitchMark', { id, step, ms }),
   setSessionLocalOnly: (id: string, localOnly: boolean) => call<SessionSummary | null>('sessions:setLocalOnly', { id, localOnly }),

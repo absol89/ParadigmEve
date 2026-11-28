@@ -51,7 +51,7 @@ describe('Antigravity ACP launch isolation policy', () => {
       GOOGLE_GEMINI_BASE_URL: 'https://wrong-endpoint.invalid',
       AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: 'C:\Private\adc.json'
     };
-    const launch = describeAntigravityAcpLaunch(input({ baseEnvironment: inherited }));
+    const launch = describeAntigravityAcpLaunch(input({ baseEnvironment: inherited, platform: 'win32' }));
     expect(launch.env).toEqual({
       PATH: 'test', HOME: profileRoot, USERPROFILE: profileRoot,
       APPDATA: path.join(profileRoot, 'AppData', 'Roaming'),
@@ -65,6 +65,9 @@ describe('Antigravity ACP launch isolation policy', () => {
   });
 
   it('writes the documented Gemini provider mode as well as ACP key authentication', () => {
+    // Coding sessions use the asking mode so Eve decides every edit and command; never accept-edits.
+    expect(antigravityGeminiSettings('project-worker').agentMode).toBe('default');
+    expect(antigravityGeminiSettings('orchestrator').agentMode).toBe('default');
     expect(antigravityGeminiSettings()).toEqual({
       modelProvider: 'gemini',
       auth: { type: 'gemini-api-key' },
@@ -99,5 +102,24 @@ describe('Antigravity ACP launch isolation policy', () => {
     expect(() => describeAntigravityAcpLaunch(input({
       auth: { method: 'undocumented-oauth' } as unknown as AntigravityAcpLaunchInput['auth']
     }))).toThrow('ANTIGRAVITY_API_KEY_AUTH_ONLY');
+  });
+
+  it('keeps the profile, key and staged CLI outside a project working directory', () => {
+    const project = path.resolve('Approved', 'repo');
+    const profile = path.resolve('Private', 'run', 'profile');
+    expect(describeAntigravityAcpLaunch(input({ purpose: 'project-worker', cwd: project, profileRoot: profile })).cwd).toBe(project);
+    expect(() => describeAntigravityAcpLaunch(input({ purpose: 'project-worker', cwd: project, profileRoot: path.join(project, '.profile') })))
+      .toThrow('ANTIGRAVITY_PROFILE_INSIDE_PROJECT');
+    expect(() => describeAntigravityAcpLaunch(input({ purpose: 'project-worker', cwd: path.dirname(profile), profileRoot: profile })))
+      .toThrow('ANTIGRAVITY_PROFILE_INSIDE_PROJECT');
+    expect(() => describeAntigravityAcpLaunch(input({
+      purpose: 'project-worker', cwd: project, profileRoot: profile, executable: path.join(project, 'agy.exe')
+    }))).toThrow('ANTIGRAVITY_PROFILE_INSIDE_PROJECT');
+  });
+
+  it('points POSIX config and temp folders at the disposable profile too', () => {
+    const launch = describeAntigravityAcpLaunch(input({ platform: 'linux', baseEnvironment: { PATH: '/usr/bin', XDG_CONFIG_HOME: '/home/me/.config' } }));
+    expect(launch.env.XDG_CONFIG_HOME).toBe(path.join(profileRoot, '.config'));
+    expect(launch.env.TMPDIR).toBe(path.join(profileRoot, 'Temp'));
   });
 });

@@ -112,6 +112,7 @@ function routeOfProvider(provider: ChatProvider | null | undefined): Route | nul
   if (!provider) return 'chatgpt';
   if (provider.id === 'openrouter') return 'openrouter';
   if (provider.id === 'copilot') return 'copilot';
+  if (provider.id === 'gemini') return 'gemini-acp';
   if (provider.id === 'llamacpp') return 'llamacpp-local';
   return models.find((choice) => choice.id === provider.model)?.route ?? null;
 }
@@ -122,7 +123,8 @@ const routeLabel = (route: Route | null): string =>
       : route === 'ollama-cloud' ? t("Ollama Cloud")
         : route === 'openrouter' ? t("OpenRouter")
           : route === 'copilot' ? 'Microsoft Copilot'
-            : '';
+            : route === 'gemini-acp' ? 'Gemini'
+              : '';
 
 /** Friendly UI labels; keep gateway model identifiers unchanged on the wire and in the archive. */
 function copilotModelLabel(id: string): string {
@@ -596,6 +598,20 @@ function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
   return nodes;
 }
 
+/** Gemini has one choice for now: the CLI's default model (explicit model selection is a later gate). */
+function paintGemini(provider: ChatProvider | null): HTMLElement[] {
+  $('ollamaModelStatus').textContent = '';
+  $<HTMLInputElement>('ollamaModelSearch').hidden = true;
+  const node = el('button', 'btn model-choice') as HTMLButtonElement;
+  node.type = 'button';
+  node.dataset.keepMenu = 'true';
+  node.setAttribute('aria-pressed', provider?.id === 'gemini' ? 'true' : 'false');
+  node.append(el('span', '', () => t('Gemini · CLI default model')));
+  node.onclick = (event) => { event.preventDefault(); event.stopPropagation(); choose({ id: 'gemini', model: 'default' }); };
+  const note = el('p', 'muted', () => t('Answers with Google Antigravity using the Gemini API key saved under Settings → Agents & automation, billed to that key. Gemini can delegate work to Gemini workers.'));
+  return [node, note];
+}
+
 function paint(): void {
   const provider = current();
   const selectedId = provider?.id ?? 'chatgpt';
@@ -607,6 +623,7 @@ function paint(): void {
   const router = provider?.id === 'openrouter';
   const llamaCpp = provider?.id === 'llamacpp';
   const copilot = provider?.id === 'copilot';
+  const gemini = provider?.id === 'gemini';
   $('copilotGatewayControls').hidden = !copilot;
   const notice = copilot ? copilotNotice : null;
   $('copilotReconnect').hidden = !notice;
@@ -661,9 +678,9 @@ function paint(): void {
     contextInput.value = value ? String(value) : '';
   }
   const title = $('ollamaModelPanel').querySelector('.power-caption strong');
-  if (title) ui(title as HTMLElement, 'textContent', () => copilot ? 'Microsoft Copilot model' : router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
-  ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router || copilot);
-  $('ollamaModelChoices').replaceChildren(...(copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
+  if (title) ui(title as HTMLElement, 'textContent', () => gemini ? t('Gemini model') : copilot ? 'Microsoft Copilot model' : router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
+  ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router || copilot || gemini);
+  $('ollamaModelChoices').replaceChildren(...(gemini ? paintGemini(provider) : copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
   repaintComposerLabel();
 }
 
@@ -749,6 +766,7 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
     const provider = current();
     if (!provider) return null;
     if (provider.id === 'copilot') return `Copilot - ${copilotModelLabel(provider.model)}`;
+    if (provider.id === 'gemini') return t('Gemini · CLI default model');
     const route = routeLabel(routeOfProvider(provider));
     return route ? `${provider.model} · ${route}` : provider.model;
   });
@@ -771,6 +789,12 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
         const model = current()?.id === 'openrouter' ? current()!.model : lastRouterModel ?? '';
         choose({ id: 'openrouter', model });
         if (routerState !== 'ready') void loadRouterModels();
+      } else if (button.dataset.provider === 'gemini') {
+        if (localOnlyNow()) {
+          toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", ['Google Gemini']));
+          return;
+        }
+        choose({ id: 'gemini', model: 'default' });
       } else if (button.dataset.provider === 'copilot') {
         if (localOnlyNow()) {
           toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", ['Microsoft Copilot']));

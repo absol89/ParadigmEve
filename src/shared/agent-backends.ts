@@ -54,6 +54,11 @@ export interface AgentRuntimeSettings {
   };
   antigravity?: {
     executablePath: string;
+    /**
+     * Native shell for Gemini coding workers. `off` refuses every command; `contained`
+     * allows recognised project commands only while an OS containment proof is active.
+     */
+    shell?: 'off' | 'contained';
   };
 }
 
@@ -66,7 +71,7 @@ export const OLLAMA_CLOUD_ENDPOINT = 'https://ollama.com/v1';
 export const DEFAULT_AGENT_RUNTIME_SETTINGS: AgentRuntimeSettings = {
   ollama: { endpoint: '', model: '', chatDirectTools: true },
   openrouter: { model: '' },
-  antigravity: { executablePath: '' }
+  antigravity: { executablePath: '', shell: 'off' }
 };
 
 export function defaultAgentExecutionSettings(flavor: BuildFlavor = BUILD_FLAVOR): AgentExecutionSettings {

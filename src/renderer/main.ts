@@ -119,16 +119,17 @@ function updateWorkerExperimentStatus(): void {
   $('experimentalWorkerModelRow').hidden = !otherProvider;
   $('antigravityCliRow').hidden = mode !== 'antigravity';
   $('antigravityKeyRow').hidden = mode !== 'antigravity';
+  $('antigravityShellRow').hidden = mode !== 'antigravity' || workerAccess !== 'read-write';
   if (mode === 'chatgpt') {
     status.textContent = t('ChatGPT workers: reusable helper chats with individual Eve progress and review evidence. The exact worker chat must obtain its own ChatGPT approvals.');
   } else if (mode === 'native') {
     status.textContent = t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
   } else if (mode === 'antigravity') {
-    status.textContent = workerAccess === 'read-write'
-      ? t('Gemini ACP write tools are not available yet. Select Read-only to start Gemini workers.')
-      : $<HTMLInputElement>('antigravityCliPath').value.trim()
-      ? t('Antigravity ACP pilot: one signed CLI worker, API key only, no OAuth, model switching or automatic retries. Windows Credential Manager is not isolated.')
-      : t('Not ready: enter an absolute path to Google-signed agy.exe (v1.5.1+). The Gemini API key is saved separately below.');
+    status.textContent = !$<HTMLInputElement>('antigravityCliPath').value.trim()
+      ? t('Not ready: enter the full path to the official agy CLI (v1.5.1+). The Gemini API key is saved separately below.')
+      : workerAccess === 'read-write'
+      ? t('Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.')
+      : t('Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.');
   } else if (!model) {
     status.textContent = t('Not ready: choose an exact worker model. No new worker starts on this provider yet.');
   } else {
@@ -903,7 +904,10 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
         chatDirectTools: $<HTMLInputElement>('ollamaChatDirectTools').checked
       },
       openrouter: { model: $<HTMLInputElement>('openrouterWorkerModel').value.trim() },
-      antigravity: { executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim() }
+      antigravity: {
+        executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim(),
+        shell: $<HTMLSelectElement>('antigravityShell').value === 'contained' ? 'contained' : 'off'
+      }
     },
     capabilities,
     readOnly,
@@ -1561,6 +1565,11 @@ function apply(next: AppState): void {
     $<HTMLInputElement>('antigravityCliPath'),
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? '',
     (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? ''
+  );
+  applyValue(
+    $<HTMLSelectElement>('antigravityShell'),
+    (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.shell ?? 'off',
+    (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.shell ?? 'off'
   );
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
@@ -2762,6 +2771,7 @@ for (const id of [
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
   'antigravityCliPath',
+  'antigravityShell',
   'ollamaWorkerEndpoint',
   'ollamaWorkerModel',
   'openrouterWorkerModel',

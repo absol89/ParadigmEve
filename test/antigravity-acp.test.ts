@@ -89,7 +89,9 @@ describe('one-shot Antigravity ACP v1 client', () => {
   it('authenticates only with the API-key method and returns a verified prompt result', async () => {
     const fake = happyServer();
     const result = await runAntigravityAcp({ launch, task: 'Investigate a feature', spawnProcess: fake.spawnProcess });
-    expect(result).toEqual({ final: 'Observed a result.', sessionId: 'session-1', rejectedPermissions: 0 });
+    expect(result).toEqual({
+      final: 'Observed a result.', sessionId: 'session-1', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: []
+    });
     expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/prompt']);
     expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'gemini-api-key' });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientInfo).toEqual({
@@ -263,5 +265,156 @@ describe('one-shot Antigravity ACP v1 client', () => {
       launch, task: 'Do not leak diagnostics', spawnProcess: fake.spawnProcess
     })).rejects.toThrow('ANTIGRAVITY_STDERR_LIMIT_EXCEEDED');
     expect(fake.fromClient.map(message => message.method)).toEqual(['initialize']);
+  });
+});
+
+function codingServer(modes: unknown = {
+  currentModeId: 'plan',
+  availableModes: [{ id: 'default' }, { id: 'accept-edits' }, { id: 'plan' }]
+}): FakeAcp {
+  const fake = happyServer();
+  const original = fake.onRequest;
+  fake.onRequest = (message) => {
+    if (message.method === 'session/new') {
+      fake.reply(message.id, { sessionId: 'session-1', modes });
+      return;
+    }
+    if (message.method === 'session/set_mode') {
+      fake.reply(message.id, {});
+      return;
+    }
+    original(message);
+  };
+  return fake;
+}
+
+describe('Antigravity ACP native coding bridge', () => {
+  const toolCallUpdate = (fake: FakeAcp, update: Record<string, unknown>, sessionId = 'session-1') =>
+    fake.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update } }) + '\n');
+
+  it('forces the asking mode and refuses a provider without one', async () => {
+    const fake = codingServer();
+    await runAntigravityAcp({
+      launch, task: 'Edit', spawnProcess: fake.spawnProcess, requireMode: 'default',
+      decidePermission: async () => ({ outcome: 'cancelled' })
+    });
+    expect(fake.fromClient.find(m => m.method === 'session/set_mode')?.params).toEqual({ sessionId: 'session-1', modeId: 'default' });
+
+    const noAsk = codingServer({ currentModeId: 'accept-edits', availableModes: [{ id: 'accept-edits' }] });
+    await expect(runAntigravityAcp({
+      launch, task: 'Edit', spawnProcess: noAsk.spawnProcess, requireMode: 'default',
+      decidePermission: async () => ({ outcome: 'cancelled' })
+    })).rejects.toThrow('ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE');
+    expect(noAsk.fromClient.map(m => m.method)).not.toContain('session/prompt');
+  });
+
+  it('answers each permission with the Eve decision for this exact session only, and tracks native tool calls', async () => {
+    const fake = codingServer();
+    const original = fake.onRequest;
+    const seen: unknown[] = [];
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        toolCallUpdate(fake, { sessionUpdate: 'tool_call', toolCallId: 'edit-1', kind: 'edit', status: 'pending' });
+        fake.request(200, 'session/request_permission', {
+          sessionId: 'session-1', toolCall: { toolCallId: 'edit-1', kind: 'edit' },
+          options: [{ optionId: 'once', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
+        });
+        return;
+      }
+      if (message.id === 200) {
+        expect(message.result).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } });
+        toolCallUpdate(fake, { sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' });
+        fake.update('Edited.');
+        fake.reply(5, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    const result = await runAntigravityAcp({
+      launch, task: 'Edit', spawnProcess: fake.spawnProcess, requireMode: 'default',
+      decidePermission: async (request) => {
+        seen.push(request.toolCall);
+        return { outcome: 'selected', optionId: 'once' };
+      }
+    });
+    expect(seen).toEqual([{ toolCallId: 'edit-1', kind: 'edit' }]);
+    expect(result).toMatchObject({ final: 'Edited.', approvedPermissions: 1, rejectedPermissions: 0 });
+    expect(result.toolCalls).toEqual([{ toolCallId: 'edit-1', kind: 'edit', status: 'completed' }]);
+  });
+
+  it('declines a permission request naming another session and fails the run (T-22)', async () => {
+    const fake = codingServer();
+    const original = fake.onRequest;
+    let asked = false;
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        fake.request(300, 'session/request_permission', {
+          sessionId: 'session-other', toolCall: { toolCallId: 'x', kind: 'edit' }, options: [{ optionId: 'once', kind: 'allow_once' }]
+        });
+        return;
+      }
+      if (message.id === 300) {
+        expect(message.result).toEqual({ outcome: { outcome: 'cancelled' } });
+        fake.update('done');
+        fake.reply(5, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({
+      launch, task: 'Edit', spawnProcess: fake.spawnProcess, requireMode: 'default',
+      decidePermission: async () => { asked = true; return { outcome: 'selected', optionId: 'once' }; }
+    })).rejects.toThrow('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
+    expect(asked).toBe(false);
+  });
+
+  it('declines a duplicated permission request id instead of approving it twice (T-06)', async () => {
+    const fake = codingServer();
+    const original = fake.onRequest;
+    let decisions = 0;
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        const params = { sessionId: 'session-1', toolCall: { toolCallId: 'e', kind: 'edit' }, options: [{ optionId: 'once', kind: 'allow_once' }] };
+        fake.request(400, 'session/request_permission', params);
+        fake.request(400, 'session/request_permission', params);
+        setTimeout(() => { fake.update('x'); fake.reply(5, { stopReason: 'end_turn' }); }, 20);
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({
+      launch, task: 'Edit', spawnProcess: fake.spawnProcess, requireMode: 'default',
+      decidePermission: async () => { decisions++; return { outcome: 'selected', optionId: 'once' }; }
+    })).rejects.toThrow('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
+    expect(decisions).toBe(1);
+    expect(fake.fromClient.filter(m => m.id === 400).map(m => m.result.outcome.outcome).sort()).toEqual(['cancelled', 'selected']);
+  });
+
+  it('never turns a Google API error inside end_turn into a completed task (T-20)', async () => {
+    for (const [text, code] of [
+      ['Error: {"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}', 'ANTIGRAVITY_PROVIDER_API_KEY_INVALID'],
+      ['429 Too Many Requests: quota exceeded RESOURCE_EXHAUSTED', 'ANTIGRAVITY_PROVIDER_QUOTA_EXHAUSTED']
+    ] as const) {
+      const fake = happyServer();
+      const original = fake.onRequest;
+      fake.onRequest = (message) => {
+        if (message.method === 'session/prompt') {
+          fake.update(text);
+          fake.reply(message.id, { stopReason: 'end_turn' });
+          return;
+        }
+        original(message);
+      };
+      await expect(runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess })).rejects.toThrow(code);
+    }
+  });
+
+  it('accepts a containment wrapper only with the fixed provider argument tail', async () => {
+    const wrapped = { ...launch, command: '/usr/bin/bwrap', args: ['--ro-bind', '/', '/', '--', launch.command, ...launch.args], containment: 'bubblewrap:test' };
+    await expect(runAntigravityAcp({ launch: wrapped, task: 'x', spawnProcess: happyServer().spawnProcess })).resolves.toMatchObject({ final: 'Observed a result.' });
+    await expect(runAntigravityAcp({ launch: { ...wrapped, containment: undefined }, task: 'x', spawnProcess: happyServer().spawnProcess }))
+      .rejects.toThrow('ANTIGRAVITY_UNSAFE_LAUNCH');
+    await expect(runAntigravityAcp({ launch: { ...wrapped, args: [...wrapped.args, '--dangerously-skip-permissions'] }, task: 'x', spawnProcess: happyServer().spawnProcess }))
+      .rejects.toThrow('ANTIGRAVITY_UNSAFE_LAUNCH');
   });
 });

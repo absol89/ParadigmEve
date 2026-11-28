@@ -518,7 +518,7 @@ it('shows the account-specific Antigravity executable path and saves a manual ov
       agentRuntime: {
         ollama: { endpoint: '', model: '', chatDirectTools: true },
         openrouter: { model: '' },
-        antigravity: { executablePath: suggested }
+        antigravity: { executablePath: suggested, shell: 'off' }
       }
     }
   });
@@ -527,7 +527,7 @@ it('shows the account-specific Antigravity executable path and saves a manual ov
   const custom = 'D:\\Portable\\agy.exe';
   cliPath.value = custom;
   cliPath.dispatchEvent(new mounted.window.Event('change'));
-  await vi.waitFor(() => expect(mounted.calls.at(-1)?.agentRuntime?.antigravity).toEqual({ executablePath: custom }));
+  await vi.waitFor(() => expect(mounted.calls.at(-1)?.agentRuntime?.antigravity).toEqual({ executablePath: custom, shell: 'off' }));
 });
 
 it('offers five user-facing worker modes with one dropdown independently of heartbeat selection', async () => {
@@ -1333,7 +1333,7 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
   expect(mounted.calls.at(-1)?.agentRuntime).toEqual({
     ollama: { endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture-model:cloud', chatDirectTools: true },
     openrouter: { model: '' },
-    antigravity: { executablePath: '' }
+    antigravity: { executablePath: '', shell: 'off' }
   });
 });
 
@@ -2487,8 +2487,8 @@ it('discovers Copilot models while an explicitly requested Edge sign-in remains 
   ]);
   expect(doc.getElementById('composerModelLabel')?.textContent).toBe('Copilot - Auto');
   const providerButtons = [...doc.querySelectorAll('#composerProvider [data-provider]')];
-  expect(providerButtons.map(button => button.textContent)).toEqual(['ChatGPT', 'Ollama', 'llama.cpp', 'OpenRouter', 'Copilot']);
-  expect(providerButtons.map(button => button.getAttribute('data-provider'))).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot']);
+  expect(providerButtons.map(button => button.textContent)).toEqual(['ChatGPT', 'Ollama', 'llama.cpp', 'OpenRouter', 'Copilot', 'Gemini']);
+  expect(providerButtons.map(button => button.getAttribute('data-provider'))).toEqual(['chatgpt', 'ollama', 'llamacpp', 'openrouter', 'copilot', 'gemini']);
   expect(doc.getElementById('copilotGatewayControls')?.hasAttribute('hidden')).toBe(false);
   expect(doc.getElementById('copilotGatewayState')?.textContent).toContain('Complete Microsoft sign-in in Edge');
   button.click(); // Repeated provider selection must not open a second Edge profile window.

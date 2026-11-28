@@ -545,7 +545,7 @@ export function originTitle(origin: SessionOrigin, source: string | null): strin
  * exact id (for example `gemma4:cloud`), passed through without family-specific handling.
  */
 /** Providers ParadigmEve answers in-process, beside ChatGPT in the browser. */
-export type ChatProviderId = 'ollama' | 'llamacpp' | 'openrouter' | 'copilot';
+export type ChatProviderId = 'ollama' | 'llamacpp' | 'openrouter' | 'copilot' | 'gemini';
 
 export interface ChatProvider {
   id: ChatProviderId;
@@ -559,7 +559,7 @@ export interface ChatProvider {
 }
 
 /** Privacy destination that may receive this chat's archived history after explicit user approval. */
-export type ChatProviderRoute = 'chatgpt' | 'ollama-local' | 'ollama-cloud' | 'llamacpp-local' | 'openrouter' | 'copilot';
+export type ChatProviderRoute = 'chatgpt' | 'ollama-local' | 'ollama-cloud' | 'llamacpp-local' | 'openrouter' | 'copilot' | 'gemini-acp';
 
 /** Local frontend id for an Ollama chat. Never a ChatGPT conversation, never opened in a browser. */
 export const OLLAMA_CONVERSATION_PREFIX = 'ollama-';

@@ -2160,5 +2160,21 @@
   "No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.": "Ingen Gemini API-nyckel lagrad. OAuth för privata konton tillåts inte för Eve-arbetare.",
   "Antigravity API key stored": "Antigravity API-nyckel sparad",
   "Antigravity API key removed": "Antigravity API-nyckel borttagen",
-  "Secure OS credential storage is unavailable.": "Säker lagring av inloggningsuppgifter i operativsystemet är inte tillgänglig."
+  "Secure OS credential storage is unavailable.": "Säker lagring av inloggningsuppgifter i operativsystemet är inte tillgänglig.",
+  "Worker file access": "Filåtkomst för arbetare",
+  "Applies to new ordinary workers only. Read & write still requires approved folders and live tool permissions; heartbeat stays read-only.": "Gäller bara nya vanliga arbetare. Läsa och skriva kräver fortfarande godkända mappar och aktiva verktygsbehörigheter; heartbeat förblir skrivskyddad.",
+  "Read & write": "Läsa och skriva",
+  "Full path to agy (Windows defaults to %LOCALAPPDATA%\\agy\\bin\\agy.exe). Workers use Gemini API-key mode. With Read & write, a Gemini worker edits the project Prime is working in; Eve approves each edit inside that folder and checks the project afterwards. This is not operating-system account isolation.": "Fullständig sökväg till agy (Windows använder som standard %LOCALAPPDATA%\\agy\\bin\\agy.exe). Arbetare använder Gemini API-nyckelläge. Med Läsa och skriva redigerar en Gemini-arbetare projektet som Prime arbetar i; Eve godkänner varje ändring i den mappen och kontrollerar projektet efteråt. Det här är ingen isolering på operativsystemets kontonivå.",
+  "Full path to agy or agy.exe": "Fullständig sökväg till agy eller agy.exe",
+  "Gemini shell commands": "Gemini-skalkommandon",
+  "Off refuses every command and reports it to Prime. Contained allows recognised project commands (tests, builds, git status/diff) only when Eve proves an OS sandbox on this computer: bubblewrap on Linux, sandbox-exec on macOS. Windows has no proven sandbox yet, so commands stay refused there.": "Av nekar alla kommandon och rapporterar dem till Prime. Inneslutna tillåter kända projektkommandon (tester, byggen, git status/diff) bara när Eve bevisar en sandlåda i operativsystemet på den här datorn: bubblewrap på Linux, sandbox-exec på macOS. Windows har ännu ingen bevisad sandlåda, så kommandon nekas där.",
+  "Contained project commands": "Inneslutna projektkommandon",
+  "Gemini": "Gemini",
+  "Google Gemini": "Google Gemini",
+  "Gemini model": "Gemini-modell",
+  "Gemini · CLI default model": "Gemini · CLI:ns standardmodell",
+  "Answers with Google Antigravity using the Gemini API key saved under Settings → Agents & automation, billed to that key. Gemini can delegate work to Gemini workers.": "Svarar med Google Antigravity via Gemini API-nyckeln som sparats under Inställningar → Agenter och automatisering, och debiteras den nyckeln. Gemini kan delegera arbete till Gemini-arbetare.",
+  "Not ready: enter the full path to the official agy CLI (v1.5.1+). The Gemini API key is saved separately below.": "Inte redo: ange fullständig sökväg till den officiella agy-CLI:n (v1.5.1+). Gemini API-nyckeln sparas separat nedan.",
+  "Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.": "Gemini-kodarbetare: ändrar bara i projektet som Prime arbetar i, varje ändring godkänns av Eve och kontrolleras efteråt. Ändringar som CLI:n gör utan att fråga upptäcks i projektet men förhindras inte. Debiteras din Gemini API-nyckel.",
+  "Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.": "Skrivskyddade Gemini-arbetare: läser och söker i projektet som Prime arbetar i; inga ändringar eller kommandon. Debiteras din Gemini API-nyckel."
 }

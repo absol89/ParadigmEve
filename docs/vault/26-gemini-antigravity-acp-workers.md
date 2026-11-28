@@ -4,9 +4,9 @@ Back to [vault index](README.md). See [worker broker](05-workers-and-multi-agent
 [build/install](09-build-install-update-release.md), and
 [2.4.8 development notes](../release-notes/v2.4.8.md).
 
-**Future design only:** [Native Gemini ACP coding workers and Gemini orchestrator implementation specification](../gemini-acp-native-coding-and-orchestration-spec-2.4.8.md)
-contains the proposed review gates, folder/shell security contract and
-test matrix. It is **not** a capability present in installed C6 or C7.
+**Design and gates:** [Native Gemini ACP coding workers and Gemini orchestrator implementation specification](../gemini-acp-native-coding-and-orchestration-spec-2.4.8.md).
+Gates 2–5 are implemented in source with offline tests (see below); none
+of it is in installed C6 or C7, and no live Gemini coding run has been made.
 
 ## What this is
 
@@ -94,56 +94,119 @@ test does not itself establish that an ACP worker can answer.
 
 ## Current execution contract and limitations
 
-- **Windows debug only; one active Antigravity worker maximum.** No
-  user-selectable ACP model/reasoning override in this candidate. The
-  CLI chooses its default Gemini model. A worker model or reasoning override
-  is rejected, not silently mapped to another model or provider.
-- **One-shot, read-only pilot.** Tasks must not require file edits, command
-  execution, browsers, other tools, subagents or slash commands. The ACP
-  client advertises no filesystem/terminal capabilities, supplies no
-  Eve MCP servers, denies permission requests and fails rather than
-  approving a privileged action. A terminal state cannot be revived.
-- **Worker file access (later source, not installed):** A new
-  **Worker file access** setting can select **Read-only** (default)
-  or **Read & write** for newly assigned ordinary workers. The
-  permission is frozen at spawn, in addition to existing approved
-  folders, global capabilities and tool approvals. GPT Chat,
-  Ollama and OpenRouter use the central broker enforcement.
-  Heartbeat workers remain read-only. **Gemini ACP still has no
-  write-capable file or terminal bridge**: selecting Read & write
-  for Gemini is refused before spawning a worker, rather than
-  granting fictitious access. This is not installed in C6 or C7.
-- **Launch boundary.** `src/main/antigravity-worker-executor.ts` verifies
-  the original signed CLI, copies it into a temporary workspace and
-  verifies the staged copy's signature and SHA-256 before injecting
-  the key. `src/main/antigravity-acp-policy.ts` starts
-  `agy.exe acp --sandbox --disable-telemetry` with shell disabled;
-  an isolated *application-data profile* gets the key through its
-  child-process environment, not command-line arguments. The parent
-  does not inherit user OAuth/cloud tokens into that child.
-- **Not Windows-account isolation.** The subprocess still runs under
-  the signed-in Windows account. A disposable profile/sandbox flag is
-  not an OS security principal; Google notes that the CLI may access
-  the same Windows Credential Manager. Do not promise that this
-  prevents all host-level or credential access.
+Installed C6/C7 contain only the read-only text pilot. Everything below
+marked **source** is in the branch after C7, covered by offline tests
+(`test/antigravity-coding-worker.test.ts`, `test/gemini-orchestrator.test.ts`,
+`test/antigravity-acp.test.ts`) and not yet proven by a live Gemini run.
+
+- **Platforms.** Windows, macOS and Linux (source). The CLI must be the
+  official `agy.exe` (Windows: Google LLC Authenticode) or `agy`
+  (macOS: Google Developer ID team `EQHXZ8M8AV`; Linux: no vendor
+  signature exists, so the file must be owned by root or the user and
+  writable by nobody else). The staged copy's SHA-256 must match before
+  the key is injected. One active Antigravity worker maximum. The CLI
+  chooses its default Gemini model; a model override is rejected.
+- **Text-only pilot (installed).** Without a project the worker runs in an
+  empty disposable folder, advertises no filesystem/terminal capability,
+  declines every permission request and may not edit or run anything.
+- **Project grant (source).** A new Gemini worker gets the project Prime
+  is working in — the chat's learned workspace or durable session
+  project — if it lies inside an approved root. The broker freezes the
+  grant (root, canonical project folder, access) at spawn in
+  `src/main/agents.ts` (`acpGrantForWorker`); it is never shown to models
+  and never persisted, because an interrupted worker is failed, not
+  resumed. Read & write without a project fails with
+  `ANTIGRAVITY_PROJECT_REQUIRED` and creates nothing. Before work starts
+  the grant is revalidated: the root must still be approved at the same
+  place (`ANTIGRAVITY_PROJECT_GRANT_REVOKED` otherwise); global
+  read-only or a disabled Edit capability narrows it to read-only.
+- **Native editing (source).** ACP `cwd` is the canonical project; the
+  key-bearing profile and staged CLI stay in a temporary run folder
+  outside it. The session is forced into the ACP `default` mode, which
+  asks before every edit and command (`accept-edits` is never used, and a
+  CLI without `default` is refused before the prompt). Each
+  `session/request_permission` is bound to the live child and exact
+  session, answered once per request id, and decided by
+  `src/main/antigravity-acp-permissions.ts`: every candidate path is
+  resolved through the shared `resolvePath` against the grant, so
+  outside paths, links that leave the project, prefix siblings, `..`,
+  relative, UNC/device, ADS and reserved names are refused, as are
+  `.git` internals, the project folder itself, pathless, malformed,
+  unknown-kind and network requests. An approval is always the
+  single-use `allow_once` option. Each approved write is admitted as a
+  durable worker receipt (`antigravity_native_<kind>`) before approval
+  and settled from the provider's tool status; an unreported outcome
+  becomes `unknown`, never retried.
+- **Change check (source).** `src/main/antigravity-change-inventory.ts`
+  hashes the project before and after the turn (dependency/build folders
+  are listed as not inventoried; `.git` config and hooks are watched).
+  Any change not covered by an approved edit fails the task with
+  `ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED`; nothing is reverted. The
+  report lists changed files, refused actions and incomplete coverage.
+- **What is and is not enforced.** Approved-folder editing is *policy
+  control*: Eve refuses what the CLI asks to do outside the project and
+  detects unapproved changes inside it. An edit the CLI performs outside
+  the project **without asking** is not prevented unless the shell
+  sandbox below is active. Do not describe Gemini editing as
+  OS-contained.
+- **Shell (source, opt-in).** **Gemini shell commands** is Off by default.
+  Contained wraps the whole CLI in an OS sandbox and proves it on this
+  computer with a negative probe (write inside the project must succeed;
+  writing or reading a sentinel in the user's home must fail) before
+  any command can be approved (`src/main/antigravity-containment.ts`).
+  Linux uses bubblewrap (`sudo apt install bubblewrap` — Eve never
+  installs it); macOS uses the built-in `sandbox-exec`. Windows has no
+  adapter, so commands stay refused there. Inside a proven sandbox only
+  recognised project commands are approved (`npm test`/`run`, test and
+  build tools, read-only git); network, package installs, publishing,
+  `git push`, chained or substituted shell and interpreters are still
+  refused, because a folder sandbox is not a network policy. Refused
+  commands are reported to Prime with credentials redacted.
+- **Gemini in Eve's chat (source).** The composer's **Gemini** choice
+  answers each turn with one ACP session in the chat's project
+  (read-only for Gemini itself) using the CLI default model and the same
+  API key. Gemini delegates tool work through a per-turn stdio MCP shim
+  started with Eve's own Node; it forwards `delegate_worker` over a local
+  pipe guarded by a random token to the chat's existing broker tool, so
+  the worker's parent is this exact chat and its result returns here. The
+  bridge closes when the turn ends. Delegation targets Gemini workers
+  only (`GEMINI_ORCHESTRATOR_GEMINI_WORKERS_ONLY` otherwise).
+  Attachments are refused for Gemini turns. Whether the CLI asks
+  permission before calling the MCP tool, and with which title, is not
+  yet observed live; Eve approves only a call naming `delegate_worker`
+  on the `paradigmeve` server with exactly its arguments.
+- **Not Windows-account isolation.** The subprocess still runs under the
+  signed-in account. A disposable profile is not an OS security
+  principal; the CLI may reach the same Credential Manager or keychain.
 - **Protocol.** `src/main/antigravity-acp.ts` performs ACP v1
-  `initialize`, checks a supported CLI agent version and advertised
-  `gemini-api-key` method, then `authenticate`, `session/new` and
-  `session/prompt`. The final text comes from `session/update`
-  `agent_message_chunk` events with a completed `end_turn`.
-  Initialization/auth/session requests each allow up to 120 seconds;
-  the prompt request up to 180 seconds. No automatic prompt replay,
-  OAuth fallback, cross-provider retry or model switch.
+  `initialize` (supported version and advertised `gemini-api-key`),
+  `authenticate`, `session/new`, optional `session/set_mode`, and
+  `session/prompt`; final text comes from `agent_message_chunk` with a
+  completed `end_turn`. Google API errors in that text (invalid key,
+  quota, HTTP error JSON) fail the task instead of finishing it.
+  Initialization requests allow 120 s, a worker prompt 180 s, a Gemini
+  chat turn 15 minutes (it may wait for a delegated worker). No prompt
+  replay, OAuth fallback, provider retry or model switch.
 - **Lifecycle.** Workers report through a broker-issued, run-scoped
   local execution principal. An in-flight task interrupted by app
   restart is failed with `ANTIGRAVITY_RESTART_REQUIRES_NEW_ASSIGNMENT`,
-  rather than replayed. Completion does not imply a durable reusable
-  ChatGPT worker chat.
+  rather than replayed.
+- **Observed without cost (28 Nov 2026, Windows, CLI 1.5.19).** With a
+  dummy key and no prompt, `session/new` advertises the modes
+  `default`, `accept-edits` and `plan`, a model list and thinking levels.
+  Permission request shapes for native edits and commands have not yet
+  been observed live; the policy follows ACP v1 and fails closed on
+  anything else.
 
 ## Troubleshooting decision path
 
 | Symptom | Check and response |
 | --- | --- |
+| `ANTIGRAVITY_PROJECT_REQUIRED` | Read & write Gemini needs Prime's project: read or open a file in the project inside an approved folder (or set the session project), then spawn again. |
+| `ANTIGRAVITY_PROJECT_GRANT_REVOKED` | The approved folder was removed or moved after spawn. Re-approve it and create a new assignment. |
+| `ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED` | The CLI changed project files Eve did not approve. Review the listed files; nothing was reverted. |
+| `ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE` | This CLI version does not offer the asking `default` mode. Use a CLI that does; Eve never runs coding sessions in `accept-edits`. |
+| Commands always refused with `ACP_SHELL_NOT_CONTAINED` | Expected on Windows. On Linux install `bubblewrap`; on macOS check `/usr/bin/sandbox-exec`; then choose Contained under Gemini shell commands. |
 | `agy` not recognized in PowerShell | Check `%LOCALAPPDATA%\agy\bin\agy.exe` by full path; fix PATH only if desired. |
 | `ANTIGRAVITY_OFFICIAL_CLI_PATH_REQUIRED` | Verify that the saved path ends in `agy.exe`, not the `bin` directory; C7 migration can repair the old default. |
 | `ANTIGRAVITY_CLI_NOT_INSTALLED`, trust or version error | Confirm real file, non-reparse path, Google LLC signature and CLI version; never disable signature checks to get a green test. |

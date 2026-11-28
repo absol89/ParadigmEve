@@ -25,7 +25,9 @@ import { CHATGPT_SETTINGS_MODELS, CHATGPT_SOL_MODEL_ID, configuredChatModelReque
 import { DEFAULT_CORE_CONNECTOR_NAME } from '../shared/types.js';
 import { logInfo, logWarn } from './logger.js';
 import { debugReliabilityEvent } from './reliability-debug-events.js';
-import { inheritWorkspace, releasePrimeWorkspace, bindAgentWorkspace } from './workspace.js';
+import { inheritWorkspace, releasePrimeWorkspace, bindAgentWorkspace, workspaceForChat } from './workspace.js';
+import { isContained } from './sandbox.js';
+import type { AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { issueLocalAgentExecutionPrincipal, localAgentExecutionPrincipalIssued, revokeLocalAgentExecutionPrincipal, type LocalAgentBackendId, type LocalAgentExecutionPrincipal } from './local-agent-runtime.js';
 import { knownCloudModel, resolveOllamaEndpoint } from './ollama-client.js';
 
@@ -1028,6 +1030,40 @@ export function agentForCaller(caller: Caller): string | null {
   const agent = resolve(caller);
   if (!getConfig().multiAgent.enabled && agent?.info.maintenanceKind !== 'heartbeat-review') return null;
   return agent?.info.id ?? null;
+}
+
+/**
+ * Project grants of Gemini ACP workers, keyed by exact run and worker. Kept out of AgentInfo
+ * because worker status is shown to models and the grant holds native paths. Not persisted:
+ * an Antigravity worker interrupted by restart is failed, never resumed with an old grant.
+ */
+const acpGrants = new Map<string, AcpProjectGrant>();
+
+export function acpGrantForWorker(runId: string, agentId: string): AcpProjectGrant | null {
+  const grant = acpGrants.get(`${runId}:${agentId}`);
+  return grant ? { ...grant } : null;
+}
+
+/**
+ * The project a new Gemini worker may work in: Prime's current workspace, if it lies inside an
+ * approved root. Read-write requires one; read-only without one stays the text-only pilot.
+ */
+function issueAcpGrant(primeConversationId: string, access: 'read-only' | 'read-write'): AcpProjectGrant | null {
+  const workspace = workspaceForChat(primeConversationId);
+  const config = getConfig();
+  const rootName = workspace?.virtual.split('/').filter(Boolean)[0]?.toLowerCase();
+  const root = rootName ? config.roots.find(candidate => candidate.name.toLowerCase() === rootName) : undefined;
+  if (!workspace || !root || !isContained(root.path, workspace.real)) {
+    if (access === 'read-only') return null;
+    throw new AgentError(
+      'ANTIGRAVITY_PROJECT_REQUIRED: a Read & write Gemini worker edits the project Prime is working in, and this chat has no ' +
+      'active project inside an approved folder yet. Read or open a file in the project first, then spawn again. No worker was created.'
+    );
+  }
+  return {
+    grantId: randomUUID(), access, rootName: root.name, rootPath: root.path,
+    projectReal: workspace.real, projectVirtual: workspace.virtual, issuedAt: Date.now()
+  };
 }
 
 /** Exact broker-owned permission for an active worker; never inferred from current Settings. */
@@ -2169,12 +2205,6 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
   if (worker === 'antigravity' && !getConfig().agentRuntime.antigravity?.executablePath.trim()) {
     throw new AgentError('ANTIGRAVITY_CLI_NOT_CONFIGURED: select the official agy executable in debug Settings. No worker was created.');
   }
-  if (worker === 'antigravity' && config.multiAgent.workerAccess === 'read-write') {
-    throw new AgentError(
-      'ANTIGRAVITY_WRITE_TOOLS_NOT_IMPLEMENTED: the Gemini ACP pilot has no filesystem/terminal tool bridge. ' +
-      'Choose Read-only in Worker file access, or select another supported worker backend. No worker was created.'
-    );
-  }
   return { orchestrator, worker };
 }
 
@@ -2291,6 +2321,11 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
         'ChatGPT conversation after its exact identity is observed.'
     );
   }
+
+  // Frozen before any run or worker exists, so a refusal leaves nothing behind.
+  const grantPrime = run?.primeConversationId ?? conversationId;
+  const plannedGrants = planned.map(worker => worker.backend === 'antigravity'
+    ? issueAcpGrant(grantPrime, worker.workerAccess) : null);
 
   let owningManager: Agent | null = null;
   if (run) {
@@ -2412,6 +2447,8 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     // ordinary task text is display context, not a trusted tool-authorization signal.
     if (options.internalMaintenance) agent.info.maintenanceKind = 'heartbeat-review';
     activeRun.agents.set(id, agent);
+    const grant = plannedGrants[index];
+    if (grant) acpGrants.set(`${activeRun.runId}:${id}`, grant);
     stampOwner(activeRun);
     // A worker starts in the folder the prime was working in, so its first call can use the
     // same shorthand. It is a copy: a worker sent into another project overwrites its own
@@ -5292,6 +5329,7 @@ function serializeAgents(agents: Map<string, Agent>, includeUnpublished: boolean
  */
 export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
   clearLocalWorkerPrincipals();
+  acpGrants.clear();
   runs.clear();
   dormantRuns.clear();
   currentPrimeConversationId = null;
@@ -5586,6 +5624,7 @@ export function resetAgentsForTests(): void {
   heartbeatHanded.clear();
   inboxWaits.clear();
   clearLocalWorkerPrincipals();
+  acpGrants.clear();
   runs.clear();
   dormantRuns.clear();
   currentPrimeConversationId = null;
