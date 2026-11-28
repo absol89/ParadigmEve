@@ -2543,7 +2543,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     const target = body.conversationId === null ? null : conversationId(body.conversationId);
     if (body.conversationId !== null && !target) return json(res, 400, { error: 'bad_conversation_id' }, origin);
-    if (body.authorize === true) return json(res, 200, { ok: await authorizeBrowserInput(body.id, body.owner, target) }, origin);
+    if (body.authorize === true) {
+      const proof = body.modelProof && typeof body.modelProof === 'object' ? body.modelProof as Record<string, unknown> : null;
+      const token = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(value) ? value : '-';
+      if (typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id)) {
+        logInfo(`input ${body.id}: send authorization model_proof path=${token(proof?.['path'])} visible=${token(proof?.['visibleModel'])}/${token(proof?.['visibleEffort'])} matches=${proof?.['matches'] === true}`);
+      }
+      return json(res, 200, { ok: await authorizeBrowserInput(body.id, body.owner, target) }, origin);
+    }
     // A new core tunnel may still route this existing chat through the previous client.
     // This is before exclusive outbox claim; never interrupt an already-claimed/send-ambiguous item.
     if (target && tunnelRouteSettling()) return json(res, 200, { input: null }, origin);

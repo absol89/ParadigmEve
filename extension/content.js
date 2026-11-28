@@ -11986,6 +11986,10 @@
       }
       await Promise.resolve();
       if (!onTarget() || !draftCurrent() || sendText(CLF_DOM.composer()?.textContent) !== sendText(input.text)) return fail('The composer changed; your draft was preserved');
+      const modelProof = CLF_DOM.modelSelectionProof?.(input.model, input.reasoningEffort) ?? null;
+      if ((input.model || input.reasoningEffort) && modelProof?.path !== 'native-default' && !modelProof?.matches) {
+        return fail(`ChatGPT no longer shows the requested model and reasoning just before Send (shows ${modelProof?.visibleModel ?? 'unknown'}/${modelProof?.visibleEffort ?? 'unknown'}). The message was not sent.`, 'model-drift-before-send');
+      }
       const previousUserId = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
       rememberUserSend();
       const submittedText = sendText(CLF_DOM.composer()?.textContent);
@@ -12001,7 +12005,7 @@
           return false;
         }
         authorizing = true;
-        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true });
+        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof });
         if (!sendCurrent() || authorized?.data?.ok !== true || !onTarget() || !draft.current()) return false;
         sendAttempted = true;
         return true;

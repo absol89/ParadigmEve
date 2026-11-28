@@ -1719,6 +1719,7 @@ describe('desktop input delivery and helper ownership', () => {
     });
     const selectSettings = vi.fn(async () => confirmed);
     (live.window as any).CLF_DOM.selectModelSettings = selectSettings;
+    (live.window as any).CLF_DOM.modelSelectionProof = () => ({ path: 'picker-selected', visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high', matches: true });
     const sent = vi.fn(() => {
       live!.dom.reconfigure({ url: `https://chatgpt.com/c/${chatA}` });
       userTurn(live!.document, 'exact-high-user', text);
@@ -1730,6 +1731,21 @@ describe('desktop input delivery and helper ownership', () => {
     expect(selectSettings).toHaveBeenCalledWith('gpt-5.6-sol', 'high', expect.any(Function));
     expect(sent).toHaveBeenCalledTimes(confirmed ? 1 : 0);
     expect(live.sent.filter(message => message.type === 'desktop_input' && message.ack)).toHaveLength(confirmed ? 1 : 0);
+  });
+
+  it('refuses to Send when ChatGPT shows another model than the confirmed request just before Send', async () => {
+    live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed({ model: '5.6', reasoningEffort: 'high' }) } })
+    });
+    (live.window as any).CLF_DOM.selectModelSettings = vi.fn(async () => true);
+    (live.window as any).CLF_DOM.modelSelectionProof = () => ({ path: 'picker-selected', visibleModel: 'gpt-6-2-thinking', visibleEffort: 'medium', matches: false });
+    const sent = vi.fn();
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', sent);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null })).toEqual({ ok: false });
+    expect(sent).not.toHaveBeenCalled();
+    const failure = live.sent.find(message => message.type === 'desktop_input' && message.fail);
+    expect(failure?.detail).toBe('model-drift-before-send');
+    expect(String(failure?.error)).toContain('gpt-6-2-thinking/medium');
   });
 
   it.each([false, true])('sends Free Think only after the native mode is confirmed (%s)', async (confirmed) => {

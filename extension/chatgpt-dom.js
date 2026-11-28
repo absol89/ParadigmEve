@@ -2416,6 +2416,7 @@ var CLF_DOM = (() => {
   const SOL_MODEL_IDENTITIES = new Set(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-instant', 'gpt-5-6-thinking']);
   let modelSelectionFailure = null;
   let modelSelectionFailureDetail = null;
+  let modelSelectionPath = null;
   const noteModelSelectionFailure = reason => { modelSelectionFailure = reason; return false; };
   const modelSelectionFailureReason = () => modelSelectionFailure;
   const modelSelectionFailureDiagnostic = () => modelSelectionFailureDetail;
@@ -2759,7 +2760,8 @@ var CLF_DOM = (() => {
   async function selectModelSettings(model, effort, stillCurrent = () => true) {
     modelSelectionFailure = null;
     modelSelectionFailureDetail = null;
-    if (!model && !effort) return true;
+    modelSelectionPath = null;
+    if (!model && !effort) { modelSelectionPath = 'none-requested'; return true; }
     if (await nativeDefaultModelSurface(stillCurrent)) {
       const hydrated = await new Promise(resolve => {
         let done = false;
@@ -2776,13 +2778,13 @@ var CLF_DOM = (() => {
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
     let current = visibleModelSelection();
-    if (stillCurrent() && confirms(current)) return true;
+    if (stillCurrent() && confirms(current)) { modelSelectionPath = 'visible-before-open'; return true; }
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     const pickerWasOpen = !!document.querySelector(PICKER);
     const passive = await readPickerState();
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     current = visibleModelSelection();
-    if (confirms(current)) return true;
+    if (confirms(current)) { modelSelectionPath = 'visible-after-read'; return true; }
     if (!pickerWasOpen && !document.querySelector(PICKER)) {
       const deadline = Date.now() + 1500;
       let matchingSince = null, state = passive;
@@ -2911,7 +2913,9 @@ var CLF_DOM = (() => {
       closed = await ui.close();
     }
     if (!closed) return noteModelSelectionFailure(stillCurrent() ? 'picker_close_failed' : 'target_changed');
-    return confirmAfterClose(expectedChoice, expectedVersion, nativeOwned);
+    const confirmed = await confirmAfterClose(expectedChoice, expectedVersion, nativeOwned);
+    if (confirmed) modelSelectionPath = expectedVersion === original.version && expectedChoice?.bucket === original.currentBucket ? 'already-selected' : 'picker-selected';
+    return confirmed;
   }
 
   /**
@@ -3194,6 +3198,11 @@ var CLF_DOM = (() => {
     visibleModelSelection,
     modelSelectionFailureReason,
     modelSelectionFailureDiagnostic,
+    modelSelectionProof: (model, effort) => {
+      const visible = visibleModelSelection();
+      const matches = !!visible && (!model || sameModelIdentity(visible.model, model)) && (!effort || visible.reasoningEffort === effort);
+      return { path: modelSelectionPath, visibleModel: visible?.model ?? null, visibleEffort: visible?.reasoningEffort ?? null, matches };
+    },
     inspectModelSettings,
     uploadImages,
     uploadFailureReason,
