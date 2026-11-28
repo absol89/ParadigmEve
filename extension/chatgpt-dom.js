@@ -2760,7 +2760,19 @@ var CLF_DOM = (() => {
     modelSelectionFailure = null;
     modelSelectionFailureDetail = null;
     if (!model && !effort) return true;
-    if (await nativeDefaultModelSurface(stillCurrent)) return true;
+    if (await nativeDefaultModelSurface(stillCurrent)) {
+      const hydrated = await new Promise(resolve => {
+        let done = false;
+        const finish = value => { if (done) return; done = true; observer.disconnect(); clearTimeout(timer); resolve(value); };
+        const check = () => { if (!stillCurrent()) finish(false); else if (modelPickerTrigger() || paidReasoningVisible()) finish(true); };
+        const observer = new MutationObserver(check);
+        observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+        const timer = setTimeout(() => finish(false), 8000);
+        check();
+      });
+      if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
+      if (!hydrated) return noteModelSelectionFailure('native_default_surface');
+    }
     if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
     const confirms = current => current && (!model || sameModelIdentity(current.model, model)) && (!effort || current.reasoningEffort === effort);
     let current = visibleModelSelection();

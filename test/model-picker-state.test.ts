@@ -39,6 +39,18 @@ it('switches the observed Work surface to Chat once without relying on translate
   expect(await api.prepareChatModelSurface()).toBe(true); expect(click).toHaveBeenCalledTimes(1);
   expect(await api.prepareChatModelSurface()).toBe(true); expect(click).toHaveBeenCalledTimes(1);
 });
+it('waits for a late picker trigger instead of sending an explicit model on what looked like a default-only composer', async () => {
+  page = new JSDOM('<form><div id="prompt-textarea" contenteditable="true"></div><div data-testid="composer-footer-actions"><button type="button" data-testid="composer-tools">Tools</button></div><div data-testid="composer-trailing-actions"><button data-testid="send-button">Send</button></div></form>', { url: 'https://chatgpt.com/', runScripts: 'outside-only' });
+  Object.defineProperty(page.window.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
+  page.window.eval(domSource);
+  const doc = page.window.document;
+  setTimeout(() => {
+    const tier = doc.createElement('button'); tier.type = 'button'; tier.textContent = 'Medium';
+    doc.querySelector('[data-testid="composer-trailing-actions"]')!.prepend(tier);
+  }, 200);
+  expect(await (page.window as any).CLF_DOM.selectModelSettings('5.6', 'high')).toBe(false);
+  expect((page.window as any).CLF_DOM.modelSelectionFailureReason()).not.toBe('native_default_surface');
+});
 it('recognizes a hydrated Think-only composer as provider-native default without inventing a model', async () => {
   page = new JSDOM('<form><div id="prompt-textarea" contenteditable="true"></div><div data-testid="composer-footer-actions"><div data-testid="system-hint-reason"><button type="button" aria-pressed="false">Think</button></div></div><div data-testid="composer-trailing-actions"><button data-testid="send-button">Send</button></div></form>', { url: 'https://chatgpt.com/', runScripts: 'outside-only' });
   Object.defineProperty(page.window.HTMLElement.prototype, 'getClientRects', { value: () => [{}] });
@@ -47,7 +59,8 @@ it('recognizes a hydrated Think-only composer as provider-native default without
   expect(await (page.window as any).CLF_DOM.inspectModelSettings(() => true, failure, nativeDefault)).toBeNull();
   expect(nativeDefault).toHaveBeenCalledTimes(1);
   expect(failure).not.toHaveBeenCalled();
-  expect(await (page.window as any).CLF_DOM.selectModelSettings('5.6', 'medium')).toBe(true);
+  expect(await (page.window as any).CLF_DOM.selectModelSettings('5.6', 'medium')).toBe(false);
+  expect((page.window as any).CLF_DOM.modelSelectionFailureReason()).toBe('native_default_surface');
   expect(page.window.document.querySelector('[role="menu"]')).toBeNull();
   expect(await (page.window as any).CLF_DOM.selectModelSettings(null, null)).toBe(true);
   const think = page.window.document.querySelector<HTMLButtonElement>('[data-testid="system-hint-reason"] button')!;
