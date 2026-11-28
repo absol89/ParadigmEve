@@ -396,7 +396,7 @@ it('does not refresh a recently confirmed catalog just by opening the model menu
   expect(requestChatModels).not.toHaveBeenCalled();
 });
 
-it('excludes GPT-5.5 everywhere and keeps the composer slider fixed to Sol Medium, High and xhigh', async () => {
+it('excludes GPT-5.5 everywhere and lists Sol Medium, High and xhigh first, then every other observed model', async () => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
   const models = [
@@ -408,13 +408,37 @@ it('excludes GPT-5.5 everywhere and keeps the composer slider fixed to Sol Mediu
   const { initChatModels, applyChatModels, confirmedComposerModel } = await import('../src/renderer/chat-models.js');
   initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve();
   const slider = dom.window.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
-  expect(slider.max).toBe('2');
+  expect(slider.max).toBe('3');
   expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#composerModel option')].map(option => option.value)).toEqual(['chatgpt-default', '5.6', 'future']);
   expect([...dom.window.document.querySelectorAll<HTMLOptionElement>('#workerModel option')].some(option => option.value === 'old')).toBe(false);
   expect(dom.window.document.querySelector('.power-dot.locked')?.getAttribute('aria-label')).toBe('xhigh · Pro');
   slider.value = '2'; slider.dispatchEvent(new dom.window.Event('input'));
   expect(confirmedComposerModel()).toBeNull();
   expect(slider.getAttribute('aria-valuetext')).toBe('GPT-5.6 Sol · Medium');
+  slider.value = '3'; slider.dispatchEvent(new dom.window.Event('input'));
+  expect(slider.getAttribute('aria-valuetext')).toBe('GPT-7 · High');
+});
+
+it('offers GPT-6.2, GPT-6 and GPT-5.6 Sol each with their own levels, never folding one family into another', async () => {
+  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
+  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
+  const models = [
+    { id: 'gpt-6-2', label: 'GPT-6.2', efforts: ['none', 'medium', 'high'] },
+    { id: 'gpt-6', label: 'GPT-6', efforts: ['none', 'medium', 'high'] },
+    { id: '5.6', label: 'GPT-5.6 Sol', efforts: ['none', 'medium', 'high'] }
+  ];
+  Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }) } });
+  const { initChatModels, applyChatModels } = await import('../src/renderer/chat-models.js');
+  initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve();
+  const slider = dom.window.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
+  const labels: string[] = [];
+  for (let index = 0; index <= Number(slider.max); index++) {
+    slider.value = String(index); slider.dispatchEvent(new dom.window.Event('input'));
+    labels.push(slider.getAttribute('aria-valuetext') ?? '');
+  }
+  for (const family of ['GPT-6.2', 'GPT-6', 'GPT-5.6 Sol']) {
+    for (const level of ['Instant', 'Medium', 'High']) expect(labels).toContain(`${family} · ${level}`);
+  }
 });
 
 it('shows Sol Instant when the native account catalog actually offers its Instant lane', async () => {

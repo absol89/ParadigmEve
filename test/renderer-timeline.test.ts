@@ -2133,7 +2133,7 @@ it.each(['delivery', 'model', 'refresh-failed', 'enqueue-failed'])('retries the 
   const api = (w as any).api;
   const original: InputEntry = { id: 'failed-plan', sessionId: null, projectId: null, text: 'Implement everything',
     objective: 'Original complete request', stages: ['Verify gameplay', 'Verify voice', 'Final review'], automation: 'off',
-    model: failure === 'refresh-failed' ? 'gpt-6-experimental' : 'gpt-5.6-sol', reasoningEffort: 'high', mode: 'auto', dueAt: 1, createdAt: 1, state: 'failed',
+    model: failure === 'refresh-failed' ? 'gpt-6-experimental' : 'gpt-5.6-sol', reasoningEffort: 'high', mode: 'auto', dueAt: 1, createdAt: Date.now(), state: 'failed',
     owner: 'old-page', conversationId: null, error: failure === 'model' || failure === 'refresh-failed'
       ? 'Requested model or reasoning could not be confirmed' : 'Delivery failed' };
   live.inputs = [original]; await append([]);

@@ -238,10 +238,10 @@ function composerSliderSteps(): ComposerSliderStep[] {
     { model: sol.id, modelLabel: sol.label, effort: 'high', displayEffort: 'High', available: has('high') },
     { model: sol.id, modelLabel: sol.label, effort: 'xhigh', displayEffort: 'xhigh', available: has('xhigh') }
   ];
-  const gpt6 = gpt6FamilyModel();
-  if (gpt6) for (const effort of composerEfforts) {
-    if (effort === 'pro' || !gpt6.efforts.includes(effort)) continue;
-    steps.push({ model: gpt6.id, modelLabel: gpt6.label, effort, displayEffort: effortNames[effort]!, available: true });
+  const families = composerModels().slice(1).filter(model => !isProModel(model.id) && !isAstraModel(model.id));
+  for (const family of families) for (const effort of composerEfforts) {
+    if (effort === 'pro' || !family.efforts.includes(effort)) continue;
+    steps.push({ model: family.id, modelLabel: family.label, effort, displayEffort: effortNames[effort]!, available: true });
   }
   return steps;
 }
