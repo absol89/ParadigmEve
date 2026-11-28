@@ -1758,13 +1758,13 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .max(80)
                 .optional()
                 .describe(
-                  'Optional user-selected worker model override. Defaults to app settings. An override uses an account-observed model id or provider alias; invalid choices return observed ids, and the browser checks availability.'
+                  'Optional model override: an account-observed id or alias. Defaults to app settings.'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)
                 .optional()
                 .describe(
-                  'Optional user-selected reasoning override. Defaults to app settings and does not select or change a model.'
+                  'Optional reasoning override; defaults to app settings, never changes the model.'
                 ),
               kind: z
                 .enum(['worker', 'manager'])
@@ -1776,7 +1776,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .enum(['project', 'text-only'])
                 .optional()
                 .describe(
-                  'Gemini workers: project (default) works in your current approved project; text-only gets no files.'
+                  'Gemini: project (default) or text-only (no files).'
                 )
             }).strict()
           )
