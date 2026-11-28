@@ -1042,6 +1042,16 @@ it('answers an authenticated Copilot turn through the gateway and archives provi
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
 });
 
+it('offers the worker broker to a personal Copilot account so it can dispatch Gemini or other workers', async () => {
+  const base = defaultConfig();
+  await saveConfig({ ...base, multiAgent: { ...base.multiAgent, enabled: true } });
+  copilotAuthenticated = true;
+  copilotReply = 'COPILOT_AGENTS_OK';
+  await sendAndFinish({ provider: 'copilot', model: 'copilot', text: 'Use a worker.' });
+  const chat = copilotRequests.find((request) => request.url.endsWith('/v1/chat/completions'))!;
+  expect(JSON.stringify(chat.body)).toContain('\\"name\\":\\"agents\\"');
+});
+
 it('executes a genuine Eve Core read from a mocked Copilot tool request and returns its result to Copilot', async () => {
   copilotAuthenticated = true;
   copilotReplies = [

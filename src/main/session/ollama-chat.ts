@@ -346,7 +346,8 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           conversationId: (await getSession(sessionId))?.conversationId ?? null,
           route: 'copilot',
           mode: 'direct'
-        })).filter(tool => COPILOT_TOOL_NAMES.has(tool.name)).map(tool =>
+        })).filter(tool => COPILOT_TOOL_NAMES.has(tool.name) ||
+          (tool.name === 'agents' && health.accountType === 'consumer')).map(tool =>
           tool.name !== 'read' ? tool : {
             ...tool,
             invoke: async (args: unknown, toolPrincipal: typeof principal) => {
