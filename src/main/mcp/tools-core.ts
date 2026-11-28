@@ -1771,6 +1771,12 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .optional()
                 .describe(
                   'Task manager.'
+                ),
+              scope: z
+                .enum(['project', 'text-only'])
+                .optional()
+                .describe(
+                  'Gemini workers: project (default) works in your current approved project; text-only gets no files.'
                 )
             }).strict()
           )

@@ -1032,22 +1032,27 @@ export function agentForCaller(caller: Caller): string | null {
 }
 
 const acpGrants = new Map<string, AcpProjectGrant>();
+const acpTextOnly = new Set<string>();
+
+export function acpTextOnlyWorker(runId: string, agentId: string): boolean {
+  return acpTextOnly.has(`${runId}:${agentId}`);
+}
 
 export function acpGrantForWorker(runId: string, agentId: string): AcpProjectGrant | null {
   const grant = acpGrants.get(`${runId}:${agentId}`);
   return grant ? { ...grant } : null;
 }
 
-function issueAcpGrant(primeConversationId: string, access: 'read-only' | 'read-write'): AcpProjectGrant | null {
+function issueAcpGrant(primeConversationId: string, access: 'read-only' | 'read-write'): AcpProjectGrant {
   const workspace = workspaceForChat(primeConversationId);
   const config = getConfig();
   const rootName = workspace?.virtual.split('/').filter(Boolean)[0]?.toLowerCase();
   const root = rootName ? config.roots.find(candidate => candidate.name.toLowerCase() === rootName) : undefined;
   if (!workspace || !root || !isContained(root.path, workspace.real)) {
-    if (access === 'read-only') return null;
     throw new AgentError(
-      'ANTIGRAVITY_PROJECT_REQUIRED: a Read & write Gemini worker edits the project Prime is working in, and this chat has no ' +
-      'active project inside an approved folder yet. Read or open a file in the project first, then spawn again. No worker was created.'
+      `ANTIGRAVITY_PROJECT_REQUIRED: a ${access === 'read-write' ? 'Read & write' : 'Read-only'} Gemini worker works in the project Prime is working in, and this chat has no ` +
+      'active project inside an approved folder yet. Read or open a file in the project first, then spawn again; ' +
+      'for a task that needs no files at all, spawn it with scope "text-only". No worker was created.'
     );
   }
   return {
@@ -1557,7 +1562,7 @@ export function forgetRetiredWorker(conversationId: string): void {
 // -------------------------------------------------------------------- spawn
 
 export interface SpawnInput {
-  workers: ReadonlyArray<{ label?: string; task: string; model?: string | null; reasoning_effort?: string | null; kind?: 'worker' | 'manager' }>;
+  workers: ReadonlyArray<{ label?: string; task: string; model?: string | null; reasoning_effort?: string | null; kind?: 'worker' | 'manager'; scope?: 'project' | 'text-only' }>;
   /**
    * What every worker in this spawn needs to know, written once.
    *
@@ -2295,6 +2300,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
       );
     }
     return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort, manager,
+      textOnly: worker.scope === 'text-only',
       workerAccess: options.internalMaintenance ? 'read-only' as const : getConfig().multiAgent.workerAccess ?? 'read-only' as const };
   });
 
@@ -2311,7 +2317,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
   }
 
   const grantPrime = run?.primeConversationId ?? conversationId;
-  const plannedGrants = planned.map(worker => worker.backend === 'antigravity'
+  const plannedGrants = planned.map(worker => worker.backend === 'antigravity' && !worker.textOnly
     ? issueAcpGrant(grantPrime, worker.workerAccess) : null);
 
   let owningManager: Agent | null = null;
@@ -2436,6 +2442,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     activeRun.agents.set(id, agent);
     const grant = plannedGrants[index];
     if (grant) acpGrants.set(`${activeRun.runId}:${id}`, grant);
+    else if (worker.backend === 'antigravity' && worker.textOnly) acpTextOnly.add(`${activeRun.runId}:${id}`);
     stampOwner(activeRun);
     // A worker starts in the folder the prime was working in, so its first call can use the
     // same shorthand. It is a copy: a worker sent into another project overwrites its own
@@ -5317,6 +5324,7 @@ function serializeAgents(agents: Map<string, Agent>, includeUnpublished: boolean
 export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
   clearLocalWorkerPrincipals();
   acpGrants.clear();
+  acpTextOnly.clear();
   runs.clear();
   dormantRuns.clear();
   currentPrimeConversationId = null;
@@ -5612,6 +5620,7 @@ export function resetAgentsForTests(): void {
   inboxWaits.clear();
   clearLocalWorkerPrincipals();
   acpGrants.clear();
+  acpTextOnly.clear();
   runs.clear();
   dormantRuns.clear();
   currentPrimeConversationId = null;

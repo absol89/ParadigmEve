@@ -120,6 +120,16 @@ marked **source** is in the branch after C7, covered by offline tests
   the grant is revalidated: the root must still be approved at the same
   place (`ANTIGRAVITY_PROJECT_GRANT_REVOKED` otherwise); global
   read-only or a disabled Edit capability narrows it to read-only.
+- **Explicit scopes (source, after C10).** A Gemini worker is either
+  `project` (default) or `text-only` (`workers[].scope`). A project worker,
+  read-only or read & write, needs Prime's approved project before dispatch and
+  is otherwise refused with `ANTIGRAVITY_PROJECT_REQUIRED`; no file scope is ever
+  inferred from task wording. A text-only worker gets no files: Eve declines every
+  native request (`ACP_NO_PROJECT_GRANT`) and still delivers Gemini's answer. Each
+  report keeps Gemini's words first, then Eve's own lines such as
+  `native edit requested (edit: src/a.ts) → denied: ACP_WORKER_READ_ONLY`; with no
+  final answer it says so. app.log records every decision as
+  `ACP permission kind=… decision=… grant=… phase=prompt`, without paths or tokens.
 - **Native editing (source).** ACP `cwd` is the canonical project; the
   key-bearing profile and staged CLI stay in a temporary run folder
   outside it. The session is forced into the ACP `default` mode, which

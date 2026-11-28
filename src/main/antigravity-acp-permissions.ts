@@ -225,7 +225,7 @@ export async function decideAcpPermission(
     if ('refused' in resolved) return deny(resolved.refused, `${kind} outside the project grant`);
     approved.push(resolved.real);
   }
-  const shown = `${kind}: ${approved.map(real => path.relative(grant.projectReal, real) || '.').join(', ')}`;
+  const shown = `${kind}: ${approved.map(real => path.relative(grant.projectReal, real).split(path.sep).join('/') || '.').join(', ')}`;
   if (kind === 'read' || kind === 'search') return allowWith(approved, shown);
   if (!writable) return deny('ACP_WORKER_READ_ONLY', shown);
   if (approved.some(real => protectedProjectPath(grant, real))) return deny('ACP_PROTECTED_PROJECT_PATH', shown);

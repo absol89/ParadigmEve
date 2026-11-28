@@ -307,7 +307,7 @@ describe('broker-owned local worker principal', () => {
     });
     const started = spawn({
       caller: { conversationId: 'prime-antigravity-restart' },
-      workers: [{ task: 'This external effect must not be replayed after restore.' }]
+      workers: [{ task: 'This external effect must not be replayed after restore.', scope: 'text-only' }]
     });
     const snapshot = structuredClone(snapshotSwarm()!);
     resetAgentsForTests();
@@ -365,7 +365,7 @@ describe('broker-owned local worker principal', () => {
     try {
       const started = spawn({
         caller: { conversationId: 'prime-antigravity' },
-        workers: [{ task: 'Return a bounded answer.' }]
+        workers: [{ task: 'Return a bounded answer.', scope: 'text-only' }]
       });
       const worker = workerInfo('worker-1', started.runId);
       expect(worker).toMatchObject({ state: 'invited' });

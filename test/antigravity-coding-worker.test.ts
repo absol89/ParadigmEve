@@ -399,6 +399,7 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     expect(info?.state).toBe('finished');
     expect(info?.result).toContain('Changed files (each approved by Eve): modified src/a.ts');
     expect(info?.result).toContain('Refused and not run (3)');
+    expect(info?.result).toContain('→ denied: ACP_PATH_OUTSIDE_PROJECT');
     expect(info?.result).toContain('ACP_SHELL_NOT_CONTAINED');
     expect(info?.result).not.toContain(dir);
     expect(offerMessages('prime').map(message => message.text).join('\n')).toContain('[Eve verification · project /work/repo · read-write]');
@@ -452,6 +453,59 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     expect(() => spawn({ caller: { conversationId: 'prime-acp-no-project' }, workers: [{ task: 'Edit.' }] }))
       .toThrow(/ANTIGRAVITY_PROJECT_REQUIRED/);
     expect(snapshotSwarm()).toBeNull();
+  });
+
+  it('refuses a read-only worker with no project too, before any worker exists (C9)', async () => {
+    await saveConfig({ ...getConfig(), multiAgent: { ...getConfig().multiAgent, workerAccess: 'read-only' } });
+    expect(() => spawn({ caller: { conversationId: 'prime-acp-ro-no-project' }, workers: [{ task: 'Read result.txt.' }] }))
+      .toThrow(/ANTIGRAVITY_PROJECT_REQUIRED[\s\S]*text-only/);
+    expect(snapshotSwarm()).toBeNull();
+  });
+
+  it('runs an explicit text-only worker with no files, refusing and reporting every native request', async () => {
+    await saveConfig({ ...getConfig(), multiAgent: { ...getConfig().multiAgent, workerAccess: 'read-only' } });
+    const started = spawn({ caller: { conversationId: 'prime-acp-text' }, workers: [{ task: 'Answer from memory.', scope: 'text-only' }] });
+    expect(acpGrantForWorker(started.runId, 'worker-1')).toBeNull();
+    const spawnInfo = { runId: started.runId, primeConversationId: 'prime-acp-text', id: 'worker-1', task: 'Answer from memory.',
+      backend: 'antigravity' as const, model: null, reasoningEffort: null };
+    const seen: { input?: AntigravityAcpRunInput; outcomes: string[] } = { outcomes: [] };
+    await executeAntigravityWorkerForTests(spawnInfo, deps(fakeProvider([
+      { kind: 'read', target: path.join(project, 'src', 'a.ts') },
+      { kind: 'edit', target: path.join(project, 'src', 'a.ts'), content: 'pwned' }
+    ], seen)));
+    expect(seen.input?.launch.cwd).not.toContain(project);
+    expect(seen.outcomes).toEqual(['no', 'no']);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
+    const result = workerInfo('worker-1', started.runId)?.result ?? '';
+    expect(result).toContain('Done.');
+    expect(result).toContain('[Eve verification · text-only, no files]');
+    expect(result).toContain('native read requested → denied: ACP_NO_PROJECT_GRANT');
+    expect(result).toContain('native edit requested → denied: ACP_NO_PROJECT_GRANT');
+    expect(result).not.toContain(dir);
+  });
+
+  it('reports a read-only edit denial in Eve terms beside Gemini words (C9 shape)', async () => {
+    await saveConfig({ ...getConfig(), multiAgent: { ...getConfig().multiAgent, workerAccess: 'read-only' } });
+    const { spawnInfo, runId } = spawnWorker('prime-acp-c9');
+    await executeAntigravityWorkerForTests(spawnInfo, deps(fakeProvider([
+      { kind: 'read', target: path.join(project, 'src', 'a.ts') },
+      { kind: 'edit', target: path.join(project, 'src', 'a.ts'), content: 'changed' }
+    ], { outcomes: [] })));
+    const result = workerInfo('worker-1', runId)?.result ?? '';
+    expect(result.startsWith('Done.')).toBe(true);
+    expect(result).toContain('native edit requested (edit: src/a.ts) → denied: ACP_WORKER_READ_ONLY');
+    expect(result).toContain('No project files changed.');
+  });
+
+  it('says so when Gemini gives no final answer after a refusal', async () => {
+    await saveConfig({ ...getConfig(), multiAgent: { ...getConfig().multiAgent, workerAccess: 'read-only' } });
+    const { spawnInfo, runId } = spawnWorker('prime-acp-silent');
+    const steps = fakeProvider([{ kind: 'edit', target: path.join(project, 'src', 'a.ts') }], { outcomes: [] });
+    await executeAntigravityWorkerForTests(spawnInfo, deps(async (input) => { await steps(input); throw new Error('ANTIGRAVITY_EMPTY_ANSWER'); }));
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', result: 'ANTIGRAVITY_EMPTY_ANSWER' });
+    const note = offerMessages('prime').map(message => message.text).join(' | ');
+    expect(note).toContain('Eve refused (1): native edit requested (edit: src/a.ts) → denied: ACP_WORKER_READ_ONLY');
+    expect(note).toContain('Gemini gave no final response.');
   });
 
   it('refuses a project outside every approved root even when the chat has learned it', () => {

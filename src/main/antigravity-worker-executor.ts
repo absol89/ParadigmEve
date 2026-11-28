@@ -3,6 +3,7 @@ import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import {
   acpGrantForWorker,
+  acpTextOnlyWorker,
   activateWorkerExecutionPrincipal,
   failAgent,
   finishAgent,
@@ -123,13 +124,14 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   const startedAt = Date.now();
   const receipts = new Map<string, string>();
   let changedSoFar: (() => Promise<string>) | null = null;
+  const blocked: string[] = [];
   try {
     const config = getConfig();
     if (worker.model !== null && worker.model.trim()) {
       throw new Error('ANTIGRAVITY_MODEL_SELECTION_NOT_IMPLEMENTED');
     }
     const issued = acpGrantForWorker(worker.runId, worker.id);
-    if (!issued && worker.workerAccess === 'read-write') throw new Error('ANTIGRAVITY_PROJECT_GRANT_MISSING');
+    if (!issued && !acpTextOnlyWorker(worker.runId, worker.id)) throw new Error('ANTIGRAVITY_PROJECT_GRANT_MISSING');
     const grant = issued ? await revalidateGrant(issued) : null;
     staged = await stageAntigravityRun({
       purpose: grant ? 'project-worker' : 'delegated-worker',
@@ -156,13 +158,15 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       };
     }
     const approvedPaths: string[] = [];
-    const blocked: string[] = [];
     let commandsApproved = 0;
+    const logDecision = (kind: string, outcome: string) =>
+      logInfo(`multi-agent: ${worker.id} ACP permission kind=${kind} decision=${outcome} grant=${grant ? grant.access : 'none'} phase=prompt`);
     const decidePermission = async (request: { requestId: string | number; toolCall: unknown; options: unknown }): Promise<AcpPermissionOutcome> => {
       if (controller.signal.aborted) return { outcome: 'cancelled' };
       const decision = await decideAcpPermission(request.toolCall, request.options, grant, liveLimits(containment?.proofId ?? null));
       if (!decision.allow) {
-        blocked.push(`${decision.summary} [${decision.reason}]`);
+        logDecision(decision.kind, `denied code=${decision.reason}`);
+        blocked.push(`native ${decision.kind} requested${grant ? ` (${decision.summary})` : ''} → denied: ${decision.reason}`);
         return decision.outcome;
       }
       if (decision.kind !== 'read' && decision.kind !== 'search') {
@@ -180,13 +184,15 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
           }
         }).catch(() => ({ accepted: false as const, reason: 'WORKER_RECEIPT_NOT_DURABLE' }));
         if (!admitted.accepted) {
-          blocked.push(`${decision.summary} [${admitted.reason}]`);
+          logDecision(decision.kind, `denied code=${admitted.reason}`);
+          blocked.push(`native ${decision.kind} requested (${decision.summary}) → denied: ${admitted.reason}`);
           return { outcome: 'cancelled' };
         }
         if (!receipts.has(toolCallId)) receipts.set(toolCallId, admitted.id);
         if (decision.kind === 'execute') commandsApproved++;
         else approvedPaths.push(...decision.approvedPaths);
       }
+      logDecision(decision.kind, 'allowed');
       return decision.outcome;
     };
     const settle = (toolCallId: string, state: 'completed' | 'unknown') => {
@@ -200,8 +206,8 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       launch,
       task: workerPrompt(worker.task, grant, shellNote),
       signal: controller.signal,
+      decidePermission,
       ...(grant ? {
-        decidePermission,
         requireMode: 'default' as const,
         onToolCall: call => {
           if (call.status === 'completed') settle(call.toolCallId, 'completed');
@@ -211,6 +217,10 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     });
 
     let report = result.final;
+    if (!grant) {
+      report = `${result.final}\n\n[Eve verification · text-only, no files]\n` +
+        (blocked.length ? `Refused and not run (${blocked.length}): ${blocked.slice(0, MAX_REPORTED_ITEMS).join('; ')}` : 'No native tool request was made.');
+    }
     if (grant && before) {
       const after = await takeInventory(grant.projectReal);
       const changes = compareInventories(before, after);
@@ -244,7 +254,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   } catch (error) {
     const reason = safeReason(error);
     const changed = changedSoFar ? await changedSoFar().catch(() => ' Project changes could not be checked.') : '';
-    const failed = failAgent(worker.id, reason, failureNote(worker, reason, changed), { revivable: false }, worker.runId);
+    const refused = blocked.length ? ` Eve refused (${blocked.length}): ${blocked.slice(0, MAX_REPORTED_ITEMS).join('; ')}.` : '';
+    const silent = reason === 'ANTIGRAVITY_EMPTY_ANSWER' ? ' Gemini gave no final response.' : '';
+    const failed = failAgent(worker.id, reason, failureNote(worker, reason, changed + refused + silent), { revivable: false }, worker.runId);
     if (failed) logWarn(`multi-agent: ${worker.id} Antigravity ACP worker failed: ${reason}`);
   } finally {
     for (const receipt of receipts.values()) {
