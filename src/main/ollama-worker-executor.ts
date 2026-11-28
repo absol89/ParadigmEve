@@ -35,12 +35,13 @@ function key(runId: string, agentId: string): string {
   return `${runId}:${agentId}`;
 }
 
-function coreContext(): ToolContext {
+function coreContext(worker: WorkerSpawn): ToolContext {
   const config = getConfig();
+  const readOnly = config.readOnly || worker.workerAccess !== 'read-write';
   return {
     roots: config.roots,
-    caps: effectiveCapabilities(config),
-    readOnly: config.readOnly,
+    caps: effectiveCapabilities({ ...config, readOnly }),
+    readOnly,
     privacyScreenshots: config.ui.privacyScreenshots,
     // Local workers must never gain the broker itself and recursively create another worker.
     agentTools: false,
@@ -94,7 +95,7 @@ async function execute(worker: WorkerSpawn, backend: LocalWorkerBackend = 'ollam
     }
     const endpoint = backend === 'openrouter' ? OPENROUTER_API_BASE : resolveOllamaEndpoint(settings.endpoint) ?? settings.endpoint;
     const route = providerRoute({ id: backend === 'openrouter' ? 'openrouter' : 'ollama', model }, endpoint);
-    const tools = toolsSupported ? localAgentCoreTools(coreContext, principal, route) : [];
+    const tools = toolsSupported ? localAgentCoreTools(() => coreContext(worker), principal, route) : [];
     const skillCatalog = toolsSupported ? await skillCatalogInstructions({
       platform: process.platform,
       capabilities: effectiveCapabilities(getConfig())

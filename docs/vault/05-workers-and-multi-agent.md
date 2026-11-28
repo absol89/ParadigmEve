@@ -99,6 +99,10 @@ chat that another model answered, read the session history rather than assuming 
 
 ### Experimental Antigravity ACP backend (private candidate only)
 
+For the user-facing **setup, billing, CLI path, secure key storage,
+live smoke test and troubleshooting**, open
+[26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
+
 The private experiment/2.4.8-antigravity-acp branch supports an opt-in,
 debug-only, one-shot Antigravity ACP worker with **one active worker maximum**.
 It requires a separately stored Gemini API key and never accesses Google's
@@ -106,7 +110,7 @@ internal quota/model APIs or impersonates allowlisted editor clients.
 It identifies as ParadigmEve via ACP. There is no automatic provider, auth,
 model or prompt retry, and no user chat-history transfer to this worker.
 
-The C6 source adds a fail-closed **Windows-only** CLI trust boundary: the chosen
+The C6/C7 source implements a fail-closed **Windows-only** CLI trust boundary: the chosen
 agy.exe must be a regular, non-reparse file with a valid Google Authenticode
 signature. The candidate compares the source and a separately staged signed
 copy before obtaining the key; the ACP server must report version 1.5.1 or
@@ -123,13 +127,25 @@ principal. No ambiguous prompt is replayed on restart.
 
 **Do not call the disposable profile an OS account sandbox.** The signed CLI
 still runs under the same Windows user, and Google documents that agy may
-read the shared Windows Credential Manager. The CLI's API-key-mode semantics,
-Windows sandbox availability, binary signing compatibility, API billing and
-actual Google request path remain **NOT PROVEN** until a separately approved
-controlled live trial. If the real CLI is unsigned, C6 refuses it rather than
-silently lowering the signature requirement. No CLI is auto-installed and no
-consumer Google OAuth worker, native /swarm control, write-capable project
-lane or public release is authorized by this experiment.
+read the shared Windows Credential Manager. If the real CLI is unsigned,
+this candidate refuses it instead of lowering the signature requirement.
+No CLI is auto-installed, and the experiment does not enable consumer Google
+OAuth workers, native /swarm control, write-capable project lanes or a
+public release.
+
+**Updated live boundary (28 November 2026):** On installed **C6**, a
+Google LLC-signed official CLI (v1.5.19), API key and paid Gemini API
+project successfully completed a real ACP prompt through `worker-102`,
+returning exactly `GEMINI_ACP_WORKER_READY`. This proves the
+bounded read-only API-key path on that installed build, **not**
+unrestricted tools or other operating systems. Previous worker attempts
+exposed HTTP 400 invalid-key and HTTP 429 zero Free Tier quota. In the
+current adapter, such provider error *text* can still leave a worker
+marked `finished` rather than `failed`: inspect the result. **C7**
+adds `%LOCALAPPDATA%\agy\bin\agy.exe` as a per-Windows-account
+default and repairs an old default directory-only setting; C7 is a
+verified private installer, **not yet installed or live-accepted**.
+See [2.4.8 development notes](../release-notes/v2.4.8.md).
 
 ## Run and worker identities
 

@@ -219,9 +219,10 @@ function freshGoalDefaults(): GoalSettings {
 }
 // Two workers, not three: three concurrent workers reproducibly trips ChatGPT's rate limit
 // ("too many requests"), which strands the run rather than making it faster.
-const DEFAULT_MULTI_AGENT: MultiAgentSettings & { heartbeatMode: 'off' } = {
+const DEFAULT_MULTI_AGENT: MultiAgentSettings & { heartbeatMode: 'off'; workerAccess: 'read-only' } = {
   enabled: false,
   heartbeatMode: 'off',
+  workerAccess: 'read-only',
   maxWorkers: 2,
   // Absent retains pre-experiment execution.worker. Fresh debug installations already
   // default that canonical driver to GPT Chat; explicit selection opts into this switch.
@@ -499,6 +500,7 @@ const configSchema = z.object({
     .object({
       enabled: z.boolean().optional().default(DEFAULT_MULTI_AGENT.enabled),
       heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional().default('off'),
+      workerAccess: z.enum(['read-only', 'read-write']).optional().default('read-only').catch('read-only'),
       workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
       experimentalApiWorkers: z.object({
         enabled: z.boolean().optional().default(false),

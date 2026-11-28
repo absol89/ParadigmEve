@@ -113,6 +113,7 @@ function initAgentExecutionControls(): void {
 function updateWorkerExperimentStatus(): void {
   const status = $('experimentalWorkerStatus');
   const mode = $<HTMLSelectElement>('workerExecutionMode').value;
+  const workerAccess = $<HTMLSelectElement>('workerAccess').value;
   const model = $<HTMLInputElement>('experimentalApiWorkerModel').value.trim();
   const otherProvider = mode === 'openrouter' || mode === 'ollama';
   $('experimentalWorkerModelRow').hidden = !otherProvider;
@@ -123,7 +124,9 @@ function updateWorkerExperimentStatus(): void {
   } else if (mode === 'native') {
     status.textContent = t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
   } else if (mode === 'antigravity') {
-    status.textContent = $<HTMLInputElement>('antigravityCliPath').value.trim()
+    status.textContent = workerAccess === 'read-write'
+      ? t('Gemini ACP write tools are not available yet. Select Read-only to start Gemini workers.')
+      : $<HTMLInputElement>('antigravityCliPath').value.trim()
       ? t('Antigravity ACP pilot: one signed CLI worker, API key only, no OAuth, model switching or automatic retries. Windows Credential Manager is not isolated.')
       : t('Not ready: enter an absolute path to Google-signed agy.exe (v1.5.1+). The Gemini API key is saved separately below.');
   } else if (!model) {
@@ -1514,6 +1517,8 @@ function apply(next: AppState): void {
   $('experimentalWorkerControls').hidden = BUILD_FLAVOR !== 'debug';
   applyValue($<HTMLSelectElement>('heartbeatExecutionMode'),
     config.multiAgent.heartbeatMode ?? 'off', previousState?.config.multiAgent.heartbeatMode ?? 'off');
+  applyValue($<HTMLSelectElement>('workerAccess'),
+    config.multiAgent.workerAccess ?? 'read-only', previousState?.config.multiAgent.workerAccess ?? 'read-only');
   updateHeartbeatExecutionStatus();
   applyValue($<HTMLSelectElement>('workerExecutionMode'),
     config.multiAgent.workerRuntime === 'api' ? (config.multiAgent.experimentalApiWorkers?.provider ?? 'chatgpt') :
@@ -2753,6 +2758,7 @@ for (const id of [
   'agentOrchestratorBackend',
   'agentWorkerBackend',
   'workerExecutionMode',
+  'workerAccess',
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
   'antigravityCliPath',
@@ -2773,7 +2779,7 @@ for (const id of [
         model.dataset.provider = mode;
       }
     }
-    if (id.startsWith('experimentalApiWorker') || id === 'workerExecutionMode' || id === 'antigravityCliPath') updateWorkerExperimentStatus();
+    if (id.startsWith('experimentalApiWorker') || id === 'workerExecutionMode' || id === 'antigravityCliPath' || id === 'workerAccess') updateWorkerExperimentStatus();
     if (id === 'heartbeatExecutionMode') updateHeartbeatExecutionStatus();
     void save();
   });

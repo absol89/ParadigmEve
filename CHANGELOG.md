@@ -13,8 +13,26 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
-## [2.4.8] — Task-scoped manager orchestration
+## [2.4.8] — Task-scoped managers and private Gemini ACP experiment
 
+- **Private Windows debug experiment (C6/C7):** Opt-in Google Antigravity
+  ACP one-shot worker (Google LLC-signed `agy.exe` v1.5.1+, Gemini API
+  key, read-only, one worker maximum, no OAuth/model/provider fallback).
+  C7 adds per-Windows-account `%LOCALAPPDATA%\agy\bin\agy.exe` default
+  and migration from an empty or legacy directory-only executable path.
+  The Gemini API project needs its own eligible quota/billing; consumer
+  Antigravity subscription limits are not shared with API-key mode.
+  Installed **C6** returned the exact `GEMINI_ACP_WORKER_READY` from a
+  live worker after API key correction and project Paid Tier activation.
+  Earlier live HTTP 400 invalid-key and HTTP 429 zero-free-quota results
+  are recorded in the [2.4.8 notes](docs/release-notes/v2.4.8.md);
+  provider error text can still be marked `finished`, a known gap.
+  C7 was built and verified **privately**, but not installed or released.
+- **Later source only (not packaged):** One Worker file access choice
+  freezes read-only or read-write grants per worker, bounded by
+  approved folders and existing tool permissions. Gemini ACP write
+  requests fail closed until a real filesystem/permission bridge
+  is implemented.
 - Prime can delegate one task to a manager chat (`workers[].kind = "manager"`). The manager starts
   and reviews its own workers one hop deep, and their reports go only to it. Its turn ends stay
   quiet, its slot stays reserved while it sleeps, and an explicit finish closes the task with one

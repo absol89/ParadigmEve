@@ -61,6 +61,7 @@ import {
   noteAgentAlive,
   agentForCaller,
   agentForFinishCaller,
+  workerAccessForCaller,
   hasRetiredWorkerLeases,
   isHeartbeatReviewWorkerCaller,
   offerMessagesForConversation,
@@ -156,8 +157,12 @@ export const fail = (text: string): ToolResult => ({ content: [{ type: 'text', t
 export function isReadOnlyToolAction(name: string, args: unknown): boolean {
   if (args === null || typeof args !== 'object') return false;
   const action = (args as { action?: unknown }).action;
+  const op = (args as { op?: unknown }).op;
   return (name === 'pins' || name === 'schedule') && action === 'list' ||
-    name === 'agents' && (action === 'status' || action === 'wait');
+    name === 'agents' && (action === 'status' || action === 'wait') ||
+    name === 'skills' && action === 'view' ||
+    name === 'session' && ['search', 'read', 'image'].includes(String(action)) ||
+    name === 'file_action' && ['inspect', 'read', 'providers'].includes(String(op));
 }
 
 export function friendlyError(err: unknown): string {
@@ -783,6 +788,7 @@ async function dispatchTracked(
   const localCallerRejected = Boolean(context.caller.localPrincipal) && !localCaller;
   if (localCaller) context.agent = localCaller;
   const heartbeatReviewWorker = isHeartbeatReviewWorkerCaller(context.caller);
+  const ordinaryWorkerAccess = workerAccessForCaller(context.caller);
   // update_plan writes only the worker's own Plan (its Eve activity action list), never another one.
   const heartbeatReviewToolAllowed = new Set(['session', 'read', 'search', 'view_image', 'update_plan', 'chat_review_plan', 'chat_review_complete']);
   // A blocked heartbeat worker must still be able to tell Prime and finish, or it stays "running"
@@ -853,6 +859,13 @@ async function dispatchTracked(
     // A mixed read/write tool's read action is not an external effect even
     // though its top-level MCP declaration cannot carry per-action hints.
     const readAction = isReadOnlyToolAction(name, args);
+    // Frozen worker permissions, independent of current settings or Prime's broad
+    // capability grants. Worker coordination and the worker's own Plan are
+    // lifecycle operations, not permission to mutate local user files.
+    if (ordinaryWorkerAccess === 'read-only' && effectful && !readAction &&
+        name !== 'agents' && name !== 'update_plan') {
+      return fail('WORKER_READ_ONLY: this worker was started without write access. No file, command, setting, or external action was changed. A user may grant Read & write to new workers in Worker file access.');
+    }
     if (effectful && !readAction && context.agent?.startsWith('worker-')) {
       // A worker's existing broker identity is proof, not the shared Eve
       // permission. The durable receipt must precede the actual handler.

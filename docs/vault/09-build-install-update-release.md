@@ -12,10 +12,14 @@ For a build to be coherent, these declarations must agree:
 
 Tests enforce agreement.
 
-The current development source is **2.4.7**, developed on `release/2.4.7` from
-the 2.4.6 line. The first 2.4.7 candidate is a local Windows dogfood build; source
-checkpoint, installed bytes, downloadable artifacts and live acceptance have separate
-receipts. The public 2.4.6 source remains the preceding published release line.
+The current private development checkout is **2.4.8**, on
+`experiment/2.4.8-antigravity-acp`. The earlier 2.4.7 candidate
+line followed 2.4.6. Source checkpoint, installed bytes, downloadable
+artifacts and live acceptance have separate receipts: the verified C7
+Windows debug installer is not installed or publicly released,
+while C6 has narrower installed Gemini ACP proof. Public 2.4.6
+remains the preceding published source line. See
+[2.4.8 release notes](../release-notes/v2.4.8.md).
 The earlier
 **App + Companion 2.2.2** Angel checkpoint remains part of release history,
 and the current bridge protocol is **15**. A package is not coherent
@@ -127,6 +131,10 @@ settings adopt that executable path; an explicit custom executable path
 remains unchanged. Packaging never installs the CLI, stores an API key,
 authorizes a provider or installs Eva or Eve itself. Source and installer
 hashes must be recorded before any later controlled installation.
+For the separate Gemini API Paid Tier/project/key prerequisites,
+full-path CLI checks, and the installed C6 versus uninstalled C7
+acceptance distinction, see
+[26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
 
 The current engineering Vault is part of that installer payload as `resources\docs\vault\*.md` under the chosen installation directory. `scripts/smoke-packaged-runtime.mjs` compares the packaged Markdown page set and every page's bytes against the source `docs/vault/*.md` before a candidate is accepted. On first and later app startup, `syncVaultManualMirror()` then mirrors that installed canonical set to `%APPDATA%\ParadigmEve\docs\vault`, replacing current Markdown byte-for-byte and removing stale managed Markdown without touching unrelated neighboring files.
 

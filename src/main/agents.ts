@@ -565,6 +565,8 @@ export interface WorkerSpawn {
   model: string | null;
   /** Requested reasoning level, or null to inherit the default. */
   reasoningEffort: ReasoningEffort | null;
+  /** Frozen tool-access ceiling. Omitted legacy worker records are read-only. */
+  workerAccess?: 'read-only' | 'read-write';
 }
 
 /** Workers that exist but have not joined: their chat is still owed. */
@@ -576,7 +578,8 @@ export function pendingWorkerSpawns(): WorkerSpawn[] {
         && heartbeatWorkerDeliveryAllowed(agent)
     )
     .map((agent) => ({ runId: run.runId, primeConversationId: run.primeConversationId, id: agent.info.id, task: agent.info.task,
-      backend: agent.backend as AgentBackendId, model: agent.info.model, reasoningEffort: agent.info.reasoningEffort })));
+      backend: agent.backend as AgentBackendId, model: agent.info.model, reasoningEffort: agent.info.reasoningEffort,
+      ...(agent.info.workerAccess === 'read-write' ? { workerAccess: 'read-write' as const } : {}) })));
 }
 
 /**
@@ -1027,6 +1030,15 @@ export function agentForCaller(caller: Caller): string | null {
   return agent?.info.id ?? null;
 }
 
+/** Exact broker-owned permission for an active worker; never inferred from current Settings. */
+export function workerAccessForCaller(caller: Caller): 'read-only' | 'read-write' | null {
+  const agent = resolve(caller);
+  if (!agent || agent.info.role !== 'worker') return null;
+  // Heartbeat is always read-only, regardless of the ordinary worker selection.
+  return agent.info.maintenanceKind === 'heartbeat-review' ? 'read-only' :
+    agent.info.workerAccess === 'read-write' ? 'read-write' : 'read-only';
+}
+
 /**
  * Identity for the one control call a terminal worker is allowed to retry: `agents finish`.
  *
@@ -1126,12 +1138,14 @@ function makeWorker(
   task: string,
   backend: AgentBackendId,
   model: string | null,
-  reasoningEffort: ReasoningEffort | null
+  reasoningEffort: ReasoningEffort | null,
+  workerAccess: 'read-only' | 'read-write'
 ): Agent {
   return {
     info: {
       id,
       role: 'worker',
+      ...(workerAccess === 'read-write' ? { workerAccess } : {}),
       label,
       task,
       model,
@@ -2072,7 +2086,8 @@ export function requestWorkerBootstraps(ids: readonly string[], runId?: string):
         wanted.has(agent.info.id)
     )
     .map((agent) => ({ runId: run.runId, primeConversationId: run.primeConversationId, id: agent.info.id, task: agent.info.task,
-      backend: agent.backend as AgentBackendId, model: agent.info.model, reasoningEffort: agent.info.reasoningEffort }));
+      backend: agent.backend as AgentBackendId, model: agent.info.model, reasoningEffort: agent.info.reasoningEffort,
+      ...(agent.info.workerAccess === 'read-write' ? { workerAccess: 'read-write' as const } : {}) }));
   if (owed.length === 0) return 0;
   dispatchWorkerSpawns(owed);
   return owed.length;
@@ -2153,6 +2168,12 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
   }
   if (worker === 'antigravity' && !getConfig().agentRuntime.antigravity?.executablePath.trim()) {
     throw new AgentError('ANTIGRAVITY_CLI_NOT_CONFIGURED: select the official agy executable in debug Settings. No worker was created.');
+  }
+  if (worker === 'antigravity' && config.multiAgent.workerAccess === 'read-write') {
+    throw new AgentError(
+      'ANTIGRAVITY_WRITE_TOOLS_NOT_IMPLEMENTED: the Gemini ACP pilot has no filesystem/terminal tool bridge. ' +
+      'Choose Read-only in Worker file access, or select another supported worker backend. No worker was created.'
+    );
   }
   return { orchestrator, worker };
 }
@@ -2255,7 +2276,8 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
         `MANAGER_REQUIRES_CHAT_WORKER: worker ${index + 1} asks to be a task manager, but managers must be revivable ChatGPT chat workers. No worker was created.`
       );
     }
-    return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort, manager };
+    return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort, manager,
+      workerAccess: options.internalMaintenance ? 'read-only' as const : getConfig().multiAgent.workerAccess ?? 'read-only' as const };
   });
 
   const conversationId = input.caller.conversationId ?? null;
@@ -2377,7 +2399,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
   const createdAgents: Agent[] = [];
   for (const [index, worker] of planned.entries()) {
     const id = ids[index] as string;
-    const agent = makeWorker(id, worker.label || id, worker.task, worker.backend, worker.model, worker.reasoningEffort);
+    const agent = makeWorker(id, worker.label || id, worker.task, worker.backend, worker.model, worker.reasoningEffort, worker.workerAccess);
     if (worker.manager) {
       agent.info.kind = 'manager';
       agent.info.taskId = `task-${randomUUID()}`;
@@ -5469,6 +5491,7 @@ function deserializeAgents(entries: readonly SerializedAgent[], savedAt: number)
     const agent: Agent = {
       info: {
         ...entry.info,
+        ...(entry.info.role === 'worker' ? { workerAccess: entry.info.workerAccess === 'read-write' ? 'read-write' as const : 'read-only' as const } : {}),
         model: isModelSlug(entry.info.model) ? entry.info.model : null,
         reasoningEffort: isReasoningEffort(entry.info.reasoningEffort) ? entry.info.reasoningEffort : null,
         sleptAt: typeof entry.info.sleptAt === 'number' ? entry.info.sleptAt : null,

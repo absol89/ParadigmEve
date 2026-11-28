@@ -385,6 +385,18 @@ describe('broker-owned local worker principal', () => {
     }
   });
 
+  it('refuses Gemini write assignments before creating a worker or spending API quota', async () => {
+    const base = getConfig();
+    await saveConfig({
+      ...base,
+      multiAgent: { ...base.multiAgent, workerRuntime: 'antigravity', workerAccess: 'read-write' },
+      agentRuntime: { ...base.agentRuntime, antigravity: { executablePath: path.join(dir, 'agy.exe') } }
+    });
+    expect(() => spawn({ caller: { conversationId: 'prime-acp-write' }, workers: [{ task: 'Edit a file.' }] }))
+      .toThrow(/ANTIGRAVITY_WRITE_TOOLS_NOT_IMPLEMENTED/);
+    expect(snapshotSwarm()).toBeNull();
+  });
+
   it('issues only for the exact local worker, activates it, and rotates stale process authority', () => {
     const { runId } = restoreAsOllamaWorker();
     const first = issueWorkerExecutionPrincipal(runId, 'worker-1');
@@ -411,6 +423,50 @@ describe('broker-owned local worker principal', () => {
 });
 
 describe('authorized local Core adapter', () => {
+  it('blocks read-only worker writes and permits a separately opted-in worker inside approved roots', async () => {
+    const { initDurableStore } = await import('../src/main/durable.js');
+    const { restoreNativeDelegations } = await import('../src/main/native-delegation.js');
+    initDurableStore(dir);
+    await restoreNativeDelegations();
+    const approved = path.join(dir, 'worker-file-access');
+    await fs.mkdir(approved, { recursive: true });
+    const context = {
+      roots: [{ name: 'workspace', path: approved }],
+      caps: { ...DEFAULT_CAPABILITIES, read: true, search: true, create: true, edit: true, command: true },
+      readOnly: false,
+      sessionTools: false,
+      agentTools: false,
+      exposedFinishTool: false
+    };
+    const attempt = async (runId: string, filename: string) => {
+      const principal = issueWorkerExecutionPrincipal(runId, 'worker-1')!;
+      expect(activateWorkerExecutionPrincipal(principal)).toBe(true);
+      setWorkspaceFor(`agent:${runId}:worker-1`, { virtual: '/workspace', real: approved });
+      const write = localAgentCoreTools(() => context, principal).find(tool => tool.name === 'apply_patch');
+      expect(write).toBeDefined();
+      const patch = ['*** Begin Patch', '*** Add File: /workspace/' + filename, '+worker write', '*** End Patch', ''].join('\n');
+      return write!.invoke({ patch }, principal);
+    };
+
+    const readonly = restoreAsOllamaWorker();
+    const blocked = await attempt(readonly.runId, 'denied.txt');
+    expect(blocked).toMatchObject({ isError: true });
+    expect(blocked.content).toContain('WORKER_READ_ONLY');
+    await expect(fs.stat(path.join(approved, 'denied.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const base = getConfig();
+    await saveConfig({ ...base, multiAgent: { ...base.multiAgent, workerAccess: 'read-write' } });
+    const stillBlocked = await attempt(readonly.runId, 'still-denied.txt');
+    expect(stillBlocked).toMatchObject({ isError: true });
+    expect(stillBlocked.content).toContain('WORKER_READ_ONLY');
+    resetAgentsForTests();
+    const writable = restoreAsOllamaWorker();
+    expect(workerInfo('worker-1', writable.runId)?.workerAccess).toBe('read-write');
+    const result = await attempt(writable.runId, 'allowed.txt');
+    expect(result.isError, result.content).not.toBe(true);
+    expect(await fs.readFile(path.join(approved, 'allowed.txt'), 'utf8')).toBe('worker write\n');
+  });
+
   it('does not publish connector first-tool evidence for a valid local worker call', async () => {
     const { runId } = restoreAsOllamaWorker();
     const principal = issueWorkerExecutionPrincipal(runId, 'worker-1')!;

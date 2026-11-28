@@ -333,6 +333,7 @@ const settingsPatch = z.object({
   multiAgent: z.object({
     enabled: z.boolean(),
     heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional(),
+    workerAccess: z.enum(['read-only', 'read-write']).optional(),
     workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
     experimentalApiWorkers: z.object({
       enabled: z.boolean(),
@@ -578,6 +579,7 @@ function mergeSettings(
     },
     multiAgent: {
       heartbeatMode: pick(current.multiAgent.heartbeatMode ?? 'off', base.multiAgent.heartbeatMode ?? 'off', wanted.multiAgent.heartbeatMode ?? 'off'),
+      workerAccess: pick(current.multiAgent.workerAccess ?? 'read-only', base.multiAgent.workerAccess ?? 'read-only', wanted.multiAgent.workerAccess ?? 'read-only'),
       workerRuntime: pick(current.multiAgent.workerRuntime, base.multiAgent.workerRuntime, wanted.multiAgent.workerRuntime),
       experimentalApiWorkers: pick(current.multiAgent.experimentalApiWorkers, base.multiAgent.experimentalApiWorkers, wanted.multiAgent.experimentalApiWorkers),
       experimentalNativeDelegation: pick(current.multiAgent.experimentalNativeDelegation, base.multiAgent.experimentalNativeDelegation, wanted.multiAgent.experimentalNativeDelegation),

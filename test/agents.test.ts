@@ -4117,6 +4117,9 @@ describe('through the MCP endpoint', () => {
   });
 
   it('does not let an MCP call already in flight across a browser revival ACK consume or repeat the wake text', async () => {
+    // This case exercises an authorized in-flight command, not the default read-only worker ceiling.
+    const config = getConfig();
+    await saveConfig({ ...config, multiAgent: { ...config.multiAgent, workerAccess: 'read-write' } });
     startSwarm(1);
     bindConversation('worker-1', 'c-worker-1');
     finishAgent({ conversationId: 'c-worker-1' }, 'first piece done');

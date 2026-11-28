@@ -3071,6 +3071,7 @@ export function chatSettingsPatch(current: Config): {
     },
     multiAgent: {
       heartbeatMode: $<HTMLSelectElement>('heartbeatExecutionMode').value as NonNullable<Config['multiAgent']['heartbeatMode']>,
+      workerAccess: $<HTMLSelectElement>('workerAccess').value as NonNullable<Config['multiAgent']['workerAccess']>,
       workerRuntime: current.multiAgent.workerRuntime === undefined && workerMode === 'chatgpt' &&
         ((current.execution?.worker ?? 'gpt-chat') === 'gpt-chat') ? undefined : workerMode,
       experimentalApiWorkers: {

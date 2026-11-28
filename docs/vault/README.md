@@ -3,7 +3,7 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current development source/manual line:** `release/2.4.7`. The November 18 source has moved past C43–C45: model selection is confirmed after the native picker closes, colon-containing picker *group* IDs are readable without becoming execution slugs, completed Fiber turns can be recognized after a live row remount, and message/Cancel provenance is more precise. See [current state and acceptance](10-current-state-and-acceptance.md#18-november-2026-247-source-versus-installed-acceptance). The preceding public release line is 2.4.6; these 2.4.7 changes are **not** a public release.
+> **Private 2.4.8 development branch (28 November 2026):** `experiment/2.4.8-antigravity-acp` has a separately built **C7** Windows x64 debug candidate, not installed or publicly released. Installed **C6** passed one real read-only Google Antigravity ACP API-key worker prompt after Gemini API Paid Tier activation. See [Gemini ACP setup and operating guide](26-gemini-antigravity-acp-workers.md) and [2.4.8 development notes](../release-notes/v2.4.8.md). These updated source manual pages **are not yet part of the installed C6 or earlier-built C7 package**. The preceding public release source was 2.4.6; the November 18 2.4.7 C43–C45 observations below are historical development evidence, not 2.4.8 acceptance.
 > **Bridge protocol:** 15
 > **Evidence boundary (18 November 2026):** The private Windows x64 C45 installation has a verified `app.asar` hash and live bridge readiness; the newer November 18 local commits are **source-only** until separately packaged and installed. The human verified personal Microsoft Copilot conversation continuity after reboot. Copilot Think made a genuine Eve `read` call during the EVE-Al test, and a subsequent multi-tool/Plan evaluation run progressed before the personal account limit; full evaluation completion and organizational-account compatibility remain unverified. Neither an Eve tool request nor an upstream HTTP response is proof of an accepted final answer. Earlier C24/C28 results are historical (see [2.4.7 notes](../release-notes/v2.4.7.md)); source, installer, installed bytes, provider behavior and public release are separate claims. Only assets actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) are public downloads.
 
@@ -11,9 +11,11 @@ This folder is the fast, linked operational manual for how the current ParadigmE
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
 the Vault always teaches the behavior, names and operating model that are true now.
 
-The [2.4.7 development notes](../release-notes/v2.4.7.md) summarize the current
-source-level provider/model, Copilot, localization and release-verification changes. For older
-shipped evidence, see [2.4.6 release notes](../release-notes/v2.4.6.md).
+The [private 2.4.8 development notes](../release-notes/v2.4.8.md)
+cover task-scoped managers and experimental Gemini ACP workers.
+The earlier [2.4.7 development notes](../release-notes/v2.4.7.md)
+cover provider/model, Copilot, localization and release verification.
+For older shipped evidence, see [2.4.6 release notes](../release-notes/v2.4.6.md).
 The current pre-Send pickup timeout recovery is
 **Force Send only when the original user outbox row is provably untouched**;
 an ambiguous browser claim offers manual composer restoration instead.
@@ -75,6 +77,7 @@ The entries below describe earlier tagged source and Windows self-testing. Do no
 | [23 — `%eveal`: the EVE-Al Quick reveal](23-eveal-quick-reveal.md) | How does `%eveal` run a short offline agent check from the read-only `/paradigmeve-eveal` suite, and why do its answer keys never ship? |
 | [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How do `%copilot`, its guarded Eve Core tool requests, account routes and exact upstream conversation binding work? How is `%twinning` with authenticated Eve/Eva LAN peers distinct from a Microsoft provider second opinion? Includes source/installed evidence and historical C7 acceptance. |
 | [25 — C16 review and product positioning](25-c16-review-and-product-positioning.md) | What did the C16 code review verify about gateway signatures, account routing, Microsoft conversation durability, installed bytes and remaining risks? What multilingual/Copilot commercial hypothesis is worth testing without making a release claim? |
+| [26 — Gemini API workers through Antigravity ACP](26-gemini-antigravity-acp-workers.md) | How do users set up a Google Cloud Gemini API key, Paid Tier, the official Windows agy.exe, experimental worker settings and a live smoke test? What are the security, cost, model-selection and failure boundaries? |
 | [Full feature maturity and copy-best-bits audit spec](../best-bits-audit-spec.md) | How do four concurrent read-only auditors compare every CoS/Eve feature without orphaning Plans, Schedule, the archive, the file broker or localized onboarding? |
 | [26 October 2026 comparison ledger and phased plan](../best-bits-audit-ledger-2026-10-26.md) | Which source-backed features are stronger in CoS or Eve, what is worth adapting, and what remains unverified before any implementation? |
 | [Native ChatGPT subagents: supported boundary and Eve design](../native-chatgpt-subagents-design-2026-10-26.md) | What can Eve genuinely control in hosted Work subagents, what remains Prime-mediated, and what prevents an unsafe c17-derived install? |

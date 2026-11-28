@@ -359,6 +359,8 @@ export interface GoalSettings {
 export interface MultiAgentSettings {
   /** Independent 22-minute semantic review route. Off is the safe default after c20. */
   heartbeatMode?: 'off' | 'auditable-chat' | 'native-subagent';
+  /** Access ceiling for new ordinary workers; separate from heartbeat and Prime permissions. */
+  workerAccess?: 'read-only' | 'read-write';
   /** New assignments only. Absent on legacy configurations, which retain execution.worker. */
   workerRuntime?: 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'antigravity' | 'api';
   /** Explicit debug experiment selection; an unconfigured API worker never falls back to ChatGPT. */

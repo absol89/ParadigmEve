@@ -130,6 +130,14 @@ provider/account while investigating. See `copilot-agent-runtime.ts`, `copilot-c
 
 ## Worker appears dead
 
+For experimental **Google Antigravity ACP** workers, distinguish
+`invited` from `active`, inspect the exact run and worker result, and
+check the redacted `app.log` markers. A `finished` worker can contain
+Google provider-error text rather than a successful response. For
+CLI executable path/PATH, API-key authentication, HTTP 400, Paid Tier
+HTTP 429, signed CLI and restart behavior, read
+[26 — Gemini ACP worker troubleshooting](26-gemini-antigravity-acp-workers.md#troubleshooting-decision-path).
+
 Check broker state before opening/replacing anything:
 
 - active run id and owning agent conversation (the broker records this as `prime` internally);
