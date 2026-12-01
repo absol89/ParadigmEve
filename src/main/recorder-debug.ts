@@ -7,7 +7,7 @@ const fields = ['sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedA
   'typedConversationRefused', 'typedTooLarge', 'turnErrors', 'sourceAssistant', 'renderedAssistant', 'terminal',
   'rawTurns', 'rawAssistant', 'parsedTurns', 'parsedAssistant', 'keptTurns', 'keptAssistant', 'emittedAssistant',
   'emittedFinal', 'visibleAssistant', 'activeOwner', 'generation', 'queuedAssistant', 'batchAssistant',
-  'batchFinal', 'stored', 'recording', 'canonicalAssistant', 'changedAssistant', 'helperSchema', 'helperVersion', 'recorderVersion'] as const;
+  'batchFinal', 'stored', 'recording', 'canonicalAssistant', 'changedAssistant', 'helperSchema', 'helperVersion', 'recorderVersion', 'bound'] as const;
 
 export function logRecorderDebug(id: string, value: unknown, flavor = BUILD_FLAVOR): boolean {
   if (flavor !== 'debug' || !value || typeof value !== 'object' || Array.isArray(value)) return false;

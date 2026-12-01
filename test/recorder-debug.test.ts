@@ -21,5 +21,7 @@ describe('local recorder diagnostics', () => {
     expect(message).not.toMatch(/private|secret|sourceAssistant|helperVersion|rawTurns/);
     expect(logRecorderDebug('id', { stage: 'arbitrary text' }, 'debug')).toBe(false);
     expect(getLog()).toHaveLength(1);
+    expect(logRecorderDebug('unbound-chat', { stage: 'scan', bound: 0, rawAssistant: 1 }, 'debug')).toBe(true);
+    expect(getLog().at(-1)?.message).toContain('bound=0');
   });
 });

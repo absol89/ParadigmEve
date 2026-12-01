@@ -225,9 +225,9 @@
   let recorderDebugUntil = 0;
   const recorderDebugSeen = new Set();
   function recorderDebug(stage, values, expected = conversationId) {
-    if (!alive || Date.now() >= recorderDebugUntil || !expected || conversationId !== expected || boundId !== expected ||
+    if (!alive || Date.now() >= recorderDebugUntil || !expected || conversationId !== expected ||
         CLF_DOM.conversationId() !== expected || recorderDebugSeen.size >= 64) return;
-    const diagnostic = { stage, recorderVersion: RECORDER_VERSION, ...values };
+    const diagnostic = { stage, recorderVersion: RECORDER_VERSION, bound: Number(boundId === expected), ...values };
     const signature = JSON.stringify(diagnostic);
     if (recorderDebugSeen.has(signature)) return;
     recorderDebugSeen.add(signature);
