@@ -2484,6 +2484,7 @@ var CLF_DOM = (() => {
     return candidates.filter(node => node.matches('button,[role="button"]') &&
       !node.closest(`${OWN_SURFACES},${CONTENT},${PROSE},[contenteditable],[hidden],[aria-hidden="true"],[inert]`) &&
       node.getClientRects().length > 0 && node.id !== 'composer-plus-btn' &&
+      !node.matches('[aria-keyshortcuts*="ArrowRight"],[role="slider"]') &&
       !['composer-plus-btn', 'composer-tools'].includes(node.getAttribute('data-testid')));
   }
   function modelPickerTrigger() {
@@ -2565,24 +2566,40 @@ var CLF_DOM = (() => {
       const panel = picker();
       return panel && panel.closest('[role="menu"],[role="dialog"]')?.getAttribute('data-state') !== 'closed' ? panel : null;
     };
-    const wait = (read, timeout = 3000) => new Promise(resolve => {
+    const wait = (read, timeout = 3000, probeMs = 0) => new Promise(resolve => {
       let reading = false, dirty = false, done = false;
-      const finish = value => { if (done) return; done = true; observer.disconnect(); clearTimeout(timer); resolve(value); };
+      const finish = value => { if (done) return; done = true; observer?.disconnect(); clearTimeout(timer); if (probe) clearInterval(probe); resolve(value); };
       const check = async () => {
         if (done) return;
         if (!stillCurrent()) return finish(null);
-        if (reading) { dirty = true; return; }
+        if (reading) { if (!probeMs) dirty = true; return; }
         reading = true;
         try { let value = read(); if (value?.then) value = await value; if (stillCurrent() && value) finish(value); }
         catch { finish(null); }
         finally { reading = false; if (dirty && !done) { dirty = false; void check(); } }
       };
-      const observer = new MutationObserver(check);
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-      const timer = setTimeout(() => finish(null), timeout); void check();
+      const observer = probeMs ? null : new MutationObserver(check);
+      observer?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      const timer = setTimeout(() => finish(null), timeout);
+      const probe = probeMs ? setInterval(check, probeMs) : null;
+      void check();
     });
     const state = predicate => wait(async () => { const value = await readPickerState(); return value && (!predicate || predicate(value)) ? value : null; });
-    const readyTrigger = () => wait(async () => { await readPickerState(); return trigger(); }, 15000);
+    const readyTrigger = () => wait(async () => {
+      await readPickerState();
+      const candidates = modelPickerTriggerCandidates();
+      const button = trigger() || (candidates.length === 1 ? candidates[0] : null);
+      const form = composer()?.closest('form') || button?.closest('form');
+      const visibleComposer = form && [...form.querySelectorAll('[contenteditable="true"]')]
+        .some(node => node.isConnected && node.getClientRects().length > 0 &&
+          !node.closest('[hidden],[aria-hidden="true"],[inert]'));
+      const adjacent = button?.matches('[aria-label="Select ChatGPT model"],[data-codex-intelligence-trigger],[data-composer-navigation-target="reasoning"]') &&
+        form?.parentElement?.contains(button);
+      if (!button?.isConnected || !form || !visibleComposer ||
+          (button.closest('form') !== form && !adjacent) ||
+          button.matches(':disabled,[aria-disabled="true"],[aria-keyshortcuts*="ArrowRight"],[role="slider"]')) return null;
+      return button;
+    }, 15000, 300);
     const key = (node, value) => { if (!node || !stillCurrent()) return false; node.focus(); node.dispatchEvent(new KeyboardEvent('keydown', { key: value, code: value, bubbles: true, cancelable: true })); return true; };
     const selectedOf = value => value?.choices.find(choice => choice.bucket === value.currentBucket) || null;
     const versionRows = () => [...(picker()?.querySelectorAll('[role="menuitemradio"]') || [])].filter(shown);
@@ -2603,13 +2620,22 @@ var CLF_DOM = (() => {
         motion = document.createElement('style');
         motion.textContent = '[role="menu"]:has(> [data-testid="composer-intelligence-picker-content"]),[role="dialog"]:has([data-testid="composer-intelligence-picker-content"]),[role="menu"]:has([data-model-picker-view]),[role="menu"][data-model-picker-view]{animation:none!important}';
         document.head.append(motion);
-        if (!await prepareChatModelSurface(stillCurrent) || !await readyTrigger()) return null;
+        if (!await prepareChatModelSurface(stillCurrent)) {
+          openingDiagnostic = 'opening_ready=chat_surface_unavailable';
+          return null;
+        }
+        const button = await readyTrigger();
+        if (!button) {
+          openingDiagnostic = 'opening_ready=trigger_unavailable';
+          return null;
+        }
         if (pickerPanels().length && !openPicker()) return null;
         if (!openPicker()) {
-          const before = await readPickerState(), button = trigger();
+          const before = await readPickerState();
           const nativeBefore = button?.getAttribute('data-selected-reasoning-effort') ?? null;
           openingState = before;
           if (!button || !stillCurrent() || !button.isConnected ||
+              !modelPickerTriggerCandidates().includes(button) ||
               button.matches(':disabled,[aria-disabled="true"],[aria-keyshortcuts*="ArrowRight"],[role="slider"]')) return null;
           button.click();
           const panel = await wait(openPicker);
@@ -2705,8 +2731,15 @@ var CLF_DOM = (() => {
         }
         for (let count = 0; current && count < 12; count++) {
           if (current.currentBucket === bucket) {
-            if (explicit) modelStep('effort-confirmed', current);
-            return current;
+            if (!explicit) return current;
+            const native = control();
+            if (!native || !stillCurrent()) return null;
+            native.click();
+            modelStep('effort-click', current, current.choices.find(c => c.bucket === bucket)?.effort);
+            const after = await state(next => !!picker() && next.version === expectedVersion &&
+              next.currentBucket === bucket && !versionRows().length);
+            if (after) modelStep('effort-confirmed', after);
+            return after;
           }
           const from = current.choices.findIndex(c => c.bucket === current.currentBucket), to = current.choices.findIndex(c => c.bucket === bucket);
           if (from < 0 || to < 0) return null;
@@ -2740,9 +2773,28 @@ var CLF_DOM = (() => {
       return chat.length === 1 && work.length === 1 ? { chat: chat[0], work: work[0] } : null;
     };
     if (!stillCurrent()) return false;
-    const before = state();
+    let before = state();
     // Existing ordinary conversations do not expose the new-chat surface toggle.
-    if (!before) return radios().length === 0;
+    if (!before && radios().length === 0) return true;
+    if (!before || (before.work.getAttribute('aria-checked') === 'true' &&
+        (before.chat.disabled || before.chat.getAttribute('aria-disabled') === 'true'))) {
+      before = await new Promise(resolve => {
+        let done = false;
+        const finish = value => { if (done) return; done = true; observer.disconnect(); clearTimeout(timer); resolve(value); };
+        const check = () => {
+          if (!stillCurrent()) return finish(null);
+          const next = state();
+          if (next && (next.chat.getAttribute('aria-checked') === 'true' ||
+              (next.work.getAttribute('aria-checked') === 'true' &&
+                !next.chat.disabled && next.chat.getAttribute('aria-disabled') !== 'true'))) finish(next);
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+        const timer = setTimeout(() => finish(null), 5000);
+        check();
+      });
+    }
+    if (!before || !stillCurrent()) return false;
     if (before.chat.getAttribute('aria-checked') === 'true') return true;
     if (before.work.getAttribute('aria-checked') !== 'true' || before.chat.disabled || before.chat.getAttribute('aria-disabled') === 'true') return false;
     return new Promise(resolve => {

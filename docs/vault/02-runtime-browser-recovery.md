@@ -161,6 +161,27 @@ content script checks again after authorization. Worker and resume
 bootstraps also require fresh proof before native Send. No uncertain send
 may be replayed.
 
+**C20 follow-up (source-only until separately built):** A new ChatGPT page
+may mount its composer before its native picker opener is actionable. A
+temporarily disabled opener, an effort-slider keyboard shortcut, or
+partially mounted Chat/Work mode radios is not a permanent picker failure.
+Wait a bounded 15 seconds for the one exact native opener, confirming a
+visible editable composer in its form and the owner through the MAIN-world
+snapshot when multiple picker controls share it. The closed picker need not
+expose a complete state before opening; that state is mandatory after the
+one opening click. Never click the reasoning slider as a substitute for
+opening the menu, and never retry a click whose delivery is uncertain.
+The normal four-click flow is: (1) open effort picker; (2) open the model
+version list; (3) click the requested version's exact available row
+**even if already checked**; (4) click the native effort control after
+selecting and verifying the requested effort within that version. A
+provider menu that already displays version rows has completed step 2
+itself. The final effort control click must preserve the target version
+and effort; if it changes either unexpectedly, fail closed. Close the
+picker and require a fresh, stable, post-close model/effort proof before
+Send. New regression tests exercise delayed hydration and four-click
+ordering. Source tests are not installed-browser acceptance.
+
 **Post-C15 source repair (2026-12-01):** A Compact & Resume destination failed at
 `picker_selection_changed` before selecting its version. The closed picker
 opening used Enter, which can act on the native reasoning shortcut instead of

@@ -389,6 +389,89 @@ it('clicks the native High text rather than its Enter effort shortcut, then sele
   expect(f.actions.mock.calls).toEqual([['version'], ['effort']]);
   expect((await f.api.modelSelectionProof('5.6', 'high')).matches).toBe(true);
 });
+it('waits for the native picker trigger to become enabled before its only opening click', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('disabled', '');
+  const clicks = vi.fn();
+  f.trigger.addEventListener('click', clicks);
+  page.window.setTimeout(() => f.trigger.removeAttribute('disabled'), 80);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(clicks).toHaveBeenCalledTimes(1);
+  expect(f.actions.mock.calls).toEqual([['version'], ['effort']]);
+});
+it('performs the four native picker clicks in order even when 5.6 High was already selected', async () => {
+  const f = fixture();
+  const steps: string[] = [];
+  page.window.document.addEventListener('click', event => {
+    const node = event.target as Element;
+    if (node === f.trigger) steps.push('open-effort-picker');
+    else if (node.matches('[role="menuitem"][aria-expanded]')) steps.push('open-model-versions');
+    else if (node.matches('[role="menuitemradio"]')) steps.push('select-model-version');
+    else if (node.matches('[role="menuitem"][aria-keyshortcuts]')) steps.push('select-effort');
+  }, true);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(steps).toEqual(['open-effort-picker', 'open-model-versions', 'select-model-version', 'select-effort']);
+  expect((await f.api.modelSelectionProof('5.6', 'high')).matches).toBe(true);
+});
+it('performs the same four-click path when the currently selected model is different', async () => {
+  const f = fixture();
+  f.state.selectedVersionEntry = f.props.modelsData.versions[1]!;
+  f.state.bucketSelections = f.selections[1]!;
+  f.state.currentBucket = f.selections[1]![0]!.bucket;
+  f.state.currentSelection = f.selections[1]![0]!;
+  const steps: string[] = [];
+  page.window.document.addEventListener('click', event => {
+    const node = event.target as Element;
+    if (node === f.trigger) steps.push('open-effort-picker');
+    else if (node.matches('[role="menuitem"][aria-expanded]')) steps.push('open-model-versions');
+    else if (node.matches('[role="menuitemradio"]')) steps.push('select-model-version');
+    else if (node.matches('[role="menuitem"][aria-keyshortcuts]')) steps.push('select-effort');
+  }, true);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(steps).toEqual(['open-effort-picker', 'open-model-versions', 'select-model-version', 'select-effort']);
+  expect(f.state.selectedVersionEntry.id).toBe('latest');
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'extended' });
+});
+it('refuses the final proof if the effort control click changes the requested selection', async () => {
+  const f = fixture();
+  page.window.document.addEventListener('click', event => {
+    const node = event.target as Element;
+    if (!node.matches('[role="menuitem"][aria-keyshortcuts]')) return;
+    f.state.currentBucket = f.selections[0]![0]!.bucket;
+    f.state.currentSelection = f.selections[0]![0]!;
+  }, true);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('effort_selection_unconfirmed');
+  expect((await f.api.modelSelectionProof('5.6', 'high')).matches).toBe(false);
+});
+it('waits for the reasoning control to become a genuine menu opener rather than clicking its slider shortcut', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+  const clicks = vi.fn();
+  f.trigger.addEventListener('click', clicks);
+  page.window.setTimeout(() => f.trigger.removeAttribute('aria-keyshortcuts'), 80);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(clicks).toHaveBeenCalledTimes(1);
+  expect(f.actions.mock.calls).toEqual([['version'], ['effort']]);
+});
+it('allows a partially mounted new-chat mode selector to finish loading before switching to Chat', async () => {
+  const f = fixture(), doc = page.window.document;
+  const work = doc.createElement('button');
+  work.setAttribute('role', 'radio'); work.setAttribute('data-tpp-toggle-value', 'work');
+  work.setAttribute('aria-checked', 'true');
+  doc.body.append(work);
+  const chat = doc.createElement('button');
+  chat.setAttribute('role', 'radio'); chat.setAttribute('data-tpp-toggle-value', 'chatgpt');
+  chat.setAttribute('aria-checked', 'false');
+  chat.addEventListener('click', () => {
+    chat.setAttribute('aria-checked', 'true');
+    work.setAttribute('aria-checked', 'false');
+  });
+  page.window.setTimeout(() => doc.body.append(chat), 80);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(chat.getAttribute('aria-checked')).toBe('true');
+  expect(f.actions.mock.calls).toEqual([['version'], ['effort']]);
+});
 it('refuses an opening click that moves effort even if the native menu mounts', async () => {
   const f = fixture();
   f.trigger.addEventListener('click', () => {
@@ -618,6 +701,17 @@ it('selects the native labelled model control when ChatGPT renders it as a sibli
   form.before(trigger);
   expect(form.contains(trigger)).toBe(false);
   expect(await f.api.selectModelSettings('gpt-5-6-thinking', 'high')).toBe(true);
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'extended' });
+});
+it('selects a native picker beside the composer without relying on an English aria-label', async () => {
+  const f = fixture(), doc = page.window.document;
+  const trigger = doc.querySelector('button')!;
+  trigger.removeAttribute('aria-haspopup');
+  trigger.setAttribute('aria-label', 'Välj ChatGPT-modell');
+  trigger.setAttribute('data-codex-intelligence-trigger', '');
+  const form = doc.querySelector('form')!;
+  form.before(trigger);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
   expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'extended' });
 });
 it('uses the alternate shell picker owner and portal without requiring the classic picker test id', async () => {
