@@ -222,6 +222,17 @@
      */
     blocked: null
   };
+  let recorderDebugUntil = 0;
+  const recorderDebugSeen = new Set();
+  function recorderDebug(stage, values, expected = conversationId) {
+    if (!alive || Date.now() >= recorderDebugUntil || !expected || conversationId !== expected || boundId !== expected ||
+        CLF_DOM.conversationId() !== expected || recorderDebugSeen.size >= 64) return;
+    const diagnostic = { stage, recorderVersion: RECORDER_VERSION, ...values };
+    const signature = JSON.stringify(diagnostic);
+    if (recorderDebugSeen.has(signature)) return;
+    recorderDebugSeen.add(signature);
+    void sendToWorker({ type: 'recorder_diagnostic', conversationId: expected, diagnostic, navigationEpoch: epoch });
+  }
 
   /**
    * Where each ChatGPT request id got to, for the popup's pipeline view.
@@ -1444,6 +1455,14 @@
       // it here cannot be repaired after a service-worker restart.
       observed.sends += 1;
       if (!reply || reply.ok !== true) observed.failures += 1;
+      if (Date.now() < recorderDebugUntil) {
+        const assistant = batch.filter(entry => entry.event?.kind === 'assistant_message');
+        if (assistant.length) recorderDebug(reply && reply.ok === true && (reply.durable === true || reply.pending === 0)
+          ? 'journal-accepted' : 'journal-refused', {
+          batchAssistant: assistant.length, batchFinal: assistant.filter(entry => entry.event.final === true).length,
+          queuedAssistant: queue.filter(entry => entry.event?.kind === 'assistant_message').length
+        }, assistant.every(entry => entry.conversationId === assistant[0].conversationId) ? assistant[0].conversationId : null);
+      }
       if (reply && reply.ok === true && (reply.durable === true || reply.pending === 0)) {
         if (desktopProjectInput && reply.projectBound === desktopProjectInput.id) desktopProjectInput = null;
         for (const entry of batch) {
@@ -1733,6 +1752,7 @@
   }
 
   function resetConversation() {
+    recorderDebugSeen.clear();
     seenMessages.clear();
     reportedConversationTitle = '';
     reportedModelSelection = '';
@@ -3044,7 +3064,7 @@
   // with its user unit (see chatgpt-dom.js). closest() lands on the nearest, so a user bubble
   // resolves to its unit and everything else in the exchange to the exchange (assistant turn).
   const TURN_SECTION = 'section[data-testid^="conversation-turn"], [data-turn-key], ' +
-    '[data-turn-key] [data-chatgpt-search-unit-key$=":user"]';
+    '[data-turn-key] [data-chatgpt-search-unit-key$=":user"], [data-turn-key] [data-content-search-unit-key$=":user"]';
   let seededPath = null;
 
   /**
@@ -3744,11 +3764,16 @@
   function askFiber() {
     if (fiberAsking) return fiberAsking;
     const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const debug = Date.now() < recorderDebugUntil;
+    const debugConversation = conversationId;
+    let debugFailure = 'helper-timeout';
+    let debugVersion = 0;
     fiberAsking = new Promise((resolve) => {
       let done = false;
       const finish = (rows) => {
         if (done) return;
         done = true;
+        if (debug && rows === null) recorderDebug(debugFailure, { helperVersion: debugVersion }, debugConversation);
         window.removeEventListener('message', onMessage);
         fiberAsking = null;
         resolve(rows);
@@ -3757,12 +3782,21 @@
         if (event.source !== window) return;
         const data = event.data;
         if (!data || typeof data !== 'object') return;
-        if (data.source !== FIBER_REPLY || data.nonce !== nonce || data.v !== FIBER_VERSION) return;
+        if (data.source !== FIBER_REPLY || data.nonce !== nonce) return;
+        if (data.v !== FIBER_VERSION) {
+          debugFailure = 'helper-version';
+          debugVersion = Number.isSafeInteger(data.v) && data.v >= 0 && data.v <= 100000 ? data.v : 0;
+          return;
+        }
         // A descriptor frame and its DOM stamps are one transaction. Refuse a reply that
         // cannot name that frame; legacy numeric-only helpers then time out/repair instead of
         // being accidentally interpreted against the current descriptor indexes.
         if (data.scanToken !== nonce) return;
-        if (data.scanOk !== true) return finish(null);
+        if (data.scanOk !== true) {
+          debugFailure = 'helper-scan-failed';
+          debugVersion = FIBER_VERSION;
+          return finish(null);
+        }
         const turns = [];
         if (Array.isArray(data.turns)) {
           for (const raw of data.turns.slice(0, FIBER_MAX_TURNS)) {
@@ -3770,7 +3804,22 @@
             if (turn) turns.push(turn);
           }
         }
-        if (!Array.isArray(data.rows)) return finish({ rows: new Map(), turns, scanToken: data.scanToken });
+        const diagnostic = {};
+        if (debug) {
+          for (const key of ['helperSchema', 'sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedAccepted',
+            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'turnErrors',
+            'sourceAssistant', 'renderedAssistant', 'terminal']) {
+            const value = data.diagnostic?.[key];
+            if (Number.isSafeInteger(value) && value >= 0 && value <= 100000) diagnostic[key] = value;
+          }
+          diagnostic.helperVersion = FIBER_VERSION;
+          diagnostic.rawTurns = Array.isArray(data.turns) ? Math.min(data.turns.length, 100000) : 0;
+          diagnostic.rawAssistant = Array.isArray(data.turns) ? data.turns.slice(0, FIBER_MAX_TURNS).reduce((sum, raw) =>
+            sum + (Array.isArray(raw?.messages) ? raw.messages.slice(0, FIBER_MAX_MESSAGES).filter(message => message?.role === 'assistant').length : 0), 0) : 0;
+          diagnostic.parsedTurns = turns.length;
+          diagnostic.parsedAssistant = turns.reduce((sum, turn) => sum + turn.messages.filter(message => message.role === 'assistant').length, 0);
+        }
+        if (!Array.isArray(data.rows)) return finish({ rows: new Map(), turns, scanToken: data.scanToken, diagnostic });
         const rows = new Map();
         for (const raw of data.rows.slice(0, FIBER_MAX_ROWS)) {
           const row = readDescriptor(raw);
@@ -3780,12 +3829,12 @@
           else rows.set(row.index, row);
         }
         for (const [index, row] of rows) if (row === null) rows.delete(index);
-        finish({ rows, turns, scanToken: data.scanToken });
+        finish({ rows, turns, scanToken: data.scanToken, diagnostic });
       };
       window.addEventListener('message', onMessage);
       setTimeout(() => finish(null), FIBER_TIMEOUT_MS);
       try {
-        window.postMessage({ source: FIBER_ASK, nonce }, location.origin);
+        window.postMessage({ source: FIBER_ASK, nonce, ...(debug ? { debug: true } : {}) }, location.origin);
       } catch {
         finish(null);
       }
@@ -4127,6 +4176,7 @@
         }
       }
     }
+    const scanDiagnostic = answer.diagnostic;
     if (askedConversation) {
       // Validate ownership per Fiber object, not per scan.
       //
@@ -4204,6 +4254,13 @@
     }
     const activeTurnIndex =
       ownedPageTurn && activeLocalTurnId ? answer.turns.indexOf(ownedPageTurn) : -1;
+    if (Date.now() < recorderDebugUntil && scanDiagnostic) recorderDebug('scan', {
+      ...scanDiagnostic, keptTurns: answer.turns.length,
+      keptAssistant: answer.turns.reduce((sum, turn) => sum + turn.messages.filter(message => message.role === 'assistant').length, 0),
+      visibleAssistant: CLF_DOM.messages().filter(message => message.role === 'assistant' && message.text).length,
+      activeOwner: Number(activeTurnIndex >= 0), generation: Number(generating),
+      queuedAssistant: queue.filter(entry => entry.event?.kind === 'assistant_message').length
+    }, askedConversation);
     if (askedConversation) {
       // Ownership evidence is no longer gated on `activeTurnIndex`.
       //
@@ -4370,6 +4427,7 @@
     for (const [turn, owner] of settledOwners) {
       if ((ownerClaims.get(owner) || 0) > 1) settledOwners.delete(turn);
     }
+    let debugEmittedAssistant = 0, debugEmittedFinal = 0;
     for (let index = 0; index < answer.turns.length; index++) {
       const turn = answer.turns[index];
       // The live generation owns the turn it is writing; a settled one is claimed only by
@@ -4529,6 +4587,7 @@
         const liveAssistant =
           Boolean(localOwner) ||
           (generating && (index === activeTurnIndex || (activeTurnIndex < 0 && index === answer.turns.length - 1)));
+        const priorEventCount = observed.events;
         emit({
           kind: 'assistant_message',
           messageId: message.messageId,
@@ -4550,6 +4609,10 @@
             ? { goalEligible: true }
             : {})
         });
+        if (Date.now() < recorderDebugUntil && observed.events > priorEventCount) {
+          debugEmittedAssistant++;
+          if (state === 'final') debugEmittedFinal++;
+        }
         if (state === 'final' && localOwner && notePresentation(message.messageId, message.rawText)) {
           // The page has produced a newer exact revision than the app-owned renderer can
           // possibly hold. Reuse the one activity scheduler and bring its next pass forward;
@@ -4559,6 +4622,10 @@
         }
       }
     }
+    if (Date.now() < recorderDebugUntil && (debugEmittedAssistant || scanDiagnostic?.parsedAssistant)) recorderDebug('publish', {
+      emittedAssistant: debugEmittedAssistant, emittedFinal: debugEmittedFinal,
+      queuedAssistant: queue.filter(entry => entry.event?.kind === 'assistant_message').length
+    }, askedConversation);
     // ChatGPT's own message model is stronger completion evidence than the renderer's Stop
     // button. If the final assistant message says `end_turn:true`, close the exact local
     // generation even if a stale Stop control remains mounted. Final message/activity
@@ -10318,6 +10385,8 @@
   async function checkStatus() {
     const reply = await ask({ type: 'status' });
     if (!alive || !window.document) return;
+    recorderDebugUntil = reply?.connected === true && reply.paired === true && !reply.disconnected &&
+      Number.isFinite(reply.recorderDebugUntil) ? reply.recorderDebugUntil : 0;
     usagePolicyUntil = reply?.connected === true && reply.paired === true && !reply.disconnected &&
       Number.isFinite(reply.usagePolicyUntil) ? reply.usagePolicyUntil : 0;
     window.postMessage({ type: 'cos-usage-policy', until: usagePolicyUntil }, location.origin);
@@ -12064,10 +12133,20 @@
         if (requiresModelProof && !validModelProof(modelProof)) return refuseModelDrift(modelProof);
         if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         authorizing = true;
-        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof,
-          ...(debugPicker && requiresModelProof ? { pickerRequest: { model: input.model, effort: input.reasoningEffort } } : {}) });
+        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof });
         if (!sendCurrent() || !onTarget() || !draft.current()) return false;
-        if (authorized?.data?.ok !== true) return fail('Eve refused native Send authorization. Nothing was sent.', 'send-authorization-refused');
+        if (authorized?.data?.ok !== true) {
+          if (input.restartWake === true && authorized?.data?.reason === 'restart-already-working') return false;
+          const reason = authorized?.data?.reason;
+          const description = reason === 'picker-proof-refused' ? 'Eve rejected the native model proof.' :
+            reason === 'policy-refused' ? 'Eve no longer permits sending into this chat.' :
+            reason === 'target-changed' ? 'The authorized conversation changed.' :
+            reason === 'claim-not-owned' ? 'The browser no longer owns this input.' :
+            reason === 'already-authorized' ? 'The input was already authorized; Send will not be attempted again.' :
+            'Eve could not confirm native Send authorization.';
+          if (reason === 'already-authorized') return false;
+          return fail(description + ' Nothing was sent.', 'send-authorization-refused');
+        }
         const finalProof = requiresModelProof ? await freshModelProof() : null;
         if (requiresModelProof && (!validModelProof(finalProof) || finalProof.visibleModel !== modelProof.visibleModel ||
             finalProof.visibleEffort !== modelProof.visibleEffort || finalProof.version !== modelProof.version)) return refuseModelDrift(finalProof);

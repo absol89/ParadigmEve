@@ -34,4 +34,10 @@ describe('local model picker debug evidence', () => {
     expect(getLog().at(-1)?.message).toContain('detail=- steps=-');
     expect(getLog().at(-1)?.message).not.toContain('private');
   });
+  it('distinguishes a retired native-inherit wake from a failed picker selection', () => {
+    logModelPickerDebug('input', 'wake-id', { stage: 'send-authorization', reason: 'restart-already-working',
+      selectionMode: 'native-inherit', allowed: false }, 'debug');
+    expect(getLog().at(-1)).toMatchObject({ level: 'info',
+      message: expect.stringMatching(/^SEND AUTHORIZATION DEBUG .*reason=restart-already-working requested=native-inherit /) });
+  });
 });

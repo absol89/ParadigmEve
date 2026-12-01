@@ -33,8 +33,8 @@
 var CLF_DOM = (() => {
   const LEGACY_TURN = 'section[data-testid^="conversation-turn"]';
   const EXCHANGE = '[data-turn-key]';
-  const USER_UNIT = '[data-turn-key] [data-chatgpt-search-unit-key$=":user"]';
-  const ASSISTANT_UNIT = '[data-chatgpt-search-unit-key$=":assistant"]';
+  const USER_UNIT = '[data-turn-key] [data-chatgpt-search-unit-key$=":user"], [data-turn-key] [data-content-search-unit-key$=":user"]';
+  const ASSISTANT_UNIT = '[data-chatgpt-search-unit-key$=":assistant"], [data-content-search-unit-key$=":assistant"]';
   const TURN = `${LEGACY_TURN}, ${EXCHANGE}, ${USER_UNIT}`;
   /** Rendered assistant prose, old class and current attribute. */
   const PROSE = '.markdown, [data-markdown-text-style]:not([data-markdown-text-style*="user"])';
@@ -92,9 +92,9 @@ var CLF_DOM = (() => {
 
   /** The exchange's own user unit (outermost), or null. */
   function userUnitOf(exchange) {
-    return safe(() => [...exchange.querySelectorAll('[data-chatgpt-search-unit-key$=":user"]')]
+    return safe(() => [...exchange.querySelectorAll(USER_UNIT)]
       .find(unit => unit.closest(EXCHANGE) === exchange &&
-        !unit.parentElement?.closest('[data-chatgpt-search-unit-key$=":user"]')) || null, null);
+        !unit.parentElement?.closest(USER_UNIT)) || null, null);
   }
 
   /** The exchange's assistant units, outermost only, in order. */
@@ -566,6 +566,7 @@ var CLF_DOM = (() => {
     'data-turn-id',
     'data-turn-key',
     'data-chatgpt-search-unit-key',
+    'data-content-search-unit-key',
     'data-chatgpt-search-message-ids',
     'data-chatgpt-selection-message-id',
     'data-markdown-text-style',

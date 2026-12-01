@@ -347,8 +347,14 @@ describe('fiber evidence on the render-item renderer', () => {
   }
 
   async function scan(item: Record<string, unknown>, value: Record<string, unknown> | null, user = userItem(),
-    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown> } = {}): Promise<Record<string, any>> {
-    const body = exchange(6, USER_ID, '1+1', REPLY_ID, '<strong>2</strong>');
+    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown>; shellTurnKey?: string; shellQueries?: unknown[] } = {}): Promise<Record<string, any>> {
+    const body = options.shellTurnKey
+      ? `<main data-app-shell-main-surface><div data-thread-find-target="conversation">
+        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${options.shellTurnKey}">
+          <div data-content-search-unit-key="${options.shellTurnKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
+          <div data-content-search-unit-key="${options.shellTurnKey}:1:assistant"><div data-markdown-text-style="assistant-message">2</div></div>
+        </div></div></div></main>`
+      : exchange(6, USER_ID, '1+1', REPLY_ID, '<strong>2</strong>');
     const window = page(body).window as unknown as Window & typeof globalThis & Record<string, any>;
     const fiber = renderItemExchange(item, value, user);
     if (options.model) fiber.child!.sibling!.memoizedProps.message = options.model;
@@ -358,8 +364,12 @@ describe('fiber evidence on the render-item renderer', () => {
     if (options.beforeReply) fiber.child!.sibling = {
       memoizedProps: { item: options.beforeReply }, return: fiber, sibling: fiber.child!.sibling
     };
+    if (options.shellTurnKey) {
+      fiber.child = undefined;
+      fiber.return = options.shellQueries ? { memoizedProps: { client: { getQueryCache: () => ({ getAll: () => options.shellQueries }) } } } : undefined;
+    }
     (window.document.querySelector(`[data-turn-key="${USER_ID}"]`) as any)['__reactFiber$live'] = fiber;
-    const unit = window.document.querySelector('[data-chatgpt-search-unit-key$=":user"]')!;
+    const unit = window.document.querySelector('[data-chatgpt-search-unit-key$=":user"], [data-content-search-unit-key$=":user"]')!;
     for (const id of options.images ?? []) {
       const image = window.document.createElement('img');
       image.src = 'https://chatgpt.com/backend-api/estuary/content?id=' + id + '&sig=private';
@@ -393,6 +403,53 @@ describe('fiber evidence on the render-item renderer', () => {
   const interimItem = (overrides: Record<string, unknown> = {}) => assistantItem({
     messageId: INTERIM_ID, latestMessageId: INTERIM_ID, sourceMessageIds: [INTERIM_ID],
     phase: 'commentary', completed: true, content: "I'll check the logs first.", ...overrides
+  });
+
+  it.each(['b0000008-0000-4000-8000-000000000008', 'fallback-turn-6'])('records a short completed shell answer with a different typed turn key (%s)', async turnKey => {
+    const reply = assistantItem({ content: '2' });
+    const entry = { ...typedEntry('complete', [userItem(), reply], turnKey), conversationId: THREAD };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: turnKey });
+    expect(data.turns).toHaveLength(1);
+    expect(data.turns[0]).toMatchObject({ turnId: USER_ID, conversationId: THREAD, conversationConflict: false, endMessageId: REPLY_ID });
+    expect(data.turns[0].messages).toEqual([
+      expect.objectContaining({ role: 'user', rawMessageId: USER_ID, rawText: '1+1', stable: true }),
+      expect.objectContaining({ role: 'assistant', rawMessageId: REPLY_ID, rawText: '2', stable: true })
+    ]);
+  });
+
+  it.each(['foreign-user', 'foreign-conversation', 'unrelated-key', 'positional-key-without-owner'])('does not adopt a shell entry with %s', async fault => {
+    const turnKey = fault === 'positional-key-without-owner' ? 'fallback-turn-6' : 'b0000008-0000-4000-8000-000000000008';
+    const reply = assistantItem({ content: '2' });
+    const user = fault === 'foreign-user' || fault === 'positional-key-without-owner' ? userItem({ messageId: 'other-user', serverMessageId: 'other-user' }) : userItem();
+    const entry = { ...typedEntry('complete', [user, reply], fault === 'unrelated-key' ? 'unrelated' : turnKey),
+      conversationId: fault === 'foreign-conversation' ? 'b0000009-0000-4000-8000-000000000009' : THREAD };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: turnKey });
+    expect(data.turns.flatMap((turn: any) => turn.messages).filter((message: any) => message.role === 'assistant')).toEqual([]);
+  });
+
+  it('does not discard a completed shell reply solely because the turn has more than 400 work items', async () => {
+    const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const reply = assistantItem({ content: 'Finished after a long turn.' });
+    const work = Array.from({ length: 401 }, (_, index) => ({ type: 'mcp-tool-call', callId: `call-${index}` }));
+    const entry = { ...typedEntry('complete', [userItem(), ...work, reply], turnKey), conversationId: THREAD };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: turnKey });
+    expect(data.turns[0].endMessageId).toBe(REPLY_ID);
+    expect(data.turns[0].messages.find((message: any) => message.rawMessageId === REPLY_ID))
+      .toMatchObject({ rawText: 'Finished after a long turn.', stable: true });
+  });
+
+  it.each([THREAD, 'b0000009-0000-4000-8000-000000000009', null])('requires an exact server binding for the local shell conversation (%s)', async serverConversationId => {
+    const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const clientConversationId = 'local-chatgpt:fixture';
+    const reply = assistantItem({ content: '2' });
+    const entry = { ...typedEntry('complete', [userItem(), reply], turnKey), conversationId: clientConversationId };
+    const shellQueries = serverConversationId ? [{ queryKey: ['chatgpt-conversation-details', { clientConversationId, serverConversationId }] }] : [];
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: turnKey, shellQueries });
+    const answers = data.turns.flatMap((turn: any) => turn.messages).filter((message: any) => message.role === 'assistant');
+    if (serverConversationId === THREAD) {
+      expect(data.turns[0]).toMatchObject({ conversationId: THREAD, endMessageId: REPLY_ID });
+      expect(answers).toEqual([expect.objectContaining({ rawMessageId: REPLY_ID, rawText: '2', stable: true })]);
+    } else expect(answers).toEqual([]);
   });
 
   it('records an interim GPT-6 sentence nested in the working group while the turn runs, never as its end', async () => {

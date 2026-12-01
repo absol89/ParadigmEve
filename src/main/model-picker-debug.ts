@@ -21,8 +21,11 @@ export function logModelPickerDebug(scope: 'input' | 'worker' | 'revive' | 'resu
     .map(s => [s.step, s.version, s.model, s.effort, s.target].map(token).join('/')).join(' ');
   const detail = typeof data.detail === 'string' && /^[a-zA-Z0-9._=;\/,-]{1,600}$/.test(data.detail) ? data.detail : '-';
   const correlation = createHash('sha256').update(id).digest('hex').slice(0, 12);
-  const message = `MODEL PICKER DEBUG scope=${scope} ref=${correlation} stage=${stage} reason=${token(data.reason)}` +
-    ` requested=${token(data.model)}/${token(data.effort)} observed=${token(proof.visibleModel)}/${token(proof.visibleEffort)}` +
+  const nativeAuthorization = stage === 'send-authorization' && (data.selectionMode === 'native-inherit' || data.selectionMode === 'unknown');
+  const prefix = nativeAuthorization ? 'SEND AUTHORIZATION DEBUG' : 'MODEL PICKER DEBUG';
+  const requested = data.selectionMode === 'native-inherit' ? 'native-inherit' : `${token(data.model)}/${token(data.effort)}`;
+  const message = `${prefix} scope=${scope} ref=${correlation} stage=${stage} reason=${token(data.reason)}` +
+    ` requested=${requested} observed=${token(proof.visibleModel)}/${token(proof.visibleEffort)}` +
     ` version=${token(proof.version)} path=${token(proof.path)} matches=${proof.matches === true} detail=${detail} steps=${ordered || '-'}`;
-  (stage === 'send-authorization' && data.allowed === true ? logInfo : logWarn)(message);
+  (stage === 'send-authorization' && (data.allowed === true || data.reason === 'restart-already-working') ? logInfo : logWarn)(message);
 }

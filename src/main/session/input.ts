@@ -23,7 +23,7 @@ import { MAX_FILED_PER_TURN, ROTATION_MESSAGE } from '../turn-rotation.js';
 import { claimAgentConversation, currentAgentConversationId, replaceAgentConversation } from '../agent-identity.js';
 import { dispatchHeartbeatReviewWorker, selectedBrokerOwnerConversationId } from '../agents.js';
 import { isAstraModel, isProModel, validExplicitPickerProof } from '../../shared/chat-models.js';
-import { inFlightToolCalls } from '../mcp/call-context.js';
+import { inFlightToolCalls, runningToolProgress } from '../mcp/call-context.js';
 import { automaticFinishEnabled } from '../goal.js';
 import { finishInstruction } from '../../shared/finish.js';
 import { attachmentSchema, validateInputAttachments } from './input-attachments.js';
@@ -549,9 +549,12 @@ async function browserInputAllowed(entry: InputEntry): Promise<boolean> {
   // turn boundary: without it the app withheld the message until the 60-second pickup timeout, so
   // the page never got to perform its stronger provider-idle/draft/voice checks. Keep automatic
   // work, after-turn debt, live turns and current MCP work behind the conservative policy above.
+  const untouched = entry.state === 'queued' && entry.owner === null && entry.offeredAt === undefined;
+  const preparing = entry.state === 'browser' && !!entry.owner && entry.requiresAuthorization === true &&
+    entry.offeredAt !== undefined && entry.sendAuthorizedAt === undefined;
   if ((entry.purpose === undefined || entry.purpose === 'user') && entry.mode === 'auto' &&
-      entry.transportIntent === 'browser' && entry.state === 'queued' && entry.owner === null &&
-      entry.offeredAt === undefined && !entry.finishOwner && !entry.directTurn && !entry.recoveryTurnId &&
+      entry.transportIntent === 'browser' && (untouched || preparing) &&
+      !entry.finishOwner && !entry.directTurn && !entry.recoveryTurnId && !entry.restartWake &&
       !policy.awaitingUserTurnStart && current?.conversationId === entry.conversationId &&
       current.activeTurnId === null && inFlightToolCalls(current.conversationId) === 0) {
     const activity = deliveryHooks?.activity?.(current) ?? { possible: false, exact: false };
@@ -587,6 +590,7 @@ let browserClaimExpiryTimer: ReturnType<typeof setTimeout> | null = null;
  * native user-message id. Its page may keep observing that same Send, never replay it. */
 const RESTART_WAKE_RECEIPT_MS = 120_000;
 const MAY_ALREADY_HAVE_BEEN_SENT = 'Stopped waiting for delivery confirmation. The message may already have been sent; it will not be resent.';
+const RESTART_ALREADY_WORKING = 'Not needed: Eve’s chat was already working after the restart, so this wake was not sent.';
 /** After giving up on a send that may have landed, how long its chat may still be changing. */
 const POSSIBLE_SEND_SETTLE_MS = 3 * 60_000;
 function browserClaimDeadline(row: InputEntry): number {
@@ -724,7 +728,7 @@ async function unsentPreparationError(row: InputEntry): Promise<string> {
     const session = await getSession(row.sessionId);
     const [boundary] = await readRecentEvents(row.sessionId, 1, { kinds: ['turn_start', 'turn_end'] });
     if (session?.activeTurnId || (boundary && boundary.time > row.createdAt)) {
-      return 'Not needed: Eve’s chat was already working after the restart, so this wake was not sent.';
+      return RESTART_ALREADY_WORKING;
     }
   }
   return 'Not sent: browser preparation timed out. This attempt was cancelled.';
@@ -773,6 +777,15 @@ async function expireQueued(current: InputEntry[]): Promise<InputEntry[]> {
           endedSinceRecovery ||
           (boundary?.turnId && boundary.turnId !== row.recoveryTurnId)) {
         return { ...row, state: 'cancelled', error: 'Restart recovery retired because the conversation moved on.' };
+      }
+      if (row.restartWake === true && row.sendAuthorizedAt === undefined &&
+          ((row.state === 'queued' && row.owner === null && row.offeredAt === undefined) ||
+            (row.state === 'browser' && row.requiresAuthorization === true)) &&
+          boundary?.kind === 'turn_start' && boundary.turnId === row.recoveryTurnId &&
+          session.activeTurnId === row.recoveryTurnId && session.conversationId &&
+          ((session.lastToolCallAt ?? -1) > row.createdAt ||
+            (runningToolProgress(session.conversationId)?.since ?? -1) > row.createdAt)) {
+        return { ...row, state: 'cancelled', error: RESTART_ALREADY_WORKING };
       }
     }
     // Only an ordinary browser attempt has an unclaimed startup deadline. Tool
@@ -2162,21 +2175,35 @@ export function editQueuedInput(id: string, text: string, afterTurn?: boolean): 
 }
 
 /** Revalidate the same durable claim immediately before sending; never hand out text again. */
-export function authorizeBrowserInput(id: string, owner: string, conversationId: string | null, modelProof?: unknown): Promise<boolean> {
+export async function authorizeBrowserInput(id: string, owner: string, conversationId: string | null, modelProof?: unknown): Promise<boolean> {
+  return (await authorizeBrowserInputResult(id, owner, conversationId, modelProof)).ok;
+}
+
+export function authorizeBrowserInputResult(id: string, owner: string, conversationId: string | null, modelProof?: unknown): Promise<{
+  ok: boolean;
+  reason: 'authorized' | 'claim-not-owned' | 'already-authorized' | 'restart-already-working' |
+    'target-changed' | 'policy-refused' | 'picker-proof-refused';
+  selection?: ReturnType<typeof browserInputModel>;
+}> {
   return serial(async () => {
     const current = await load();
-    const row = current.find(row => row.id === id && row.owner === owner && row.state === 'browser' && row.conversationId === conversationId);
-    if (!row || row.sendAuthorizedAt !== undefined) return false;
-    if (!(await browserInputAllowed(row)) || await target(row) !== conversationId) return false;
+    const row = current.find(row => row.id === id && row.owner === owner && row.conversationId === conversationId);
+    if (!row) return { ok: false, reason: 'claim-not-owned' };
     const selection = browserInputModel(row);
-    if (!validExplicitPickerProof(selection, conversationId === null, modelProof)) return false;
+    if (row.state === 'cancelled' && row.restartWake === true && row.sendAuthorizedAt === undefined &&
+        row.error === RESTART_ALREADY_WORKING) return { ok: false, reason: 'restart-already-working', selection };
+    if (row.state !== 'browser') return { ok: false, reason: 'claim-not-owned' };
+    if (row.sendAuthorizedAt !== undefined) return { ok: false, reason: 'already-authorized', selection };
+    if (await target(row).catch(() => undefined) !== conversationId) return { ok: false, reason: 'target-changed', selection };
+    if (!(await browserInputAllowed(row))) return { ok: false, reason: 'policy-refused', selection };
+    if (!validExplicitPickerProof(selection, conversationId === null, modelProof)) return { ok: false, reason: 'picker-proof-refused', selection };
     const proof = modelProof as { visibleModel?: unknown; visibleEffort?: unknown } | null | undefined;
     const authorizedModel = selection.model || selection.reasoningEffort
       ? z.object({ model: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/), reasoningEffort: z.enum(REASONING_EFFORTS) })
         .parse({ model: proof?.visibleModel, reasoningEffort: proof?.visibleEffort })
       : undefined;
     await commit(current.map(entry => entry === row ? { ...row, sendAuthorizedAt: Date.now(), authorizedModel } : entry));
-    return true;
+    return { ok: true, reason: 'authorized', selection };
   });
 }
 /** The same outbox serialization owns mode changes and browser ACK. A late ACK

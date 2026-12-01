@@ -321,6 +321,34 @@ it('answers a fresh Ollama chat in-process and archives both turns with provider
   expect(await input.pendingBrowserInputs()).toEqual([]);
 });
 
+it('does not mark a provider turn completed if its final archive write fails', async () => {
+  const store = await import('../src/main/session/store.js');
+  const realWrite = store.upsertMessageEvent;
+  const spy = vi.spyOn(store, 'upsertMessageEvent').mockImplementation((sessionId, event, options) => {
+    if (event.kind === 'assistant_message' && event.final === true) {
+      return Promise.reject(new Error('test final archive write failed'));
+    }
+    return realWrite(sessionId, event, options);
+  });
+  try {
+    const id = randomUUID();
+    expect((await send({ id, provider: 'ollama', model: 'llama3.2', text: 'Keep my answer' })).ok).toBe(true);
+    await inputSent(id);
+    const sessionId = (await input.listInputs()).find(row => row.id === id)!.deliveredSessionId!;
+    const events = await finished(sessionId, `ollama-turn:${id}`);
+    expect(events.filter(event => event.kind === 'assistant_message')).toEqual([
+      expect.objectContaining({ state: 'streaming', final: false, message: expect.objectContaining({ text: 'Hello from Ollama' }) })
+    ]);
+    expect(events.find(event => event.kind === 'chat_error')).toMatchObject({
+      message: { text: expect.stringContaining('test final archive write failed') }
+    });
+    expect(events.filter(event => event.kind === 'turn_end')).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+    expect(ollamaRequests.filter(request => isChat(request.url))).toHaveLength(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it('keeps an explicit Ollama Think choice across turns and restart, changing the native payload', async () => {
   const first = randomUUID();
   expect((await send({ id: first, provider: 'ollama', model: 'llama3.2', ollamaThink: false, text: 'Quick answer' })).ok).toBe(true);

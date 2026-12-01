@@ -77,9 +77,12 @@
    * message id. Its message model is no longer reachable by climbing; it hangs below the element.
    */
   const EXCHANGE = '[data-turn-key]';
-  const USER_UNIT = '[data-turn-key] [data-chatgpt-search-unit-key$=":user"]';
+  const SHELL_TURN = '[data-app-shell-main-surface] [data-thread-find-target="conversation"] [data-turn-key]';
+  const SEARCH_UNIT = '[data-chatgpt-search-unit-key], [data-content-search-unit-key]';
+  const USER_UNIT = '[data-turn-key] [data-chatgpt-search-unit-key$=":user"], [data-turn-key] [data-content-search-unit-key$=":user"]';
   /** Budget for one exchange's downward model search. The probe saw every hit well inside it. */
   const MAX_BELOW = 6000;
+  const MAX_TURN_ITEMS = 5000;
   /** ChatGPT-rendered authored prose. Tool rows and this extension's own surfaces are excluded. */
   const MARKDOWN = '.markdown, [data-markdown-text-style]:not([data-markdown-text-style*="user"])';
   const TOOL = 'span[class*="tool-message"], div.pointer-events-none.contents';
@@ -464,13 +467,56 @@
    * carries it, or null. Bound to the exchange by id: an entry for another turn is never read
    * (Chat On Steroids `shellTurnSource`).
    */
-  function typedTurnOf(fiber, turnId) {
+  function typedTurnOf(fiber, turnId, section, diagnostic = null) {
     if (!turnId) return null;
     for (let at = fiber, up = 0; at && up < 16; up++, at = at.return) {
       const entry = at.memoizedProps && typeof at.memoizedProps === 'object' ? at.memoizedProps.entry : null;
       if (!entry || typeof entry !== 'object' || !entry.turn || !Array.isArray(entry.turn.items)) continue;
-      if (entry.id !== turnId || entry.turn.items.length > MAX_ROWS) return null;
-      return { entry, items: entry.turn.items, complete: entry.turn.status === 'complete' };
+      if (diagnostic) diagnostic.typedCandidates++;
+      if (entry.turn.items.length > MAX_TURN_ITEMS) {
+        if (diagnostic) diagnostic.typedTooLarge++;
+        return null;
+      }
+      let shellConversationId = null;
+      if (section?.matches?.(SHELL_TURN) && entry.id !== turnId) {
+        const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+        const keys = [...new Set([...section.querySelectorAll('[data-content-search-turn-key]')]
+          .filter(node => node.closest(EXCHANGE) === section)
+          .map(node => node.getAttribute('data-content-search-turn-key')))];
+        const users = entry.turn.items.filter(item => item?.type === 'user-message');
+        const opening = users[0];
+        if (!uuid.test(turnId) || typeof entry.id !== 'string' || !entry.id || entry.id.length > 200 ||
+            keys.length !== 1 || keys[0] !== entry.id) {
+          if (diagnostic) diagnostic.typedKeyRefused++;
+          return null;
+        }
+        if (opening?.messageId !== turnId ||
+            (opening.serverMessageId != null && opening.serverMessageId !== turnId) ||
+            users.filter(item => item.messageId === turnId).length !== 1) {
+          if (diagnostic) diagnostic.typedOwnerRefused++;
+          return null;
+        }
+        const route = pageConversationId();
+        const entryId = str(entry.conversationId);
+        const bound = entryId?.startsWith('local-chatgpt:')
+          ? shellConversation(shellQueries(fiber), entryId, { conversationId: null, conflict: false })
+          : { conversationId: entryId, conflict: false };
+        if (!route || bound.conflict || bound.conversationId !== route) {
+          if (diagnostic) diagnostic.typedConversationRefused++;
+          return null;
+        }
+        const evidence = conversationEvidenceOf(fiber);
+        if (evidence.conflict || (evidence.conversationId && evidence.conversationId !== route)) {
+          if (diagnostic) diagnostic.typedConversationRefused++;
+          return null;
+        }
+        shellConversationId = route;
+      } else if (entry.id !== turnId) {
+        if (diagnostic) diagnostic.typedKeyRefused++;
+        return null;
+      }
+      if (diagnostic) diagnostic.typedAccepted++;
+      return { entry, items: entry.turn.items, complete: entry.turn.status === 'complete', shellConversationId };
     }
     return null;
   }
@@ -574,13 +620,13 @@
    * mapping holds the same messages with their metadata. Ids only, fenced as in Chat On Steroids
    * 2.1.35 (`shellRequestMetadata`): one exact conversation, one live snapshot of this entry.
    */
-  function typedTurnRequestIds(fiber, turnId) {
-    const typed = typedTurnOf(fiber, turnId);
+  function typedTurnRequestIds(fiber, typed) {
     const entry = typed && typed.entry;
     const ids = entry && entry.turn.messageIds;
     if (!Array.isArray(ids) || ids.length > MAX_ROWS) return [];
     const queries = shellQueries(fiber);
-    const conversation = shellConversation(queries, str(entry.conversationId), conversationEvidenceOf(fiber));
+    const conversation = shellConversation(queries, str(entry.conversationId),
+      typed.shellConversationId ? { conversationId: typed.shellConversationId, conflict: false } : conversationEvidenceOf(fiber));
     if (conversation.conflict) return [];
     let live;
     try { live = shellLiveMapping(fiber, entry); } catch { return []; }
@@ -616,7 +662,7 @@
     return requestIdsOf(messages);
   }
 
-  function exchangeMessagesOf(fiber, section, imageTraces) {
+  function exchangeMessagesOf(fiber, section, imageTraces, typed) {
     const byId = new Map();
     let whole = null;
     let order = 0;
@@ -672,8 +718,8 @@
     const truncated = below(fiber, MAX_BELOW);
     let units = [];
     try {
-      units = truncated && section ? [...section.querySelectorAll('[data-chatgpt-search-unit-key]')]
-        .filter(unit => unit.closest(EXCHANGE) === section && !unit.parentElement?.closest('[data-chatgpt-search-unit-key]')) : [];
+      units = truncated && section ? [...section.querySelectorAll(SEARCH_UNIT)]
+        .filter(unit => unit.closest(EXCHANGE) === section && !unit.parentElement?.closest(SEARCH_UNIT)) : [];
     } catch {
       units = [];
     }
@@ -715,7 +761,6 @@
     // finished. ChatGPT's turn entry still holds both. Only ids the walk did not find are added: a
     // nested interim message is commentary and never ends the turn, and a top-level final answer
     // is final only when the item and the whole turn are complete.
-    const typed = typedTurnOf(fiber, exchangeKey);
     if (typed) {
       const topLevel = new Set(typed.items.filter(item => item?.type === 'assistant-message')
         .map(item => str(item.messageId)).filter(Boolean));
@@ -795,10 +840,11 @@
         conversations.set(conversation, serverId);
       }
       const values = [props.clientThreadId, props.conversationId, conversation && conversation.id,
+        Array.isArray(props.entry?.turn?.items) ? props.entry.conversationId : null,
         conversations.get(conversation), turn && turn.clientThreadId, turn && turn.conversationId];
       for (let index = 0; index < values.length; index++) {
         const value = str(values[index]);
-        if (!value || value.startsWith('WEB:')) continue;
+        if (!value || value.startsWith('WEB:') || value.startsWith('local-chatgpt:')) continue;
         if (found && found !== value) return { conversationId: null, conflict: true };
         found = value;
       }
@@ -1950,7 +1996,7 @@
    * exists for is the turn that rendered *no* row: climbing from a row cannot reach a turn
    * that has none, which is exactly the turn whose calls went missing.
    */
-  function turnsOf(scanToken) {
+  function turnsOf(scanToken, diagnostic = null) {
     const out = [];
     let sections;
     try {
@@ -1978,7 +2024,7 @@
         // One exchange is one descriptor. Its own element comes first: that is the assistant
         // turn's node in chatgpt-dom.js, so sectionIndex 0 names it. The user unit is stamped too
         // so the user turn joins the same descriptor.
-        const user = section.querySelector('[data-chatgpt-search-unit-key$=":user"]');
+        const user = [...section.querySelectorAll(USER_UNIT)].find(node => node.closest(EXCHANGE) === section);
         groups.push({ turnId: str(section.getAttribute('data-turn-key')), sections: user ? [section, user] : [section], exchange: true });
         continue;
       }
@@ -1988,6 +2034,7 @@
       else groups.push({ turnId: id, sections: [section] });
     }
     const first = Math.max(0, groups.length - MAX_TURNS);
+    if (diagnostic) { diagnostic.sections = sections.length; diagnostic.groups = groups.length - first; }
     const responseBudget = { remaining: MAX_RESPONSE_TEXT };
     for (let at = first; at < groups.length; at++) {
       const group = groups[at];
@@ -1995,14 +2042,16 @@
       let entry = null;
       try {
         const fiber = fiberOf(section);
-        if (!fiber) continue;
+        if (!fiber) { if (diagnostic) diagnostic.fiberMissing++; continue; }
         const imageTraces = [];
-        const messages = group.exchange ? exchangeMessagesOf(fiber, section, imageTraces) || turnMessagesOf(fiber) : turnMessagesOf(fiber);
+        const typed = group.exchange ? typedTurnOf(fiber, group.turnId, section, diagnostic) : null;
+        const messages = group.exchange ? exchangeMessagesOf(fiber, section, imageTraces, typed) || turnMessagesOf(fiber) : turnMessagesOf(fiber);
+        if (diagnostic && Array.isArray(messages)) diagnostic.sourceAssistant += messages.filter(message => message?.author?.role === 'assistant').length;
         const calls = callsOf(messages);
         const requests = requestIdsOf(messages);
         if (group.exchange) {
           const known = new Set(requests.map(request => request.requestId));
-          for (const request of typedTurnRequestIds(fiber, group.turnId)) {
+          for (const request of typedTurnRequestIds(fiber, typed)) {
             if (requests.length >= MAX_CALLS) break;
             if (!known.has(request.requestId)) { known.add(request.requestId); requests.push(request); }
           }
@@ -2015,6 +2064,10 @@
         const exactImageNodes = new Map();
         const generatedImages = generatedImagesOf(group.sections, messages, exactImageNodes);
         const endMessageId = turnEndMessageId(messages);
+        if (diagnostic) {
+          diagnostic.renderedAssistant += renderedMessages.filter(message => message.role === 'assistant').length;
+          if (endMessageId) diagnostic.terminal++;
+        }
         if (
           calls.length === 0 &&
           requests.length === 0 &&
@@ -2022,7 +2075,9 @@
           activities.length === 0 && generatedImages.length === 0 && imageTraces.length === 0 && !endMessageId
         ) continue;
         const index = out.length;
-        const conversation = conversationEvidenceOf(fiber);
+        const conversation = typed?.shellConversationId
+          ? { conversationId: typed.shellConversationId, conflict: false }
+          : conversationEvidenceOf(fiber);
         entry = {
           index,
           turnId: group.turnId,
@@ -2057,6 +2112,7 @@
           }
         }
       } catch {
+        if (diagnostic) diagnostic.turnErrors++;
         // One unreadable turn must not cost the others their evidence.
         entry = null;
       }
@@ -2117,7 +2173,10 @@
    * agree on which descriptor belongs to which row without relying on both querying the
    * DOM at the same instant — React can re-render between the two.
    */
-  function scan(nonce) {
+  function scan(nonce, debug = false) {
+    const diagnostic = debug ? { helperSchema: 1, sections: 0, groups: 0, fiberMissing: 0, typedCandidates: 0,
+      typedAccepted: 0, typedKeyRefused: 0, typedOwnerRefused: 0, typedConversationRefused: 0,
+      typedTooLarge: 0, turnErrors: 0, sourceAssistant: 0, renderedAssistant: 0, terminal: 0 } : null;
     // The existing scan also refreshes mounted-picker evidence; no new poll timer.
     try { pickerSnapshot(); } catch { /* An unknown picker cannot affect recording. */ }
     // The request nonce already uniquely names this scan across the two worlds. Reuse it as
@@ -2159,12 +2218,12 @@
     }
     // Row stamps must exist before native activity projection excludes connectors.
     try {
-      turns = turnsOf(scanToken);
+      turns = turnsOf(scanToken, diagnostic);
     } catch {
       turns = [];
       scanOk = false;
     }
-    post({ source: REPLY, nonce, scanToken, v: VERSION, scanOk, rows, turns }, location.origin);
+    post({ source: REPLY, nonce, scanToken, v: VERSION, scanOk, rows, turns, ...(diagnostic ? { diagnostic } : {}) }, location.origin);
   }
 
   /** Picker data is account-evaluated state, never a scraped English announcement.
@@ -2560,7 +2619,7 @@
       return;
     }
     try {
-      scan(nonce);
+      scan(nonce, data.debug === true);
     } catch {
       try {
         post({ source: REPLY, nonce, scanToken: nonce, v: VERSION, scanOk: false, rows: [], turns: [] }, location.origin);

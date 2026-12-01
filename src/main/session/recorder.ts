@@ -35,6 +35,8 @@ import { estimateTokens, originTitle } from '../../shared/session.js';
 import { getConfig } from '../config.js';
 import { durableStoreReady, readDurableStrict, writeDurableNow } from '../durable.js';
 import { logInfo, logWarn } from '../logger.js';
+import { BUILD_FLAVOR } from '../../shared/build-flavor.js';
+import { logRecorderDebug } from '../recorder-debug.js';
 import { redactCredentialText } from '../redaction.js';
 import { currentCall, emptyEvidence, runningToolCalls, type CallEvidence } from '../mcp/call-context.js';
 import {
@@ -2417,6 +2419,7 @@ async function recordChatObservationsNow(
   // Only a turn already open before this batch qualifies; apply the end after all
   // observations so a newer turn or an explicit verdict cannot be overwritten.
   const recoverableTurns = new Set(live?.openTurns);
+  let canonicalAssistant = 0, changedAssistant = 0;
   let recoveredFinal: { turnId: string; time: number; seq: number; origin: number; native: boolean } | undefined;
   const placements = await placeBehindKnownHistory(sessionId, observations);
 
@@ -2506,6 +2509,10 @@ async function recordChatObservationsNow(
           ...(goalEligible && state === 'final' ? { goalEligible: true } : {})
         }, { preferTime: item.authoredTime === true, placement: placements.get(item.messageId) });
         const canonicalTurn = written.event.turnId;
+        if (BUILD_FLAVOR === 'debug') {
+          canonicalAssistant++;
+          if (written.changed) changedAssistant++;
+        }
         // A stopped partial answer stays streaming in history. Re-observing its
         // DOM after restart cannot renew work, nor can an old message borrow a
         // newer page turn. Preserve the revision while using its canonical owner
@@ -2704,6 +2711,9 @@ async function recordChatObservationsNow(
     stored++;
   }
   if (recoveredGoalSeen && live) live.lastTurnOutcome = 'completed';
+  if (BUILD_FLAVOR === 'debug' && canonicalAssistant) logRecorderDebug(conversationId, {
+    stage: 'canonical-write', canonicalAssistant, changedAssistant, stored
+  });
   notifyChanged();
   return { sessionId, stored, activity, goalCandidates };
 }

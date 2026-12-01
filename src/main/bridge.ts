@@ -3,6 +3,7 @@ import { sessionPlanRevision } from './plans.js';
 import { isDirectProviderConversation } from '../shared/session.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
 import { logModelPickerDebug } from './model-picker-debug.js';
+import { logRecorderDebug } from './recorder-debug.js';
 import { localTurnFor, stopLocalTurn } from './session/ollama-chat.js';
 import { MAX_CHATGPT_MESSAGE_CHARS, userPromptText } from '../shared/user-prompt.js';
 import { authoredPinsReferences } from '../shared/pins-intent.js';
@@ -12,7 +13,7 @@ import { completeCompanionSetupStep, configureSetupAutomation, pendingCompanionS
 import { isProModel } from '../shared/chat-models.js';
 import type { SessionSummary } from '../shared/session.js';
 import { RECOVERY_CONTINUE_MESSAGE, considerTurnRotation, type RotationDeps } from './turn-rotation.js';
-import { publishBrowserDecision, authorizeBrowserInput, noteBrowserReady, noteBrowserInputsOffered, sessionInputPolicy, collectRecordedBrowserDecision, restartRecoveryPending, type InputActivity } from './session/input.js';
+import { publishBrowserDecision, authorizeBrowserInputResult, noteBrowserReady, noteBrowserInputsOffered, sessionInputPolicy, collectRecordedBrowserDecision, restartRecoveryPending, type InputActivity } from './session/input.js';
 import { pendingPluginRefreshes, claimPluginRefresh, requireManualPluginRefresh, completePluginRefresh, failPluginRefresh } from './plugin-refresh.js';
 import { attachBrowserWake, wakeBrowserWork } from './browser-wake.js';
 import { noteRouteExistingChatSend, noteRouteRequestSighted, tunnelRouteSettling } from './tunnel/route-settle.js';
@@ -95,6 +96,7 @@ import {
   noteChatOrigin,
   recordAgentMessage,
   recordChatObservations,
+  recordingEnabled,
   recordRequestEvidence,
   recordNote,
   recordProgress,
@@ -2414,6 +2416,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
                 .map(next => ({ id: next.id, conversationId: next.conversationId })) }))],
         background: getConfig().ui.backgroundChats === true,
         usageStatsEnabled: getConfig().usageStatsEnabled === true,
+        ...(BUILD_FLAVOR === 'debug' && recordingEnabled() ? { recorderDiagnostics: true } : {}),
         // The Companion's browser-window owner is the exact current Prime, not a remembered
         // helper window. A helper must never pull Prime into a second background window.
         primeConversationId: currentAgentConversationId(),
@@ -2501,8 +2504,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (route === '/input/fail') {
       const detail = typeof body.detail === 'string' && /^[a-z][a-z0-9 _-]{0,79}$/.test(body.detail) ? body.detail : undefined;
       const ok = await failBrowserInput(body.id, body.owner, typeof body.error === 'string' ? body.error : 'Unable to prepare ChatGPT', detail);
-      if (ok && BUILD_FLAVOR === 'debug') logModelPickerDebug('input', body.id, body.pickerDiagnostic ??
-        (Array.isArray(body.modelTrace) ? { stage: 'selection-refused', reason: detail, steps: body.modelTrace } : null));
+      if (ok && BUILD_FLAVOR === 'debug' && detail !== 'send-authorization-refused') logModelPickerDebug('input', body.id, body.pickerDiagnostic ??
+        (Array.isArray(body.modelTrace) && body.modelTrace.length ? { stage: 'selection-refused', reason: detail, steps: body.modelTrace } : null));
       // A rejected picker choice invalidates cached availability. Reobserve existing
       // browser documents through the catalog owner; failure grants no new-tab authority.
       if (ok && body.error === 'Requested model or reasoning could not be confirmed') requestChatModels(false);
@@ -2549,13 +2552,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (body.conversationId !== null && !target) return json(res, 400, { error: 'bad_conversation_id' }, origin);
     if (body.authorize === true) {
       const proof = body.modelProof && typeof body.modelProof === 'object' ? body.modelProof as Record<string, unknown> : null;
-      const allowed = await authorizeBrowserInput(body.id, body.owner, target, proof);
-      if (proof && BUILD_FLAVOR === 'debug') {
-        const requested = body.pickerRequest && typeof body.pickerRequest === 'object' ? body.pickerRequest as Record<string, unknown> : {};
-        logModelPickerDebug('input', body.id, { model: requested.model, effort: requested.effort,
-          stage: 'send-authorization', reason: allowed ? 'authorized' : 'authorization-refused', allowed, proof });
-      }
-      return json(res, 200, { ok: allowed }, origin);
+      const result = await authorizeBrowserInputResult(body.id, body.owner, target, proof);
+      if (BUILD_FLAVOR === 'debug') logModelPickerDebug('input', body.id, {
+        model: result.selection?.model, effort: result.selection?.reasoningEffort,
+        selectionMode: !result.selection ? 'unknown' : result.selection.model || result.selection.reasoningEffort ? 'explicit' : 'native-inherit',
+        stage: 'send-authorization', reason: result.reason, allowed: result.ok, proof
+      });
+      return json(res, 200, { ok: result.ok, ...(!result.ok ? { reason: result.reason } : {}) }, origin);
     }
     // A new core tunnel may still route this existing chat through the previous client.
     // This is before exclusive outbox claim; never interrupt an already-claimed/send-ambiguous item.
@@ -2675,6 +2678,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       complete: conflicts.length === 0 && pending.length === 0 && confirmed.length === requestIds.length
     }, origin);
   }
+  if (route === '/recorder/diagnostic' && req.method === 'POST') {
+    if (BUILD_FLAVOR !== 'debug' || !recordingEnabled()) return json(res, 404, { error: 'debug_only' }, origin);
+    const body = await readBody(req).catch(() => null) as Record<string, unknown> | null;
+    const id = conversationId(body?.conversationId);
+    if (!id || !logRecorderDebug(id, body?.diagnostic)) return json(res, 400, { error: 'bad_diagnostic' }, origin);
+    return json(res, 200, { ok: true }, origin);
+  }
   if (route === '/events' && req.method === 'POST') {
     let body: Record<string, unknown>;
     try {
@@ -2725,7 +2735,19 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     observationWritesInFlight += 1;
     try {
       const agent = await restoreBoundWorkerOrigin(id);
+      let debugCounts: { rawAssistant: number; parsedAssistant: number; batchFinal: number } | null = null;
+      if (BUILD_FLAVOR === 'debug' && recordingEnabled()) {
+        const raw = Array.isArray(body.events) ? body.events : [];
+        const rawAssistant = raw.filter(item => item?.kind === 'assistant_message').length;
+        const parsedAssistant = observations.filter(item => item.kind === 'assistant_message').length;
+        if (rawAssistant || parsedAssistant) {
+          debugCounts = { rawAssistant, parsedAssistant,
+            batchFinal: observations.filter(item => item.kind === 'assistant_message' && item.final === true).length };
+          logRecorderDebug(id, { stage: 'bridge-received', ...debugCounts });
+        }
+      }
       const result = await recordChatObservations(id, observations, agent);
+      if (debugCounts) logRecorderDebug(id, { stage: 'bridge-recorded', ...debugCounts, stored: result.stored, recording: Number(!!result.sessionId) });
       const superseded = await conversationWasSuperseded(id);
       // The page's native ChatGPT Project, read by the service worker from the tab URL when it
       // journalled these observations. It only fills a session that has no project yet.

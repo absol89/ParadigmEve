@@ -185,6 +185,22 @@ Bootstrap reporting is best-effort, exact-document/command-owned and has no
 Send, retry or continuation authority. Non-debug builds retain normal concise
 delivery failures, not detailed picker traces; proof validation is unchanged.
 
+Native Send authorization is distinct from picker selection. Its debug record
+uses the model request from the durable claimed input, never a browser-supplied
+request label. For an existing chat with no explicit model override it records
+`SEND AUTHORIZATION DEBUG ... requested=native-inherit`, including the exact
+authorization verdict. A refused policy, lost claim, changed target or retired
+restart wake must not be reported as a failed model selection.
+
+Debug candidates also record bounded local `RECORDER DEBUG` counters at the
+Fiber scan, identity filtering, publication, browser journal, bridge parsing
+and canonical-message commit boundaries. The bridge grants a short-lived
+diagnostic lease only while recording is enabled in a debug build; the
+Companion reports only its already-registered exact document/conversation.
+Counters and hashed conversation references contain no transcript text,
+message IDs or page objects. Diagnostics do not register documents, grant
+delivery authority, or retry a provider request.
+
 At 2026-12-23 00:00 Europe/Stockholm (2026-12-22 23:00 UTC), stop selecting
 GPT-5.6. For a new explicitly configured GPT chat, read the provider's
 preselected supported version, explicitly reselect that version, and
@@ -318,6 +334,23 @@ approval and ambiguous-owner cases in `test/content-script.test.ts` (2c0bbc61).
 
 Render items carry no creation time. A reply backfilled from an older exchange is therefore timed when
 it is recorded, not when ChatGPT wrote it.
+
+The newer app shell also exposes the typed turn on the exchange owner's
+`entry.turn.items`. Its outer `data-turn-key` names the opening user message;
+the typed entry can instead name the inner `data-content-search-turn-key`.
+Chat On Steroids' shell fixtures (upstream main `6488f3d2`, 2026-12-01)
+reproduce the missing-reply failure when these keys differ. Eve's source
+accepts the distinct entry only when its inner key is unique within the
+mounted shell exchange, its opening user UUID agrees exactly with the outer
+exchange and any server user ID, and its concrete conversation agrees with
+the current route and nonconflicting Fiber evidence. A search position alone
+never establishes ownership. The content-search user slot receives the
+same scan-qualified message stamp as the earlier search-unit renderer.
+The typed entry's row limit is separate from the work-row reporting limit
+(CoS #2157); a long list of work items must not by itself discard the answer.
+The shipped-reader regression exercises a short final and exactly one
+completed turn with usage statistics disabled. This reproduces a source
+compatibility defect, not yet a live diagnosis or recovery of the C16 chats.
 
 ### Tool-call attribution (`extension/usage.js` → `content.js` → bridge)
 

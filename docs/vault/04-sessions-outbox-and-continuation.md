@@ -30,6 +30,14 @@ sessions/<session-id>/
 
 The store never decides two messages are the same because their text looks alike. Stable identity comes from the page/Fiber producer.
 
+The shared non-browser provider writer in `session/ollama-chat.ts` must
+await a successful canonical final-message upsert before reporting a completed
+turn. A failed final write is not a successful provider response: preserve
+any recoverable prose as partial, record the failure, and never retry the
+upstream request to repair local persistence. Earlier failed streaming
+snapshots do not prevent a later full snapshot from committing. This contract
+applies to Ollama, llama.cpp, OpenRouter, Copilot and Gemini alike.
+
 ## Recording is more than a transcript
 
 ### Explicit local chat engines
@@ -171,6 +179,17 @@ has a 120-second receipt deadline measured from Send authorization. If the deadl
 still expires, the row remains ambiguous and is never replayed; only an exact later
 native message-ID ACK for that same timed-out wake can resolve it as sent. Explicit
 cancellations and ordinary sends do not acquire this late-resolution privilege.
+
+A never-authorized, app-stamped restart wake for an exact interrupted turn is
+obsolete when that same turn already has positively attributed tool activity
+after the wake was created. Retire that wake durably as not needed, including
+if the proof arrives between browser claim and native Send authorization.
+Anonymous tool activity is not proof of resumption: it still fences Send but
+cannot retire the exact wake. An already-authorized wake retains its existing
+receipt boundary. No wake interrupts resumed work or gets replayed. Ordinary
+user browser messages admitted past stale possible activity keep that narrow
+admission rule during their revocable claim; newer exact activity and all
+other Send fences still win.
 Companion input ACKs remain in the background's durable receipt journal until the app
 positively accepts them; an HTTP success carrying an application-level rejection does
 not discard a receipt.

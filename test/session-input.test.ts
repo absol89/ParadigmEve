@@ -10,7 +10,7 @@ import {
   CHAT_REVIEW_PLAN_ITEM_DISPLAY_CHARS, inputArgs, acknowledgeBrowserInput, cancelInput, claimBrowserInput, completeBrowserDecision, dispatchChatReviewWorker, dispatchChatReviewNativeParent, enqueueChatReviewAttention, enqueueChatReviewFinding, enqueueInput, legacyChatReviewActivityAt, enqueueLanPeerKnowledge, enqueueWorkerAttention,
   reconcileHeartbeatFindingQueue, retireLegacyChatReviewAttention, chatReviewTransportStage,
   failBrowserInput, listInputs, ownUnsentTexts, offerToolInput as offerToolInputBatch, acknowledgeToolInput, pendingBrowserInputs, requestBrowserDecision, resetInputForTests, configureInputDelivery,
-  authorizeBrowserHelperRetry, pausedBrowserHelpers, hasEligibleToolInput, editQueuedInput, reorderQueuedInputs, setInputAutomation, authorizeBrowserInput, sessionInputPolicy,
+  authorizeBrowserHelperRetry, pausedBrowserHelpers, hasEligibleToolInput, editQueuedInput, reorderQueuedInputs, setInputAutomation, authorizeBrowserInput, authorizeBrowserInputResult, sessionInputPolicy,
   markRestartRecoveryInput, cancelDeletedSessionInputs, noteBrowserReady, noteBrowserInputsOffered, forceBrowserInput, recoverUnclaimedRestartWakes, BROWSER_COLD_START_MS, sameModelFamily, fileRotationInput, turnRotationHistory, forceSendRefusal, lostBrowserOpening, OPENING_REOPENS
 } from '../src/main/session/input.js';
 import { onLog } from '../src/main/logger.js';
@@ -2691,6 +2691,21 @@ it('offers an untouched user browser send past stale possible activity so the ex
   ]);
   expect(await claimBrowserInput(row.id, 'adopted-gpt-page', binding.conversationId, true))
     .toMatchObject({ id: row.id });
+  expect(await authorizeBrowserInput(row.id, 'wrong-page', binding.conversationId)).toBe(false);
+  expect(await authorizeBrowserInput(row.id, 'adopted-gpt-page', binding.conversationId)).toBe(true);
+  expect(await authorizeBrowserInput(row.id, 'adopted-gpt-page', binding.conversationId)).toBe(false);
+});
+
+it('rechecks exact new activity before authorizing a claimed stale-activity input', async () => {
+  binding.model = 'gpt-5-6-thinking';
+  let exact = false;
+  configureInputDelivery({ applyAutomation: automate, changed,
+    activity: () => ({ possible: true, exact, model: 'unknown' }) });
+  const row = await seedLegacyInput({ ...input(), transportIntent: 'browser' } as InputArgs & { transportIntent: 'browser' });
+  expect(await claimBrowserInput(row.id, 'page', binding.conversationId, true)).not.toBeNull();
+  exact = true;
+  expect(await authorizeBrowserInputResult(row.id, 'page', binding.conversationId)).toMatchObject({ ok: false, reason: 'policy-refused' });
+  expect((await listInputs()).find(entry => entry.id === row.id)?.sendAuthorizedAt).toBeUndefined();
 });
 
 it('does not let automatic attention bypass stale possible activity', async () => {
@@ -2948,6 +2963,39 @@ it('offers one internally stamped restart recovery to the browser while its exac
   const claimed = await claimBrowserInput(row.id, 'recovery-document', binding.conversationId, true);
   expect(claimed).toMatchObject({ state: 'browser', transportIntent: 'browser', recoveryTurnId: 'restart-open-turn' });
   expect(await authorizeBrowserInput(row.id, 'recovery-document', binding.conversationId)).toBe(true);
+});
+
+it.each(['running', 'recorded', 'anonymous'] as const)('handles %s post-restart tool activity before native Send without replay', async activity => {
+  binding.activeTurnId = 'restart-open-turn';
+  binding.end = { kind: 'turn_start', outcome: '', turnId: 'restart-open-turn', time: now - 100 };
+  const row = await enqueueInput(input({
+    text: '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]] Resume the exact interrupted task'
+  }), undefined, { restartWake: true });
+  await markRestartRecoveryInput(row.id, 'restart-open-turn');
+  expect(await claimBrowserInput(row.id, 'recovery-document', binding.conversationId, true)).not.toBeNull();
+  now += 1000;
+  const assertRefusal = async () => {
+    const result = await authorizeBrowserInputResult(row.id, 'recovery-document', binding.conversationId);
+    expect(result).toMatchObject({ ok: false, reason: activity === 'anonymous' ? 'policy-refused' : 'restart-already-working',
+      selection: { model: null, reasoningEffort: null } });
+    const current = (await listInputs()).find(entry => entry.id === row.id)!;
+    expect(current.state).toBe(activity === 'anonymous' ? 'browser' : 'cancelled');
+    expect(current.sendAuthorizedAt).toBeUndefined();
+    if (activity !== 'anonymous') expect(current.error).toContain('already working after the restart');
+  };
+  if (activity === 'recorded') {
+    binding.lastToolCallAt = now;
+    await assertRefusal();
+  } else {
+    const context: CallContext = { startedAt: now, transportKey: null, agent: null, outcome: null,
+      caller: { conversationId: activity === 'anonymous' ? null : binding.conversationId, requestId: 'after-restart-call', transportKey: null }, evidence: emptyEvidence() };
+    await trackInFlight(context, assertRefusal);
+  }
+  if (activity !== 'anonymous') {
+    resetInputForTests();
+    expect(await pendingBrowserInputs()).toEqual([]);
+    expect(await claimBrowserInput(row.id, 'another-page', binding.conversationId, true)).toBeNull();
+  }
 });
 
 it('offers an exact restart wake immediately even when its recorded turn timestamp is two minutes in the future', async () => {

@@ -291,19 +291,22 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
   let pending: Promise<unknown> = Promise.resolve();
   const write = (state: 'streaming' | 'final') => {
     const text = reply;
-    pending = pending.then(() => upsertMessageEvent(sessionId, {
-      time: startedAt,
-      source: 'app',
-      kind: 'assistant_message',
-      turnId,
-      messageId,
-      provider,
-      message: stored(text),
-      state,
-      final: state === 'final'
-    })).catch((error: Error) => logWarn(`session ${sessionId}: Ollama reply write failed: ${error.message}`));
-    written = text;
-    return pending;
+    const operation = pending.then(async () => {
+      await upsertMessageEvent(sessionId, {
+        time: startedAt,
+        source: 'app',
+        kind: 'assistant_message',
+        turnId,
+        messageId,
+        provider,
+        message: stored(text),
+        state,
+        final: state === 'final'
+      });
+      written = text;
+    });
+    pending = operation.catch((error: Error) => logWarn(`session ${sessionId}: ${providerName(provider)} reply write failed: ${error.message}`));
+    return operation;
   };
   try {
     await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail: `${providerName(provider)} · ${provider.model}` });
@@ -522,8 +525,8 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     logInfo(`session ${sessionId}: ${providerName(provider)} ${provider.model} answered input ${entry.id} in ${Date.now() - startedAt} ms`);
   } catch (error) {
     const stopped = controller.signal.aborted;
-    if (reply && reply !== written) await write(stopped ? 'streaming' : 'final');
-    else await pending;
+    await pending;
+    if (reply && reply !== written) await write('streaming').catch(() => undefined);
     if (!stopped) {
       const reason = error instanceof ProviderCapabilityError ? error.message : `${providerName(provider)} (${provider.model}) failed: ${(error as Error).message}`;
       await appendEvent(sessionId, { time: Date.now(), source: 'app', kind: 'chat_error', message: { text: reason, truncated: false, chars: reason.length } })

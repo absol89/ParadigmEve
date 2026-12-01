@@ -959,6 +959,19 @@ describe('desktop input delivery and helper ownership', () => {
     alert.remove();
     expect(await readiness()).toMatchObject({ ok: true, ready: true });
   });
+  it('does not send or report a picker failure for a restart wake retired by resumed work', async () => {
+    live = await harness(`https://chatgpt.com/c/${chatA}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize
+        ? { ok: false, reason: 'restart-already-working' }
+        : message.fail || message.ack ? { ok: true } : { input: claimed({ restartWake: true }) } })
+    });
+    await settle();
+    const sends = watchSend(live.document);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA, restartWake: true })).toEqual({ ok: false });
+    expect(sends()).toBe(0);
+    expect(live.sent.filter(message => message.type === 'desktop_input' && message.authorize)).toHaveLength(1);
+    expect(live.sent.filter(message => message.type === 'desktop_input' && (message.fail || message.ack))).toEqual([]);
+  });
   it('refuses a claimed restart wake before native Send if the conversation becomes unavailable', async () => {
     const claim = vi.fn((message: any) => {
       if (message.requiresAuthorization) {
@@ -20577,6 +20590,79 @@ describe('assistant capture through the shipped fiber.js on the render-item rend
     expect(replies).toHaveLength(1);
     expect(replies[0]).toMatchObject({ providerMessageId: REPLY_ID, messageId: REPLY_ID, text: '2', state: 'final', final: true });
     expect(replies[0].renderedHtml).toContain('<p>2</p>');
+  });
+
+  it.each([false, true])('records and closes a fresh shell turn with different user and typed turn ids while usage is off (debug=%s)', async debug => {
+    const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const fiberSource = await fs.readFile(path.join(process.cwd(), 'extension', 'fiber.js'), 'utf8');
+    live = await harness(`https://chatgpt.com/c/${CHAT}`, {
+      status: () => ({ connected: true, paired: true, port: 8765, pending: 0, usagePolicyUntil: 0,
+        ...(debug ? { recorderDebugUntil: Number.MAX_SAFE_INTEGER } : {}) }),
+      recorder_diagnostic: () => ({ ok: true, data: { ok: true } }),
+      activity: () => ({ ok: true, data: { entries: [], stream: [], nextSince: 0, pendingTools: 0 } })
+    });
+    await live.hook.pullActivity();
+    const { document } = live;
+    const composer = document.getElementById('prompt-textarea')!;
+    composer.textContent = '1+1';
+    document.getElementById('composer-form')!.dispatchEvent(new live.window.Event('submit', { bubbles: true }));
+    composer.textContent = '';
+    startGenerating(document, { send: false });
+    document.getElementById('thread')!.innerHTML = `
+      <main data-app-shell-main-surface><div data-thread-find-target="conversation">
+        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${turnKey}">
+          <div data-content-search-unit-key="${turnKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
+          <div data-content-search-unit-key="${turnKey}:1:assistant"><div data-markdown-text-style="assistant-message"></div></div>
+        </div></div>
+      </div></main>`;
+    const entry = { id: turnKey, conversationId: CHAT, turn: { status: 'in_progress', items: [
+      { type: 'user-message', messageId: USER_ID, serverMessageId: USER_ID, message: '1+1' }
+    ] as Record<string, unknown>[] } };
+    (document.querySelector('[data-turn-key]') as any).__reactFiber$live = { memoizedProps: { entry } };
+    const window = live.window as any;
+    window.postMessage = (data: unknown) => globalThis.setTimeout(() =>
+      window.dispatchEvent(new window.MessageEvent('message', { data, source: window, origin: window.location.origin })), 0);
+    window.eval(fiberSource);
+    const instant = window.setTimeout;
+    window.setTimeout = (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms);
+    try {
+      await live.hook.refreshFiber();
+      live.hook.observe();
+      await settle();
+      await live.hook.flush();
+      const starts = emitted(live.sent, 'turn_start').map(({ event }) => event);
+      expect(starts).toHaveLength(1);
+      expect(emitted(live.sent, 'user_message').map(({ event }) => event)).toContainEqual(
+        expect.objectContaining({ messageId: USER_ID, text: '1+1' }));
+      entry.turn.items.push({ type: 'assistant-message', messageId: REPLY_ID,
+        phase: 'final_answer', completed: true, content: '2' });
+      entry.turn.status = 'complete';
+      document.querySelector('[data-markdown-text-style]')!.textContent = '2';
+      stopGenerating(document);
+      for (let pass = 0; pass < 2; pass++) {
+        live.hook.observe();
+        await live.hook.refreshFiber();
+        await live.hook.flush();
+        await settle();
+      }
+      expect(emitted(live.sent, 'assistant_message').map(({ event }) => event)).toEqual([
+        expect.objectContaining({ providerMessageId: REPLY_ID, text: '2', final: true, turnId: starts[0].turnId })
+      ]);
+      expect(emitted(live.sent, 'turn_end').map(({ event }) => event)).toEqual([
+        expect.objectContaining({ turnId: starts[0].turnId, outcome: 'completed' })
+      ]);
+      const diagnostics = live.sent.filter(message => message.type === 'recorder_diagnostic').map(message => message.diagnostic);
+      if (debug) {
+        expect(diagnostics).toContainEqual(expect.objectContaining({ stage: 'scan', helperSchema: 1,
+          typedAccepted: 1, sourceAssistant: 1, renderedAssistant: 1, rawAssistant: 1, parsedAssistant: 1, keptAssistant: 1, terminal: 1 }));
+        expect(diagnostics).toContainEqual(expect.objectContaining({ stage: 'publish', emittedAssistant: 1, emittedFinal: 1 }));
+        expect(diagnostics).toContainEqual(expect.objectContaining({ stage: 'journal-accepted', batchAssistant: 1, batchFinal: 1 }));
+        expect(JSON.stringify(diagnostics)).not.toContain(REPLY_ID);
+        expect(JSON.stringify(diagnostics)).not.toContain('1+1');
+      } else expect(diagnostics).toEqual([]);
+    } finally {
+      window.setTimeout = instant;
+    }
   });
 
   /**

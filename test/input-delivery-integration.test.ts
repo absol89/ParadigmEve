@@ -198,6 +198,42 @@ it('revokes a claimed send via IPC, fences pre-send authorization and records a 
   expect((await post('/input/ack', { id: row.id, owner: 'page', conversationId, messageId: 'native-late' })).body.ok).toBe(true);
   expect((await input.listInputs())[0]).toMatchObject({ state: 'cancelled', historyRecorded: true, messageId: 'native-late' });
 });
+it('logs the durable requested model on a rejected explicit proof, not an untrusted browser label', async () => {
+  const { getLog } = await import('../src/main/logger.js');
+  const row = await input.enqueueInput({ ...message(null, 'off'), mode: 'auto', model: '5.6', reasoningEffort: 'high' });
+  const claim = { id: row.id, owner: 'picker-page', conversationId: null };
+  expect((await post('/input/claim', { ...claim, requiresAuthorization: true })).body.input).toBeTruthy();
+  const reply = await post('/input/claim', { ...claim, authorize: true, modelProof: null,
+    pickerRequest: { model: 'untrusted-label', effort: 'low' } });
+  expect(reply.body).toEqual({ ok: false, reason: 'picker-proof-refused' });
+  expect(getLog().at(-1)?.message).toContain('reason=picker-proof-refused requested=5.6/high');
+  expect(getLog().at(-1)?.message).not.toContain('untrusted-label');
+  expect((await input.listInputs()).find(entry => entry.id === row.id)?.sendAuthorizedAt).toBeUndefined();
+});
+it('retires a restart wake through the HTTP authorization boundary after exact resumed work', async () => {
+  const { trackInFlight, emptyEvidence } = await import('../src/main/mcp/call-context.js');
+  const { getLog } = await import('../src/main/logger.js');
+  const conversationId = randomUUID();
+  const session = await createSession({ title: 'Interrupted Prime', conversationId });
+  const time = Date.now();
+  await post('/events', { conversationId, events: [
+    { kind: 'model_selection', model: 'gpt-5.6-sol', reasoningEffort: 'high', time },
+    { kind: 'turn_start', turnId: 'restart-turn', time }
+  ] });
+  const row = await input.enqueueInput({ ...message(session.id, 'off'), mode: 'auto',
+    text: '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]] Resume the exact interrupted task' }, undefined, { restartWake: true });
+  await input.markRestartRecoveryInput(row.id, 'restart-turn');
+  const claim = { id: row.id, owner: 'restart-page', conversationId };
+  expect((await post('/input/claim', { ...claim, requiresAuthorization: true })).body.input).toBeTruthy();
+  await trackInFlight({ startedAt: Math.max(Date.now(), row.createdAt + 1), transportKey: null, agent: null, outcome: null,
+    evidence: emptyEvidence(), caller: { conversationId, requestId: 'resumed-tool', transportKey: null } }, async () => {
+    expect((await post('/input/claim', { ...claim, authorize: true })).body).toEqual({ ok: false, reason: 'restart-already-working' });
+  });
+  expect(getLog().at(-1)?.message).toMatch(/^SEND AUTHORIZATION DEBUG .*reason=restart-already-working requested=native-inherit /);
+  expect((await input.listInputs()).find(entry => entry.id === row.id)).toMatchObject({ state: 'cancelled',
+    error: expect.stringContaining('already working after the restart') });
+  expect((await post('/input/claim', { ...claim, requiresAuthorization: true })).body.input).toBeNull();
+});
 it('completes only an explicitly temporary planner over HTTP without inventing a conversation id', async () => {
   const controller = new AbortController();
   const answer = input.requestBrowserDecision('Transient plan context', controller.signal, { lifetime: 'temporary-planner' });
