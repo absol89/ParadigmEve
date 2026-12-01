@@ -2173,5 +2173,6 @@
   "20 minutes": "20 分钟",
   "30 minutes": "30 分钟",
   "45 minutes": "45 分钟",
-  "60 minutes": "60 分钟"
+  "60 minutes": "60 分钟",
+  "llama.cpp (this computer)": "llama.cpp（此电脑）"
 }

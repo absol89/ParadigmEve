@@ -2173,5 +2173,6 @@
   "Stopping ParadigmEve setup…": "Останавливаем настройку ParadigmEve…",
   "Eve is creating the restricted tunnel API key.": "Eve создаёт API-ключ с ограниченными правами для туннеля.",
   "Companion connected. Eve is creating the {0} tunnel.": "Companion подключён. Eve создаёт туннель {0}.",
-  "Eve is adding the {0} app in ChatGPT.": "Eve добавляет приложение {0} в ChatGPT."
+  "Eve is adding the {0} app in ChatGPT.": "Eve добавляет приложение {0} в ChatGPT.",
+  "llama.cpp (this computer)": "llama.cpp (этот компьютер)"
 }

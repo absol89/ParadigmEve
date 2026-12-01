@@ -2173,5 +2173,6 @@
   "Send now": "Envoyer maintenant",
   "Reconnect Copilot": "Reconnecter Copilot",
   "Retry authentication check": "Revérifier l'authentification",
-  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Choisissez un modèle ChatGPT disponible et un niveau d'effort de raisonnement avant de transférer cette conversation. Aucun message n'a été envoyé."
+  "Choose an available ChatGPT model and thinking effort before handing this chat over. No message was sent.": "Choisissez un modèle ChatGPT disponible et un niveau d'effort de raisonnement avant de transférer cette conversation. Aucun message n'a été envoyé.",
+  "llama.cpp (this computer)": "llama.cpp (cet ordinateur)"
 }

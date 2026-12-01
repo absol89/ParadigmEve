@@ -2173,5 +2173,6 @@
   "Eve is creating the restricted tunnel API key.": "Eve, kısıtlı tünel API anahtarını oluşturuyor.",
   "Companion connected. Eve is creating the {0} tunnel.": "Companion bağlandı. Eve, {0} tünelini oluşturuyor.",
   "Eve is adding the {0} app in ChatGPT.": "Eve, {0} uygulamasını ChatGPT'ye ekliyor.",
-  "60 minutes": "60 dakika"
+  "60 minutes": "60 dakika",
+  "llama.cpp (this computer)": "llama.cpp (bu bilgisayar)"
 }
