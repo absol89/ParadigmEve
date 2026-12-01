@@ -498,15 +498,14 @@
         }
         const route = pageConversationId();
         const entryId = str(entry.conversationId);
-        const bound = entryId?.startsWith('local-chatgpt:')
-          ? shellConversation(shellQueries(fiber), entryId, { conversationId: null, conflict: false })
-          : { conversationId: entryId, conflict: false };
-        if (!route || bound.conflict || bound.conversationId !== route) {
-          if (diagnostic) diagnostic.typedConversationRefused++;
-          return null;
-        }
         const evidence = conversationEvidenceOf(fiber);
-        if (evidence.conflict || (evidence.conversationId && evidence.conversationId !== route)) {
+        const serverEntry = entryId && !entryId.startsWith('local-chatgpt:') && !entryId.startsWith('WEB:');
+        const bound = !serverEntry
+          ? shellConversation(shellQueries(fiber), entryId, evidence)
+          : evidence.conflict || (evidence.conversationId && evidence.conversationId !== entryId)
+            ? { conversationId: null, conflict: true }
+            : { conversationId: entryId, conflict: false };
+        if (!route || bound.conflict || bound.conversationId !== route) {
           if (diagnostic) diagnostic.typedConversationRefused++;
           return null;
         }

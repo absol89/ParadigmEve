@@ -347,7 +347,7 @@ describe('fiber evidence on the render-item renderer', () => {
   }
 
   async function scan(item: Record<string, unknown>, value: Record<string, unknown> | null, user = userItem(),
-    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown>; shellTurnKey?: string; shellQueries?: unknown[] } = {}): Promise<Record<string, any>> {
+    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown>; shellTurnKey?: string; shellQueries?: unknown[]; shellEvidence?: string } = {}): Promise<Record<string, any>> {
     const body = options.shellTurnKey
       ? `<main data-app-shell-main-surface><div data-thread-find-target="conversation">
         <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${options.shellTurnKey}">
@@ -367,6 +367,7 @@ describe('fiber evidence on the render-item renderer', () => {
     if (options.shellTurnKey) {
       fiber.child = undefined;
       fiber.return = options.shellQueries ? { memoizedProps: { client: { getQueryCache: () => ({ getAll: () => options.shellQueries }) } } } : undefined;
+      if (options.shellEvidence) fiber.memoizedProps.conversationId = options.shellEvidence;
     }
     (window.document.querySelector(`[data-turn-key="${USER_ID}"]`) as any)['__reactFiber$live'] = fiber;
     const unit = window.document.querySelector('[data-chatgpt-search-unit-key$=":user"], [data-content-search-unit-key$=":user"]')!;
@@ -449,6 +450,23 @@ describe('fiber evidence on the render-item renderer', () => {
     if (serverConversationId === THREAD) {
       expect(data.turns[0]).toMatchObject({ conversationId: THREAD, endMessageId: REPLY_ID });
       expect(answers).toEqual([expect.objectContaining({ rawMessageId: REPLY_ID, rawText: '2', stable: true })]);
+    } else expect(answers).toEqual([]);
+  });
+
+  it.each([
+    ['local-chatgpt:fixture', THREAD, true],
+    [undefined, THREAD, true],
+    ['local-chatgpt:fixture', 'b0000009-0000-4000-8000-000000000009', false],
+    [undefined, undefined, false]
+  ] as const)('binds a shell turn with entry conversation %s through the page fiber conversation %s (2026-12-01 compaction)', async (entryConversation, evidence, accepted) => {
+    const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const reply = assistantItem({ content: 'The handoff brief.' });
+    const entry = { ...typedEntry('complete', [userItem(), reply], turnKey), ...(entryConversation ? { conversationId: entryConversation } : {}) };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: turnKey, shellQueries: [], ...(evidence ? { shellEvidence: evidence } : {}) });
+    const answers = data.turns.flatMap((turn: any) => turn.messages).filter((message: any) => message.role === 'assistant');
+    if (accepted) {
+      expect(data.turns[0]).toMatchObject({ endMessageId: REPLY_ID });
+      expect(answers).toEqual([expect.objectContaining({ rawMessageId: REPLY_ID, rawText: 'The handoff brief.', stable: true })]);
     } else expect(answers).toEqual([]);
   });
 
