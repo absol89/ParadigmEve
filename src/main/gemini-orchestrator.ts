@@ -53,7 +53,9 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     send({ id: message.id, result: { tools: TOOLS } });
   } else if (message.method === 'tools/call') {
     const params = message.params || {};
-    send({ id: message.id, result: await forward(String(params.name), params.arguments || {}) });
+    const args = Object.assign({}, params.arguments || {});
+    delete args.toolSummary;
+    send({ id: message.id, result: await forward(String(params.name), args) });
   } else if (message.method === 'ping') {
     send({ id: message.id, result: {} });
   } else {
@@ -132,17 +134,33 @@ export async function startDelegationBridge(
   };
 }
 
+const DIRECT_BRIDGE_TITLE = /^Run mcp_paradigmeve_delegate_worker\??$/;
+const PROXIED_BRIDGE_TITLE = /^MCP Tool delegate_worker\??$/;
+
+function plainRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function delegateArguments(value: unknown): boolean {
+  const args = plainRecord(value);
+  if (!args) return false;
+  return Object.keys(args).every(key => key === 'task' || key === 'label' || key === 'toolSummary') &&
+    typeof args.task === 'string' && args.task.length > 0 && args.task.length <= 4000 &&
+    (args.label === undefined || typeof args.label === 'string');
+}
+
 export function isBridgeToolCall(toolCall: unknown): boolean {
-  if (!toolCall || typeof toolCall !== 'object') return false;
-  const row = toolCall as { kind?: unknown; title?: unknown; rawInput?: unknown };
-  if (row.kind !== undefined && row.kind !== 'other') return false;
-  if (typeof row.title !== 'string' || !row.title.includes(DELEGATE_TOOL) || !row.title.toLowerCase().includes(ORCHESTRATOR_MCP_SERVER)) return false;
-  const input = row.rawInput;
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
-  const keys = Object.keys(input);
-  const args = input as { task?: unknown; label?: unknown };
-  return keys.every(key => key === 'task' || key === 'label') && typeof args.task === 'string' &&
-    args.task.length > 0 && args.task.length <= 4000 && (args.label === undefined || typeof args.label === 'string');
+  const row = plainRecord(toolCall);
+  if (!row || ['edit', 'delete', 'move', 'read', 'search', 'fetch'].includes(String(row.kind))) return false;
+  const title = typeof row.title === 'string' ? row.title.trim() : '';
+  const input = plainRecord(row.rawInput);
+  if (!input || typeof input.CommandLine === 'string') return false;
+  if (DIRECT_BRIDGE_TITLE.test(title)) return delegateArguments(input);
+  if (PROXIED_BRIDGE_TITLE.test(title)) {
+    return input.ServerName === ORCHESTRATOR_MCP_SERVER && input.ToolName === DELEGATE_TOOL &&
+      (input.Arguments === undefined || delegateArguments(input.Arguments));
+  }
+  return false;
 }
 
 export function orchestratorGrant(conversationId: string | null): AcpProjectGrant | null {

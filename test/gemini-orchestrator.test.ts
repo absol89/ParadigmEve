@@ -108,17 +108,28 @@ describe('per-turn delegation bridge and MCP shim', () => {
     }
   });
 
-  it('approves only a call to its own delegate tool with exactly its arguments', () => {
-    const ok = { kind: 'other', title: 'delegate_worker (paradigmeve MCP Server)', rawInput: { task: 'Edit README', label: 'docs' } };
-    expect(isBridgeToolCall(ok)).toBe(true);
+  it('approves agy permission requests for its own delegate tool in both shapes agy sends (T3 fixtures)', () => {
+    const direct = { toolCallId: 'c1', kind: 'execute', title: 'Run mcp_paradigmeve_delegate_worker?',
+      rawInput: { task: 'Edit README', label: 'docs', toolSummary: 'Delegating README edit' } };
+    const proxied = { toolCallId: 'c2', kind: 'execute', title: 'MCP Tool delegate_worker',
+      rawInput: { ServerName: 'paradigmeve', ToolName: 'delegate_worker', Arguments: { task: 'Edit README' } } };
+    expect(isBridgeToolCall(direct)).toBe(true);
+    expect(isBridgeToolCall({ ...direct, title: 'Run mcp_paradigmeve_delegate_worker' })).toBe(true);
+    expect(isBridgeToolCall({ ...direct, kind: 'other' })).toBe(true);
+    expect(isBridgeToolCall(proxied)).toBe(true);
     for (const spoof of [
-      { ...ok, kind: 'execute' },
-      { ...ok, kind: 'edit' },
-      { ...ok, title: 'delegate_worker (other MCP Server)' },
-      { ...ok, title: 'run_shell (paradigmeve MCP Server)' },
-      { ...ok, rawInput: { task: 'x', command: 'rm -rf /' } },
-      { ...ok, rawInput: { task: '' } },
-      { ...ok, rawInput: 'delegate_worker' },
+      { ...direct, kind: 'edit' },
+      { ...direct, title: 'Running delegate_worker' },
+      { ...direct, title: 'Run mcp_other_delegate_worker?' },
+      { ...direct, title: 'Run mcp_paradigmeve_run_shell?' },
+      { ...direct, rawInput: { task: 'x', command: 'rm -rf /' } },
+      { ...direct, rawInput: { task: '' } },
+      { ...direct, rawInput: { task: 'x', CommandLine: 'Run mcp_paradigmeve_delegate_worker' } },
+      { ...direct, rawInput: 'delegate_worker' },
+      { ...proxied, rawInput: { ServerName: 'other', ToolName: 'delegate_worker' } },
+      { ...proxied, rawInput: { ServerName: 'paradigmeve', ToolName: 'run_shell' } },
+      { ...proxied, title: 'MCP Tool create_issue' },
+      { ...proxied, rawInput: { ServerName: 'paradigmeve', ToolName: 'delegate_worker', Arguments: { task: 'x', cmd: 'y' } } },
       null
     ]) expect(isBridgeToolCall(spoof), JSON.stringify(spoof)).toBe(false);
   });
@@ -167,10 +178,10 @@ describe('Gemini chat turn (T-21)', () => {
         await ask({ kind: 'read', locations: [{ path: path.join(project, 'README.md') }] });
         await ask({ kind: 'edit', locations: [{ path: path.join(project, 'README.md') }] });
         await ask({ kind: 'execute', rawInput: { command: 'npm test', cwd: project } });
-        await ask({ kind: 'other', title: 'delegate_worker (paradigmeve MCP Server)', rawInput: { task: 'Update README' } });
+        await ask({ kind: 'execute', title: 'Run mcp_paradigmeve_delegate_worker?', rawInput: { task: 'Update README', toolSummary: 'Delegate' } });
         const server = input.mcpServers![0] as { command: string; args: string[]; env: Array<{ name: string; value: string }> };
         const client = mcpClient(server.command, server.args, Object.fromEntries(server.env.map(row => [row.name, row.value])));
-        const called = await client.call('tools/call', { name: 'delegate_worker', arguments: { task: 'Update README' } });
+        const called = await client.call('tools/call', { name: 'delegate_worker', arguments: { task: 'Update README', toolSummary: 'Delegate' } });
         client.close();
         return { final: `Delegated: ${called.result.content[0].text}`, sessionId: 's', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: [] };
       }

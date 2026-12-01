@@ -262,6 +262,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   function handlePermission(id: string | number, params: RpcObject | null): void {
     const decline = () => {
       rejectedPermissions++;
+      countUpdate('permission-declined');
       try { send({ id, result: { outcome: { outcome: 'cancelled' } } }); }
       catch { fail(rpcError('ANTIGRAVITY_PERMISSION_DENIAL_FAILED')); }
     };
@@ -288,6 +289,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       pendingDecisions--;
       if (fatal || closed) return;
       if (outcome.outcome === 'selected') approvedPermissions++; else rejectedPermissions++;
+      countUpdate(outcome.outcome === 'selected' ? 'permission-allowed' : 'permission-declined');
       try { send({ id, result: { outcome } }); }
       catch { fail(rpcError('ANTIGRAVITY_PERMISSION_REPLY_FAILED')); }
     })();
