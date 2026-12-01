@@ -50,7 +50,7 @@ import type { SwarmState } from '../shared/session.js';
 import type { SetupAssistantSnapshot } from '../main/setup-assistant.js';
 import { $, ago, el, icon, run, shortAgo, toast } from './dom.js';
 import { chatApply, chatSettingsPatch, chatVisible, initChat, openChatView } from './chat.js';
-import { selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
+import { geminiEffortLabel, selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
 import { initWorkspaceLibrary, refreshPinsSurface, refreshPlansSurface } from './workspace-library.js';
 import { initWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
 import { initScheduleWorkspace } from './schedule-workspace.js';
@@ -2744,7 +2744,7 @@ function beginGeminiSetup(): Promise<void> {
     if (updated) apply(updated);
     authorized = true;
     paintSetupGeminiAuthorization(true, 'Gemini Antigravity setup verified');
-    const effortSuffix = chosen.reasoningEffort ? ` · ${chosen.reasoningEffort}` : '';
+    const effortSuffix = chosen.reasoningEffort ? ` · ${geminiEffortLabel(chosen.reasoningEffort)}` : '';
     status.textContent = t('Google Gemini is ready for the next new chat: {0}', [`${chosen.label}${effortSuffix}`]);
   })().catch((error: Error) => {
     status.textContent = error.message;

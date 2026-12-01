@@ -39,6 +39,10 @@ const GEMINI_EFFORT_LABELS: Record<GeminiEffort, string> = {
   xhigh: 'Extra'
 };
 
+export function geminiEffortLabel(effort: GeminiEffort): string {
+  return t(GEMINI_EFFORT_LABELS[effort]);
+}
+
 export function geminiEffortSliderSteps(
   model: GeminiModelOption | null,
   accountVerified: boolean

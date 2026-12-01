@@ -627,6 +627,30 @@ describe('localized app interface', () => {
     expect(missing).toEqual([]);
   });
 
+  it('translates computed Gemini setup and effort lock messages in every catalog', () => {
+    // These are passed to t(message) and t(step.lockReason), so the literal-call scan misses them.
+    const computedKeys = [
+      'Sign in with Google to unlock Extra',
+      'Not available for this model',
+      'Gemini Antigravity setup verified',
+      'Gemini Antigravity setup not verified',
+      'Checking Google Antigravity CLI and folder setup…',
+      'Approved folder required before Gemini setup',
+      'Antigravity CLI not installed or not verified',
+      'Gemini model discovery failed'
+    ];
+    for (const locale of ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi']) {
+      const catalog = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      for (const key of computedKeys) {
+        expect(Object.hasOwn(catalog, key), `${locale}: ${key}`).toBe(true);
+        expect(catalog[key]?.trim(), `${locale}: ${key}`).not.toBe(key);
+      }
+      for (const key of ['Low', 'Medium', 'High', 'Extra', 'Locked']) {
+        expect(Object.hasOwn(catalog, key), `${locale}: ${key}`).toBe(true);
+      }
+    }
+  });
+
   it('keeps current user-facing copy on the #Quilt / %Thread design language', () => {
     const files = [
       'AGENTS.md',
