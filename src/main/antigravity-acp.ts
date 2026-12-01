@@ -2,6 +2,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { AntigravityAcpLaunchDescription } from './antigravity-acp-policy.js';
+import { BUILD_FLAVOR } from '../shared/build-flavor.js';
 
 const MAX_WIRE_LINE_BYTES = 1_048_576;
 const MAX_TEXT_BYTES = 131_072;
@@ -46,6 +47,7 @@ export interface AcpObservedToolCall {
 
 export interface AntigravityAcpRunInput {
   launch: AntigravityAcpLaunchDescription;
+  buildFlavor?: string;
   task: string;
   signal?: AbortSignal;
   decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
@@ -128,9 +130,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let closed = false;
   let fatal: Error | null = null;
   let diagnosticBytes = 0;
+  const localDiagnostics = (input.buildFlavor ?? BUILD_FLAVOR) === 'debug';
   let stderrTail = '';
   const updateKinds = new Map<string, number>();
   const countUpdate = (kind: string) => {
+    if (!localDiagnostics) return;
     if (updateKinds.size < 24 || updateKinds.has(kind)) updateKinds.set(kind, (updateKinds.get(kind) ?? 0) + 1);
   };
 
@@ -157,7 +161,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   const onStderrError = () => fail(rpcError('ANTIGRAVITY_STDERR_FAILED'));
   const onStderrData = (chunk: Buffer | string) => {
     diagnosticBytes += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
-    stderrTail = (stderrTail + (typeof chunk === 'string' ? chunk : chunk.toString('utf8'))).slice(-1200);
+    if (localDiagnostics) stderrTail = (stderrTail + (typeof chunk === 'string' ? chunk : chunk.toString('utf8'))).slice(-1200);
     if (diagnosticBytes > MAX_WIRE_LINE_BYTES) {
       fail(rpcError('ANTIGRAVITY_STDERR_LIMIT_EXCEEDED'));
     }
@@ -384,7 +388,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     if (peerViolation) throw rpcError('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
     if (rejectedPermissions && !input.decidePermission) throw rpcError('ANTIGRAVITY_PERMISSION_REQUIRES_HUMAN');
     const final = messageText.trim();
-    if (!final) throw Object.assign(rpcError('ANTIGRAVITY_EMPTY_ANSWER'), { acpDiagnostic: acpDiagnostic() });
+    if (!final) throw Object.assign(rpcError('ANTIGRAVITY_EMPTY_ANSWER'), localDiagnostics ? { acpDiagnostic: acpDiagnostic() } : {});
     const providerError = providerErrorInText(final);
     if (providerError) throw rpcError(providerError);
     return { final, sessionId, rejectedPermissions, approvedPermissions, toolCalls: [...toolCalls.values()] };

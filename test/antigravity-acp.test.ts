@@ -431,10 +431,26 @@ describe('Antigravity ACP native coding bridge', () => {
       }
       original(message);
     };
-    const failure = await runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess }).catch(error => error);
+    const failure = await runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess, buildFlavor: 'debug' }).catch(error => error);
     expect(failure.message).toBe('ANTIGRAVITY_EMPTY_ANSWER');
     expect(failure.acpDiagnostic).toContain('agent_thought_chunk=1');
     expect(failure.acpDiagnostic).toContain('message-content-array=1');
     expect(failure.acpDiagnostic).not.toMatch(/SECRETVALUE|AIzaSy|private thought/);
+  });
+
+  it.each(['shipping', 'dev'])('records no ACP diagnostics at all in %s builds', async (buildFlavor) => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        fake.stderr.write('provider detail\n');
+        setTimeout(() => fake.reply(message.id, { stopReason: 'end_turn' }), 10);
+        return;
+      }
+      original(message);
+    };
+    const failure = await runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess, buildFlavor }).catch(error => error);
+    expect(failure.message).toBe('ANTIGRAVITY_EMPTY_ANSWER');
+    expect(failure.acpDiagnostic).toBeUndefined();
   });
 });
