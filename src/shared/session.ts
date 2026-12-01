@@ -547,9 +547,31 @@ export function originTitle(origin: SessionOrigin, source: string | null): strin
 /** Providers ParadigmEve answers in-process, beside ChatGPT in the browser. */
 export type ChatProviderId = 'ollama' | 'llamacpp' | 'openrouter' | 'copilot' | 'gemini';
 
+export const GEMINI_EFFORT_STEPS = ['low', 'medium', 'high', 'xhigh'] as const;
+export type GeminiEffort = (typeof GEMINI_EFFORT_STEPS)[number];
+export type GeminiAuthMode = 'oauth-personal' | 'gemini-api-key';
+
+export interface GeminiModelOption {
+  id: string;
+  label: string;
+  efforts: GeminiEffort[];
+  defaultEffort: GeminiEffort | null;
+}
+
+export interface GeminiModelCatalog {
+  models: GeminiModelOption[];
+  defaultModelId: string | null;
+  defaultEffort: GeminiEffort | null;
+  cliVersion: string | null;
+  authMode: GeminiAuthMode;
+  hasKey: boolean;
+  oauthSignedIn: boolean;
+}
+
 export interface ChatProvider {
   id: ChatProviderId;
   model: string;
+  reasoningEffort?: ReasoningEffort | null;
   /** Microsoft Copilot execution surface. Gateway is the currently proven executor; browser is reserved for native-browser routing. */
   transport?: 'browser' | 'gateway';
   /** Explicit native Ollama thinking choice; absent keeps the model's default behavior. */

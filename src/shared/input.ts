@@ -23,7 +23,7 @@ export function matchesNewChatReceipt(
   if (!session || receipt.state !== 'sent' || !receipt.deliveredSessionId || !receipt.conversationId ||
       !Number.isFinite(receipt.deliveredAt) || session.id !== receipt.deliveredSessionId ||
       session.conversationId !== receipt.conversationId) return false;
-  if (receipt.provider === 'ollama' || receipt.provider === 'llamacpp' || receipt.provider === 'openrouter' || receipt.provider === 'copilot') {
+  if (receipt.provider === 'ollama' || receipt.provider === 'llamacpp' || receipt.provider === 'openrouter' || receipt.provider === 'copilot' || receipt.provider === 'gemini') {
     return session.provider?.id === receipt.provider && session.provider.model === receipt.model;
   }
   return !!receipt.messageId && (receipt.requiresAuthorization !== true || Number.isFinite(receipt.sendAuthorizedAt));

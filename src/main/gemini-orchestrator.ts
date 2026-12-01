@@ -1,9 +1,12 @@
+import { app } from 'electron';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import type { GeminiAuthMode, ReasoningEffort } from '../shared/session.js';
 import type { AcpPermissionOutcome, AntigravityAcpRunInput } from './antigravity-acp.js';
 import { runAntigravityAcp } from './antigravity-acp.js';
+import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
 import { decideAcpPermission, parsePermissionOptions, type AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { stageAntigravityRun } from './antigravity-run.js';
@@ -178,6 +181,8 @@ export function orchestratorGrant(conversationId: string | null): AcpProjectGran
 export interface GeminiChatTurnInput {
   sessionId: string;
   conversationId: string;
+  model?: string | null;
+  reasoningEffort?: ReasoningEffort | null;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   system: string;
   principal: LocalAgentExecutionPrincipal;
@@ -190,6 +195,7 @@ export interface GeminiChatDeps {
   verifyCli(executable: string): Promise<string>;
   apiKey(): Promise<string>;
   runAcp(input: AntigravityAcpRunInput): ReturnType<typeof runAntigravityAcp>;
+  oauthProfileRoot?(): string;
   nodeExecutable: string;
 }
 
@@ -197,6 +203,7 @@ const defaultDeps: GeminiChatDeps = {
   verifyCli: verifyOfficialAntigravityExecutable,
   apiKey: async () => (await getSecret('antigravityGeminiApiKey'))?.trim() ?? '',
   runAcp: runAntigravityAcp,
+  oauthProfileRoot: () => antigravityOAuthProfileRoot(app.getPath('userData')),
   nodeExecutable: process.execPath
 };
 
@@ -209,10 +216,17 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
   const config = getConfig();
   const cli = config.agentRuntime.antigravity?.executablePath.trim() ?? '';
   if (!cli) throw new Error('ANTIGRAVITY_CLI_NOT_CONFIGURED');
+  const authMode: GeminiAuthMode = config.agentRuntime.antigravity?.authMode ?? 'gemini-api-key';
   const grant = orchestratorGrant(input.conversationId);
   const staged = await stageAntigravityRun({
-    purpose: 'orchestrator', cli, projectReal: grant?.projectReal ?? null,
-    verifyCli: deps.verifyCli, apiKey: deps.apiKey, signal: input.signal
+    purpose: 'orchestrator',
+    cli,
+    projectReal: grant?.projectReal ?? null,
+    authMode,
+    ...(authMode === 'oauth-personal' ? { oauthProfileRoot: (deps.oauthProfileRoot ?? defaultDeps.oauthProfileRoot!)() } : {}),
+    verifyCli: deps.verifyCli,
+    apiKey: deps.apiKey,
+    signal: input.signal
   });
   const delegate = input.delegateTools.find(tool => tool.name === DELEGATE_TOOL);
   let bridge: DelegationBridge | null = null;
@@ -223,6 +237,9 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
       }
       if (getConfig().multiAgent.workerRuntime !== 'antigravity') {
         return { content: [{ type: 'text', text: 'GEMINI_ORCHESTRATOR_GEMINI_WORKERS_ONLY: a Gemini chat delegates only to Gemini workers. Choose Google Antigravity ACP under Worker execution, or answer without delegating.' }], isError: true };
+      }
+      if (authMode === 'oauth-personal' && !(await deps.apiKey())) {
+        return { content: [{ type: 'text', text: 'ANTIGRAVITY_EXPLICIT_API_KEY_REQUIRED: delegated Gemini workers use a Gemini API key under Settings → Agents & automation. Answer directly without delegating, or add an API key for workers.' }], isError: true };
       }
       const result = await delegate.invoke(args, input.principal);
       return { content: [{ type: 'text', text: result.content }], isError: result.isError === true };
@@ -242,6 +259,9 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
     };
     const result = await deps.runAcp({
       launch: staged.launch,
+      authMethod: authMode,
+      model: input.model ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
       task: transcript(input),
       signal: input.signal,
       requireMode: 'default',

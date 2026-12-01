@@ -3,6 +3,14 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { AntigravityAcpLaunchDescription } from './antigravity-acp-policy.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
+import {
+  GEMINI_EFFORT_STEPS,
+  type GeminiAuthMode,
+  type GeminiEffort,
+  type GeminiModelCatalog,
+  type GeminiModelOption,
+  type ReasoningEffort
+} from '../shared/session.js';
 
 const MAX_WIRE_LINE_BYTES = 1_048_576;
 const MAX_TEXT_BYTES = 131_072;
@@ -47,8 +55,11 @@ export interface AcpObservedToolCall {
 
 export interface AntigravityAcpRunInput {
   launch: AntigravityAcpLaunchDescription;
+  authMethod?: GeminiAuthMode;
   buildFlavor?: string;
   task: string;
+  model?: string | null;
+  reasoningEffort?: ReasoningEffort | null;
   signal?: AbortSignal;
   decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
   requireMode?: 'default';
@@ -66,6 +77,149 @@ export interface AntigravityAcpRunResult {
   rejectedPermissions: number;
   approvedPermissions: number;
   toolCalls: AcpObservedToolCall[];
+  observedModel?: string;
+  observedEffort?: GeminiEffort;
+}
+
+export interface AntigravityModelDiscoveryInput {
+  launch: AntigravityAcpLaunchDescription;
+  authMethod?: GeminiAuthMode;
+  buildFlavor?: string;
+  signal?: AbortSignal;
+  spawnProcess?: typeof spawn;
+  initTimeoutMs?: number;
+  hasKey?: boolean;
+  oauthSignedIn?: boolean;
+}
+
+const GEMINI_EFFORT_SET = new Set<string>(GEMINI_EFFORT_STEPS);
+function isGeminiEffort(value: unknown): value is GeminiEffort {
+  return typeof value === 'string' && GEMINI_EFFORT_SET.has(value);
+}
+
+interface ParsedConfigOption {
+  id: string;
+  category: string;
+  currentValue: string | null;
+  options: Array<{ value: string; name: string }>;
+}
+
+function parseConfigOptions(raw: unknown): ParsedConfigOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ParsedConfigOption[] = [];
+  for (const entry of raw) {
+    const row = record(entry);
+    if (!row || typeof row.id !== 'string' || !row.id.trim()) continue;
+    const options: Array<{ value: string; name: string }> = [];
+    if (Array.isArray(row.options)) {
+      for (const opt of row.options) {
+        const o = record(opt);
+        if (o && typeof o.value === 'string' && o.value.trim()) {
+          options.push({
+            value: o.value.trim(),
+            name: typeof o.name === 'string' && o.name.trim() ? o.name.trim() : o.value.trim()
+          });
+        }
+      }
+    }
+    out.push({
+      id: row.id.trim(),
+      category: typeof row.category === 'string' ? row.category.trim() : row.id.trim(),
+      currentValue: typeof row.currentValue === 'string' && row.currentValue.trim() ? row.currentValue.trim() : null,
+      options
+    });
+  }
+  return out;
+}
+
+function findConfigOption(options: readonly ParsedConfigOption[], key: 'model' | 'thought_level'): ParsedConfigOption | undefined {
+  return options.find(opt => opt.id === key || opt.category === key);
+}
+
+export function parseAntigravityModelCatalog(
+  created: RpcObject | null,
+  cliVersion: string | null,
+  meta: { authMode: GeminiAuthMode; hasKey: boolean; oauthSignedIn: boolean }
+): GeminiModelCatalog {
+  const configs = parseConfigOptions(created?.configOptions);
+  const modelOpt = findConfigOption(configs, 'model');
+  const thoughtOpt = findConfigOption(configs, 'thought_level');
+  const modelsObj = record(created?.models);
+  const availableModels = Array.isArray(modelsObj?.availableModels) ? modelsObj.availableModels : [];
+  const availableIds = new Set<string>();
+  const flatModels = new Map<string, { label: string; efforts: Set<GeminiEffort> }>();
+
+  for (const entry of availableModels) {
+    const row = record(entry);
+    const modelId = typeof row?.modelId === 'string' ? row.modelId.trim() : '';
+    if (!modelId) continue;
+    availableIds.add(modelId);
+    const suffix = /-(low|medium|high|xhigh)$/.exec(modelId);
+    if (suffix && isGeminiEffort(suffix[1])) {
+      const baseId = modelId.slice(0, -suffix[0].length);
+      const rawName = typeof row?.name === 'string' ? row.name.trim() : baseId;
+      const baseLabel = rawName.replace(/\s*\((?:low|medium|high|xhigh|extra)\)\s*$/i, '').trim() || baseId;
+      const existing = flatModels.get(baseId) ?? { label: baseLabel, efforts: new Set<GeminiEffort>() };
+      existing.efforts.add(suffix[1]);
+      flatModels.set(baseId, existing);
+    }
+  }
+
+  const currentModelId = modelOpt?.currentValue ?? null;
+  const currentEffort = isGeminiEffort(thoughtOpt?.currentValue) ? thoughtOpt.currentValue : null;
+  const currentThoughtLevels = (thoughtOpt?.options ?? [])
+    .map(opt => opt.value)
+    .filter(isGeminiEffort);
+
+  const models: GeminiModelOption[] = [];
+  const seen = new Set<string>();
+  const sourceEntries = modelOpt?.options.length
+    ? modelOpt.options
+    : [...flatModels.entries()].map(([value, info]) => ({ value, name: info.label }));
+
+  for (const entry of sourceEntries) {
+    if (seen.has(entry.value)) continue;
+    seen.add(entry.value);
+    const found = new Set<GeminiEffort>();
+    for (const effort of GEMINI_EFFORT_STEPS) {
+      if (availableIds.has(`${entry.value}-${effort}`)) found.add(effort);
+    }
+    if (entry.value === currentModelId) {
+      for (const effort of currentThoughtLevels) found.add(effort);
+    }
+    const efforts = GEMINI_EFFORT_STEPS.filter(effort => found.has(effort));
+    const defaultEffort: GeminiEffort | null = entry.value === currentModelId && currentEffort && efforts.includes(currentEffort)
+      ? currentEffort
+      : efforts.includes('high') ? 'high' : efforts[0] ?? null;
+    models.push({ id: entry.value, label: entry.name, efforts, defaultEffort });
+  }
+
+  let defaultModelId = currentModelId;
+  let defaultEffort = currentEffort;
+  if (!defaultModelId && typeof modelsObj?.currentModelId === 'string') {
+    const raw = modelsObj.currentModelId.trim();
+    const suffix = /-(low|medium|high|xhigh)$/.exec(raw);
+    if (suffix && isGeminiEffort(suffix[1])) {
+      defaultModelId = raw.slice(0, -suffix[0].length);
+      defaultEffort = defaultEffort ?? suffix[1];
+    } else if (raw) {
+      defaultModelId = raw;
+    }
+  }
+  if (!defaultModelId && models.length) defaultModelId = models[0]!.id;
+  if (!defaultEffort && defaultModelId) {
+    defaultEffort = models.find(m => m.id === defaultModelId)?.defaultEffort ?? null;
+  }
+
+  return {
+    models,
+    defaultModelId,
+    defaultEffort,
+    cliVersion,
+    authMode: meta.authMode,
+    hasKey: meta.hasKey,
+    oauthSignedIn: meta.oauthSignedIn
+  };
 }
 
 const MAX_TOOL_CALLS = 512;
@@ -87,16 +241,23 @@ interface Pending {
 }
 
 
+function assertSafeAcpLaunch(launch: AntigravityAcpLaunchDescription, authMethod: GeminiAuthMode): void {
+  const tail = launch.args.slice(-ANTIGRAVITY_ACP_ARGS.length);
+  const keyPresent = Boolean(launch.env.GEMINI_API_KEY?.trim());
+  const authEnvValid = authMethod === 'gemini-api-key' ? keyPresent : !keyPresent;
+  if (launch.shell !== false ||
+      tail.join('\u0000') !== ANTIGRAVITY_ACP_ARGS.join('\u0000') ||
+      (launch.args.length !== ANTIGRAVITY_ACP_ARGS.length && !launch.containment) ||
+      !authEnvValid) {
+    throw rpcError('ANTIGRAVITY_UNSAFE_LAUNCH');
+  }
+}
+
 export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<AntigravityAcpRunResult> {
   input.signal?.throwIfAborted();
   if (!input.task.trim()) throw rpcError('ANTIGRAVITY_EMPTY_TASK');
-  const tail = input.launch.args.slice(-ANTIGRAVITY_ACP_ARGS.length);
-  if (input.launch.shell !== false ||
-      tail.join('\u0000') !== ANTIGRAVITY_ACP_ARGS.join('\u0000') ||
-      (input.launch.args.length !== ANTIGRAVITY_ACP_ARGS.length && !input.launch.containment) ||
-      !input.launch.env.GEMINI_API_KEY?.trim()) {
-    throw rpcError('ANTIGRAVITY_UNSAFE_LAUNCH');
-  }
+  const authMethod: GeminiAuthMode = input.authMethod ?? 'gemini-api-key';
+  assertSafeAcpLaunch(input.launch, authMethod);
   if (/(?:^|\n)\s*\/[a-z][a-z0-9-]*(?:\s|$)/im.test(input.task)) {
     throw rpcError('ANTIGRAVITY_SLASH_COMMAND_WORKER_FORBIDDEN');
   }
@@ -359,11 +520,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
 
     const advertised = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
-    const supportsKey = advertised.some((entry) => record(entry)?.id === 'gemini-api-key');
-    if (!supportsKey) {
-      throw rpcError('ANTIGRAVITY_API_KEY_AUTH_NOT_ADVERTISED');
+    const supportsAuth = advertised.some((entry) => record(entry)?.id === authMethod);
+    if (!supportsAuth) {
+      throw rpcError(authMethod === 'gemini-api-key' ? 'ANTIGRAVITY_API_KEY_AUTH_NOT_ADVERTISED' : 'ANTIGRAVITY_OAUTH_AUTH_NOT_ADVERTISED');
     }
-    await request('authenticate', { methodId: 'gemini-api-key' }, input.initTimeoutMs ?? INIT_TIMEOUT_MS);
+    await request('authenticate', { methodId: authMethod }, input.initTimeoutMs ?? INIT_TIMEOUT_MS);
 
     const created = record(await request('session/new', {
       cwd: input.launch.cwd, mcpServers: [...(input.mcpServers ?? [])]
@@ -382,6 +543,47 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       }
     }
 
+    let activeConfigs = parseConfigOptions(created?.configOptions);
+    const requestedModel = input.model && input.model.trim() && input.model.trim() !== 'default' ? input.model.trim() : null;
+    const requestedEffort = input.reasoningEffort ?? null;
+    if (requestedEffort && !isGeminiEffort(requestedEffort)) {
+      throw rpcError('ANTIGRAVITY_EFFORT_UNAVAILABLE');
+    }
+    if (requestedModel) {
+      const modelOption = findConfigOption(activeConfigs, 'model');
+      if (!modelOption || !modelOption.options.some(opt => opt.value === requestedModel)) {
+        throw rpcError('ANTIGRAVITY_MODEL_UNAVAILABLE');
+      }
+      if (modelOption.currentValue !== requestedModel) {
+        const updated = record(await request('session/set_config_option', {
+          sessionId, configId: modelOption.id, value: requestedModel
+        }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
+        activeConfigs = parseConfigOptions(updated?.configOptions);
+        const confirmedModel = findConfigOption(activeConfigs, 'model')?.currentValue;
+        if (confirmedModel !== requestedModel) throw rpcError('ANTIGRAVITY_MODEL_UNCONFIRMED');
+      }
+    }
+    if (requestedEffort) {
+      const thoughtOption = findConfigOption(activeConfigs, 'thought_level');
+      if (!thoughtOption || !thoughtOption.options.some(opt => opt.value === requestedEffort)) {
+        throw rpcError('ANTIGRAVITY_EFFORT_UNAVAILABLE');
+      }
+      if (thoughtOption.currentValue !== requestedEffort) {
+        const updated = record(await request('session/set_config_option', {
+          sessionId, configId: thoughtOption.id, value: requestedEffort
+        }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
+        activeConfigs = parseConfigOptions(updated?.configOptions);
+        const confirmedModel = findConfigOption(activeConfigs, 'model')?.currentValue;
+        const confirmedEffort = findConfigOption(activeConfigs, 'thought_level')?.currentValue;
+        if ((requestedModel && confirmedModel !== requestedModel) || confirmedEffort !== requestedEffort) {
+          throw rpcError('ANTIGRAVITY_EFFORT_UNCONFIRMED');
+        }
+      }
+    }
+    const observedModel = findConfigOption(activeConfigs, 'model')?.currentValue ?? undefined;
+    const rawObservedEffort = findConfigOption(activeConfigs, 'thought_level')?.currentValue;
+    const observedEffort = isGeminiEffort(rawObservedEffort) ? rawObservedEffort : undefined;
+
     const completed = record(await request('session/prompt', {
       sessionId, prompt: [{ type: 'text', text: input.task }]
     }, input.turnTimeoutMs ?? TURN_TIMEOUT_MS));
@@ -393,13 +595,167 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     if (!final) throw Object.assign(rpcError('ANTIGRAVITY_EMPTY_ANSWER'), localDiagnostics ? { acpDiagnostic: acpDiagnostic() } : {});
     const providerError = providerErrorInText(final);
     if (providerError) throw rpcError(providerError);
-    return { final, sessionId, rejectedPermissions, approvedPermissions, toolCalls: [...toolCalls.values()] };
+    return {
+      final,
+      sessionId,
+      rejectedPermissions,
+      approvedPermissions,
+      toolCalls: [...toolCalls.values()],
+      ...(observedModel ? { observedModel } : {}),
+      ...(observedEffort ? { observedEffort } : {})
+    };
   } finally {
     input.signal?.removeEventListener('abort', onAbort);
     fail(rpcError('ANTIGRAVITY_PROCESS_CLOSED'));
     stdout.off('data', receive);
     stdout.off('error', onStdoutError);
     stderr?.off('data', onStderrData);
+    try { child.kill(); } catch {  }
+    stdin.destroy();
+  }
+}
+
+export async function discoverAntigravityModels(input: AntigravityModelDiscoveryInput): Promise<GeminiModelCatalog> {
+  input.signal?.throwIfAborted();
+  const authMethod: GeminiAuthMode = input.authMethod ?? 'gemini-api-key';
+  assertSafeAcpLaunch(input.launch, authMethod);
+
+  const start = input.spawnProcess ?? spawn;
+  const child = start(input.launch.command, [...input.launch.args], {
+    cwd: input.launch.cwd,
+    env: input.launch.env,
+    shell: false,
+    windowsHide: true,
+    stdio: 'pipe'
+  }) as ChildProcessWithoutNullStreams;
+  const stdin = child.stdin;
+  const stdout = child.stdout;
+  if (!stdin || !stdout) throw rpcError('ANTIGRAVITY_STDIO_UNAVAILABLE');
+
+  const pending = new Map<string | number, Pending>();
+  const decoder = new StringDecoder('utf8');
+  let nextId = 1;
+  let buffer = '';
+  let closed = false;
+  let fatal: Error | null = null;
+
+  function fail(error: Error): void {
+    if (fatal) return;
+    fatal = error;
+    for (const [, waiting] of pending) {
+      clearTimeout(waiting.timeout);
+      waiting.reject(error);
+    }
+    pending.clear();
+  }
+
+  function send(payload: RpcObject): void {
+    if (fatal || closed || !stdin.writable) throw fatal ?? rpcError('ANTIGRAVITY_CONNECTION_CLOSED');
+    stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n', 'utf8');
+  }
+
+  function request(method: string, params: RpcObject, timeoutMs: number): Promise<unknown> {
+    if (pending.size >= MAX_RPC_PENDING) return Promise.reject(rpcError('ANTIGRAVITY_TOO_MANY_PENDING_REQUESTS'));
+    if (fatal) return Promise.reject(fatal);
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(rpcError('ANTIGRAVITY_RPC_TIMEOUT'));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timeout });
+      try { send({ id, method, params }); }
+      catch (error) {
+        clearTimeout(timeout);
+        pending.delete(id);
+        reject(error instanceof Error ? error : rpcError('ANTIGRAVITY_STDIO_SEND_FAILED'));
+      }
+    });
+  }
+
+  function receive(chunk: Buffer | string): void {
+    if (fatal) return;
+    buffer += typeof chunk === 'string' ? chunk : decoder.write(chunk);
+    if (Buffer.byteLength(buffer, 'utf8') > MAX_WIRE_LINE_BYTES) {
+      fail(rpcError('ANTIGRAVITY_WIRE_LINE_TOO_LARGE'));
+      return;
+    }
+    let newline: number;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+      let message: RpcObject | null;
+      try { message = record(JSON.parse(line)); } catch { fail(rpcError('ANTIGRAVITY_INVALID_JSON_RPC')); return; }
+      if (!message || message.jsonrpc !== '2.0') { fail(rpcError('ANTIGRAVITY_INVALID_JSON_RPC')); return; }
+      const id = rpcId(message.id);
+      if (id !== null && typeof message.method === 'string') {
+        try { send({ id, error: { code: -32601, message: 'Method not available during model discovery' } }); }
+        catch { fail(rpcError('ANTIGRAVITY_UNSUPPORTED_REQUEST')); }
+        continue;
+      }
+      if (id !== null) {
+        const waiting = pending.get(id);
+        if (!waiting) { fail(rpcError('ANTIGRAVITY_UNMATCHED_RESPONSE')); return; }
+        pending.delete(id);
+        clearTimeout(waiting.timeout);
+        if (message.error !== undefined) {
+          const error = record(message.error);
+          const code = typeof error?.code === 'number' ? error.code : 'unknown';
+          waiting.reject(rpcError(`ANTIGRAVITY_ACP_ERROR_${code}`));
+        } else if ('result' in message) {
+          waiting.resolve(message.result);
+        } else {
+          waiting.reject(rpcError('ANTIGRAVITY_MISSING_RPC_RESULT'));
+        }
+      }
+    }
+  }
+
+  const onAbort = () => fail(rpcError('ANTIGRAVITY_ABORTED'));
+  const onStdoutError = () => fail(rpcError('ANTIGRAVITY_STDOUT_FAILED'));
+  const onStdinError = () => fail(rpcError('ANTIGRAVITY_STDIN_FAILED'));
+  stdout.on('data', receive);
+  stdout.on('end', () => fail(rpcError('ANTIGRAVITY_STDOUT_CLOSED')));
+  stdout.on('error', onStdoutError);
+  stdin.on('error', onStdinError);
+  child.on('error', () => fail(rpcError('ANTIGRAVITY_PROCESS_START_FAILED')));
+  child.on('exit', () => { closed = true; fail(rpcError('ANTIGRAVITY_PROCESS_EXITED')); });
+  input.signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    input.signal?.throwIfAborted();
+    const timeout = input.initTimeoutMs ?? INIT_TIMEOUT_MS;
+    const initialized = record(await request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.8' }
+    }, timeout));
+    if (initialized?.protocolVersion !== 1) throw rpcError('ANTIGRAVITY_UNSUPPORTED_ACP_VERSION');
+    const rawVersion = record(initialized.agentInfo)?.version;
+    if (!supportedAntigravityCliVersion(rawVersion)) {
+      throw rpcError('ANTIGRAVITY_CLI_VERSION_UNSUPPORTED_OR_UNKNOWN');
+    }
+    const advertised = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
+    if (!advertised.some(entry => record(entry)?.id === authMethod)) {
+      throw rpcError(authMethod === 'gemini-api-key' ? 'ANTIGRAVITY_API_KEY_AUTH_NOT_ADVERTISED' : 'ANTIGRAVITY_OAUTH_AUTH_NOT_ADVERTISED');
+    }
+    await request('authenticate', { methodId: authMethod }, timeout);
+    const created = record(await request('session/new', { cwd: input.launch.cwd, mcpServers: [] }, timeout));
+    const selectedSession = created?.sessionId;
+    if (typeof selectedSession !== 'string' || selectedSession.length < 1 || selectedSession.length > 512) {
+      throw rpcError('ANTIGRAVITY_SESSION_ID_INVALID');
+    }
+    return parseAntigravityModelCatalog(created, typeof rawVersion === 'string' ? rawVersion : null, {
+      authMode: authMethod,
+      hasKey: input.hasKey === true,
+      oauthSignedIn: input.oauthSignedIn ?? authMethod === 'oauth-personal'
+    });
+  } finally {
+    input.signal?.removeEventListener('abort', onAbort);
+    fail(rpcError('ANTIGRAVITY_PROCESS_CLOSED'));
+    stdout.off('data', receive);
+    stdout.off('error', onStdoutError);
     try { child.kill(); } catch {  }
     stdin.destroy();
   }

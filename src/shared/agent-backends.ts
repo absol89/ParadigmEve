@@ -56,6 +56,7 @@ export interface AgentRuntimeSettings {
   antigravity?: {
     executablePath: string;
     shell?: 'off' | 'contained';
+    authMode?: 'oauth-personal' | 'gemini-api-key';
   };
 }
 

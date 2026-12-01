@@ -218,6 +218,7 @@ async function run(entry: InputEntry): Promise<void> {
             : 'ollama',
     model: entry.model,
     ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
+    ...(entry.provider === 'gemini' && entry.reasoningEffort ? { reasoningEffort: entry.reasoningEffort } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaThink !== undefined ? { think: entry.ollamaThink } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaNumCtx !== undefined ? { numCtx: entry.ollamaNumCtx } : {})
   };
@@ -310,7 +311,10 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     return operation;
   };
   try {
-    await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail: `${providerName(provider)} · ${provider.model}` });
+    const detail = provider.id === 'gemini' && provider.reasoningEffort
+      ? `${providerName(provider)} · ${provider.model} · ${provider.reasoningEffort}`
+      : `${providerName(provider)} · ${provider.model}`;
+    await appendEvent(sessionId, { time: startedAt, source: 'app', kind: 'turn_start', turnId, detail });
     changed();
     if (provider.id === 'copilot') {
       let health = await copilotHealth();
@@ -441,7 +445,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       return;
     }
     if (provider.id === 'gemini') {
-      reply = await answerWithGemini(sessionId, turnId, controller.signal, (chunk) => {
+      reply = await answerWithGemini(sessionId, turnId, provider, controller.signal, (chunk) => {
         reply += chunk;
         void write('streaming');
       });
@@ -542,7 +546,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
   }
 }
 
-async function answerWithGemini(sessionId: string, turnId: string, signal: AbortSignal, onText: (chunk: string) => void): Promise<string> {
+async function answerWithGemini(sessionId: string, turnId: string, provider: ChatProvider, signal: AbortSignal, onText: (chunk: string) => void): Promise<string> {
   const turns = await archivedTurns(sessionId);
   const currentUser = [...turns].reverse().find((turn) => turn.role === 'user');
   if (!currentUser) throw new ProviderCapabilityError('This Gemini chat has no user message to answer.');
@@ -566,7 +570,19 @@ async function answerWithGemini(sessionId: string, turnId: string, signal: Abort
       'When the request needs files changed, commands run or anything verified, call the delegate_worker tool of the paradigmeve MCP server with one clear task and wait for its result. ' +
       'Report only what the worker actually did; never claim work you did not see completed.';
     const history = turns.filter(turn => turn.text.trim()).map(turn => ({ role: turn.role, text: turn.text }));
-    return await runGeminiChatTurn({ sessionId, conversationId, history, system, principal, delegateTools, signal, onText });
+    const requestedModel = provider.model && provider.model !== 'default' ? provider.model : null;
+    return await runGeminiChatTurn({
+      sessionId,
+      conversationId,
+      model: requestedModel,
+      reasoningEffort: provider.reasoningEffort ?? null,
+      history,
+      system,
+      principal,
+      delegateTools,
+      signal,
+      onText
+    });
   } catch (error) {
     const message = (error as Error).message;
     const diagnostic = (error as { acpDiagnostic?: unknown }).acpDiagnostic;

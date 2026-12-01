@@ -1,0 +1,319 @@
+import { app } from 'electron';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { GeminiAuthMode, GeminiModelCatalog } from '../shared/session.js';
+import { discoverAntigravityModels } from './antigravity-acp.js';
+import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
+import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
+import { stageAntigravityOAuthLogin, stageAntigravityRun } from './antigravity-run.js';
+import { getConfig, updateConfig } from './config.js';
+import { logInfo, logWarn } from './logger.js';
+import { getSecret, hasSecret } from './secrets.js';
+
+export const GEMINI_INSTALL_POWERSHELL_COMMAND = 'irm https://antigravity.google/cli/install.ps1 | iex';
+const OAUTH_MARKER_FILE = 'eve-oauth-verified.json';
+const OAUTH_LOGIN_TIMEOUT_MS = 5 * 60_000;
+
+export interface GeminiSetupStatus {
+  hasApprovedFolder: boolean;
+  approvedFolderCount: number;
+  cliPath: string;
+  cliVerified: boolean;
+  cliError: string | null;
+  authMode: GeminiAuthMode;
+  hasKey: boolean;
+  oauthSignedIn: boolean;
+  oauthVerifiedAt: number | null;
+  cliVersion: string | null;
+  installCommand: string;
+  canLaunchInstaller: boolean;
+}
+
+interface OAuthMarker {
+  verifiedAt: number;
+  cliVersion: string | null;
+}
+
+let cachedCatalog: { key: string; catalog: GeminiModelCatalog } | null = null;
+let inFlightDiscovery: Promise<GeminiModelCatalog> | null = null;
+let inFlightLogin: Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> | null = null;
+
+export function clearGeminiCatalogCache(): void {
+  cachedCatalog = null;
+}
+
+export function geminiOAuthProfileDirectory(): string {
+  return antigravityOAuthProfileRoot(app.getPath('userData'));
+}
+
+async function readOAuthMarker(profileRoot: string): Promise<OAuthMarker | null> {
+  const markerPath = path.join(profileRoot, OAUTH_MARKER_FILE);
+  if (!existsSync(markerPath)) return null;
+  try {
+    const parsed = JSON.parse(await readFile(markerPath, 'utf8')) as { verifiedAt?: unknown; cliVersion?: unknown };
+    if (typeof parsed.verifiedAt !== 'number' || !Number.isFinite(parsed.verifiedAt)) return null;
+    return {
+      verifiedAt: parsed.verifiedAt,
+      cliVersion: typeof parsed.cliVersion === 'string' ? parsed.cliVersion : null
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function firstApprovedRootRealPath(): Promise<string | null> {
+  const first = getConfig().roots[0];
+  if (!first?.path) return null;
+  return realpath(first.path).catch(() => null);
+}
+
+export async function geminiStatus(): Promise<GeminiSetupStatus> {
+  const config = getConfig();
+  const cliPath = config.agentRuntime.antigravity?.executablePath.trim() ?? '';
+  const authMode: GeminiAuthMode = config.agentRuntime.antigravity?.authMode ?? 'gemini-api-key';
+  const keyPresent = await hasSecret('antigravityGeminiApiKey');
+  const marker = await readOAuthMarker(geminiOAuthProfileDirectory());
+  let cliVerified = false;
+  let cliError: string | null = null;
+  if (!cliPath) {
+    cliError = 'ANTIGRAVITY_CLI_NOT_CONFIGURED';
+  } else {
+    try {
+      await verifyOfficialAntigravityExecutable(cliPath);
+      cliVerified = true;
+    } catch (error) {
+      cliError = error instanceof Error ? error.message : 'ANTIGRAVITY_CLI_NOT_INSTALLED';
+    }
+  }
+  return {
+    hasApprovedFolder: config.roots.length > 0,
+    approvedFolderCount: config.roots.length,
+    cliPath,
+    cliVerified,
+    cliError,
+    authMode,
+    hasKey: keyPresent,
+    oauthSignedIn: marker !== null,
+    oauthVerifiedAt: marker?.verifiedAt ?? null,
+    cliVersion: marker?.cliVersion ?? cachedCatalog?.catalog.cliVersion ?? null,
+    installCommand: GEMINI_INSTALL_POWERSHELL_COMMAND,
+    canLaunchInstaller: process.platform === 'win32'
+  };
+}
+
+export async function listGeminiModels(options: { force?: boolean; authMode?: GeminiAuthMode; projectReal?: string | null } = {}): Promise<GeminiModelCatalog> {
+  const config = getConfig();
+  const cli = config.agentRuntime.antigravity?.executablePath.trim() ?? '';
+  if (!cli) throw new Error('ANTIGRAVITY_CLI_NOT_CONFIGURED');
+  const authMode: GeminiAuthMode = options.authMode ?? config.agentRuntime.antigravity?.authMode ?? 'gemini-api-key';
+  const key = (await getSecret('antigravityGeminiApiKey'))?.trim() ?? '';
+  const hasKey = Boolean(key);
+  const profileRoot = geminiOAuthProfileDirectory();
+  const oauthMarker = await readOAuthMarker(profileRoot);
+  const oauthSignedIn = oauthMarker !== null;
+  const cacheKey = `${cli}|${authMode}|${hasKey}|${oauthSignedIn}`;
+  if (!options.force && cachedCatalog?.key === cacheKey) {
+    return structuredClone(cachedCatalog.catalog);
+  }
+  if (inFlightDiscovery && !options.force) return inFlightDiscovery;
+
+  const run = (async (): Promise<GeminiModelCatalog> => {
+    const controller = new AbortController();
+    const useOAuth = authMode === 'oauth-personal' && oauthSignedIn;
+    const projectReal = options.projectReal !== undefined ? options.projectReal : await firstApprovedRootRealPath();
+    const staged = await stageAntigravityRun({
+      purpose: 'orchestrator',
+      cli,
+      projectReal,
+      authMode: useOAuth ? 'oauth-personal' : 'gemini-api-key',
+      ...(useOAuth ? { oauthProfileRoot: profileRoot } : {}),
+      verifyCli: verifyOfficialAntigravityExecutable,
+      apiKey: async () => key || 'eve-catalog-probe-not-a-live-key',
+      signal: controller.signal
+    });
+    try {
+      const catalog = await discoverAntigravityModels({
+        launch: staged.launch,
+        authMethod: useOAuth ? 'oauth-personal' : 'gemini-api-key',
+        signal: controller.signal,
+        hasKey,
+        oauthSignedIn
+      });
+      const finalCatalog: GeminiModelCatalog = { ...catalog, authMode, hasKey, oauthSignedIn };
+      cachedCatalog = { key: cacheKey, catalog: finalCatalog };
+      return structuredClone(finalCatalog);
+    } finally {
+      await staged.remove().catch(() => undefined);
+    }
+  })();
+
+  inFlightDiscovery = run.finally(() => {
+    if (inFlightDiscovery === run) inFlightDiscovery = null;
+  });
+  return inFlightDiscovery;
+}
+
+export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> {
+  if (inFlightLogin) return inFlightLogin;
+  const run = (async () => {
+    const config = getConfig();
+    if (config.roots.length === 0) {
+      throw new Error('Choose at least one approved folder before signing in to Google Gemini.');
+    }
+    const cli = config.agentRuntime.antigravity?.executablePath.trim() ?? '';
+    if (!cli) throw new Error('ANTIGRAVITY_CLI_NOT_CONFIGURED');
+    const profileRoot = geminiOAuthProfileDirectory();
+    const controller = new AbortController();
+    const staged = await stageAntigravityOAuthLogin({
+      cli,
+      oauthProfileRoot: profileRoot,
+      verifyCli: verifyOfficialAntigravityExecutable,
+      signal: controller.signal
+    });
+    try {
+      logInfo('gemini-acp: launching official agy acp --login in default browser');
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(staged.launch.command, [...staged.launch.args], {
+          cwd: staged.launch.cwd,
+          env: staged.launch.env,
+          shell: false,
+          windowsHide: true,
+          stdio: 'pipe'
+        });
+        const timer = setTimeout(() => {
+          try { child.kill(); } catch { }
+          reject(new Error('ANTIGRAVITY_OAUTH_LOGIN_TIMEOUT'));
+        }, OAUTH_LOGIN_TIMEOUT_MS);
+        child.once('error', () => {
+          clearTimeout(timer);
+          reject(new Error('ANTIGRAVITY_PROCESS_START_FAILED'));
+        });
+        child.once('exit', (code) => {
+          clearTimeout(timer);
+          if (code === 0) resolve();
+          else reject(new Error('ANTIGRAVITY_OAUTH_LOGIN_INCOMPLETE'));
+        });
+      });
+    } finally {
+      await staged.remove().catch(() => undefined);
+    }
+
+    const projectReal = await firstApprovedRootRealPath();
+    const probeStaged = await stageAntigravityRun({
+      purpose: 'orchestrator',
+      cli,
+      projectReal,
+      authMode: 'oauth-personal',
+      oauthProfileRoot: profileRoot,
+      verifyCli: verifyOfficialAntigravityExecutable,
+      apiKey: async () => '',
+      signal: controller.signal
+    });
+    let catalog: GeminiModelCatalog;
+    try {
+      catalog = await discoverAntigravityModels({
+        launch: probeStaged.launch,
+        authMethod: 'oauth-personal',
+        signal: controller.signal,
+        hasKey: await hasSecret('antigravityGeminiApiKey'),
+        oauthSignedIn: true
+      });
+    } finally {
+      await probeStaged.remove().catch(() => undefined);
+    }
+
+    await writeFile(
+      path.join(profileRoot, OAUTH_MARKER_FILE),
+      JSON.stringify({ verifiedAt: Date.now(), cliVersion: catalog.cliVersion }) + '\n',
+      { mode: 0o600 }
+    );
+    await updateConfig((latest) => ({
+      ...latest,
+      agentRuntime: {
+        ...latest.agentRuntime,
+        antigravity: {
+          executablePath: latest.agentRuntime.antigravity?.executablePath ?? cli,
+          shell: latest.agentRuntime.antigravity?.shell ?? 'off',
+          authMode: 'oauth-personal'
+        }
+      }
+    }));
+    clearGeminiCatalogCache();
+    cachedCatalog = {
+      key: `${cli}|oauth-personal|${catalog.hasKey}|true`,
+      catalog
+    };
+    const status = await geminiStatus();
+    logInfo(`gemini-acp: oauth-personal verified cli=${catalog.cliVersion ?? 'unknown'} models=${catalog.models.length}`);
+    return { catalog, status };
+  })();
+
+  inFlightLogin = run.finally(() => {
+    if (inFlightLogin === run) inFlightLogin = null;
+  });
+  return inFlightLogin;
+}
+
+export async function signOutGeminiOAuth(): Promise<GeminiSetupStatus> {
+  const profileRoot = geminiOAuthProfileDirectory();
+  await rm(profileRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }).catch(() => {
+    logWarn('gemini-acp: oauth profile cleanup deferred');
+  });
+  clearGeminiCatalogCache();
+  const hasKey = await hasSecret('antigravityGeminiApiKey');
+  await updateConfig((latest) => ({
+    ...latest,
+    agentRuntime: {
+      ...latest.agentRuntime,
+      antigravity: {
+        executablePath: latest.agentRuntime.antigravity?.executablePath ?? '',
+        shell: latest.agentRuntime.antigravity?.shell ?? 'off',
+        authMode: hasKey ? 'gemini-api-key' : (latest.agentRuntime.antigravity?.authMode ?? 'gemini-api-key')
+      }
+    }
+  }));
+  return geminiStatus();
+}
+
+export async function setGeminiAuthMode(authMode: GeminiAuthMode): Promise<GeminiSetupStatus> {
+  clearGeminiCatalogCache();
+  await updateConfig((latest) => ({
+    ...latest,
+    agentRuntime: {
+      ...latest.agentRuntime,
+      antigravity: {
+        executablePath: latest.agentRuntime.antigravity?.executablePath ?? '',
+        shell: latest.agentRuntime.antigravity?.shell ?? 'off',
+        authMode
+      }
+    }
+  }));
+  return geminiStatus();
+}
+
+export function launchGeminiCliInstaller(): boolean {
+  if (process.platform !== 'win32') {
+    throw new Error('Automatic PowerShell installer launch is available on Windows only.');
+  }
+  const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT;
+  if (!systemRoot || !path.win32.isAbsolute(systemRoot)) {
+    throw new Error('Windows PowerShell could not be located.');
+  }
+  const powershell = path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const child = spawn(powershell, [
+    '-NoProfile',
+    '-NoExit',
+    '-Command',
+    GEMINI_INSTALL_POWERSHELL_COMMAND
+  ], {
+    detached: true,
+    shell: false,
+    stdio: 'ignore',
+    windowsHide: false
+  });
+  child.unref();
+  logInfo('gemini-acp: launched visible PowerShell window for official Antigravity CLI installer');
+  return true;
+}

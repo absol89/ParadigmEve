@@ -207,6 +207,12 @@ const api = {
   copilotHealth: () => call<import('../main/copilot-client.js').CopilotHealth>('copilot:health'),
   peekCopilotGateway: () => call<import('../main/copilot-client.js').CopilotHealth | null>('copilot:peek'),
   renewCopilotAuth: () => call<import('../main/copilot-client.js').CopilotRenewal>('copilot:renew'),
+  geminiStatus: () => call<import('../main/gemini-acp-service.js').GeminiSetupStatus>('gemini:status'),
+  listGeminiModels: (force = false) => call<import('../shared/session.js').GeminiModelCatalog>('gemini:models', { force }),
+  loginGeminiOAuth: () => call<{ catalog: import('../shared/session.js').GeminiModelCatalog; status: import('../main/gemini-acp-service.js').GeminiSetupStatus }>('gemini:login'),
+  logoutGeminiOAuth: () => call<import('../main/gemini-acp-service.js').GeminiSetupStatus>('gemini:logout'),
+  setGeminiAuthMode: (authMode: import('../shared/session.js').GeminiAuthMode) => call<import('../main/gemini-acp-service.js').GeminiSetupStatus>('gemini:setAuthMode', { authMode }),
+  installGeminiCli: () => call<boolean>('gemini:installCli'),
   providerPreview: (id: string, provider: { id: 'ollama' | 'llamacpp' | 'openrouter' | 'copilot' | 'gemini'; model: string } | null, traceId?: string) =>
     call<ProviderSwitchPreview>('sessions:providerPreview', { id, provider, ...(traceId ? { traceId } : {}) }),
   providerSwitchMark: (id: string, step: string, ms: number) => call<boolean>('diagnostics:providerSwitchMark', { id, step, ms }),
@@ -352,6 +358,8 @@ const api = {
   setupStatus: () => call<SetupAssistantSnapshot>('setup:status'),
   completeSetup: () => call<AppState>('setup:complete'),
   completeCopilotSetup: (model: string) => call<AppState>('setup:completeCopilot', { model }),
+  completeGeminiSetup: (model: string, reasoningEffort: import('../shared/session.js').GeminiEffort | null = null) =>
+    call<AppState>('setup:completeGemini', { model, reasoningEffort }),
   authorizeCopilotGateway: () => call<boolean>('copilot:authorize'),
   startGuidedSetup: (language: 'en' | 'sv-SE' | 'es-419', automatic = false) => call<SetupAssistantSnapshot>('setup:start', { language, automatic }),
   stopGuidedSetup: () => call<SetupAssistantSnapshot>('setup:stop'),

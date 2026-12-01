@@ -431,9 +431,10 @@ export interface BridgeSettings {
 export interface OnboardingState {
   complete: boolean;
   /** A completed Copilot-only first run must not borrow ChatGPT tunnel/tool-call proof. */
-  provider?: 'copilot';
+  provider?: 'copilot' | 'gemini';
   /** Exact gateway-advertised model selected during the first-run choice. */
   model?: string;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface Config {

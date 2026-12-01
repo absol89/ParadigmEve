@@ -374,24 +374,26 @@ const configSchema = z.object({
       antigravity: z
         .object({
           executablePath: z.string().trim().max(4096).optional().default('').transform(antigravityCliPathWithDefault),
-          shell: z.enum(['off', 'contained']).optional().default('off').catch('off')
+          shell: z.enum(['off', 'contained']).optional().default('off').catch('off'),
+          authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional().default('gemini-api-key').catch('gemini-api-key')
         })
         .optional()
-        .default(() => ({ executablePath: defaultAntigravityCliPath(), shell: 'off' as const }))
+        .default(() => ({ executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const }))
     })
     .optional()
     .default(() => ({
       ollama: { endpoint: '', model: '', chatDirectTools: true },
       openrouter: { model: '' },
-      antigravity: { executablePath: defaultAntigravityCliPath(), shell: 'off' as const }
+      antigravity: { executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const }
     })),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
   // after the live end-to-end checks have succeeded.
   onboarding: z.object({
     complete: z.boolean(),
-    provider: z.literal('copilot').optional(),
-    model: z.string().trim().min(1).max(160).optional()
+    provider: z.enum(['copilot', 'gemini']).optional(),
+    model: z.string().trim().min(1).max(160).optional(),
+    reasoningEffort: z.enum(REASONING_EFFORTS).optional()
   }).optional(),
   // A config written by hand — or by a build before `/skills` was reserved — must not be
   // able to claim a reserved virtual root. Renamed rather than rejected: a single bad root
@@ -746,7 +748,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
     usageStatsEnabled: false,
     bridge: { companionFloor: '' },
     execution: { ...DEFAULT_AGENT_EXECUTION_SETTINGS },
-    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off' } },
+    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off', authMode: 'gemini-api-key' } },
     onboarding: { complete: false },
     roots: [],
     capabilities: firstLaunchCapabilities(platform, release),

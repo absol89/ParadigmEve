@@ -23,7 +23,16 @@ import { listLlamaCppModels } from './llamacpp-client.js';
 import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
-import { isDirectProviderConversation } from '../shared/session.js';
+import {
+  clearGeminiCatalogCache,
+  geminiStatus,
+  launchGeminiCliInstaller,
+  listGeminiModels,
+  loginGeminiOAuth,
+  setGeminiAuthMode,
+  signOutGeminiOAuth
+} from './gemini-acp-service.js';
+import { GEMINI_EFFORT_STEPS, isDirectProviderConversation } from '../shared/session.js';
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { clearDisabledUsage, usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
@@ -259,7 +268,11 @@ const settingsPatch = z.object({
       chatDirectTools: z.boolean().optional()
     }).strict(),
     openrouter: z.object({ model: z.string().max(160) }).strict().optional(),
-    antigravity: z.object({ executablePath: z.string().max(4096), shell: z.enum(['off', 'contained']).optional() }).strict().optional()
+    antigravity: z.object({
+      executablePath: z.string().max(4096),
+      shell: z.enum(['off', 'contained']).optional(),
+      authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional()
+    }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -488,6 +501,11 @@ function mergeSettings(
           current.agentRuntime.antigravity?.shell ?? 'off',
           base.agentRuntime?.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off',
           wanted.agentRuntime.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off'
+        ),
+        authMode: pick(
+          current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
+          base.agentRuntime?.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
+          wanted.agentRuntime.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key'
         )
       }
     } : current.agentRuntime,
@@ -1370,6 +1388,7 @@ export function registerIpc(
     }
     const activeGoalKey = getConfig().goal.provider.kind === 'custom' ? 'customProviderApiKey' : 'openRouterApiKey';
     if (key === activeGoalKey) retireGoalDrafts();
+    if (key === 'antigravityGeminiApiKey') clearGeminiCatalogCache();
     const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
     logInfo(value.trim() === '' ? `${what} cleared` : `${what} stored`);
     return buildState();
@@ -1693,6 +1712,18 @@ export function registerIpc(
     await authorizeCopilotGateway();
     return true;
   });
+  handle('gemini:status', async () => geminiStatus());
+  handle('gemini:models', async (payload) => {
+    const parsed = z.object({ force: z.boolean().optional() }).strict().optional().parse(payload);
+    return listGeminiModels({ force: parsed?.force === true });
+  });
+  handle('gemini:login', async () => loginGeminiOAuth());
+  handle('gemini:logout', async () => signOutGeminiOAuth());
+  handle('gemini:setAuthMode', async (payload) => {
+    const { authMode } = z.object({ authMode: z.enum(['oauth-personal', 'gemini-api-key']) }).strict().parse(payload);
+    return setGeminiAuthMode(authMode);
+  });
+  handle('gemini:installCli', async () => launchGeminiCliInstaller());
   handle('sessions:providerPreview', async (payload) => {
     const { id, provider, traceId } = sessionIdArg.extend({
       provider: z.object({
@@ -1981,6 +2012,40 @@ export function registerIpc(
     await updateConfig((config) => ({
       ...config,
       onboarding: { complete: true, provider: 'copilot', model }
+    }));
+    return buildState();
+  });
+  handle('setup:completeGemini', async (payload) => {
+    const { model, reasoningEffort } = z.object({
+      model: z.string().trim().min(1).max(160),
+      reasoningEffort: z.enum(GEMINI_EFFORT_STEPS).nullable().optional()
+    }).strict().parse(payload);
+    if (getConfig().roots.length === 0) {
+      throw new Error('Choose at least one approved folder before completing Gemini setup.');
+    }
+    const status = await geminiStatus();
+    if (!status.cliVerified) {
+      throw new Error('The official Google Antigravity CLI is not verified yet.');
+    }
+    if (!status.oauthSignedIn && !status.hasKey) {
+      throw new Error('Sign in with Google or add a Gemini API key before completing Gemini setup.');
+    }
+    const catalog = await listGeminiModels();
+    const chosen = catalog.models.find((entry) => entry.id === model);
+    if (!chosen) {
+      throw new Error('The selected Gemini model is not advertised by this Antigravity CLI.');
+    }
+    if (reasoningEffort && !chosen.efforts.includes(reasoningEffort)) {
+      throw new Error('The selected Gemini thinking effort is not supported for this model.');
+    }
+    await updateConfig((config) => ({
+      ...config,
+      onboarding: {
+        complete: true,
+        provider: 'gemini',
+        model,
+        ...(reasoningEffort ? { reasoningEffort } : {})
+      }
     }));
     return buildState();
   });

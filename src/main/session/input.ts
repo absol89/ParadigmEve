@@ -1,4 +1,4 @@
-import { COPILOT_TURN_PREFIX, OLLAMA_TURN_PREFIX, REASONING_EFFORTS, isDirectProviderConversation, type SessionSummary } from '../../shared/session.js';
+import { COPILOT_TURN_PREFIX, GEMINI_EFFORT_STEPS, OLLAMA_TURN_PREFIX, REASONING_EFFORTS, isDirectProviderConversation, type SessionSummary } from '../../shared/session.js';
 /** User-authored input has one durable owner across browser and MCP delivery.
  * A claimed browser send is never automatically retried: losing the ACK is ambiguous.
  * Tool delivery repeats under a stable message id until a later request proves receipt.
@@ -114,7 +114,14 @@ function validateOpeningContext(
     const name = input.provider === 'openrouter' ? 'OpenRouter' : input.provider === 'llamacpp' ? 'llama.cpp' : input.provider === 'copilot' ? 'Microsoft Copilot' : input.provider === 'gemini' ? 'Gemini' : 'Ollama';
     const refuse = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
     if (!input.model?.trim()) refuse('model', `Choose an ${name} model before sending`);
-    if (input.reasoningEffort !== null || input.nativeMode) refuse('reasoningEffort', `ChatGPT thinking levels do not apply to ${name}`);
+    if (input.nativeMode) refuse('nativeMode', `ChatGPT native modes do not apply to ${name}`);
+    if (input.provider === 'gemini') {
+      if (input.reasoningEffort !== null && !(GEMINI_EFFORT_STEPS as readonly string[]).includes(input.reasoningEffort)) {
+        refuse('reasoningEffort', 'Choose a supported Gemini thinking level (low, medium, high, or xhigh)');
+      }
+    } else if (input.reasoningEffort !== null) {
+      refuse('reasoningEffort', `ChatGPT thinking levels do not apply to ${name}`);
+    }
     if (input.claimAgentIdentity || input.replaceAgentIdentityFrom) refuse('provider', "Eve's own agent conversation stays in ChatGPT");
     if (input.automation && input.automation !== 'off') refuse('automation', `Goal and Loop run in ChatGPT; turn them off to send to ${name}`);
     if (input.stages?.length || input.mode === 'finish') refuse('mode', 'Staged plans and finish tasks run in ChatGPT');
