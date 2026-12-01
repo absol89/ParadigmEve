@@ -401,6 +401,16 @@ it('refuses an opening click that moves effort even if the native menu mounts', 
   expect(f.actions).not.toHaveBeenCalled();
   expect(page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]')).toBeNull();
 });
+it('treats a stale pre-open state as stale when the menu mounts and the native effort did not move (C19)', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'medium');
+  f.trigger.addEventListener('click', () => {
+    f.state.currentBucket = f.selections[0]![0]!.bucket;
+    f.state.currentSelection = f.selections[0]![0]!;
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(f.state.currentSelection).toMatchObject({ modelSlug: 'gpt-5-6-thinking', thinkingEffort: 'extended' });
+});
 it.each(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-thinking'])('explicitly reselects the version and effort even with matching proof for %s', async requested => {
   const f = fixture(), trigger = page.window.document.querySelector('button')!;
   trigger.setAttribute('data-clf-selected-model', 'gpt-5-6-thinking');

@@ -2621,7 +2621,7 @@ var CLF_DOM = (() => {
           openingDiagnostic = 'opening_before=' + describe(before, was, nativeBefore) +
             ';opening_after=' + describe(after, now, button.getAttribute('data-selected-reasoning-effort')) +
             ';panel=' + (panel ? 'mounted' : 'missing');
-          if ((was && now && (before.version !== after.version || was.id !== now.id || was.effort !== now.effort)) ||
+          if (((!panel || nativeBefore === null) && was && now && (before.version !== after.version || was.id !== now.id || was.effort !== now.effort)) ||
               (nativeBefore !== null && button.isConnected && nativeBefore !== button.getAttribute('data-selected-reasoning-effort'))) {
             openingRefusal = 'changed';
             return null;
