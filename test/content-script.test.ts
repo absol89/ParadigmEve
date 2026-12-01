@@ -1715,6 +1715,28 @@ describe('desktop input delivery and helper ownership', () => {
     if (!fresh) expect(composerText(live.document)).toBe('Restored old home draft');
   });
 
+  it('clears a draft ChatGPT restored into an owned fresh input before the model picker runs', async () => {
+    live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed() } })
+    });
+    live.document.querySelector('#prompt-textarea')!.textContent = 'Old restored test prompt';
+    let composerAtSelection: string | null = null;
+    (live.window as any).CLF_DOM.selectModelSettings = async () => {
+      composerAtSelection = composerText(live!.document);
+      return true;
+    };
+    const sent = vi.fn(() => {
+      live!.dom.reconfigure({ url: `https://chatgpt.com/c/${chatA}` });
+      userTurn(live!.document, 'cleared-draft-user', text);
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+      live!.hook.observe();
+    });
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', sent);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null })).toEqual({ ok: true });
+    expect(composerAtSelection).toBe('');
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
   it('abandons a claimed existing input after an A-to-B navigation without touching the new draft', async () => {
     let release!: (value: unknown) => void;
     let entered!: () => void;

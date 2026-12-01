@@ -12008,6 +12008,9 @@
       // attachment drafts remain protected. Re-evaluate after model selection,
       // since React can hydrate that autosaved text while the picker is open.
       if ((!freshDraftReplaceable() && (composer.textContent || '').trim() && !ownLeftover()) || CLF_DOM.hasComposerAttachments()) return fail('ChatGPT already contains an unsent draft. Send or clear that draft in Chrome before trying again.');
+      if (freshDraftReplaceable() && (composer.textContent || '').trim() && !CLF_DOM.insertPrompt('', true)) {
+        return fail('ChatGPT restored an old draft in this new chat and it could not be cleared. Nothing was sent.', 'restored-draft-not-cleared');
+      }
       if (message.directTurn) {
         // The offer only wakes this document. The just-committed outbox claim
         // authorizes interrupting this exact tool-free turn, like handoff's Stop
