@@ -217,4 +217,55 @@ describe('Gemini chat turn (T-21)', () => {
     expect(reply).toMatch(/^GEMINI_ORCHESTRATOR_GEMINI_WORKERS_ONLY/);
     expect(delegated).toEqual([]);
   });
+
+  it('forwards model and effort and runs oauth-personal chat without GEMINI_API_KEY while gating workers on an API key', async () => {
+    await saveConfig({
+      ...getConfig(),
+      agentRuntime: {
+        ...getConfig().agentRuntime,
+        antigravity: {
+          executablePath: getConfig().agentRuntime.antigravity!.executablePath,
+          shell: 'off',
+          authMode: 'oauth-personal'
+        }
+      },
+      multiAgent: { ...getConfig().multiAgent, workerRuntime: 'antigravity' }
+    });
+    const oauthProfile = path.join(dir, 'oauth-profile');
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'antigravity', runId: 'chat:s-3', agentId: 'turn-3' });
+    const delegated: unknown[] = [];
+    let seen: AntigravityAcpRunInput | undefined;
+    const reply = await runGeminiChatTurn({
+      sessionId: 's-3',
+      conversationId: 'ollama-chat-3',
+      model: 'gemini-4-neon',
+      reasoningEffort: 'xhigh',
+      system: 'S',
+      history: [{ role: 'user', text: 'hi' }],
+      principal,
+      delegateTools: [delegateTool(delegated)],
+      signal: new AbortController().signal,
+      onText: () => undefined
+    }, {
+      verifyCli: async () => 'hash',
+      apiKey: async () => '',
+      oauthProfileRoot: () => oauthProfile,
+      nodeExecutable: process.execPath,
+      runAcp: async (input) => {
+        seen = input;
+        const server = input.mcpServers![0] as { command: string; args: string[]; env: Array<{ name: string; value: string }> };
+        const client = mcpClient(server.command, server.args, Object.fromEntries(server.env.map(row => [row.name, row.value])));
+        const called = await client.call('tools/call', { name: 'delegate_worker', arguments: { task: 'edit file' } });
+        client.close();
+        return { final: called.result.content[0].text, sessionId: 's', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: [] };
+      }
+    });
+    expect(seen?.authMethod).toBe('oauth-personal');
+    expect(seen?.model).toBe('gemini-4-neon');
+    expect(seen?.reasoningEffort).toBe('xhigh');
+    expect(seen?.launch.env.GEMINI_API_KEY).toBeUndefined();
+    expect(seen?.launch.env.USERPROFILE).toBe(oauthProfile);
+    expect(reply).toMatch(/^ANTIGRAVITY_EXPLICIT_API_KEY_REQUIRED/);
+    expect(delegated).toEqual([]);
+  });
 });

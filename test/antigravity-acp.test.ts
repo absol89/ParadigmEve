@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { runAntigravityAcp, supportedAntigravityCliVersion } from '../src/main/antigravity-acp.js';
+import { discoverAntigravityModels, runAntigravityAcp, supportedAntigravityCliVersion } from '../src/main/antigravity-acp.js';
 import type { AntigravityAcpLaunchDescription } from '../src/main/antigravity-acp-policy.js';
 import type { spawn } from 'node:child_process';
 
@@ -452,5 +452,151 @@ describe('Antigravity ACP native coding bridge', () => {
     const failure = await runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess, buildFlavor }).catch(error => error);
     expect(failure.message).toBe('ANTIGRAVITY_EMPTY_ANSWER');
     expect(failure.acpDiagnostic).toBeUndefined();
+  });
+
+  function catalogServer(options: { confirmModel?: string; confirmEffort?: string } = {}): FakeAcp {
+    const fake = new FakeAcp();
+    let currentModel = 'gemini-3.1-pro';
+    let currentEffort = 'low';
+    const effortsFor = (id: string) => id === 'gemini-3.1-pro'
+      ? [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }]
+      : id === 'gemini-4-neon'
+        ? [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }, { value: 'xhigh', name: 'Extra' }]
+        : [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }];
+    const configOptions = () => [
+      {
+        id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: currentModel,
+        options: [
+          { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+          { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+          { value: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' }
+        ]
+      },
+      {
+        id: 'thought_level', name: 'Thinking Level', category: 'thought_level', type: 'select',
+        currentValue: currentEffort, options: effortsFor(currentModel)
+      }
+    ];
+    fake.onRequest = (message) => {
+      switch (message.method) {
+        case 'initialize':
+          fake.reply(message.id, {
+            protocolVersion: 1, agentInfo: { name: 'Antigravity ACP Server', version: '1.5.21' },
+            authMethods: [{ id: 'oauth-personal' }, { id: 'gemini-api-key' }]
+          });
+          break;
+        case 'authenticate':
+          fake.reply(message.id, {});
+          break;
+        case 'session/new':
+          fake.reply(message.id, {
+            sessionId: 'session-cat',
+            models: {
+              currentModelId: 'gemini-3.1-pro-low',
+              availableModels: [
+                { modelId: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
+                { modelId: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
+                { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+                { modelId: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)' },
+                { modelId: 'gemini-4-carbon-low', name: 'Gemini 4 Carbon (Low)' },
+                { modelId: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' },
+                { modelId: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)' },
+                { modelId: 'gemini-3.1-pro-low', name: 'Gemini 3.1 Pro (Low)' },
+                { modelId: 'gemini-3.1-pro-high', name: 'Gemini 3.1 Pro (High)' }
+              ]
+            },
+            configOptions: configOptions()
+          });
+          break;
+        case 'session/set_config_option':
+          if (message.params.configId === 'model') {
+            currentModel = options.confirmModel ?? message.params.value;
+          } else if (message.params.configId === 'thought_level') {
+            currentEffort = options.confirmEffort ?? message.params.value;
+          }
+          fake.reply(message.id, { configOptions: configOptions() });
+          break;
+        case 'session/prompt':
+          fake.update('Selected answer.', 'session-cat');
+          fake.reply(message.id, { stopReason: 'end_turn' });
+          break;
+      }
+    };
+    return fake;
+  }
+
+  it('discovers advertised Gemini models and per-model effort levels without sending a prompt', async () => {
+    const oauthLaunch: AntigravityAcpLaunchDescription = {
+      ...launch,
+      env: {}
+    };
+    const fake = catalogServer();
+    const catalog = await discoverAntigravityModels({
+      launch: oauthLaunch,
+      authMethod: 'oauth-personal',
+      spawnProcess: fake.spawnProcess,
+      hasKey: false,
+      oauthSignedIn: true
+    });
+    expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new']);
+    expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'oauth-personal' });
+    expect(catalog.cliVersion).toBe('1.5.21');
+    expect(catalog.defaultModelId).toBe('gemini-3.1-pro');
+    expect(catalog.defaultEffort).toBe('low');
+    expect(catalog.models).toEqual([
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high' },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' },
+      { id: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro', efforts: ['low', 'high'], defaultEffort: 'low' }
+    ]);
+    expect(fake.killed).toBe(true);
+  });
+
+  it('sets and confirms model and thinking level via session/set_config_option before prompt', async () => {
+    const fake = catalogServer();
+    const result = await runAntigravityAcp({
+      launch,
+      task: 'Explain this file',
+      model: 'gemini-4-neon',
+      reasoningEffort: 'xhigh',
+      spawnProcess: fake.spawnProcess
+    });
+    expect(result.final).toBe('Selected answer.');
+    expect(result.observedModel).toBe('gemini-4-neon');
+    expect(result.observedEffort).toBe('xhigh');
+    expect(fake.fromClient.map(m => m.method)).toEqual([
+      'initialize', 'authenticate', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt'
+    ]);
+  });
+
+  it('fails closed before session/prompt when model or effort is unavailable or unconfirmed', async () => {
+    const unavailableModel = catalogServer();
+    await expect(runAntigravityAcp({
+      launch, task: 'x', model: 'gemini-99-unknown', reasoningEffort: 'high', spawnProcess: unavailableModel.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_MODEL_UNAVAILABLE');
+    expect(unavailableModel.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
+
+    const unavailableEffort = catalogServer();
+    await expect(runAntigravityAcp({
+      launch, task: 'x', model: 'gemini-3.1-pro', reasoningEffort: 'xhigh', spawnProcess: unavailableEffort.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_EFFORT_UNAVAILABLE');
+    expect(unavailableEffort.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
+
+    const unconfirmedModel = catalogServer({ confirmModel: 'gemini-3.1-pro' });
+    await expect(runAntigravityAcp({
+      launch, task: 'x', model: 'gemini-4-neon', reasoningEffort: 'high', spawnProcess: unconfirmedModel.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_MODEL_UNCONFIRMED');
+    expect(unconfirmedModel.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
+
+    const unconfirmedEffort = catalogServer({ confirmEffort: 'low' });
+    await expect(runAntigravityAcp({
+      launch, task: 'x', model: 'gemini-4-neon', reasoningEffort: 'xhigh', spawnProcess: unconfirmedEffort.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_EFFORT_UNCONFIRMED');
+    expect(unconfirmedEffort.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
+  });
+
+  it('refuses oauth-personal launches that carry a GEMINI_API_KEY env var', async () => {
+    await expect(runAntigravityAcp({
+      launch, authMethod: 'oauth-personal', task: 'x', spawnProcess: happyServer().spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_UNSAFE_LAUNCH');
   });
 });

@@ -174,39 +174,72 @@ marked **source** is in the branch after C7, covered by offline tests
   commands are reported to Prime with credentials redacted.
 - **Gemini in Eve's chat (source).** The composer's **Gemini** choice
   answers each turn with one ACP session in the chat's project
-  (read-only for Gemini itself) using the CLI default model and the same
-  API key. Gemini delegates tool work through a per-turn stdio MCP shim
-  started with Eve's own Node; it forwards `delegate_worker` over a local
-  pipe guarded by a random token to the chat's existing broker tool, so
-  the worker's parent is this exact chat and its result returns here. The
-  bridge closes when the turn ends. Delegation targets Gemini workers
-  only (`GEMINI_ORCHESTRATOR_GEMINI_WORKERS_ONLY` otherwise).
-  Attachments are refused for Gemini turns. Whether the CLI asks
-  permission before calling the MCP tool, and with which title, is not
-  yet observed live; Eve approves only a call naming `delegate_worker`
-  on the `paradigmeve` server with exactly its arguments.
+  (read-only for Gemini itself) using either the user's explicit
+  **Google OAuth sign-in (`oauth-personal`)** or the **Gemini API key**
+  saved in Settings (`config.agentRuntime.antigravity.authMode`).
+  - **Model & thinking effort picker (source):** Zero-cost ACP discovery
+    (`initialize` → `authenticate` → `session/new`, no prompt) populates a
+    dropdown of the models advertised by the installed `agy.exe` and a
+    4-position thinking effort slider (`Low`, `Medium`, `High`, `Extra` /
+    `xhigh`) matching ChatGPT's effort slider aesthetic. Steps not offered
+    for the chosen model or unverified account (such as `Extra` before
+    account sign-in, or `Medium`/`Extra` on `Gemini 3.1 Pro`) render locked
+    and cannot be selected. Before `session/prompt`, `src/main/antigravity-acp.ts`
+    applies the requested model and `thought_level` via
+    `session/set_config_option` and confirms the returned `configOptions`
+    match (`ANTIGRAVITY_MODEL_UNAVAILABLE`, `ANTIGRAVITY_MODEL_UNCONFIRMED`,
+    `ANTIGRAVITY_EFFORT_UNAVAILABLE`, `ANTIGRAVITY_EFFORT_UNCONFIRMED` on
+    mismatch; no silent downgrade).
+  - **Setup onboarding (source):** Setup → **Choose your first AI** offers
+    **Use Google Gemini (Antigravity)** beside ChatGPT and Copilot. It
+    requires at least one approved Eve folder (same prerequisite as ChatGPT),
+    verifies official Google LLC-signed `agy.exe` (offering the PowerShell
+    install command `irm https://antigravity.google/cli/install.ps1 | iex`
+    with Copy and an explicit Windows PowerShell launch button if missing),
+    runs `agy.exe acp --login` in an Eve-managed persistent profile
+    (`%APPDATA%\ParadigmEve\antigravity-oauth-profile`) using the user's
+    default browser so no Google Cloud project, billing or API key is needed
+    just for chat, then proves the session with a zero-cost `session/new`
+    probe in the approved folder before marking onboarding complete.
+  - **Auth separation & delegation (source):** `oauth-personal` is restricted
+    to interactive main Gemini chat (`orchestrator`) and never injects
+    `GEMINI_API_KEY`; delegated coding workers remain strictly on
+    `gemini-api-key` (`ANTIGRAVITY_API_KEY_AUTH_ONLY`). Gemini delegates tool
+    work through a per-turn stdio MCP shim started with Eve's own Node; it
+    forwards `delegate_worker` over a local pipe guarded by a random token
+    to the chat's existing broker tool, so the worker's parent is this exact
+    chat and its result returns here. The bridge closes when the turn ends.
+    Delegation targets Gemini workers only
+    (`GEMINI_ORCHESTRATOR_GEMINI_WORKERS_ONLY` otherwise) and refuses when on
+    `oauth-personal` with no Gemini API key configured
+    (`ANTIGRAVITY_EXPLICIT_API_KEY_REQUIRED`). Attachments are refused for
+    Gemini turns. Eve approves only a call naming `delegate_worker` on the
+    `paradigmeve` server with exactly its arguments.
 - **Not Windows-account isolation.** The subprocess still runs under the
   signed-in account. A disposable profile is not an OS security
   principal; the CLI may reach the same Credential Manager or keychain.
 - **Protocol.** `src/main/antigravity-acp.ts` performs ACP v1
-  `initialize` (supported version and advertised `gemini-api-key`),
-  `authenticate`, `session/new`, optional `session/set_mode`, and
-  `session/prompt`; final text comes from `agent_message_chunk` with a
-  completed `end_turn`. Google API errors in that text (invalid key,
-  quota, HTTP error JSON) fail the task instead of finishing it.
-  Initialization requests allow 120 s, a worker prompt 180 s, a Gemini
-  chat turn 15 minutes (it may wait for a delegated worker). No prompt
-  replay, OAuth fallback, provider retry or model switch.
+  `initialize` (supported version and advertised `gemini-api-key` or
+  `oauth-personal`), `authenticate`, `session/new`, optional
+  `session/set_mode`, optional `session/set_config_option` (`model` and
+  `thought_level` with exact confirmation), and `session/prompt`; final text
+  comes from `agent_message_chunk` with a completed `end_turn`. Google API
+  errors in that text (invalid key, quota, HTTP error JSON) fail the task
+  instead of finishing it. Initialization requests allow 120 s, a worker
+  prompt 180 s, a Gemini chat turn 15 minutes (it may wait for a delegated
+  worker). No prompt replay, silent auth fallback, provider retry or silent
+  model switch.
 - **Lifecycle.** Workers report through a broker-issued, run-scoped
   local execution principal. An in-flight task interrupted by app
   restart is failed with `ANTIGRAVITY_RESTART_REQUIRES_NEW_ASSIGNMENT`,
   rather than replayed.
-- **Observed without cost (28 Nov 2026, Windows, CLI 1.5.19).** With a
-  dummy key and no prompt, `session/new` advertises the modes
-  `default`, `accept-edits` and `plan`, a model list and thinking levels.
-  Permission request shapes for native edits and commands have not yet
-  been observed live; the policy follows ACP v1 and fails closed on
-  anything else.
+- **Observed without cost (1 Dec 2026, Windows, CLI 1.5.21).** With a
+  dummy key and no prompt, `session/new` advertises modes (`default`,
+  `accept-edits`, `plan`), `configOptions` (`model` with 8 Gemini models and
+  `thought_level`), and `models.availableModels` per-model effort pairs;
+  `session/set_config_option` for `model` updates `thought_level` options
+  and confirms `currentValue`. Live `oauth-personal` sign-in and paid model
+  turns remain separate live acceptance checks.
 
 ## Troubleshooting decision path
 
