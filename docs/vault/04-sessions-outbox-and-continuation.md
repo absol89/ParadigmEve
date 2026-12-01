@@ -465,6 +465,17 @@ Only fresh same-document/epoch idle proof allows preparing that elected tab agai
 offers do not block maintenance; the content busy slot and durable app claim/authorization own
 delivery. A due repair defers that same conversation's input to the next status pass.
 
+A fresh ordinary browser opening includes its unique outbox input ID inside the app-owned
+instruction frame. If ChatGPT exposes only a prefix of the long opening, the same authorized
+page may identify its first native user message by the exact marker and matching observed
+prefix under the owned route and send epoch. This proves the opening's identity, not that
+every unobserved instruction byte was delivered; no marker or conflicting text fails closed.
+New Chat navigation follows the exact durable session, conversation and message receipt,
+not mutable picker observations or model aliases. The authorized model/effort is retained
+separately from the requested picker choice. A late exact receipt may resolve an ordinary
+fresh-chat timeout without replay or activating cancelled follow-up stages; explicit user
+cancellation remains cancelled.
+
 A claimed/authorized ambiguous browser send is never automatically resent. Pre-send preparation
 failure and post-click uncertainty have different error text and retry authority. Late exact
 receipts may settle a cancelled wait; that does not authorize a second message. Receipt custody
@@ -707,17 +718,20 @@ Lifetime `estimatedTokens` retains historical work. These are app estimates, not
 private context meter; the composer ring must say so. Exact Pro has a static pressure display
 and is excluded from automatic compaction; manual compaction remains a separate action.
 
-`extension/usage.js` observes bounded allowed account-usage responses in MAIN world, including
+Optional Usage statistics are disabled by default; see [Telemetry and privacy](08-persistence-security-and-filesystem.md#telemetry-and-privacy).
+When explicitly enabled, `extension/usage.js` observes bounded allowed account-usage responses in MAIN world, including
 already available state; it does not retain raw account payloads. App `session/usage.ts` accepts
 one fresh validated snapshot, replaces rather than merges accounts/tabs, and distinguishes
 model, shared and feature pools. Missing/expired values mean unreported, never zero/full.
 
-Daily work/cost charts use a **local estimate**, currently final frontend-context size / 2 per
+Daily work/cost charts use a **local ChatGPT-only estimate**, currently final frontend-context size / 2 per
 unique recorded tool call, with editable divisor, multiplier and per-model comparison rates.
 Model changes affect attribution; compaction starts another frontend segment. Duplicate call
 ids do not count twice. Historical rows without model proof carry an explicitly assumed legacy
 model. Canonical revision/timezone-keyed `usage-cache` avoids rereading unchanged transcripts;
-formula changes only project cached totals. These charts are not a provider invoice, exact
+formula changes only project cached totals. Disabling Usage clears the derived cache and stops
+aggregation, without deleting recorded conversations or disabling context pressure or identity.
+These charts are not a provider invoice, exact
 token consumption or proof of current prices/entitlements.
 
 ## 15. Compact & Resume: same session, new frontend

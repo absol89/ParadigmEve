@@ -11,6 +11,32 @@ const usd = (value: number): string =>
 let dom: JSDOM;
 afterEach(() => { dom?.window.close(); vi.unstubAllGlobals(); vi.resetModules(); });
 
+it('keeps statistics hidden and avoids requesting a model catalog until explicitly enabled', async () => {
+  dom = new JSDOM(readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), { url: 'https://local.test/' });
+  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
+  let enabled = false;
+  const getUsage = vi.fn(async () => ({ ok: true, data: { enabled, tokens: 0, models: [], days: [], sessions: 0, limits: [] } }));
+  const getChatModels = vi.fn(async () => ({ ok: true, data: { models: [] } }));
+  const setUsageEnabled = vi.fn(async (value: boolean) => { enabled = value; return { ok: true, data: value }; });
+  Object.assign(dom.window, { api: { getUsage, getChatModels, setUsageEnabled } });
+  const { initUsage, refreshUsage } = await import('../src/renderer/usage.js');
+  initUsage(); await refreshUsage();
+  const toggle = dom.window.document.getElementById('usageEnabled') as HTMLInputElement;
+  const dashboard = dom.window.document.getElementById('usageDashboard')!;
+  expect(toggle.checked).toBe(false);
+  expect(dashboard.hidden).toBe(true);
+  expect(getChatModels).not.toHaveBeenCalled();
+  toggle.click();
+  await vi.waitFor(() => expect(dashboard.hidden).toBe(false));
+  expect(setUsageEnabled).toHaveBeenCalledWith(true);
+  await vi.waitFor(() => expect(toggle.disabled).toBe(false));
+  toggle.click();
+  await vi.waitFor(() => expect(toggle.disabled).toBe(false));
+  expect(setUsageEnabled).toHaveBeenLastCalledWith(false);
+  expect(dashboard.hidden).toBe(true);
+  expect(dom.window.document.getElementById('usageSummary')!.childElementCount).toBe(0);
+});
+
 it('edits the canonical formula controls and per-model rates without reloading recordings, then restores preferences', async () => {
   dom = new JSDOM(readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), { url: 'https://local.test/' });
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
@@ -18,7 +44,7 @@ it('edits the canonical formula controls and per-model rates without reloading r
     { model: 'gpt-5.6', reasoningEffort: 'high', assumed: true, tokens: 1e6 },
     { model: 'another-model', reasoningEffort: 'low', assumed: false, tokens: 1e6 }
   ];
-  const data: UsageOverview = { tokens: 2e6, models, days: [{ date: '2026-09-05', tokens: 2e6, models }], sessions: 1, limits: ['deep_research', 'file_upload', 'paste_text_to_file', 'image_gen'].map(model => ({ model, scope: 'feature', remaining: 3, remainingPercent: 50, resetAt: null, windowSeconds: null, observedAt: Date.now() })) };
+  const data: UsageOverview = { enabled: true, tokens: 2e6, models, days: [{ date: '2026-09-05', tokens: 2e6, models }], sessions: 1, limits: ['deep_research', 'file_upload', 'paste_text_to_file', 'image_gen'].map(model => ({ model, scope: 'feature', remaining: 3, remainingPercent: 50, resetAt: null, windowSeconds: null, observedAt: Date.now() })) };
   const getUsage = vi.fn(async () => ({ ok: true, data }));
   Object.assign(dom.window, { api: { getUsage, getChatModels: async () => ({ ok: true, data: { models: [] } }) } });
   const { initUsage, refreshUsage } = await import('../src/renderer/usage.js');
@@ -67,7 +93,7 @@ it('shows the Sol picker alias rate and preserves an explicitly cleared rate aft
   dom = new JSDOM(readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), { url: 'https://local.test/' });
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
   const models = [{ model: 'gpt-5-6-thinking', reasoningEffort: 'high', assumed: false, tokens: 427245 }];
-  const data: UsageOverview = { tokens: 427245, models, days: [{ date: '2026-09-07', tokens: 427245, models }], sessions: 1, limits: [] };
+  const data: UsageOverview = { enabled: true, tokens: 427245, models, days: [{ date: '2026-09-07', tokens: 427245, models }], sessions: 1, limits: [] };
   const getUsage = vi.fn(async () => ({ ok: true, data }));
   Object.assign(dom.window, { api: { getUsage, getChatModels: async () => ({ ok: true, data: { models: [] } }) } });
   const usage = await import('../src/renderer/usage.js');
@@ -90,7 +116,7 @@ it('combines equivalent recorded names in the table while keeping raw rate edits
   dom = new JSDOM(readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), { url: 'https://local.test/' });
   vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document); vi.stubGlobal('localStorage', dom.window.localStorage);
   const models = ['5.6', 'gpt-5-6-thinking', 'gpt-5.6-sol'].map(model => ({ model, reasoningEffort: 'high', assumed: false, tokens: 1e6 }));
-  const data: UsageOverview = { tokens: 3e6, models, days: [{ date: '2026-09-08', tokens: 3e6, models }], sessions: 1, limits: [] };
+  const data: UsageOverview = { enabled: true, tokens: 3e6, models, days: [{ date: '2026-09-08', tokens: 3e6, models }], sessions: 1, limits: [] };
   const getUsage = vi.fn(async () => ({ ok: true, data }));
   Object.assign(dom.window, { api: { getUsage, getChatModels: async () => ({ ok: true, data: { models: [] } }) } });
   const usage = await import('../src/renderer/usage.js'); usage.initUsage(); await usage.refreshUsage();

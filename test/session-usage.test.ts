@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const store = vi.hoisted(() => ({ listUsageSessions: vi.fn(), readEvents: vi.fn() }));
 vi.mock('../src/main/session/store.js', () => store);
-const durable = vi.hoisted(() => ({ readDurable: vi.fn(), writeDurableSoon: vi.fn() }));
+const durable = vi.hoisted(() => ({ readDurable: vi.fn(), writeDurableSoon: vi.fn(), writeDurableNow: vi.fn() }));
 vi.mock('../src/main/durable.js', () => durable);
+const settings = vi.hoisted(() => ({ usageStatsEnabled: true }));
+vi.mock('../src/main/config.js', () => ({ getConfig: () => settings }));
 let usage: typeof import('../src/main/session/usage.js');
 let now: number;
 const limit = (overrides: Record<string, unknown> = {}) => ({ model: 'Shared ChatGPT usage', scope: 'shared', remaining: null, remainingPercent: 40, resetAt: null, windowSeconds: 18000, ...overrides });
 beforeEach(async () => {
   vi.resetModules();
+  settings.usageStatsEnabled = true;
   durable.readDurable.mockReset().mockResolvedValue(null); durable.writeDurableSoon.mockReset();
+  durable.writeDurableNow.mockReset().mockResolvedValue(undefined);
   store.listUsageSessions.mockReset().mockResolvedValue([]);
   store.readEvents.mockReset().mockResolvedValue([]);
   now = Date.parse('2026-09-05T12:00:00Z');
@@ -17,6 +21,40 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe('passive usage limits and canonical token totals', () => {
+  it('does not read transcripts or usage cache when off; clears derived state without changing history', async () => {
+    settings.usageStatsEnabled = false;
+    usage.observeUsage([limit()]);
+    expect(await usage.usageOverview()).toEqual({ enabled: false, limits: [], days: [], models: [], tokens: 0, sessions: 0 });
+    expect(store.listUsageSessions).not.toHaveBeenCalled();
+    expect(store.readEvents).not.toHaveBeenCalled();
+    expect(durable.readDurable).not.toHaveBeenCalled();
+    await usage.clearDisabledUsage();
+    expect(durable.writeDurableNow).toHaveBeenCalledWith('usage-cache', { version: 5, rows: [] });
+    settings.usageStatsEnabled = true;
+    expect((await usage.usageOverview()).limits).toEqual([]);
+  });
+  it('excludes all non-ChatGPT provider sessions from estimates and cache', async () => {
+    store.listUsageSessions.mockResolvedValue([
+      { id: 'gpt', updatedAt: 1, events: 1, estimatedTokens: 1 },
+      ...['gemini', 'copilot', 'ollama', 'llamacpp', 'openrouter'].map(id => ({ id, provider: { id }, updatedAt: 1, events: 1, estimatedTokens: 1 }))
+    ]);
+    expect((await usage.usageOverview()).sessions).toBe(1);
+    expect(store.readEvents).toHaveBeenCalledExactlyOnceWith('gpt');
+    expect(durable.writeDurableSoon).toHaveBeenCalledWith('usage-cache', expect.objectContaining({ rows: [expect.objectContaining({ id: 'gpt' })] }));
+  });
+  it('cannot repopulate the cache from an in-flight calculation after disabling', async () => {
+    store.listUsageSessions.mockResolvedValue([{ id: 'gpt', updatedAt: 1, events: 1, estimatedTokens: 1 }]);
+    let release!: (events: unknown[]) => void;
+    store.readEvents.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    const pending = usage.usageOverview();
+    await vi.waitFor(() => expect(store.readEvents).toHaveBeenCalled());
+    settings.usageStatsEnabled = false;
+    await usage.clearDisabledUsage();
+    settings.usageStatsEnabled = true;
+    release([]);
+    expect((await pending).enabled).toBe(false);
+    expect(durable.writeDurableSoon).not.toHaveBeenCalled();
+  });
   it('keeps shared windows distinct and does not manufacture model-specific counts', async () => {
     usage.observeUsage([limit(), limit({ windowSeconds: 604800, remainingPercent: 70 }), limit({ model: 'gpt-example', scope: 'model', remaining: 3, remainingPercent: null })]);
     const result = await usage.usageOverview();

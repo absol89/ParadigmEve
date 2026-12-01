@@ -8,7 +8,7 @@ import { MAX_CHATGPT_MESSAGE_CHARS, prependUserPrompt } from '../../shared/user-
 import { readHowOpeningManualText, VAULT_CONTEXT_MARKER, VAULT_MANUAL_ROOT } from '../vault-path.js';
 import { EVEAL_CONTEXT_MARKER, evealOpeningContext, type EvealOpeningOptions } from '../eveal-path.js';
 
-type PromptScope = { sessionId?: string | null; projectId?: string | null };
+type PromptScope = { sessionId?: string | null; projectId?: string | null; receiptInputId?: string };
 export type PromptLimits = { maxChars: number; maxBytes: number };
 type ProjectInstructions = { directory: string; text: string; truncated: boolean };
 const limits: PromptLimits = { maxChars: MAX_CHATGPT_MESSAGE_CHARS, maxBytes: Infinity };
@@ -151,7 +151,9 @@ export function fitSessionPrompt(text: string, core: string, agents: ProjectInst
 /** Opening normal/worker messages only. Callers own first-message eligibility;
  * follow-ups, helpers, handoff requests and resumed bootstraps never call this. */
 export async function prepareSessionPrompt(text: string, scope: PromptScope = {}, budget = limits): Promise<string> {
-  const core = await currentCoreInstructions();
+  const instructions = await currentCoreInstructions();
+  const core = scope.receiptInputId
+    ? `[[PARADIGMEVE_INPUT_RECEIPT:${scope.receiptInputId}]]\n\n${instructions}` : instructions;
   // ChatGPT has the read tool and runs off this computer: point at the suite, never at the user's disk.
   const located = await expandEvealSuite(text, { inline: false, fileTools: true, nativePath: false });
   const contextual = await expandPackagedVault(located, core, budget);

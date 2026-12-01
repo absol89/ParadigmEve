@@ -182,9 +182,7 @@ function fixture(splitPickerOwners = false, brokenVersion: string | null = null,
       state.currentBucket = state.bucketSelections[at]!.bucket; state.currentSelection = state.bucketSelections[at]!; render();
     });
   };
-  trigger.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !openFails) render();
-  });
+  trigger.addEventListener('click', () => { if (!openFails) render(); });
   // Like ChatGPT's menu, Escape closes the picker wherever focus is inside it. Selection now
   // requires a proven close (upstream #2142), so the fixture must not ignore an Escape sent
   // to the open panel.
@@ -360,19 +358,48 @@ it('refuses a closed native reasoning control that briefly matches then reverts'
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
   expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^reverted_native_reasoning_disagrees;samples=\d+;want=[^;]+;first=[^;]+;last=[^;]+;url_model=[^;]+$/);
 });
-// Upstream #2173, adapted: an Enter that changes effort without opening is never repeated.
-it('reports a selection changed by a failed opening Enter and never presses again', async () => {
+it('reports a selection changed by a failed opening click and never clicks again', async () => {
   const f = fixture(false, null, true);
-  let enters = 0;
-  f.trigger.addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key !== 'Enter') return;
-    enters++;
+  let clicks = 0;
+  f.trigger.addEventListener('click', () => {
+    clicks++;
     f.state.currentBucket = f.selections[0]![0]!.bucket;
     f.state.currentSelection = f.selections[0]![0]!;
   });
   expect(await f.api.selectModelSettings('future-model', 'ultra')).toBe(false);
   expect(f.api.modelSelectionFailureReason()).toBe('picker_selection_changed');
-  expect(enters).toBe(1);
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^opening_before=[^;]+;opening_after=[^;]+;panel=missing$/);
+  expect(clicks).toBe(1);
+});
+it('clicks the native High text rather than its Enter effort shortcut, then selects the version before effort', async () => {
+  const f = fixture();
+  f.trigger.setAttribute('data-composer-navigation-target', 'reasoning');
+  f.trigger.textContent = 'High';
+  f.trigger.setAttribute('data-selected-reasoning-effort', 'high');
+  const shortcut = vi.fn(() => {
+    f.state.currentBucket = f.selections[0]![0]!.bucket;
+    f.state.currentSelection = f.selections[0]![0]!;
+  });
+  f.trigger.addEventListener('keydown', event => { if (event.key === 'Enter') shortcut(); });
+  const click = vi.fn();
+  f.trigger.addEventListener('click', click);
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);
+  expect(shortcut).not.toHaveBeenCalled();
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(f.actions.mock.calls).toEqual([['version'], ['effort']]);
+  expect((await f.api.modelSelectionProof('5.6', 'high')).matches).toBe(true);
+});
+it('refuses an opening click that moves effort even if the native menu mounts', async () => {
+  const f = fixture();
+  f.trigger.addEventListener('click', () => {
+    f.state.currentBucket = f.selections[0]![0]!.bucket;
+    f.state.currentSelection = f.selections[0]![0]!;
+  });
+  expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
+  expect(f.api.modelSelectionFailureReason()).toBe('picker_selection_changed');
+  expect(f.api.modelSelectionFailureDiagnostic()).toMatch(/^opening_before=[^;]+;opening_after=[^;]+;panel=mounted$/);
+  expect(f.actions).not.toHaveBeenCalled();
+  expect(page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]')).toBeNull();
 });
 it.each(['5.6', 'gpt-5.6-sol', 'gpt-5-6', 'gpt-5-6-thinking'])('explicitly reselects the version and effort even with matching proof for %s', async requested => {
   const f = fixture(), trigger = page.window.document.querySelector('button')!;
@@ -398,8 +425,7 @@ it('refuses an already-selected Sol Medium when its native version row is unavai
   const originalFiber = (f.trigger as any).__reactFiber$test;
   delete (f.trigger as any).__reactFiber$test;
   let opened = 0;
-  f.trigger.addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key !== 'Enter') return;
+  f.trigger.addEventListener('click', () => {
     opened++;
     (f.trigger as any).__reactFiber$test = originalFiber;
     const panel = page.window.document.querySelector('[data-testid="composer-intelligence-picker-content"]');
@@ -419,8 +445,7 @@ it('refuses the explicitly reselected Sol when the provider changes effort as th
   f.state.currentSelection = f.selections[0]![0]!;
   const originalFiber = (f.trigger as any).__reactFiber$test;
   delete (f.trigger as any).__reactFiber$test;
-  f.trigger.addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key !== 'Enter') return;
+  f.trigger.addEventListener('click', () => {
     (f.trigger as any).__reactFiber$test = originalFiber;
   });
   page.window.document.addEventListener('keydown', event => {
@@ -446,21 +471,20 @@ it('refuses fresh GPT-6 High worker when matching provider state cannot be expli
     modelListConfig: { options: [{ id: 'gpt-6', label: 'GPT-6', selected: true }] }, modelSelectionDisabled: false };
   const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
   (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
-  const enters = vi.fn(), focus = vi.spyOn(trigger, 'focus');
-  trigger.addEventListener('keydown', event => { if (event.key === 'Enter') enters(); });
+  const clicks = vi.fn();
+  trigger.addEventListener('click', clicks);
   win.eval(fiberSource); win.eval(domSource);
   const api = (win as any).CLF_DOM;
   expect(api.visibleModelSelection()).toBeNull();
   expect(await api.selectModelSettings('gpt-6', 'high')).toBe(false);
-  expect(enters).toHaveBeenCalledTimes(1);
-  expect(focus).toHaveBeenCalled();
+  expect(clicks).toHaveBeenCalledTimes(1);
   expect(doc.querySelector('[role="menu"]')).toBeNull();
   expect(api.modelSelectionFailureReason()).toBe('picker_open_failed');
   const clock = win.Date.now.bind(win.Date);
   let advance = 0;
   win.Date.now = () => clock() + (advance += 2200);
   expect(await api.selectModelSettings('gpt-6', 'medium')).toBe(false);
-  expect(enters).toHaveBeenCalled();
+  expect(clicks).toHaveBeenCalled();
   expect(props.selectedPowerSelection).toBe(lanes[2]);
 });
 it('does not treat late provider hydration as a substitute for opening the picker', async () => {
@@ -476,15 +500,13 @@ it('does not treat late provider hydration as a substitute for opening the picke
   const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
   (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
   trigger.setAttribute('data-clf-picker-route', '/');
-  const enters = vi.fn();
-  const focus = vi.spyOn(trigger, 'focus');
-  trigger.addEventListener('keydown', event => { if (event.key === 'Enter') enters(); });
+  const clicks = vi.fn();
+  trigger.addEventListener('click', clicks);
   win.eval(fiberSource); win.eval(domSource);
   win.setTimeout(() => { props.selectedPowerSelection = high; }, 75);
   const api = (win as any).CLF_DOM;
   expect(await api.selectModelSettings('gpt-6', 'high')).toBe(false);
-  expect(enters).toHaveBeenCalledTimes(1);
-  expect(focus).toHaveBeenCalled();
+  expect(clicks).toHaveBeenCalledTimes(1);
   expect(doc.querySelector('[role="menu"]')).toBeNull();
   expect(props.selectedPowerSelection).toBe(high);
   const clock = win.Date.now.bind(win.Date);
@@ -494,7 +516,7 @@ it('does not treat late provider hydration as a substitute for opening the picke
     win.Date.now = () => clock() + (advance += 2200);
   }, 65);
   expect(await api.selectModelSettings('gpt-6', 'high')).toBe(false);
-  expect(enters).toHaveBeenCalled();
+  expect(clicks).toHaveBeenCalled();
   expect(props.selectedPowerSelection).toBe(medium);
 });
 function wireShellVersionRows(panel: HTMLElement, options: {id: string; label: string; selected: boolean}[]) {
@@ -528,10 +550,9 @@ it('selects the GPT-6 version then its exact High lane on a marked worker', asyn
   const trigger = doc.querySelector<HTMLButtonElement>('[data-codex-intelligence-trigger]')!;
   (trigger as any).__reactFiber$test = { memoizedProps: props, return: null };
   trigger.setAttribute('data-clf-picker-route', '/');
-  const enters = vi.fn(), arrows = vi.fn();
-  trigger.addEventListener('keydown', event => {
-    if (event.key !== 'Enter') return;
-    enters();
+  const clicks = vi.fn(), arrows = vi.fn();
+  trigger.addEventListener('click', () => {
+    clicks();
     if (doc.querySelector('[data-model-picker-view]')) return;
     const menu = doc.createElement('div'); menu.setAttribute('role', 'menu');
     const panel = doc.createElement('div'); panel.setAttribute('data-model-picker-view', '');
@@ -549,7 +570,7 @@ it('selects the GPT-6 version then its exact High lane on a marked worker', asyn
   win.eval(fiberSource); win.eval(domSource);
   const api = (win as any).CLF_DOM;
   expect(await api.selectModelSettings('gpt-6', 'high')).toBe(true);
-  expect(enters).toHaveBeenCalledTimes(1);
+  expect(clicks).toHaveBeenCalledTimes(1);
   expect(arrows).toHaveBeenCalledTimes(1);
   expect(doc.querySelector('[data-model-picker-view]')).toBeNull();
   expect(props.selectedPowerSelection).toBe(high);
@@ -560,7 +581,7 @@ it('does not treat current-model proof as confirmation when the requested effort
   f.state.currentBucket = f.selections[0]![0]!.bucket;
   f.state.currentSelection = f.selections[0]![0]!;
   const opened = vi.fn();
-  trigger.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Enter') opened(); });
+  trigger.addEventListener('click', opened);
   trigger.setAttribute('data-clf-selected-model', 'gpt-5-6-thinking');
   trigger.setAttribute('data-clf-selected-effort', 'medium');
   trigger.setAttribute('data-clf-selected-route', page.window.location.pathname);
@@ -615,7 +636,7 @@ it('uses the alternate shell picker owner and portal without requiring the class
     panel.addEventListener('keydown', (event: any) => { if (event.key === 'Escape') menu.remove(); });
     menu.append(panel); doc.body.append(menu);
   };
-  trigger.addEventListener('keydown', (event: any) => { if (event.key === 'Enter' && !doc.querySelector('[data-model-picker-view]')) render(); });
+  trigger.addEventListener('click', () => { if (!doc.querySelector('[data-model-picker-view]')) render(); });
   win.eval(fiberSource); win.eval(domSource);
   const api = (win as any).CLF_DOM;
   // Same-pair sends are confirmed passively and never have to open the menu.
@@ -646,8 +667,8 @@ it('reads GPT-6 Instant and thinking lanes as one family, and names "5.6" in ful
   const trigger = doc.querySelector<HTMLElement>('[data-codex-intelligence-trigger]')!;
   const fiber = { memoizedProps: props, return: null };
   (trigger as any).__reactFiber$test = fiber;
-  trigger.addEventListener('keydown', (event: any) => {
-    if (event.key !== 'Enter' || doc.querySelector('[data-model-picker-view]')) return;
+  trigger.addEventListener('click', () => {
+    if (doc.querySelector('[data-model-picker-view]')) return;
     const menu = doc.createElement('div'); menu.setAttribute('role', 'menu');
     const panel = doc.createElement('div'); panel.setAttribute('data-model-picker-view', '');
     (panel as any).__reactFiber$test = fiber;
@@ -710,7 +731,7 @@ it('collapses equivalent intelligence and reasoning controls to one exact shell 
     panel.addEventListener('keydown', (event: any) => { if (event.key === 'Escape') menu.remove(); });
     menu.append(panel); doc.body.append(menu);
   };
-  intelligence.addEventListener('keydown', (event: any) => { if (event.key === 'Enter' && !doc.querySelector('[data-model-picker-view]')) render(); });
+  intelligence.addEventListener('click', () => { if (!doc.querySelector('[data-model-picker-view]')) render(); });
   win.eval(fiberSource); win.eval(domSource);
   const api = (win as any).CLF_DOM;
   expect(await api.selectModelSettings('5.6', 'high')).toBe(true);
@@ -757,7 +778,7 @@ it('groups provider family lanes and selects Pro through the same family instead
 });
 it('reads an already-open version submenu and restores its original exact power', async () => {
   const f = fixture();
-  page.window.document.querySelector('button')!.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  page.window.document.querySelector('button')!.click();
   (page.window.document.querySelector('[aria-expanded]') as HTMLElement).click();
   expect(page.window.document.querySelectorAll('[role=menuitemradio]')).toHaveLength(2);
   expect(await f.api.inspectModelSettings()).toHaveLength(2);
@@ -766,7 +787,7 @@ it('reads an already-open version submenu and restores its original exact power'
 });
 it('invalidates mounted selection proof when provider state becomes unrecognized', async () => {
   const f = fixture();
-  page.window.document.querySelector('button')!.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  page.window.document.querySelector('button')!.click();
   const read = async () => {
     await new Promise<void>(resolve => {
       const receive = (event: MessageEvent) => { if (event.data?.source === 'clf-picker-reply') { page.window.removeEventListener('message', receive as any); resolve(); } };
@@ -802,7 +823,7 @@ describe('an expanded account model menu', () => {
   it('confirms the exact selected model and effort beside unreadable entries and more than twelve choices', async () => {
     const f = fixture();
     f.selections[0]!.push(...extras(14));
-    page.window.document.querySelector('button')!.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    page.window.document.querySelector('button')!.click();
     expect(await read(f)).toEqual({ model: 'gpt-5-6-thinking', reasoningEffort: 'high' });
     const models = await f.api.inspectModelSettings();
     expect(models[0]).toEqual({ id: 'gpt-5-6-thinking', label: 'GPT-5.6 Sol', efforts: ['medium', 'high'], aliases: ['gpt-5-6-thinking'] });
@@ -835,14 +856,14 @@ describe('an expanded account model menu', () => {
     f.selections[0]!.push(odd!);
     f.state.currentBucket = odd!.bucket;
     f.state.currentSelection = odd as never;
-    page.window.document.querySelector('button')!.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    page.window.document.querySelector('button')!.click();
     expect(await read(f)).toBeNull();
   });
 
   it('still refuses an unbounded menu', async () => {
     const f = fixture();
     f.selections[0]!.push(...extras(70));
-    page.window.document.querySelector('button')!.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    page.window.document.querySelector('button')!.click();
     expect(await read(f)).toBeNull();
   });
 });

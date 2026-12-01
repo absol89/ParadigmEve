@@ -104,8 +104,8 @@ native reasoning control as this route's owner, that control must show the same 
 (adapted from upstream #2142). The closed native control may settle after React closes the
 menu, so this final exact-match check waits for 200 ms of matching readback within a 1.5-second
 window, without opening or changing the picker again. A rollback or persistent disagreement
-still fails closed. If the opening Enter changes the selection without mounting the
-menu, the attempt fails as `picker_selection_changed` and no second Enter or click is sent
+still fails closed. The opening action must not change the selected model or effort.
+If it does, the attempt fails as `picker_selection_changed`; it is not repeated
 (adapted from upstream #2173).
 
 **Post-C8 source-only picker repair (2026-11-28):** A newly hydrated ChatGPT
@@ -160,6 +160,30 @@ desktop bridge must receive and validate the ordered selection trace; the
 content script checks again after authorization. Worker and resume
 bootstraps also require fresh proof before native Send. No uncertain send
 may be replayed.
+
+**Post-C15 source repair (2026-12-01):** A Compact & Resume destination failed at
+`picker_selection_changed` before selecting its version. The closed picker
+opening used Enter, which can act on the native reasoning shortcut instead of
+opening the menu. Click the exact route-owned native model text control once,
+not the effort bar or its keyboard shortcut. Refuse an observed opening
+selection change even if the menu appears. Open the text heading's version
+list, explicitly click the requested version even when already checked,
+and verify that version remains selected before acting on its effort control.
+This shared selection contract applies to ordinary New Chat, workers and
+Compact & Resume. Retain the closed-picker and immediate pre-Send proofs.
+No live successor acceptance is implied by the source regression tests.
+
+Debug candidates record local `MODEL PICKER DEBUG` lines in Activity and
+`app.log` for desktop model-selection and pre-Send refusals, Send authorization,
+and worker/revival/resume picker refusals. The authenticated Companion receives
+the diagnostic opt-in only on a debug input claim or command redeem. The app
+also checks the compiled debug build flavor before logging. Records carry a
+hashed input/command reference, requested and observed model/effort, refusal
+stage, bounded ordered picker steps and opening/closing drift metadata.
+They contain no prompt, credential, page markup or full conversation ID.
+Bootstrap reporting is best-effort, exact-document/command-owned and has no
+Send, retry or continuation authority. Non-debug builds retain normal concise
+delivery failures, not detailed picker traces; proof validation is unchanged.
 
 At 2026-12-23 00:00 Europe/Stockholm (2026-12-22 23:00 UTC), stop selecting
 GPT-5.6. For a new explicitly configured GPT chat, read the provider's
@@ -591,48 +615,28 @@ bounded nonce-scoped operation (120 seconds, at most 20 accepted models); failed
 the last successful catalog visibly distinguishable from a fresh observation. Cached metadata
 is useful selection UI, not fresh send authorization. Model and reasoning selection must both
 be confirmed after relevant native changes; navigation invalidates that confirmation.
-`chatgpt-dom.js::selectModelSettings` honors a proven native-default surface without opening a
-picker. With a model picker, an existing route-bound provider read of the exact requested model
-and effort also leaves it untouched. C49 additionally accepts a fresh worker tab's passive
-account-evaluated snapshot when the provider's selected, available execution ID **or computed
-family ID** matches the requested model and the exact reasoning effort matches. Thus a GPT-6
-High URL already applied as `gpt-6-thinking` High does not need a hidden picker interaction.
-The snapshot comes from MAIN-world Fiber on the current route, not merely a URL parameter or
-caption; a mismatched model or effort never passes this shortcut. Otherwise the Companion
-selects an available account-observed model/effort pair, verifies the in-picker choice, proves
-the menu closed, then
-rereads its selected version, execution model, family and effort. An
+`chatgpt-dom.js::selectModelSettings` leaves the native-default surface alone only when no
+explicit model or effort is requested. C14 supersedes the earlier C49 passive selection shortcut:
+for every explicit request, including a matching current selection, click the native picker text
+control, open the version list, explicitly choose and confirm the requested version, and only then
+actuate and verify its effort. The picker must close before a fresh read of the selected version,
+execution model, family and effort. An
 independently stamped native reasoning control for the same route must also agree for the
 `none`, `low`, `medium` and `high` lanes; an unrelated trigger supplies no proof. A picker that
 will not close fails as `picker_close_failed`; a changed post-close selection fails as
-`selection_changed_after_close`. If the first Enter changes the native selection but fails to
-open the picker, `picker_selection_changed` stops the attempt without an extra Enter or click.
+`selection_changed_after_close`. If opening the picker changes the native selection,
+`picker_selection_changed` stops the attempt without another opening action.
 None of these failures is a successful selection or permission to Send. Colon-containing native
 group/version IDs can be read, but a colon in an executable model slug remains invalid. These
 contracts are covered by `test/model-picker-state.test.ts` and
 `test/plus-model-discovery.test.ts` (8ed83987, f6d0589f); DOM test fixtures do not prove
 all live account entitlements, a future picker shape or any privately installed build.
-For command-marked fresh worker/resume bootstraps, C50 uses a stricter passive-only
-admission path: it waits up to six seconds for stable, available account-evaluated
-model-family and exact effort proof, never opens the picker or focuses the
-background tab, and refuses an unconfirmed selection as
-`worker_model_unconfirmed`. A stale route-stamped DOM model/effort marker or the
-creation URL alone cannot approve Send. The exact `gpt-6` / `gpt-6-thinking`
-family alias is recognized when only Thinking lanes have mounted; it never
-authorizes a different reasoning effort. Unmarked ordinary chat model changes
-retain the guarded picker path and post-close native verification. This is a
-source contract; installation and concurrent-worker behavior require separate
-live receipts.
-The C50 installed fresh-worker smoke subsequently failed closed as
-`worker_model_unconfirmed`, although a retained GPT-6 High worker could be
-revived successfully. C51 therefore permits one narrowly gated native picker
-interaction **only on the fresh marked worker's own page** after the passive
-hydration window: the account-evaluated same-family lower-effort selection
-and exactly one available requested High lane must both be present, and no
-transient match may have reverted. Exact provider model/version/effort proof
-after the picker closes remains mandatory; wrong/unreadable/ambiguous state
-does not cause a speculative picker opening or authorize Send. Failure
-diagnostics use categories, not private labels, conversation text or secrets.
+The historical C50 passive-only worker/resume admission and C51 conditional picker interaction
+are superseded by the C14 explicit version-first contract, including command-marked bootstraps.
+A stale route stamp, matching creation URL, or matching selected model and effort never replaces
+that sequence. Exact family aliases do not authorize a different reasoning effort.
+Diagnostics use categories, not private labels, conversation text or secrets.
+Installation and concurrent-worker behavior require separate live receipts.
 Opening Eve's model menu refreshes a catalog last observed over 24 hours ago without opening
 a browser at startup. A stale catalog remains readable through refresh failures, which surface
 the error and the full last-observed date rather than silently replacing the user's choice;

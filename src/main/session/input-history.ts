@@ -56,7 +56,7 @@ export async function recordDeliveredInput(entry: Readonly<InputEntry>): Promise
   }
   // Only an explicit native picker request proves model selection. Finish tasks
   // inherit the page model, so their old queued settings cannot become evidence.
-  const selection = browserInputModel(entry);
+  const selection = entry.authorizedModel ?? browserInputModel(entry);
   const provider: ChatProvider | null = (entry.provider === 'ollama' || entry.provider === 'llamacpp' || entry.provider === 'openrouter' || entry.provider === 'copilot') && entry.model
     ? { id: entry.provider, model: entry.model,
       ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
@@ -74,7 +74,8 @@ export async function recordDeliveredInput(entry: Readonly<InputEntry>): Promise
       await observeSessionBrowserModelIntent(sessionId, entry.conversationId!, selection.model ? 'explicit' : 'native', entry.deliveredAt!);
     }
     if (selection.model) {
-      await observeSessionModel(sessionId, entry.conversationId!, selection.model, entry.deliveredAt!, selection.reasoningEffort ?? undefined);
+      await observeSessionModel(sessionId, entry.conversationId!, selection.model,
+        entry.authorizedModel ? entry.sendAuthorizedAt ?? entry.deliveredAt! : entry.deliveredAt!, selection.reasoningEffort ?? undefined);
     }
   }
   const archivedAttachments = entry.attachments?.length ? await archiveAttachments(sessionId, entry.attachments) : [];

@@ -3416,6 +3416,7 @@ function maintain(woken = false, inputOnly = false) {
   return maintenanceFlight;
 }
 
+let usagePolicyUntil = 0;
 async function maintainOnce(includeAuxiliary = true) {
   // The app decides whether there is recovery work; a worker holding no tabs is not a worker
   // with nothing to do, it is the one that has to open the chat the app is owed.
@@ -3453,6 +3454,7 @@ async function maintainOnce(includeAuxiliary = true) {
     documents,
     ...(openChatTabs === undefined ? {} : { openChatTabs })
   }) });
+  usagePolicyUntil = reply.ok && reply.data?.usageStatsEnabled === true ? Date.now() + 60_000 : 0;
   if (!reply.ok || !reply.data) return;
   if (!includeAuxiliary) {
     // LAN knowledge is an input offer, not permission to refresh connectors, reload the
@@ -4264,6 +4266,7 @@ const HANDLERS = {
     return result;
   },
   async usage_observation(message, _sender, source) {
+    if (Date.now() >= usagePolicyUntil) return { ok: false };
     if (!ownsDocument(source) || !Array.isArray(message.rows) || message.rows.length > 80) return { ok: false };
     const body = JSON.stringify({ rows: message.rows, observedAt: message.observedAt });
     if (body.length > 24000) return { ok: false };
@@ -4339,7 +4342,7 @@ const HANDLERS = {
     }
     const result = await call(typeof message.partial === 'string' ? '/input/progress' : typeof message.response === 'string' ? '/input/answer' : message.fail === true ? '/input/fail' : message.ack === true ? '/input/ack' : '/input/claim', {
       method: 'POST', body: JSON.stringify({ id, owner, conversationId, requiresAuthorization: message.requiresAuthorization === true, authorize: message.authorize === true,
-        ...(message.authorize === true ? { modelProof: message.modelProof } : {}), ...(message.fail === true ? { modelTrace: message.modelTrace } : {}),
+        ...(message.authorize === true ? { modelProof: message.modelProof, pickerRequest: message.pickerRequest } : {}), ...(message.fail === true ? { pickerDiagnostic: message.pickerDiagnostic, modelTrace: message.modelTrace } : {}),
         partial: typeof message.partial === 'string' ? message.partial.slice(-8000) : undefined, messageId: typeof message.messageId === 'string' ? message.messageId : undefined, error: message.error, detail: typeof message.detail === 'string' && INPUT_FAILURE_DETAIL.test(message.detail) ? message.detail : undefined, response: typeof message.response === 'string' ? message.response.slice(0, 16001) : undefined })
     });
     if (typeof message.response === 'string' && message.lifetime !== 'temporary-planner' && result.ok && result.data?.ok === true && ownsDocument(source)) {
@@ -4395,6 +4398,7 @@ const HANDLERS = {
       port: found ? found.port : null,
       paired: token !== null,
       disconnected,
+      usagePolicyUntil: found && token && !disconnected && usagePolicyUntil > Date.now() ? usagePolicyUntil : 0,
       pending: journal.length,
       pendingCommandAcks: commandAckOutbox.length,
       compatible: found ? found.compatible !== false : null,
@@ -5006,6 +5010,12 @@ const HANDLERS = {
     // response itself was lost; the outbox is now the sole retry path.
     await forgetDeferredRevival(message.id);
     return result;
+  },
+  async command_picker_diagnostic(message, _sender, source) {
+    if (!ownsDocument(source)) return { ok: false, error: 'stale_document' };
+    const body = JSON.stringify({ id: message.id, client: message.client, diagnostic: message.diagnostic });
+    if (body.length > 24000) return { ok: false };
+    return call('/commands/picker-diagnostic', { method: 'POST', body });
   }
 };
 
@@ -5041,6 +5051,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     'settings_get',
     'repair_fiber',
     'redeem',
+    'command_picker_diagnostic',
     'defer_revival',
     'forget_revival',
     'ack'

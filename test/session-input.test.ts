@@ -467,6 +467,42 @@ describe('durable user input ownership', () => {
     expect((await listInputs()).filter(row => row.id === wake.id)).toHaveLength(1);
   });
 
+  it('retains the actual picker identity separately from the authored model request at Send authorization', async () => {
+    const row = await enqueueInput(input({ sessionId: null, model: '5.6', reasoningEffort: 'high' }));
+    expect(await claimBrowserInput(row.id, 'page', null, true)).not.toBeNull();
+    const actual = { version: '5.6', model: 'gpt-5-6-thinking', effort: 'high' };
+    const proof = { path: 'picker-selected', matches: true, visibleModel: actual.model, visibleEffort: actual.effort,
+      version: actual.version, initialVersion: 'latest', initialModel: 'gpt-6-2-thinking', policy: 'explicit', steps: [
+        { step: 'picker-open', version: 'latest', model: 'gpt-6-2-thinking' },
+        { step: 'version-list' }, { step: 'version-click', target: actual.version },
+        { step: 'version-confirmed', version: actual.version },
+        { step: 'effort-click', version: actual.version, target: actual.effort },
+        { step: 'effort-confirmed', ...actual }, { step: 'picker-closed' },
+        { step: 'closed-confirmed', ...actual }
+      ] };
+    expect(await authorizeBrowserInput(row.id, 'page', null, { ...proof, visibleEffort: 'medium' })).toBe(false);
+    expect(await authorizeBrowserInput(row.id, 'page', null, proof)).toBe(true);
+    expect(await acknowledgeBrowserInput(row.id, 'page', binding.conversationId, 'native-model-message')).toBe(true);
+    expect((await listInputs())[0]).toMatchObject({ model: '5.6', reasoningEffort: 'high', state: 'sent',
+      authorizedModel: { model: actual.model, reasoningEffort: actual.effort } });
+  });
+
+  it('resolves an authorized fresh-chat timeout only from its exact late receipt without replaying stages', async () => {
+    const row = await enqueueInput(input({ sessionId: null, automation: 'goal', stages: ['Later task'] }));
+    expect(await claimBrowserInput(row.id, 'page', null, true)).not.toBeNull();
+    expect(await acknowledgeBrowserInput(row.id, 'page', binding.conversationId, 'native-id')).toBe(false);
+    expect(await authorizeBrowserInput(row.id, 'page', null)).toBe(true);
+    vi.spyOn(Date, 'now').mockReturnValue(now + 90_000);
+    expect((await listInputs())[0]).toMatchObject({ state: 'cancelled', error: expect.stringContaining('may already have been sent') });
+    expect(await acknowledgeBrowserInput(row.id, 'other', binding.conversationId, 'native-id')).toBe(false);
+    expect(await acknowledgeBrowserInput(row.id, 'page', binding.conversationId)).toBe(false);
+    expect(await acknowledgeBrowserInput(row.id, 'page', binding.conversationId, 'native-id')).toBe(true);
+    expect(await acknowledgeBrowserInput(row.id, 'page', binding.conversationId, 'different-id')).toBe(false);
+    expect(await listInputs()).toEqual([expect.objectContaining({ id: row.id, state: 'sent', messageId: 'native-id', stagesApplied: true })]);
+    expect(await pendingBrowserInputs()).toEqual([]);
+    expect(automate).not.toHaveBeenCalled();
+  });
+
   it.each(['queued', 'browser', 'tool'] as const)('isolates a legacy %s delivery from another session across restart', async state => {
     const legacy: InputEntry = { ...input({ sessionId: 'session-two', text: 'Older restart wake' }),
       state, owner: state === 'queued' ? null : 'old-document', createdAt: now,
@@ -814,7 +850,8 @@ describe('durable user input ownership', () => {
     expect((await listInputs())[0]).toMatchObject({ state: 'cancelled', error: expect.stringContaining('may already') });
     await expect(enqueueInput(input())).resolves.toMatchObject({ state: 'queued' });
     expect(await acknowledgeBrowserInput(row.id, 'replacement-page', binding.conversationId, 'late-native')).toBe(true);
-    expect((await listInputs())[0]).toMatchObject({ state: 'cancelled', messageId: 'late-native' });
+    expect((await listInputs())[0]).toMatchObject({ state: 'sent', messageId: 'late-native' });
+    expect(await pendingBrowserInputs()).not.toContainEqual({ id: row.id, conversationId: null });
   });
   it('does not replay a retained transcript just to restore an origin already present in the catalog', async () => {
     const row = await enqueueInput(input({ sessionId: null }));

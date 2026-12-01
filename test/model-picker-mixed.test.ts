@@ -39,8 +39,8 @@ function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh 
     props.powerSelections = id === 'gpt-6' ? g6 : id === 'gpt-6.2' ? g62 : g56;
     props.selectedPowerSelection = props.powerSelections[lane]; sync();
   };
-  trigger.addEventListener('keydown', (event: any) => {
-    if (event.key !== 'Enter' || doc.querySelector('[data-model-picker-view]')) return;
+  trigger.addEventListener('click', () => {
+    if (doc.querySelector('[data-model-picker-view]')) return;
     const menu = doc.createElement('div'); menu.setAttribute('role', 'menu');
     const panel = doc.createElement('div'); panel.setAttribute('data-model-picker-view', '');
     (panel as any).__reactFiber$test = fiber;
@@ -77,7 +77,7 @@ function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh 
     menu.append(panel); doc.body.append(menu);
   });
   win.eval(fiberSource); win.eval(domSource);
-  return { api: (win as any).CLF_DOM, props, actions, page };
+  return { api: (win as any).CLF_DOM, props, actions, page, setVersion };
 }
 for (const revert of [false, true]) for (const landing of [0, 1, 2])
 it(`moves a GPT-5.6 High chat to GPT-6 High (lands on lane ${landing}${revert ? ', provider reverts after close' : ''})`, async () => {
@@ -137,6 +137,24 @@ it('refuses Send if GPT-6.2 becomes the provider model again after a GPT-5.6 Sol
   expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
   expect(f.props.selectedPowerSelection.model).toBe('gpt-6-2-thinking');
   expect(f.props.selectedPowerSelection.reasoningEffort).toBe('medium');
+}, 30000);
+it('never touches the effort control when the selected version changes between version confirmation and effort selection', async () => {
+  const f = setup(1, false, true);
+  const post = f.page.window.postMessage.bind(f.page.window);
+  let versionRead = false;
+  f.page.window.postMessage = (data: any, ...args: any[]) => {
+    if (data?.source === 'clf-picker-ask' && f.actions.includes('version:5.6')) {
+      if (versionRead) f.setVersion('gpt-6.2', 1);
+      else versionRead = true;
+    }
+    return (post as Function)(data, ...args);
+  };
+  try {
+    expect(await f.api.selectModelSettings('5.6', 'high')).toBe(false);
+    expect(f.actions).toEqual(['version:5.6']);
+    expect(f.api.modelSelectionFailureReason()).toBe('effort_selection_unconfirmed');
+    expect((await f.api.modelSelectionProof('5.6', 'high')).matches).toBe(false);
+  } finally { f.page.window.close(); }
 }, 30000);
 it('never rounds unavailable GPT-5.6 High to Medium or uses the old GPT-6.2 effort before selecting the version', async () => {
   const f = setup(1, false, true, true);

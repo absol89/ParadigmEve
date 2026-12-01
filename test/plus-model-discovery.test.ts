@@ -135,9 +135,7 @@ function plusComposer(options: { hydratePickerAfterMs?: number; initialBucket?: 
     trigger.setAttribute('aria-haspopup', 'menu');
     trigger.setAttribute('data-plus-model-trigger', '');
     (trigger as any).__reactFiber$plus = { memoizedProps: props, return: null };
-    trigger.addEventListener('keydown', event => {
-      if (event.key === 'Enter') { pickerActions('open'); renderPicker(); }
-    });
+    trigger.addEventListener('click', () => { pickerActions('open'); renderPicker(); });
     // Like ChatGPT's menu, Escape inside the open picker closes it; selection requires that close.
     doc.addEventListener('keydown', event => {
       if (event.key === 'Escape') doc.querySelector('[data-testid="composer-intelligence-picker-content"]')?.remove();

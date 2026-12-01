@@ -334,6 +334,7 @@ const DEFAULT_EVE_AUTHORITY: EveAuthoritySettings = {
 };
 
 const configSchema = z.object({
+  usageStatsEnabled: z.boolean().optional().default(false).catch(false),
   bridge: z
     .object({ companionFloor: z.string().max(32).optional().default('') })
     .optional()
@@ -742,6 +743,7 @@ function firstLaunchCapabilities(platform: NodeJS.Platform, release?: string): C
 
 export function defaultConfig(platform: NodeJS.Platform = process.platform, release?: string): Config {
   return {
+    usageStatsEnabled: false,
     bridge: { companionFloor: '' },
     execution: { ...DEFAULT_AGENT_EXECUTION_SETTINGS },
     agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off' } },

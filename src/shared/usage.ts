@@ -15,6 +15,7 @@ export interface UsageModelTokens {
   tokens: number;
 }
 export interface UsageOverview {
+  enabled?: boolean;
   limits: ModelUsage[];
   days: Array<{ date: string; tokens: number; models: UsageModelTokens[] }>;
   models: UsageModelTokens[];

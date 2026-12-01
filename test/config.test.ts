@@ -27,6 +27,19 @@ afterAll(async () => {
 });
 
 describe('settings migration', () => {
+  it('requires explicit opt-in for local usage statistics and persists either choice', async () => {
+    const config = defaultConfig();
+    expect(config.usageStatsEnabled).toBe(false);
+    delete config.usageStatsEnabled;
+    await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify(config), 'utf8');
+    expect((await loadConfig()).usageStatsEnabled).toBe(false);
+    for (const enabled of [true, false]) {
+      await updateConfig(current => ({ ...current, usageStatsEnabled: enabled }));
+      expect((await loadConfig()).usageStatsEnabled).toBe(enabled);
+    }
+    await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify({ ...config, usageStatsEnabled: 'true' }), 'utf8');
+    expect((await loadConfig()).usageStatsEnabled).toBe(false);
+  });
   it('defaults the Antigravity CLI to this Windows account while preserving explicit executable paths', async () => {
     const localAppData = process.env.LOCALAPPDATA;
     const expected = process.platform === 'win32' && localAppData && path.win32.isAbsolute(localAppData)

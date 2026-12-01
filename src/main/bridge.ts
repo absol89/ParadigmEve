@@ -2,6 +2,7 @@ import { conversationProgress } from './session/progress.js';
 import { sessionPlanRevision } from './plans.js';
 import { isDirectProviderConversation } from '../shared/session.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
+import { logModelPickerDebug } from './model-picker-debug.js';
 import { localTurnFor, stopLocalTurn } from './session/ollama-chat.js';
 import { MAX_CHATGPT_MESSAGE_CHARS, userPromptText } from '../shared/user-prompt.js';
 import { authoredPinsReferences } from '../shared/pins-intent.js';
@@ -2412,6 +2413,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
               replacements: inputRows.filter(next => next.createdAt > row.createdAt && next.purpose !== 'decision')
                 .map(next => ({ id: next.id, conversationId: next.conversationId })) }))],
         background: getConfig().ui.backgroundChats === true,
+        usageStatsEnabled: getConfig().usageStatsEnabled === true,
         // The Companion's browser-window owner is the exact current Prime, not a remembered
         // helper window. A helper must never pull Prime into a second background window.
         primeConversationId: currentAgentConversationId(),
@@ -2499,11 +2501,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (route === '/input/fail') {
       const detail = typeof body.detail === 'string' && /^[a-z][a-z0-9 _-]{0,79}$/.test(body.detail) ? body.detail : undefined;
       const ok = await failBrowserInput(body.id, body.owner, typeof body.error === 'string' ? body.error : 'Unable to prepare ChatGPT', detail);
-      if (ok && Array.isArray(body.modelTrace)) {
-        const token = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(value) ? value : '-';
-        logInfo(`input ${body.id}: refused picker steps ${body.modelTrace.slice(0, 64).map(s => s && typeof s === 'object'
-          ? [s.step, s.version, s.model, s.effort, s.target].map(token).join('/') : '-').join(' ')}`);
-      }
+      if (ok && BUILD_FLAVOR === 'debug') logModelPickerDebug('input', body.id, body.pickerDiagnostic ??
+        (Array.isArray(body.modelTrace) ? { stage: 'selection-refused', reason: detail, steps: body.modelTrace } : null));
       // A rejected picker choice invalidates cached availability. Reobserve existing
       // browser documents through the catalog owner; failure grants no new-tab authority.
       if (ok && body.error === 'Requested model or reasoning could not be confirmed') requestChatModels(false);
@@ -2550,15 +2549,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (body.conversationId !== null && !target) return json(res, 400, { error: 'bad_conversation_id' }, origin);
     if (body.authorize === true) {
       const proof = body.modelProof && typeof body.modelProof === 'object' ? body.modelProof as Record<string, unknown> : null;
-      const token = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(value) ? value : '-';
-      if (typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id)) {
-        logInfo(`input ${body.id}: send authorization model_proof path=${token(proof?.['path'])} visible=${token(proof?.['visibleModel'])}/${token(proof?.['visibleEffort'])} matches=${proof?.['matches'] === true}`);
-      }
       const allowed = await authorizeBrowserInput(body.id, body.owner, target, proof);
-      if (proof && Array.isArray(proof.steps)) {
-        const trace = proof.steps.slice(0, 64).map(s => s && typeof s === 'object'
-          ? [s.step, s.version, s.model, s.effort, s.target].map(token).join('/') : '-').join(' ');
-        logInfo(`input ${body.id}: picker steps ${trace} authorized=${allowed}`);
+      if (proof && BUILD_FLAVOR === 'debug') {
+        const requested = body.pickerRequest && typeof body.pickerRequest === 'object' ? body.pickerRequest as Record<string, unknown> : {};
+        logModelPickerDebug('input', body.id, { model: requested.model, effort: requested.effort,
+          stage: 'send-authorization', reason: allowed ? 'authorized' : 'authorization-refused', allowed, proof });
       }
       return json(res, 200, { ok: allowed }, origin);
     }
@@ -2568,7 +2563,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (target && runningToolCalls(target) > 0) return json(res, 200, { input: null }, origin);
     const input = await claimBrowserInput(body.id, body.owner, target, body.requiresAuthorization === true);
     if (input && target) noteRouteExistingChatSend(target);
-    return json(res, 200, { input }, origin);
+    return json(res, 200, { input, ...(input && BUILD_FLAVOR === 'debug' ? { pickerDiagnostics: true } : {}) }, origin);
   }
 
   if (route === '/input/own-unsent' && req.method === 'POST') {
@@ -4476,7 +4471,19 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (command.spec.type === 'resume' && (!liveResume || !sendUnattempted(liveResume.destinationSend)))
       return json(res, 409, { error: 'command_already_sent', final: true }, origin);
     if (described.text.length > MAX_CHATGPT_MESSAGE_CHARS) return json(res, 409, { error: 'command_text_too_large', message: 'The complete prompt and task exceed the browser message limit.' }, origin);
-    return json(res, 200, { command: described }, origin);
+    return json(res, 200, { command: { ...described, ...(BUILD_FLAVOR === 'debug' ? { pickerDiagnostics: true } : {}) } }, origin);
+  }
+
+  if (route === '/commands/picker-diagnostic' && req.method === 'POST') {
+    if (BUILD_FLAVOR !== 'debug') return json(res, 404, { error: 'debug_only' }, origin);
+    const body = await readBody(req).catch(() => null) as Record<string, unknown> | null;
+    const command = commands.find(entry => entry.id === body?.id);
+    if (!command || command.spec.type === 'stop' || command.claimedAt === null ||
+        typeof body?.client !== 'string' || !body.client || command.owner !== body.client) {
+      return json(res, 409, { error: 'command_not_owned' }, origin);
+    }
+    logModelPickerDebug(command.spec.type, command.id, body.diagnostic);
+    return json(res, 200, { ok: true }, origin);
   }
 
   if (route === '/commands/ack' && req.method === 'POST') {

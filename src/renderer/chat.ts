@@ -12,7 +12,7 @@ import { toolResultText } from './tool-result.js';
 import { communicationTitle, foldAgentCommunication } from './agent-communication.js';
 import { initContextMeter, paintContextMeter } from './context-meter.js';
 import { CHATGPT_DEFAULT_MODEL_ID, CHATGPT_SOL_MODEL_ID, configuredChatModelRequest, isAstraModel } from '../shared/chat-models.js';
-import type { InputImage, InputAttachment, InputAutomation } from '../shared/input.js';
+import { matchesNewChatReceipt, type InputImage, type InputAttachment, type InputAutomation } from '../shared/input.js';
 import type { InputArgs, InputEntry } from '../main/session/input.js';
 import type { LocalProject } from '../shared/projects.js';
 import type { TaskProgress } from '../shared/task-progress.js';
@@ -3828,24 +3828,8 @@ async function refreshInputQueue(): Promise<void> {
   const pending = pendingNewInput;
   const delivered = pending && all.find((entry) => entry.id === pending.id && entry.state === 'sent' && entry.deliveredSessionId);
   if (delivered?.deliveredSessionId && pending && pending.generation === selectionGeneration && newChatSelected && selectedId === null) {
-    let summary = sessions.find((entry) => entry.id === delivered.deliveredSessionId);
-    const reflectsReceipt = (candidate: SessionSummary | undefined): boolean => {
-      if (!candidate || !delivered.deliveredAt || candidate.conversationId !== delivered.conversationId) return false;
-      // Non-ChatGPT routes have no ChatGPT browser model receipt; the session's exact provider is their proof.
-      if (delivered.provider === 'ollama' || delivered.provider === 'llamacpp' || delivered.provider === 'openrouter' || delivered.provider === 'copilot') return candidate.provider?.id === delivered.provider && candidate.provider.model === delivered.model;
-      if (delivered.model !== null) {
-        const observed = candidate.selectedModel;
-        return observed?.conversationId === candidate.conversationId && observed.model === delivered.model &&
-          (observed.reasoningEffort ?? null) === delivered.reasoningEffort && observed.observedAt >= delivered.deliveredAt;
-      }
-      return sessionUsesNativeModel(candidate) && (candidate.browserModelIntent?.confirmedAt ?? 0) >= delivered.deliveredAt;
-    };
-    // listInputs publishes the proven browser receipt (including its durable model intent)
-    // before returning. A concurrently cached session row may predate that publication, so bind
-    // only from a summary that contains this exact explicit or native-default receipt.
-    if (!reflectsReceipt(summary)) {
-      summary = (await run(api.getSession(delivered.deliveredSessionId, { limit: 1 })))?.summary ?? summary;
-    }
+    const reflectsReceipt = (candidate: SessionSummary | undefined): boolean => matchesNewChatReceipt(delivered, candidate);
+    const summary = (await run(api.getSession(delivered.deliveredSessionId, { limit: 1 })))?.summary;
     if (summary && reflectsReceipt(summary) && pendingNewInput === pending && selection === selectionGeneration) {
       pendingNewInput = null;
       mergeSessionRows([summary]);

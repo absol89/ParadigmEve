@@ -29,17 +29,34 @@ function usageHint(node: HTMLElement, text: string | (() => string)): void {
   node.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
 }
 function dateKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
+function hideUsage(): void {
+  snapshot = null;
+  $('usageDashboard').hidden = true;
+  for (const id of ['usageSummary', 'usageHeatmap', 'usageDays', 'usageRates', 'modelUsage']) $(id).replaceChildren();
+  document.getElementById('usageTooltip')?.remove();
+}
 export async function refreshUsage(): Promise<void> {
   document.getElementById('usageTooltip')?.remove();
   const generation = ++loadGeneration;
   $('refreshUsage').setAttribute('disabled', '');
   const status = $('usageStatus');
+  const toggle = $<HTMLInputElement>('usageEnabled');
+  toggle.disabled = true;
   ui(status, 'textContent', () => snapshot ? t("Updating…") : t("Calculating recorded tool usage…"));
   status.setAttribute('role', 'status');
   try {
-    const [value, catalog] = await Promise.all([run(window.api.getUsage()), run(window.api.getChatModels())]);
+    const value = await run(window.api.getUsage());
     if (generation !== loadGeneration) return;
-    if (!value) { ui(status, 'textContent', () => t("Usage could not be loaded. Try Refresh.")); return; }
+    if (!value) { hideUsage(); ui(status, 'textContent', () => t("Usage could not be loaded. Try Refresh.")); return; }
+    toggle.checked = value.enabled === true;
+    if (!toggle.checked) {
+      hideUsage();
+      ui(status, 'textContent', () => t("Usage statistics are off. No optional usage data is collected."));
+      return;
+    }
+    const catalog = await run(window.api.getChatModels());
+    if (generation !== loadGeneration) return;
+    $('usageDashboard').hidden = false;
     snapshot = value;
     const summary = $('usageSummary'); summary.replaceChildren();
     for (const [label, number] of [['Processed tokens · est.', value.tokens], ['Peak daily tokens', Math.max(0, ...value.days.map((day) => day.tokens))], ['Conversations', value.sessions], ['Active days', value.days.filter((day) => day.tokens > 0).length]] as const) {
@@ -70,7 +87,7 @@ export async function refreshUsage(): Promise<void> {
     paintRates();
     paintCost();
     ui(status, 'textContent', () => t("Recorded model attribution; missing history assumes GPT-5.6 High. Unchanged recordings reuse saved totals."));
-  } finally { if (generation === loadGeneration) $('refreshUsage').removeAttribute('disabled'); }
+  } finally { if (generation === loadGeneration) { $('refreshUsage').removeAttribute('disabled'); toggle.disabled = false; } }
 }
 function paintRates(): void {
   if (!snapshot) return;
@@ -138,4 +155,13 @@ export function initUsage(): void {
     input.addEventListener('input', () => { if (input.value !== '' && input.validity.valid && Number.isFinite(input.valueAsNumber)) { formula[key] = input.valueAsNumber; saveFormula(); paintCost(); } });
   }
   $('refreshUsage').addEventListener('click', () => void refreshUsage());
+  const toggle = $<HTMLInputElement>('usageEnabled');
+  toggle.addEventListener('change', async () => {
+    const enabled = toggle.checked;
+    ++loadGeneration;
+    toggle.disabled = true;
+    hideUsage();
+    try { await run(window.api.setUsageEnabled(enabled)); }
+    finally { await refreshUsage(); }
+  });
 }

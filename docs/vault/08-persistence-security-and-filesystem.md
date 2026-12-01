@@ -346,7 +346,54 @@ Paths in this section are repository-relative. Most mechanisms have `main`, `sha
 | Goal control | `goal.ts` / `goal-objectives`, `goal-switches`, `goal-replies` | Objective, mode and reply debt are separate concepts; draft memory is disposable. See §21 for remaining atomicity gaps. |
 | Stop/block/finish | Stop command; `blocked-chats.ts` durable set; finish facts in recorded progress/session projection | Each names exact chat/turn; no false terminal event. |
 | Browser repair | `bridge.ts` process-memory episodes | Re-earn from live evidence; never restore an old reload token as action authority. |
-| Catalog/usage | Saved successful `chat-models`; derived `usage-cache`; live usage snapshot | Catalog is observation, not a send receipt; estimates are not provider billing. |
+| Catalog/usage | Saved successful `chat-models`; opt-in derived `usage-cache`; opt-in live usage snapshot | Catalog is observation, not a send receipt; estimates are not provider billing. |
+
+## Telemetry and privacy
+
+ParadigmEve is local-first. Do not introduce external analytics, automatic crash-report
+uploads, product tracking, installation fingerprints, or usage-reporting endpoints. No
+usage numbers, model statistics, or telemetry identifiers are to be sent to an internet
+collector. Provider inference, explicitly requested network tools, connector traffic,
+updates, and local/LAN coordination are functional paths, not analytics permission.
+
+**Settings → Usage → Show GPT usage statistics** is opt-in, default Off for fresh and
+previous installations. The local config field is `usageStatsEnabled`; only explicit
+true enables collection. Off stops optional quota projection and transcript aggregation,
+clears live snapshots and overwrites the derived `state/usage-cache.json` with empty
+rows, and hides the dashboard. Existing conversation history, outbox, context pressure,
+tool audit evidence, exact request/conversation identity and recovery remain functional.
+Turning On may estimate historical ChatGPT sessions from already recorded history;
+the cache holds per-session revision keys and daily model/effort/token estimates.
+Non-ChatGPT provider sessions (Gemini ACP, Copilot, Ollama, llama.cpp, OpenRouter)
+are excluded. The estimates are not provider billing or exact token consumption.
+
+The quota observer passively reads bounded permitted JSON responses already received
+by ChatGPT, only while an opt-in lease from the authenticated local bridge is fresh.
+It projects remaining counts/percentages, model/shared/feature labels, reset times
+and window lengths; no raw response, headers, credentials or account identifiers
+are collected by that path. The Companion transports these fields only to
+`127.0.0.1` through the existing authenticated bridge. No new provider request is
+made to collect quota statistics. Off takes effect at the app immediately and at
+the browser on the next existing status exchange or lease expiry; no tab reload
+is required. Independent stream-origin observations remain necessary for exact
+caller identity and continuation, even when Usage is Off.
+
+**Operational identifiers are not telemetry.** Provider conversation/request/message
+IDs and local session, input, task and grant IDs establish exact ownership, recovery
+and duplicate-Send prevention. Do not remove a necessary identity fence for privacy
+cosmetics. The C15 fresh-opening receipt marker carries a per-input UUID inside the
+ChatGPT prompt; this is provider-visible functional correlation, not an installation
+identifier. Prefer native provider-owned receipt evidence if it can replace that
+marker without weakening delivery proof. LAN peer public identity stays on the local
+network when the user enables LAN. Do not put usage aggregates into prompts or
+worker instructions, and never repurpose an operational ID as a tracking key.
+
+Google Antigravity ACP must retain `--disable-telemetry`. No Gemini quota or usage
+collector is provided by Eve. The ACP handshake includes application name/version
+and the normal provider request carries task content; a third-party executable's
+internal network behavior is not proven by the launcher flag. New harness/provider
+paths require an explicit privacy review; do not add telemetry or bypass official
+provider interfaces while awaiting provider clarification.
 | Connector refresh | `plugin-refresh.ts` / `state/plugin-refresh.json` | Exact installed app id + schema fingerprint, claimed before Refresh, verified after. |
 
 ## 8. Filesystem permissions and path resolution

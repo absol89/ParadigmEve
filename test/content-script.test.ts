@@ -1537,6 +1537,31 @@ describe('desktop input delivery and helper ownership', () => {
     expect(emitted(live.sent, 'turn_start')).toHaveLength(1);
   });
 
+  it.each(['matching', 'missing', 'foreign', 'changed', 'extra-user'])('correlates a collapsed opening receipt only with its exact input marker (%s)', async variant => {
+    const marker = `[[PARADIGMEVE_INPUT_RECEIPT:${inputId}]]`;
+    const prompt = prependUserPrompt(text, marker + '\n\n' + 'Mandatory guidance. '.repeat(2000));
+    let preview = prompt.slice(0, 10036);
+    if (variant === 'missing') preview = preview.slice(0, preview.indexOf(marker));
+    if (variant === 'foreign') preview = preview.replace(inputId, chatB);
+    if (variant === 'changed') preview = preview.replace('Mandatory', 'Different');
+    live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack ? { ok: true } : { input: claimed({ text: prompt }) } })
+    });
+    let clicks = 0;
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      clicks++;
+      live!.dom.reconfigure({ url: `https://chatgpt.com/c/${chatA}` });
+      userTurn(live!.document, 'collapsed-opening', preview, { sent: false });
+      if (variant === 'extra-user') userTurn(live!.document, 'unrelated', 'Other message', { sent: false });
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+    });
+    const result = await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null });
+    expect(result).toEqual({ ok: variant === 'matching' });
+    expect(clicks).toBe(1);
+    expect(live.sent.filter(message => message.ack)).toEqual(variant === 'matching'
+      ? [expect.objectContaining({ id: inputId, owner: 'input-owner', conversationId: chatA, messageId: 'm-collapsed-opening' })] : []);
+  });
+
   it('uses the original framed user text for the receipt, recording and visible prompt after native inline formatting', async () => {
     const ownText = 'Hello from the app';
     const prompt = prependUserPrompt(ownText, 'Internal guidance: preserve `code` and `literal` text.');
@@ -1733,9 +1758,9 @@ describe('desktop input delivery and helper ownership', () => {
     expect(live.sent.filter(message => message.type === 'desktop_input' && message.ack)).toHaveLength(confirmed ? 1 : 0);
   });
 
-  it('refuses to Send when ChatGPT shows another model than the confirmed request just before Send', async () => {
+  it.each([false, true])('refuses to Send when ChatGPT shows another model than the confirmed request just before Send (debug=%s)', async debug => {
     live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {
-      desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed({ model: '5.6', reasoningEffort: 'high' }) } })
+      desktop_input: message => ({ ok: true, data: message.authorize ? { ok: true } : message.ack || message.fail ? { ok: true } : { input: claimed({ model: '5.6', reasoningEffort: 'high' }), pickerDiagnostics: debug } })
     });
     (live.window as any).CLF_DOM.selectModelSettings = vi.fn(async () => true);
     (live.window as any).CLF_DOM.modelSelectionProof = () => ({ path: 'picker-selected', visibleModel: 'gpt-6-2-thinking', visibleEffort: 'medium', matches: false });
@@ -1746,6 +1771,11 @@ describe('desktop input delivery and helper ownership', () => {
     const failure = live.sent.find(message => message.type === 'desktop_input' && message.fail);
     expect(failure?.detail).toBe('model-drift-before-send');
     expect(String(failure?.error)).toContain('gpt-6-2-thinking/medium');
+    if (debug) expect(failure?.pickerDiagnostic).toMatchObject({
+      stage: 'pre-send-refused', model: '5.6', effort: 'high',
+      proof: { matches: false, visibleModel: 'gpt-6-2-thinking', visibleEffort: 'medium' }
+    });
+    else expect(failure?.pickerDiagnostic).toBeUndefined();
   });
 
   it('rechecks exact model and effort after browser Send authorization', async () => {
@@ -1964,6 +1994,52 @@ describe('desktop input delivery and helper ownership', () => {
     await settle();
     expect(clicks).toBe(0);
     expect(live.sent.some(message => message.type === 'ack' && message.status === 'failed')).toBe(true);
+  });
+
+  it.each([
+    ['confirmed', true], ['selection-refused', true], ['proof-refused', true],
+    ['selection-refused', false], ['proof-refused', false]
+  ])('requires the shared explicit picker and fresh proof for Compact & Resume (%s, debug=%s)', async (mode, debug) => {
+    const commandId = 'cmd-resume-explicit-picker';
+    const prompt = '[[CLF-RESUME:0123456789abcdef0123456789abcdef]]\nContinue on the exact requested model.';
+    const order: string[] = [];
+    let submitted = '';
+    let release!: (value: unknown) => void;
+    const redeemed = new Promise(resolve => { release = resolve; });
+    live = await harness(`https://chatgpt.com/?clf=${commandId}`, {
+      redeem: () => redeemed,
+      ack: () => ({ ok: true })
+    }, (document, dom) => {
+      document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+        order.push('send');
+        submitted = composerText(document);
+        dom.reconfigure({ url: `https://chatgpt.com/c/${chatA}` });
+        userTurn(document, 'resume-explicit-picker-user', prompt, { sent: false });
+      });
+    });
+    const api = (live.window as any).CLF_DOM;
+    api.selectModelSettings = vi.fn(async () => { order.push('select'); return mode !== 'selection-refused'; });
+    api.modelSelectionProof = vi.fn(async () => {
+      order.push('proof');
+      return { path: 'picker-selected', matches: mode === 'confirmed', visibleModel: 'gpt-5-6-thinking', visibleEffort: 'high' };
+    });
+    const insert = api.insertPrompt;
+    api.insertPrompt = vi.fn((...args: any[]) => { order.push('insert'); return insert(...args); });
+    release({ ok: true, command: { id: commandId, type: 'resume', text: prompt, agent: null, model: '5.6', reasoningEffort: 'high', pickerDiagnostics: debug } });
+    await settle(400);
+    expect(api.selectModelSettings).toHaveBeenCalledExactlyOnceWith('5.6', 'high', expect.any(Function));
+    expect(order).toEqual(mode === 'confirmed' ? ['select', 'insert', 'proof', 'send'] :
+      mode === 'selection-refused' ? ['select'] : ['select', 'insert', 'proof']);
+    expect(submitted.replace(/\s+/g, '')).toBe(mode === 'confirmed' ? prompt.replace(/\s+/g, '') : '');
+    expect(live.sent.filter(message => message.type === 'ack' && message.status === 'sent')).toHaveLength(mode === 'confirmed' ? 1 : 0);
+    const diagnostics = live.sent.filter(message => message.type === 'command_picker_diagnostic');
+    expect(diagnostics).toHaveLength(debug && mode !== 'confirmed' ? 1 : 0);
+    if (diagnostics.length) expect(diagnostics[0]).toMatchObject({ id: commandId, diagnostic: {
+      model: '5.6', effort: 'high', stage: mode === 'selection-refused' ? 'selection-refused' : 'pre-send-refused'
+    } });
+    if (mode === 'selection-refused') {
+      expect(live.sent.some(message => message.type === 'compact' && message.destinationDispatch)).toBe(false);
+    }
   });
 
   it('does not acknowledge a sent resume from the browser route alone when the authored bubble never mounts', async () => {

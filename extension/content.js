@@ -2222,7 +2222,10 @@
           const newIdentity = !receipt.previousMessageId || receipt.previousMessageId !== message.id;
           const attachmentsMatch = receipt.text || (receipt.attachmentNames?.length &&
             JSON.stringify(receipt.attachmentNames) === JSON.stringify((userMessageSource(message)?.attachments || []).map(file => file.name).sort()));
-          if (sameConversation && newIdentity && attachmentsMatch && matchesSubmittedUser(message, receipt.text)) {
+          const witnessed = receipt.confirmedDesktopMessage;
+          if (sameConversation && newIdentity && attachmentsMatch &&
+              (matchesSubmittedUser(message, receipt.text) ||
+                (witnessed?.conversationId === conversationId && witnessed?.messageId === message.id))) {
             userSendReceipt = null;
             return { messageId: message.id, baseline: receipt.baseline };
           }
@@ -10314,6 +10317,11 @@
 
   async function checkStatus() {
     const reply = await ask({ type: 'status' });
+    if (!alive || !window.document) return;
+    usagePolicyUntil = reply?.connected === true && reply.paired === true && !reply.disconnected &&
+      Number.isFinite(reply.usagePolicyUntil) ? reply.usagePolicyUntil : 0;
+    window.postMessage({ type: 'cos-usage-policy', until: usagePolicyUntil }, location.origin);
+    if (!usagePolicyUntil) lastUsageProjection = '';
     if (reply) {
       status = {
         connected: reply.connected === true,
@@ -10323,6 +10331,12 @@
     }
     renderStreams();
     renderControl();
+  }
+
+  function pickerDiagnostic(model, effort, stage, reason, proof = null) {
+    return { model, effort, stage, reason, proof,
+      ...(stage === 'selection-refused' ? { detail: CLF_DOM.modelSelectionFailureDiagnostic?.(),
+        steps: CLF_DOM.modelSelectionTrace?.() } : {}) };
   }
 
   /**
@@ -10962,6 +10976,11 @@
     }
     reportClaim(true);
 
+    const reportPicker = (stage, reason, proof = null) => {
+      if (boot.pickerDiagnostics !== true) return;
+      void ask({ type: 'command_picker_diagnostic', id: boot.id, client: RUN_ID,
+        diagnostic: pickerDiagnostic(boot.model, boot.reasoningEffort, stage, reason, proof) });
+    };
     const fail = (why) => {
       if (attempt) attempt.phase = 'failed';
       return ask({ type: 'ack', id: boot.id, status: 'failed', error: why, client: RUN_ID });
@@ -11059,6 +11078,7 @@
       // ordinary Chat (and switch to it through the native toggle when necessary) before even
       // opening the model picker. A failed proof owns a failed ACK with an untouched composer.
       if (!(await CLF_DOM.prepareChatModelSurface(stillOnTarget)) || !stillOnTarget()) {
+        reportPicker('chat-surface-refused', 'chat_surface_unconfirmed');
         return void (await fail('GPT Chat could not be confirmed for this worker; nothing was sent'));
       }
     }
@@ -11067,10 +11087,8 @@
     let bootstrapModelRefused = false;
     if ((boot.model || boot.reasoningEffort) && !(await CLF_DOM.selectModelSettings(boot.model, boot.reasoningEffort, stillOnTarget))) {
       const reason = CLF_DOM.modelSelectionFailureReason?.();
-      const diagnostic = reason === 'selection_changed_after_close' || reason === 'worker_model_unconfirmed' || reason === 'requested_choice_unreadable'
-        ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
-      const diagnosticType = reason === 'selection_changed_after_close' ? 'closed_picker' : 'provider';
-      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}${diagnostic ? ` [${diagnosticType}=${diagnostic}]` : ''}`));
+      reportPicker('selection-refused', reason || 'selection_unconfirmed');
+      return void (await fail(`The requested model or reasoning is unavailable or could not be confirmed in ChatGPT${reason ? ` (${reason})` : ''}`));
     }
     // ChatGPT's Chat/Work/model transition can replace the entire home composer after the
     // picker has already confirmed the requested selection. Do not treat that transient unmount
@@ -11284,6 +11302,7 @@
         bootstrapModelProof = await CLF_DOM.modelSelectionProof?.(boot.model, boot.reasoningEffort, stillOnTarget);
         if (bootstrapModelProof?.path !== 'picker-selected' || bootstrapModelProof.matches !== true) {
           bootstrapModelRefused = true;
+          reportPicker('pre-send-refused', 'model_drift_before_send', bootstrapModelProof);
           return false;
         }
       }
@@ -11583,8 +11602,9 @@
   }
 
   let lastUsageProjection = '';
+  let usagePolicyUntil = 0;
   window.addEventListener('message', (event) => {
-    if (!alive || event.source !== window || event.origin !== location.origin || event.data?.type !== 'cos-usage') return;
+    if (!alive || Date.now() >= usagePolicyUntil || event.source !== window || event.origin !== location.origin || event.data?.type !== 'cos-usage') return;
     const rows = event.data.rows;
     if (!Array.isArray(rows) || rows.length > 80) return;
     const observedAt = event.data.observedAt;
@@ -11684,7 +11704,6 @@
     const observedAt = Number.isFinite(event.data.observedAt) ? event.data.observedAt : Date.now();
     confirmStreamRequestOrigin(claimed, requestIds, observedAt);
   });
-  window.postMessage({ type: 'cos-usage-request' }, location.origin);
   let desktopDecision = null;
   let desktopDecisionSession = null;
   let desktopInputBusy = false;
@@ -11897,12 +11916,12 @@
       let lastReceiptScanAt = 0;
       const preparedBy = Date.now() + 50_000;
       const inTime = () => onTarget() && Date.now() < preparedBy;
-      const fail = async (error, detail = 'page-prepare-failure') => {
+      const debugPicker = reply?.data?.pickerDiagnostics === true;
+      const fail = async (error, detail = 'page-prepare-failure', diagnostic = null) => {
         await ask({ type: 'desktop_input', id: input.id, owner: input.owner, fail: true, error, detail,
-          ...(selectionStarted ? { modelTrace: CLF_DOM.modelSelectionTrace?.() } : {}) });
+          ...(debugPicker && diagnostic ? { pickerDiagnostic: diagnostic } : {}) });
         return false;
       };
-      let selectionStarted = false;
       if (recoveryTurnId && input.recoveryTurnId !== recoveryTurnId) return fail('Restart recovery ownership changed before delivery.', 'recovery-owner-changed');
       if (!target) {
         // Destination proof for a fresh chat: exactly the claimed native Project's home, or the
@@ -11954,12 +11973,11 @@
       const limitation = providerLimitation();
       if (limitation) return fail(limitation);
       const outOfTime = () => onTarget() && Date.now() >= preparedBy;
-      selectionStarted = true;
       if (!(await CLF_DOM.selectModelSettings(input.model, input.reasoningEffort, inTime))) {
-        if (outOfTime()) return fail("ChatGPT's model picker did not settle in time. The message was not sent.", 'model-picker-deadline');
         const reason = CLF_DOM.modelSelectionFailureReason?.();
-        const unreadable = reason === 'requested_choice_unreadable' ? CLF_DOM.modelSelectionFailureDiagnostic?.() : null;
-        return fail(providerLimitation() || `Requested model or reasoning could not be confirmed${reason ? ` (${reason})` : ''}${unreadable ? ` [${unreadable}]` : ''}`);
+        const diagnostic = debugPicker ? pickerDiagnostic(input.model, input.reasoningEffort, 'selection-refused', reason || 'selection_unconfirmed') : null;
+        if (outOfTime()) return fail("ChatGPT's model picker did not settle in time. The message was not sent.", 'model-picker-deadline', diagnostic);
+        return fail(providerLimitation() || `Requested model or reasoning could not be confirmed${reason ? ` (${reason})` : ''}`, 'page-prepare-failure', diagnostic);
       }
       if (!(await CLF_DOM.selectNativeMode(input.nativeMode, inTime))) {
         if (outOfTime()) return fail("ChatGPT's Think mode did not settle in time. The message was not sent.", 'native-mode-deadline');
@@ -12001,10 +12019,36 @@
       const requiresModelProof = !!(input.model || input.reasoningEffort);
       const freshModelProof = () => CLF_DOM.modelSelectionProof?.(input.model, input.reasoningEffort, onTarget);
       const validModelProof = proof => proof?.path === 'picker-selected' && proof.matches === true;
-      const refuseModelDrift = proof => fail(`ChatGPT no longer shows the requested model and reasoning just before Send (shows ${proof?.visibleModel ?? 'unknown'}/${proof?.visibleEffort ?? 'unknown'}). The message was not sent.`, 'model-drift-before-send');
+      const refuseModelDrift = proof => fail(`ChatGPT no longer shows the requested model and reasoning just before Send (shows ${proof?.visibleModel ?? 'unknown'}/${proof?.visibleEffort ?? 'unknown'}). The message was not sent.`, 'model-drift-before-send',
+        debugPicker ? pickerDiagnostic(input.model, input.reasoningEffort, 'pre-send-refused', 'model_drift_before_send', proof) : null);
       const previousUserId = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
       rememberUserSend();
       const submittedText = sendText(CLF_DOM.composer()?.textContent);
+      const marker = `[[PARADIGMEVE_INPUT_RECEIPT:${input.id}]]`;
+      const authoredOpening = CLF_DOM.userPromptText(input.text);
+      const openingFrame = authoredOpening !== null ? input.text.slice(authoredOpening.length) : '';
+      const openingMarker = !target && !previousUserId && (input.purpose === undefined || input.purpose === 'user') &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.id) &&
+        /^\n\n\[\[PARADIGMEVE_CONTEXT:\d{1,6}:\d{1,6}\]\]\n/.test(openingFrame) &&
+        openingFrame.replace(/^\n\n\[\[PARADIGMEVE_CONTEXT:\d{1,6}:\d{1,6}\]\]\n/, '').startsWith(`${marker}\n\n`) ? marker : null;
+      const matchesDesktopUser = (message, expected) => {
+        if (matchesSubmittedUser(message, expected)) return true;
+        if (!openingMarker || !sendAttempted || !sendingTarget() || !CLF_DOM.conversationId()) return false;
+        const wanted = sendText(expected);
+        const markerAt = wanted.indexOf(openingMarker);
+        if (wanted !== submittedText || markerAt < 0 || markerAt !== wanted.lastIndexOf(openingMarker)) return false;
+        const users = CLF_DOM.messages().filter(row => row.role === 'user');
+        if (users.length !== 1 || !message?.id || users[0].id !== message.id) return false;
+        const source = userMessageSource(message);
+        const actual = source ? sendText(source.text) : '';
+        const matched = actual.length >= markerAt + openingMarker.length && actual.length < wanted.length &&
+          wanted.startsWith(actual) && actual.indexOf(openingMarker) === markerAt &&
+          actual.lastIndexOf(openingMarker) === markerAt;
+        if (matched && userSendReceipt?.text === submittedText) {
+          userSendReceipt.confirmedDesktopMessage = { conversationId: CLF_DOM.conversationId(), messageId: message.id };
+        }
+        return matched;
+      };
       if (input.purpose === 'decision') {
         decision = { id: input.id, owner: input.owner, messageId: null, text: input.text, temporary, onTarget: sendingTarget, conversationId: null, epoch: forEpoch, response: '', publishing: false };
         desktopDecision = decision;
@@ -12020,7 +12064,8 @@
         if (requiresModelProof && !validModelProof(modelProof)) return refuseModelDrift(modelProof);
         if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         authorizing = true;
-        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof });
+        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof,
+          ...(debugPicker && requiresModelProof ? { pickerRequest: { model: input.model, effort: input.reasoningEffort } } : {}) });
         if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         if (authorized?.data?.ok !== true) return fail('Eve refused native Send authorization. Nothing was sent.', 'send-authorization-refused');
         const finalProof = requiresModelProof ? await freshModelProof() : null;
@@ -12029,7 +12074,7 @@
         if (!sendCurrent() || !onTarget() || !draft.current()) return false;
         sendAttempted = true;
         return true;
-      });
+      }, matchesDesktopUser);
       // One retry when the editor was replaced before anything asked to send it (#744).
       if (!(await nativeSend()) &&
           !(!authorizing && !sendAttempted && !draft.current() && draftCurrent() && await nativeSend())) return false;
@@ -12045,7 +12090,7 @@
         if (extendedReceipt && scanAt - lastReceiptScanAt < 2000) return null;
         lastReceiptScanAt = scanAt;
         const users = CLF_DOM.messages().filter(row => row.role === 'user');
-        if ((!target && users.length !== 1) || users.at(-1)?.id === previousUserId || !matchesSubmittedUser(users.at(-1), submittedText)) return null;
+        if ((!target && users.length !== 1) || users.at(-1)?.id === previousUserId || !matchesDesktopUser(users.at(-1), submittedText)) return null;
         return { conversation, user: users.at(-1) };
       // After a restart, ChatGPT can accept the native Send while a very large
       // conversation takes far longer to mount the exact user row. This wait only

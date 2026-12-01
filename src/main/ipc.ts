@@ -25,7 +25,7 @@ import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-cl
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
 import { isDirectProviderConversation } from '../shared/session.js';
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
-import { usageOverview } from './session/usage.js';
+import { clearDisabledUsage, usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
 import { draftOpeningMessage, onGoalChange, nativeGoalFailure } from './goal.js';
 import { cancelTaskRequest, runTaskRequest } from './task-request.js';
@@ -757,6 +757,11 @@ export function registerIpc(
   let setupTask: Promise<void> | null = null;
   registerPluginIpc(handle, getWindow);
   handle('usage:get', () => usageOverview());
+  handle('usage:setEnabled', async payload => {
+    const enabled = z.boolean().parse(payload);
+    await updateConfig(config => ({ ...config, usageStatsEnabled: enabled }), clearDisabledUsage);
+    return enabled;
+  });
 
   // Desktop pets. The library validates every package; the overlay only reads it.
   const petIdArg = z.object({ id: z.string().min(1).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) }).strict();
@@ -2189,7 +2194,12 @@ export function registerIpc(
           limits,
           entry.contextQuiltId ? { quiltId: entry.contextQuiltId } : {}
         );
-        return prepareSessionPrompt(contextual, entry, limits);
+        return prepareSessionPrompt(contextual, {
+          ...entry,
+          receiptInputId: !entry.sessionId && entry.transportIntent === 'browser' &&
+            entry.requiresAuthorization === true && (entry.purpose === undefined || entry.purpose === 'user')
+            ? entry.id : undefined
+        }, limits);
       }
       return text;
     },

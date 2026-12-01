@@ -11,7 +11,7 @@
  */
 (() => {
   'use strict';
-  const OBSERVER_VERSION = 3;
+  const OBSERVER_VERSION = 4;
   const prior = window.__cosUsageObserver;
   // The pre-version observer owns anonymous listeners that cannot be removed. Let its
   // document finish normally; layering another owner would grow competing fetch wrappers.
@@ -23,6 +23,10 @@
   const readers = new Set();
   const post = (...args) => { if (active) window.postMessage(...args); };
   let latest = null;
+  let usagePolicyUntil = 0;
+  let usageGeneration = 0;
+  const quotaReaders = new Set();
+  const usageAllowed = () => active && Date.now() < usagePolicyUntil;
   let requestOrder = 0, latestOrder = 0;
   // Two bounded response clones at once; a newer provider response must not be
   // invisible because a background tab left older streams open (#1865).
@@ -37,7 +41,7 @@
   const RESUME = /^\s*\[\[CLF-RESUME:([A-Za-z0-9_-]{16,64})\]\](?:\\?\s|$)/;
   const CONVERSATION_FIELD = /(?:^|[,{\s])\"conversation_id\"\s*:\s*\"([0-9a-f-]{36})\"/gi;
   const project = (data, observedAt, order) => {
-    if (!data || typeof data !== 'object') return;
+    if (!usageAllowed() || !data || typeof data !== 'object') return;
     const rows = [];
     const label = (value) => typeof value === 'string' && /^[a-zA-Z0-9_. /-]{1,100}$/.test(value) ? value : null;
     const finite = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
@@ -71,6 +75,8 @@
     latest = { type: 'cos-usage', rows, observedAt }; post(latest, location.origin);
   };
   async function inspect(response, observedAt, order) {
+    if (!usageAllowed()) return;
+    const generation = usageGeneration;
     let url;
     try { url = new URL(response.url); } catch { return; }
     if (url.origin !== location.origin || !/^\/backend-api\/(?:wham\/usage|conversation\/init|conversation\/prepare|models)(?:\?|$)/.test(url.pathname)) return;
@@ -78,6 +84,7 @@
     const copy = response.clone(), reader = copy.body?.getReader();
     if (!reader) return;
     readers.add(reader);
+    quotaReaders.add(reader);
     const timer = setTimeout(() => void reader.cancel().catch(() => {}), 10000);
     let bytes = 0, text = ''; const decoder = new TextDecoder();
     try {
@@ -86,9 +93,9 @@
         bytes += value.byteLength; if (bytes > 512 * 1024) return;
         text += decoder.decode(value, { stream: true });
       }
-      project(JSON.parse(text + decoder.decode()), observedAt, order);
+      if (generation === usageGeneration && usageAllowed()) project(JSON.parse(text + decoder.decode()), observedAt, order);
     } catch { /* Unsupported metadata is unavailable, never guessed. */ }
-    finally { readers.delete(reader); clearTimeout(timer); void reader.cancel().catch(() => {}); }
+    finally { quotaReaders.delete(reader); readers.delete(reader); clearTimeout(timer); void reader.cancel().catch(() => {}); }
   }
   /**
    * Reads bounded complete SSE events from a clone without changing the page's response.
@@ -250,7 +257,7 @@
         if (!active) return;
         if (inspectedResponses.has(response)) return;
         inspectedResponses.add(response);
-        void inspect(response, observedAt, order).catch(() => {});
+        if (usageAllowed()) void inspect(response, observedAt, order).catch(() => {});
         reportLostStream(response, observedAt);
         let method = 'GET';
         try {
@@ -281,9 +288,22 @@
     for (const reader of readers) void reader.cancel().catch(() => {});
     readers.clear();
     originReaders.clear();
+    quotaReaders.clear();
   };
   const onMessage = (event) => {
-    if (event.source === window && event.origin === location.origin && event.data?.type === 'cos-usage-request' && latest) post(latest, location.origin);
+    if (event.source !== window || event.origin !== location.origin) return;
+    if (event.data?.type === 'cos-usage-policy') {
+      const until = event.data.until;
+      const now = Date.now();
+      usagePolicyUntil = Number.isFinite(until) && until > now && until <= now + 60_000 ? until : 0;
+      if (!usageAllowed()) {
+        usageGeneration++;
+        latest = null;
+        for (const reader of quotaReaders) { readers.delete(reader); void reader.cancel().catch(() => {}); }
+        quotaReaders.clear();
+      }
+    }
+    if (event.data?.type === 'cos-usage-request' && usageAllowed() && latest) post(latest, location.origin);
   };
   window.addEventListener('pagehide', cancelReaders);
   window.addEventListener('message', onMessage);

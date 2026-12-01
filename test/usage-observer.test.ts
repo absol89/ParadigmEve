@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const script = readFileSync(new URL('../extension/usage.js', import.meta.url), 'utf8');
-function harness() {
+function harness(enabled = true) {
   const posts: Array<Record<string, any>> = [];
   let now = Date.parse('2026-09-05T12:00:00Z');
   class Clock extends Date { static override now() { return now; } }
@@ -28,7 +28,14 @@ function harness() {
     listeners.set(type, rows.filter(row => !row.once));
     for (const row of rows) row.handler(event);
   };
-  const inject = (source = script) => runInNewContext(source, { window, document, location: { origin: 'https://chatgpt.com' }, URL, Date: Clock, TextDecoder, setTimeout, clearTimeout });
+  const policy = (on: boolean) => {
+    enabled = on;
+    dispatch('message', { source: window, origin: 'https://chatgpt.com', data: { type: 'cos-usage-policy', until: on ? now + 60_000 : 0 } });
+  };
+  const inject = (source = script) => {
+    runInNewContext(source, { window, document, location: { origin: 'https://chatgpt.com' }, URL, Date: Clock, TextDecoder, setTimeout, clearTimeout });
+    policy(enabled);
+  };
   inject();
   async function feed(data: unknown, url = 'https://chatgpt.com/backend-api/wham/usage', init: Record<string, unknown> = {}) {
     let done: () => void = () => {};
@@ -43,7 +50,7 @@ function harness() {
     const expectedResponse = response;
     const returned = await window.fetch('/endpoint', { headers: { Authorization: 'private-test-value' }, ...init });
     expect(returned).toBe(expectedResponse);
-    if (new URL(url).origin === 'https://chatgpt.com' && /^\/backend-api\/(wham\/usage|conversation\/init|conversation\/prepare|models)$/.test(new URL(url).pathname)) await inspected;
+    if (enabled && new URL(url).origin === 'https://chatgpt.com' && /^\/backend-api\/(wham\/usage|conversation\/init|conversation\/prepare|models)$/.test(new URL(url).pathname)) await inspected;
     else await new Promise(resolve => setTimeout(resolve, 0));
   }
   async function feedSse(chunks: string[], init: Record<string, unknown> = { method: 'POST' }, url = 'https://chatgpt.com/backend-api/conversation') {
@@ -98,6 +105,7 @@ function harness() {
   }
   return {
     inject,
+    policy,
     markLegacy: () => { (window as typeof window & { __cosUsageObserver?: unknown }).__cosUsageObserver = true; },
     posts,
     feed,
@@ -125,6 +133,22 @@ function harness() {
 }
 
 describe('MAIN-world usage projection', () => {
+  it('starts disabled, only projects on explicit opt-in, and keeps exact request identity when disabled', async () => {
+    const h = harness(false);
+    await h.feed({ model_limits: [{ model_slug: 'gpt-example', remaining: 3 }] });
+    h.request();
+    expect(h.posts).toEqual([]);
+    const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    await h.feedSse([`data: {"conversation_id":"${conversationId}","message":{"metadata":{"request_id":"wfr_identity"}}}\n\n`]);
+    expect(h.posts).toEqual([{ type: 'cos-request-origin', conversationId, requestIds: ['wfr_identity'], observedAt: expect.any(Number) }]);
+    h.policy(true);
+    await h.feed({ model_limits: [{ model_slug: 'gpt-example', remaining: 2 }] });
+    expect(h.posts.at(-1)?.type).toBe('cos-usage');
+    h.policy(false);
+    h.request();
+    await h.feed({ model_limits: [{ model_slug: 'gpt-example', remaining: 1 }] });
+    expect(h.posts).toHaveLength(2);
+  });
   it('leaves a legacy observer alone until normal reload instead of layering fetch owners', () => {
     const h = harness();
     h.markLegacy();
@@ -136,10 +160,10 @@ describe('MAIN-world usage projection', () => {
     const h = harness();
     const old = await h.openSse();
     h.replaceFetch(true);
-    h.inject(script.replace('OBSERVER_VERSION = 3', 'OBSERVER_VERSION = 4'));
+    h.inject(script.replace('OBSERVER_VERSION = 4', 'OBSERVER_VERSION = 5'));
     expect(old.cancelled()).toBe(true);
     const current = h.currentFetch();
-    h.inject(script.replace('OBSERVER_VERSION = 3', 'OBSERVER_VERSION = 4'));
+    h.inject(script.replace('OBSERVER_VERSION = 4', 'OBSERVER_VERSION = 5'));
     expect(h.currentFetch()).toBe(current);
     await h.feed({ model_limits: [{ model_slug: 'new-model', remaining: 2 }] });
     expect(h.posts).toHaveLength(1);
@@ -235,10 +259,13 @@ describe('MAIN-world usage projection', () => {
     h.request({}, 'https://chatgpt.com');
     h.request(undefined, 'https://example.test');
     expect(h.posts).toHaveLength(1);
-    h.advance(600000);
+    h.advance(1000);
     h.request();
     expect(h.posts).toHaveLength(2);
     expect(h.posts[1]?.observedAt).toBe(h.posts[0]?.observedAt);
+    h.advance(60_000);
+    h.request();
+    expect(h.posts).toHaveLength(2);
   });
 
   it('emits an empty recognized quota snapshot but abstains on unrelated model metadata', async () => {

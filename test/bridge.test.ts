@@ -6940,6 +6940,20 @@ describe('targeted open', () => {
     expect(again.body.command.text).toContain('the brief itself');
     expect(pendingCommands()).toHaveLength(1);
 
+    const diagnostic = { stage: 'selection-refused', reason: 'picker_selection_changed', model: '5.6', effort: 'high',
+      detail: 'opening_before=5.6/gpt-5-6-thinking/high/high;opening_after=5.6/gpt-5-6-thinking/medium/medium;panel=mounted' };
+    expect(redeemed.body.command.pickerDiagnostics).toBe(true);
+    const before = getLog().filter(row => row.message.startsWith('MODEL PICKER DEBUG')).length;
+    expect((await request('POST', '/commands/picker-diagnostic', { body: { id: command.id, client: 'wrong-page', diagnostic } })).status).toBe(409);
+    expect(getLog().filter(row => row.message.startsWith('MODEL PICKER DEBUG'))).toHaveLength(before);
+    expect((await request('POST', '/commands/picker-diagnostic', { body: { id: command.id, client: 'tab-1', diagnostic } })).status).toBe(200);
+    const evidence = getLog().filter(row => row.message.startsWith('MODEL PICKER DEBUG'));
+    expect(evidence).toHaveLength(before + 1);
+    expect(evidence.at(-1)?.message).toContain('scope=resume');
+    expect(evidence.at(-1)?.message).toContain('requested=5.6/high');
+    expect(evidence.at(-1)?.message).toContain('reason=picker_selection_changed');
+    expect(pendingCommands()).toHaveLength(1);
+
     expect((await request('POST', '/commands/redeem', { body: { id: 'not-a-command', client: 'tab-1' } })).status).toBe(
       404
     );

@@ -2587,36 +2587,45 @@ var CLF_DOM = (() => {
     const versionRows = () => [...(picker()?.querySelectorAll('[role="menuitemradio"]') || [])].filter(shown);
     let openingRefusal = null;
     let openingState = null;
+    let openingDiagnostic = null;
     return {
       state,
       openingState: () => openingState,
+      openingDiagnostic: () => openingDiagnostic,
       /** 'changed' when opening moved the selection without mounting the picker (upstream #2173). */
       openingRefusal: () => openingRefusal,
       async open() {
         if (!stillCurrent()) return null;
         openingRefusal = null;
         openingState = null;
+        openingDiagnostic = null;
         motion = document.createElement('style');
         motion.textContent = '[role="menu"]:has(> [data-testid="composer-intelligence-picker-content"]),[role="dialog"]:has([data-testid="composer-intelligence-picker-content"]),[role="menu"]:has([data-model-picker-view]),[role="menu"][data-model-picker-view]{animation:none!important}';
         document.head.append(motion);
-        if (!await readyTrigger() || !await prepareChatModelSurface(stillCurrent)) return null;
+        if (!await prepareChatModelSurface(stillCurrent) || !await readyTrigger()) return null;
         if (pickerPanels().length && !openPicker()) return null;
         if (!openPicker()) {
-          const button = await readyTrigger();
-          const before = await readPickerState(), nativeBefore = button?.getAttribute('data-selected-reasoning-effort') ?? null;
+          const before = await readPickerState(), button = trigger();
+          const nativeBefore = button?.getAttribute('data-selected-reasoning-effort') ?? null;
           openingState = before;
-          if (!key(button, 'Enter') || !await wait(openPicker)) {
-            // A native Enter can change the effort without mounting the menu. Never press or
-            // click again to "retry" (that toggles the changed selection once more); report the
-            // drift so the caller does not describe a changed model as merely unreadable.
-            if (button && stillCurrent()) {
-              const after = await readPickerState();
-              const was = selectedOf(before), now = selectedOf(after);
-              if ((was && now && (before.version !== after.version || was.id !== now.id || was.effort !== now.effort)) ||
-                  nativeBefore !== (button.getAttribute('data-selected-reasoning-effort') ?? null)) openingRefusal = 'changed';
-            }
+          if (!button || !stillCurrent() || !button.isConnected ||
+              button.matches(':disabled,[aria-disabled="true"],[aria-keyshortcuts*="ArrowRight"],[role="slider"]')) return null;
+          button.click();
+          const panel = await wait(openPicker);
+          const after = panel ? await state() : await readPickerState();
+          if (!stillCurrent()) return null;
+          const was = selectedOf(before), now = selectedOf(after);
+          const describe = (snapshot, choice, native) => [snapshot?.version, choice?.id, choice?.effort, native]
+            .map(value => typeof value === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(value) ? value : '-').join('/');
+          openingDiagnostic = 'opening_before=' + describe(before, was, nativeBefore) +
+            ';opening_after=' + describe(after, now, button.getAttribute('data-selected-reasoning-effort')) +
+            ';panel=' + (panel ? 'mounted' : 'missing');
+          if ((was && now && (before.version !== after.version || was.id !== now.id || was.effort !== now.effort)) ||
+              (nativeBefore !== null && button.isConnected && nativeBefore !== button.getAttribute('data-selected-reasoning-effort'))) {
+            openingRefusal = 'changed';
             return null;
           }
+          return panel && openPicker() ? after : null;
         } else openingState = await readPickerState();
         return state();
       },
@@ -2663,10 +2672,10 @@ var CLF_DOM = (() => {
         if (explicit && after) modelStep('version-confirmed', after);
         return after;
       },
-      async bucket(bucket, explicit = false) {
+      async bucket(bucket, expectedVersion, explicit = false) {
         if (!picker() || versionRows().length) return null;
         let current = await state();
-        if (!current) return null;
+        if (!current || current.version !== expectedVersion || versionRows().length) return null;
         const control = () => {
           const controls = [...(picker()?.querySelectorAll('[role="menuitem"][aria-keyshortcuts]') || [])]
             .filter(node => shown(node) && node.getAttribute('aria-disabled') !== 'true' && node.getAttribute('aria-keyshortcuts').includes('ArrowRight'));
@@ -2812,7 +2821,7 @@ var CLF_DOM = (() => {
       if (at?.version === original.version && at.currentBucket === original.currentBucket &&
           selectedAt?.id === previous?.id && selectedAt?.effort === previous?.effort) restored = true;
       else if (stillCurrent() && await ui.version(original.version)) {
-        const state = await ui.bucket(original.currentBucket);
+        const state = await ui.bucket(original.currentBucket, original.version);
         const selected = state?.choices.find(c => c.bucket === state.currentBucket);
         restored = state?.version === original.version && selected?.id === previous?.id && selected?.effort === previous?.effort;
       }
@@ -2900,6 +2909,7 @@ var CLF_DOM = (() => {
     };
     const ui = modelPickerAccess(stillCurrent), original = await ui.open();
     if (!original) {
+      modelSelectionFailureDetail = ui.openingDiagnostic();
       await ui.close();
       if (!stillCurrent()) return noteModelSelectionFailure('target_changed');
       if (ui.openingRefusal() === 'changed') return noteModelSelectionFailure('picker_selection_changed');
@@ -2942,7 +2952,7 @@ var CLF_DOM = (() => {
         const matching = choices.filter(matchesEffort);
         if (!matching.length) break;
         const choice = matching.find(c => c.bucket === state.currentBucket) || matching[0];
-        const after = await ui.bucket(choice.bucket, true);
+        const after = await ui.bucket(choice.bucket, version.id, true);
         const confirmed = after?.choices.find(c => c.bucket === after.currentBucket);
         selected = stillCurrent() && after?.version === version.id &&
           confirmed?.available === true && confirmed.id === choice.id && confirmed.effort === choice.effort;
@@ -2963,7 +2973,7 @@ var CLF_DOM = (() => {
         const current = at?.choices.find(c => c.bucket === at.currentBucket);
         const unchanged = at?.version === original.version && at.currentBucket === original.currentBucket &&
           current?.id === before?.id && current?.effort === before?.effort;
-        if (!unchanged && await ui.version(original.version)) await ui.bucket(original.currentBucket);
+        if (!unchanged && await ui.version(original.version)) await ui.bucket(original.currentBucket, original.version);
       }
       closed = await ui.close();
     }

@@ -437,6 +437,7 @@ export interface OnboardingState {
 }
 
 export interface Config {
+  usageStatsEnabled?: boolean;
   artifacts: ArtifactSettings;
   bridge: BridgeSettings;
   /** Selected agent execution backends. Goal/Loop provider settings are separate. */

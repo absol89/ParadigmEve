@@ -7,6 +7,7 @@ import path from 'node:path';
 import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerMonitor, screen, session } from 'electron';
 import { browserExtensionRequired } from '../shared/types.js';
 import { getConfig, initConfigPath, loadConfig } from './config.js';
+import { clearDisabledUsage } from './session/usage.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
 import { startAntigravityWorkerExecutor } from './antigravity-worker-executor.js';
 import { connect, disconnect, getStatus, onStatusChange, shutdownConnection } from './connection.js';
@@ -779,6 +780,8 @@ void app.whenReady().then(async () => {
   await restoreChatModels();
   if (windowActivation.isDisabled()) return;
   await loadConfig();
+  try { await clearDisabledUsage(); }
+  catch (error) { logWarn(`could not clear disabled usage cache: ${error instanceof Error ? error.message : String(error)}`); }
   await restoreRouteHold();
   try { await initializeExpensesProjects(); }
   catch (error) { logWarn(`could not initialize Expenses projects: ${error instanceof Error ? error.message : String(error)}`); }

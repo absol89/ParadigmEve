@@ -1106,7 +1106,7 @@ it('keeps an explicitly chosen Sol High after its first receipt binds the new se
   expect(live.sent[1]).toMatchObject({ sessionId: established.id, model: '5.6', reasoningEffort: 'high' });
 });
 
-it('does not bind a first-send session until the point read contains that exact model receipt', async () => {
+it('does not bind a first-send session until the point read contains that exact conversation receipt', async () => {
   const established = summary([]);
   established.conversationId = 'chat-delayed-model-proof';
   delete established.selectedModel;
@@ -1117,7 +1117,7 @@ it('does not bind a first-send session until the point read contains that exact 
     browserModelIntent: { conversationId: established.conversationId!, mode: 'explicit' as const, confirmedAt: deliveredAt }
   };
   const { w, live, notifySession } = await boot([], false, [], [], { sessions: [established] });
-  let pointSummary: SessionSummary = established;
+  let pointSummary: SessionSummary = { ...established, conversationId: 'unrelated-conversation' };
   const pointRead = vi.fn(async () => ({ ok: true, data: {
     summary: pointSummary, events: [], total: 0, nextFrom: 0
   } }));
@@ -1139,7 +1139,9 @@ it('does not bind a first-send session until the point read contains that exact 
     conversationId: established.conversationId,
     deliveredSessionId: established.id,
     deliveredAt,
-    messageId: 'native-delayed-model-proof'
+    messageId: 'native-delayed-model-proof',
+    requiresAuthorization: true,
+    sendAuthorizedAt: deliveredAt - 100
   });
   notifySession();
   await settle(500);

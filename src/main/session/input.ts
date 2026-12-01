@@ -294,6 +294,7 @@ const entrySchema = inputArgsBase.extend({
   state: z.enum(['queued', 'browser', 'tool', 'sent', 'cancelled', 'failed', 'decision']),
   offeredAt: z.number().optional(),
   sendAuthorizedAt: z.number().optional(),
+  authorizedModel: z.object({ model: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/), reasoningEffort: z.enum(REASONING_EFFORTS) }).optional(),
   requiresAuthorization: z.boolean().optional(),
   error: z.string().max(200).optional(),
   owner: z.string().nullable(),
@@ -2167,8 +2168,14 @@ export function authorizeBrowserInput(id: string, owner: string, conversationId:
     const row = current.find(row => row.id === id && row.owner === owner && row.state === 'browser' && row.conversationId === conversationId);
     if (!row || row.sendAuthorizedAt !== undefined) return false;
     if (!(await browserInputAllowed(row)) || await target(row) !== conversationId) return false;
-    if (!validExplicitPickerProof(browserInputModel(row), conversationId === null, modelProof)) return false;
-    await commit(current.map(entry => entry === row ? { ...row, sendAuthorizedAt: Date.now() } : entry));
+    const selection = browserInputModel(row);
+    if (!validExplicitPickerProof(selection, conversationId === null, modelProof)) return false;
+    const proof = modelProof as { visibleModel?: unknown; visibleEffort?: unknown } | null | undefined;
+    const authorizedModel = selection.model || selection.reasoningEffort
+      ? z.object({ model: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/), reasoningEffort: z.enum(REASONING_EFFORTS) })
+        .parse({ model: proof?.visibleModel, reasoningEffort: proof?.visibleEffort })
+      : undefined;
+    await commit(current.map(entry => entry === row ? { ...row, sendAuthorizedAt: Date.now(), authorizedModel } : entry));
     return true;
   });
 }
@@ -2404,6 +2411,10 @@ export function acknowledgeBrowserInput(id: string, owner: string, conversationI
     // Keep the authored sessionId unchanged so retrying the original enqueue is idempotent.
     if (!entry.sessionId && entry.purpose !== 'decision' && !conversationId && !entry.conversationId) return false;
     if (messageId !== undefined && (!messageId || messageId.length > 256)) return false;
+    const freshAuthorizedUser = !entry.sessionId && entry.requiresAuthorization === true &&
+      (entry.purpose === undefined || entry.purpose === 'user');
+    if (freshAuthorizedUser && (entry.sendAuthorizedAt === undefined || !messageId)) return false;
+    if (entry.messageId && messageId && entry.messageId !== messageId) return false;
     if ((entry.state !== 'browser' && entry.state !== 'cancelled') || (entry.state === 'cancelled' && entry.deliveredAt !== undefined)) { await publishHistory(); return true; }
     const deliveredConversation = conversationId ?? entry.conversationId;
     if (entry.sessionId && deliveredConversation && entry.purpose !== 'decision' && !isDirectProviderConversation(deliveredConversation)) {
@@ -2439,11 +2450,12 @@ export function acknowledgeBrowserInput(id: string, owner: string, conversationI
     if (entry.purpose === 'decision' && entry.lifetime !== 'temporary-planner' && deliveredConversation) await deliveryHooks?.bindHelper?.(deliveredConversation, entry.decisionSourceSessionId ?? null);
     // A timeout is uncertainty, not a user cancellation. An exact late native message id
     // resolves it as delivered; an explicit cancellation stays cancelled even with a receipt.
-    const resolvedTimeout = entry.restartWake === true && entry.state === 'cancelled' && entry.sendAuthorizedAt !== undefined && !!messageId &&
+    const resolvedTimeout = (entry.restartWake === true || freshAuthorizedUser) && entry.state === 'cancelled' && entry.sendAuthorizedAt !== undefined && !!messageId &&
       entry.error === MAY_ALREADY_HAVE_BEEN_SENT;
     const acknowledged: InputEntry = { ...entry, conversationId: deliveredConversation,
       deliveredSessionId: delivered?.id ?? null, state: entry.state === 'cancelled' && !resolvedTimeout ? 'cancelled' : entry.purpose === 'decision' ? 'decision' : 'sent',
       ...(resolvedTimeout ? { error: undefined } : entry.state === 'cancelled' ? { error: 'Cancelled locally; delivery was later confirmed in ChatGPT.' } : {}),
+      ...(resolvedTimeout && freshAuthorizedUser && entry.stages !== undefined ? { stagesApplied: true } : {}),
       ...(messageId ? { messageId } : {}), deliveredAt: Date.now() };
     const acknowledgedRows = current.map((row) => row === entry ? acknowledged : row);
     const next = acknowledged.state === 'sent' ? retireUntouchedDuplicateRestartWakes(acknowledgedRows, acknowledged) : acknowledgedRows;

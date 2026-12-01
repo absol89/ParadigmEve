@@ -3330,6 +3330,7 @@ select option { background: var(--card); color: var(--ink); }
 .usage-panel .setting { gap: 24px; }
 .usage-panel .setting-text { flex: 1; min-width: 0; }
 .usage-panel .setting > input, .usage-panel .setting > select { flex: 0 0 160px; width: 160px; max-width: 45%; }
+.usage-panel .setting > input[type='checkbox'] { flex: 0 0 34px; width: 34px; }
 .usage-panel .setting-text b, .usage-panel .setting-text em { white-space: normal; }
 .usage-summary:empty { min-height: 110px; border: 0; }
 .usage-status { line-height: 1.5; margin: 0; }

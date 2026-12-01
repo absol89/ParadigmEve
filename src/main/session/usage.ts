@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { listUsageSessions, readEvents } from './store.js';
-import { readDurable, writeDurableSoon } from '../durable.js';
+import { readDurable, writeDurableNow, writeDurableSoon } from '../durable.js';
+import { getConfig } from '../config.js';
 import { logInfo } from '../logger.js';
 import { eventTokens } from '../../shared/session.js';
 import { usageModelKey, type ModelUsage, type UsageModelTokens, type UsageOverview } from '../../shared/usage.js';
@@ -9,6 +10,7 @@ let limits: ModelUsage[] = [];
 let latestObservedAt = 0;
 const FRESH_MS = 10 * 60000;
 export function observeUsage(raw: unknown, capturedAt: unknown = Date.now()): void {
+  if (!usageStatsEnabled()) return;
   const parsed = z.array(row).max(80).parse(raw);
   const now = Date.now();
   if (typeof capturedAt !== 'number' || !Number.isFinite(capturedAt) || capturedAt > now + 5000 || now - capturedAt > FRESH_MS || capturedAt < latestObservedAt) return;
@@ -19,15 +21,34 @@ export function observeUsage(raw: unknown, capturedAt: unknown = Date.now()): vo
 }
 // One persisted derived cache owns both daily and model totals. Formula edits project
 // this baseline; only changed canonical session revisions reread transcripts.
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 const modelTokens = z.object({ model: z.string().min(1).max(100), reasoningEffort: z.string().max(100).nullable(), assumed: z.boolean(), tokens: z.number().finite().nonnegative() });
 const cacheRow = z.object({ id: z.string().max(64), revision: z.string().max(200), days: z.array(z.tuple([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(modelTokens)])).max(36600) });
 const cacheSchema = z.object({ version: z.literal(CACHE_VERSION), rows: z.array(cacheRow).max(100000) });
 const dayCache = new Map<string, { revision: string; days: Map<string, UsageModelTokens[]> }>();
 let cacheLoaded = false;
 let overviewFlight: Promise<UsageOverview> | null = null;
+let usageGeneration = 0;
+export function usageStatsEnabled(): boolean {
+  return getConfig().usageStatsEnabled === true;
+}
+const disabledOverview = (): UsageOverview => ({ enabled: false, limits: [], days: [], models: [], tokens: 0, sessions: 0 });
+export async function clearDisabledUsage(): Promise<void> {
+  if (usageStatsEnabled()) return;
+  usageGeneration++;
+  limits = [];
+  latestObservedAt = 0;
+  dayCache.clear();
+  cacheLoaded = true;
+  overviewFlight = null;
+  await writeDurableNow('usage-cache', { version: CACHE_VERSION, rows: [] });
+}
 export function usageOverview(): Promise<UsageOverview> {
-  return overviewFlight ??= computeOverview().finally(() => { overviewFlight = null; });
+  if (!usageStatsEnabled()) return Promise.resolve(disabledOverview());
+  if (overviewFlight) return overviewFlight;
+  const flight = computeOverview(usageGeneration).finally(() => { if (overviewFlight === flight) overviewFlight = null; });
+  overviewFlight = flight;
+  return flight;
 }
 function mergeModels(target: Map<string, UsageModelTokens>, rows: readonly UsageModelTokens[]): void {
   for (const row of rows) {
@@ -45,15 +66,18 @@ function attribution(raw: { model?: string; reasoningEffort?: string }, previous
   if (effort) return { ...previous, reasoningEffort: effort };
   return previous;
 }
-async function computeOverview(): Promise<UsageOverview> {
+async function computeOverview(generation: number): Promise<UsageOverview> {
+  const current = () => usageStatsEnabled() && generation === usageGeneration;
   const started = performance.now();
   let rebuilt = 0;
   if (!cacheLoaded) {
     const saved = cacheSchema.safeParse(await readDurable('usage-cache'));
+    if (!current()) return disabledOverview();
     if (saved.success) for (const row of saved.data.rows) dayCache.set(row.id, { revision: row.revision, days: new Map(row.days) });
     cacheLoaded = true;
   }
-  const sessions = await listUsageSessions();
+  const sessions = (await listUsageSessions()).filter(session => !session.provider);
+  if (!current()) return disabledOverview();
   let dirty = false;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const days = new Map<string, Map<string, UsageModelTokens>>();
@@ -79,7 +103,9 @@ async function computeOverview(): Promise<UsageOverview> {
         }
         calls.length = 0; context = 0; selected = LEGACY;
       };
-      for (const event of await readEvents(session.id)) {
+      const events = await readEvents(session.id);
+      if (!current()) return disabledOverview();
+      for (const event of events) {
         if (event.kind === 'session_start') { finishSegment(); conversation = event.conversationId; }
         if (event.kind === 'tool_call') {
           if (countedCalls.has(event.call.callId)) continue;
@@ -112,6 +138,7 @@ async function computeOverview(): Promise<UsageOverview> {
   if (dirty) writeDurableSoon('usage-cache', { version: CACHE_VERSION, rows: [...dayCache].map(([id, row]) => ({ id, revision: row.revision, days: [...row.days] })) });
   logInfo(`usage overview sessions=${sessions.length} reused=${sessions.length - rebuilt} rebuilt=${rebuilt} elapsed_ms=${Math.round(performance.now() - started)}`);
   return {
+    enabled: true,
     limits: limits.filter((entry) => Date.now() - entry.observedAt <= FRESH_MS && (entry.resetAt === null || entry.resetAt > Date.now())).map((entry) => ({ ...entry })),
     days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => ({ date, tokens: [...rows.values()].reduce((sum, row) => sum + row.tokens, 0), models: [...rows.values()] })),
     models: [...models.values()], tokens: [...models.values()].reduce((sum, row) => sum + row.tokens, 0), sessions: sessions.length
