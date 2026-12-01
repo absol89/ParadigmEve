@@ -1,6 +1,6 @@
 import { ui, t } from './i18n.js';
 import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, confirmedHandoverChatModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
-import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
+import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, applyGeminiOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
@@ -3678,6 +3678,7 @@ export function chatApply(state: AppState, previous?: Config): void {
   const { config, bridge } = state;
   applyOllamaModelPreferences(config);
   applyCopilotOnboardingDefault(config);
+  applyGeminiOnboardingDefault(config);
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
   applyChatModels(config, previous);
 
@@ -4207,7 +4208,7 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   // except for a genuinely advertised Free/Go native-default account. Do not discover a
   // model by inspecting unrelated ChatGPT tabs. The exact receipt will bind this Eve session.
   const adoptingChatGpt = !provider && isDirectProviderConversation(selectedSession?.conversationId);
-  const modelSettings = provider ? { model: provider.model, reasoningEffort: null }
+  const modelSettings = provider ? { model: provider.model, reasoningEffort: provider.id === 'gemini' ? (provider.reasoningEffort ?? null) : null }
     : adoptingChatGpt ? confirmedHandoverChatModel()
       : confirmedComposerModel() ?? await ensureComposerModel();
   // Discovery can outlive navigation or draft edits. Only the latest unchanged

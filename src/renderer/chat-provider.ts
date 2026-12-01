@@ -11,9 +11,65 @@
 import { t, ui } from './i18n.js';
 import { $, el, run, toast } from './dom.js';
 import { repaintComposerLabel, setComposerLabelOverride } from './chat-models.js';
-import type { ChatProvider, ChatProviderRoute, SessionSummary } from '../shared/session.js';
+import {
+  GEMINI_EFFORT_STEPS,
+  type ChatProvider,
+  type ChatProviderRoute,
+  type GeminiEffort,
+  type GeminiModelCatalog,
+  type GeminiModelOption,
+  type ReasoningEffort,
+  type SessionSummary
+} from '../shared/session.js';
 import type { AppState, Config, OllamaModelPreference } from '../shared/types.js';
 import type { CopilotRenewal } from '../main/copilot-client.js';
+import type { GeminiSetupStatus } from '../main/gemini-acp-service.js';
+
+export interface GeminiEffortSliderStep {
+  effort: GeminiEffort;
+  label: string;
+  available: boolean;
+  lockReason: string | null;
+}
+
+const GEMINI_EFFORT_LABELS: Record<GeminiEffort, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra'
+};
+
+export function geminiEffortSliderSteps(
+  model: GeminiModelOption | null,
+  accountVerified: boolean
+): GeminiEffortSliderStep[] {
+  return GEMINI_EFFORT_STEPS.map((effort) => {
+    const modelSupports = Boolean(model?.efforts.includes(effort));
+    const available = modelSupports && (effort !== 'xhigh' || accountVerified);
+    const lockReason = available
+      ? null
+      : modelSupports && effort === 'xhigh'
+        ? 'Sign in with Google to unlock Extra'
+        : 'Not available for this model';
+    return { effort, label: GEMINI_EFFORT_LABELS[effort], available, lockReason };
+  });
+}
+
+export function resolveGeminiEffort(
+  model: GeminiModelOption | null,
+  preferred: ReasoningEffort | null | undefined,
+  accountVerified: boolean
+): GeminiEffort | null {
+  const steps = geminiEffortSliderSteps(model, accountVerified);
+  if (preferred && steps.some(step => step.effort === preferred && step.available)) {
+    return preferred as GeminiEffort;
+  }
+  if (model?.defaultEffort && steps.some(step => step.effort === model.defaultEffort && step.available)) {
+    return model.defaultEffort;
+  }
+  if (steps.some(step => step.effort === 'high' && step.available)) return 'high';
+  return steps.find(step => step.available)?.effort ?? null;
+}
 
 type Route = ChatProviderRoute;
 interface OllamaChoice { id: string; route: Route; cloud?: boolean; installed?: boolean; vision?: boolean }
@@ -64,7 +120,14 @@ let lastOllamaModel: string | null = null;
 let lastLlamaCppModel: string | null = null;
 let lastRouterModel: string | null = null;
 let lastCopilotModel: string | null = null;
+let lastGeminiChoice: { model: string; reasoningEffort: GeminiEffort | null } | null = null;
 let seededCopilotSetupDefault = false;
+let seededGeminiSetupDefault = false;
+let geminiCatalog: GeminiModelCatalog | null = null;
+let geminiStatusInfo: GeminiSetupStatus | null = null;
+let geminiState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+let geminiError = '';
+let geminiLoginInFlight: Promise<void> | null = null;
 /** Local only for the chat being composed: the selected chat's lock, or the choice for a new chat. */
 let newChatLocalOnly = false;
 let selectedLocalOnly = false;
@@ -145,6 +208,7 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   await preferenceSave;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) await loadModels();
   if (selected?.id === 'copilot' && copilotState !== 'ready') await loadCopilotModels();
+  if (selected?.id === 'gemini' && (geminiState !== 'ready' || !geminiCatalog)) await loadGeminiModels();
   if (scope !== selectedScope || choices.get(scope) !== selected) return false;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) {
     toast(modelsError || t("Choose a provider model, then send again."));
@@ -153,6 +217,30 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   if (selected?.id === 'copilot' && !copilotModels.some((entry) => entry.id === selected.model)) {
     toast(copilotError || t("Choose a provider model, then send again."));
     return false;
+  }
+  if (selected?.id === 'gemini') {
+    const signedIn = geminiAccountVerified();
+    if (!geminiStatusInfo?.cliVerified || !signedIn) {
+      $<HTMLDetailsElement>('modelMenu').open = true;
+      positionModelPopover();
+      toast(!geminiStatusInfo?.cliVerified
+        ? t('Install the official Antigravity CLI in the Gemini menu before sending. Your draft is still here.')
+        : t('Sign in with Google or add a Gemini API key in the Gemini menu before sending. Your draft is still here.'));
+      return false;
+    }
+    const chosen = selected.model && selected.model !== 'default'
+      ? geminiModelById(selected.model)
+      : geminiModelById(geminiCatalog?.defaultModelId ?? geminiCatalog?.models[0]?.id ?? '');
+    if (!chosen) {
+      toast(geminiError || t('Choose a Gemini model, then send again.'));
+      return false;
+    }
+    const effort = resolveGeminiEffort(chosen, selected.reasoningEffort, signedIn);
+    const resolved: ChatProvider = { id: 'gemini', model: chosen.id, ...(effort ? { reasoningEffort: effort } : {}) };
+    choices.set(scope, resolved);
+    lastGeminiChoice = { model: chosen.id, reasoningEffort: effort };
+    paint();
+    return resolved;
   }
   if (selected?.id === 'copilot') {
     // A normal copilot.com login is unrelated. Check *before* the composer is acknowledged/cleared,
@@ -325,6 +413,21 @@ export function applyCopilotOnboardingDefault(config: Config): void {
   }
 }
 
+export function applyGeminiOnboardingDefault(config: Config): void {
+  const onboarding = config.onboarding;
+  if (seededGeminiSetupDefault || onboarding?.provider !== 'gemini' || !onboarding.model) return;
+  seededGeminiSetupDefault = true;
+  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
+    const effort = onboarding.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(onboarding.reasoningEffort)
+      ? onboarding.reasoningEffort as GeminiEffort
+      : null;
+    choices.set(null, { id: 'gemini', model: onboarding.model, ...(effort ? { reasoningEffort: effort } : {}) });
+    lastGeminiChoice = { model: onboarding.model, reasoningEffort: effort };
+    if (scope === null) paint();
+    void loadGeminiModels();
+  }
+}
+
 function choose(provider: ChatProvider | null): void {
   const ollamaLocal = provider?.id === 'ollama' && models.find((choice) => choice.id === provider.model)?.route === 'ollama-local';
   const chosen = ollamaLocal ? withModelPreference(provider) : provider;
@@ -338,6 +441,12 @@ function choose(provider: ChatProvider | null): void {
   if (provider?.id === 'llamacpp') lastLlamaCppModel = provider.model;
   if (provider?.id === 'openrouter') lastRouterModel = provider.model;
   if (provider?.id === 'copilot') lastCopilotModel = provider.model;
+  if (provider?.id === 'gemini' && provider.model && provider.model !== 'default') {
+    const effort = provider.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(provider.reasoningEffort)
+      ? provider.reasoningEffort as GeminiEffort
+      : null;
+    lastGeminiChoice = { model: provider.model, reasoningEffort: effort };
+  }
   paint();
 }
 
@@ -490,6 +599,115 @@ export async function selectCopilotForNewChat(): Promise<CopilotChoice | null> {
   return selected;
 }
 
+function geminiModelById(id: string | null | undefined): GeminiModelOption | null {
+  if (!id || !geminiCatalog) return null;
+  return geminiCatalog.models.find((entry) => entry.id === id) ?? null;
+}
+
+function geminiAccountVerified(): boolean {
+  if (geminiStatusInfo) {
+    return geminiStatusInfo.authMode === 'oauth-personal'
+      ? geminiStatusInfo.oauthSignedIn
+      : geminiStatusInfo.hasKey || geminiStatusInfo.oauthSignedIn;
+  }
+  return Boolean(geminiCatalog?.oauthSignedIn || geminiCatalog?.hasKey);
+}
+
+function geminiDisplayLabel(provider: ChatProvider): string {
+  if (!provider.model || provider.model === 'default') return t('Gemini · CLI default model');
+  const model = geminiModelById(provider.model);
+  const name = model?.label ?? provider.model;
+  const effort = provider.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(provider.reasoningEffort)
+    ? GEMINI_EFFORT_LABELS[provider.reasoningEffort as GeminiEffort]
+    : null;
+  return effort ? `${name} · ${t(effort)}` : name;
+}
+
+async function loadGeminiModels(force = false): Promise<void> {
+  if (geminiState === 'loading' && !force) return;
+  geminiState = 'loading';
+  geminiError = '';
+  paint();
+  const statusReply = await window.api.geminiStatus?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (statusReply?.ok) geminiStatusInfo = statusReply.data;
+  if (geminiStatusInfo && !geminiStatusInfo.cliVerified) {
+    geminiCatalog = null;
+    geminiState = 'error';
+    geminiError = t('Install the official Google Antigravity CLI to load Gemini models.');
+    paint();
+    return;
+  }
+  const reply = await window.api.listGeminiModels?.(force).catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (reply?.ok) {
+    geminiCatalog = reply.data;
+    geminiState = 'ready';
+    geminiError = '';
+    const active = choices.get(scope);
+    if (active?.id === 'gemini' && (!active.model || active.model === 'default' || !geminiModelById(active.model))) {
+      const target = geminiModelById(lastGeminiChoice?.model)
+        ?? geminiModelById(geminiCatalog.defaultModelId)
+        ?? geminiCatalog.models[0]
+        ?? null;
+      if (target) {
+        const effort = resolveGeminiEffort(target, active.reasoningEffort ?? lastGeminiChoice?.reasoningEffort, geminiAccountVerified());
+        const next: ChatProvider = { id: 'gemini', model: target.id, ...(effort ? { reasoningEffort: effort } : {}) };
+        choices.set(scope, next);
+        lastGeminiChoice = { model: target.id, reasoningEffort: effort };
+      }
+    }
+  } else {
+    geminiCatalog = null;
+    geminiState = 'error';
+    geminiError = reply && !reply.ok ? reply.error : t('Could not read Gemini models from the Antigravity CLI.');
+  }
+  paint();
+}
+
+export async function selectGeminiForNewChat(): Promise<{ model: string; label: string; reasoningEffort: GeminiEffort | null } | null> {
+  await loadGeminiModels(true);
+  if (geminiState !== 'ready' || !geminiCatalog?.models.length) return null;
+  const selected = geminiModelById(lastGeminiChoice?.model)
+    ?? geminiModelById(geminiCatalog.defaultModelId)
+    ?? geminiCatalog.models[0]!;
+  const effort = resolveGeminiEffort(selected, lastGeminiChoice?.reasoningEffort, geminiAccountVerified());
+  choices.set(null, { id: 'gemini', model: selected.id, ...(effort ? { reasoningEffort: effort } : {}) });
+  lastGeminiChoice = { model: selected.id, reasoningEffort: effort };
+  if (scope === null) paint();
+  return { model: selected.id, label: selected.label, reasoningEffort: effort };
+}
+
+function loginGeminiFromChat(): Promise<void> {
+  if (geminiLoginInFlight) return geminiLoginInFlight;
+  geminiLoginInFlight = (async () => {
+    paint();
+    const reply = await window.api.loginGeminiOAuth?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (reply?.ok) {
+      geminiCatalog = reply.data.catalog;
+      geminiStatusInfo = reply.data.status;
+      geminiState = 'ready';
+      geminiError = '';
+      const active = choices.get(scope);
+      const target = geminiModelById(active?.id === 'gemini' ? active.model : lastGeminiChoice?.model)
+        ?? geminiModelById(geminiCatalog.defaultModelId)
+        ?? geminiCatalog.models[0]
+        ?? null;
+      if (target) {
+        const effort = resolveGeminiEffort(target, active?.reasoningEffort ?? lastGeminiChoice?.reasoningEffort, true);
+        choices.set(scope, { id: 'gemini', model: target.id, ...(effort ? { reasoningEffort: effort } : {}) });
+        lastGeminiChoice = { model: target.id, reasoningEffort: effort };
+      }
+      toast(t('Google Gemini is signed in and ready.'));
+    } else if (reply) {
+      geminiError = reply.error;
+      toast(reply.error);
+    }
+  })().finally(() => {
+    geminiLoginInFlight = null;
+    paint();
+  });
+  return geminiLoginInFlight;
+}
+
 function paintLlamaCpp(provider: ChatProvider | null): HTMLElement[] {
   const status = $('ollamaModelStatus');
   ui(status, 'textContent', () => llamaCppState === 'loading' ? t("Loading models…")
@@ -598,17 +816,142 @@ function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
   return nodes;
 }
 
-function paintGemini(provider: ChatProvider | null): HTMLElement[] {
-  $('ollamaModelStatus').textContent = '';
+function paintGeminiControls(provider: ChatProvider | null): void {
+  const status = $('ollamaModelStatus');
+  ui(status, 'textContent', () => geminiState === 'loading' ? t('Loading models…')
+    : geminiState === 'error' ? geminiError
+    : geminiState === 'ready' && geminiCatalog ? `${geminiCatalog.models.length} ${t('models')}`
+    : t('Not loaded yet'));
   $<HTMLInputElement>('ollamaModelSearch').hidden = true;
-  const node = el('button', 'btn model-choice') as HTMLButtonElement;
-  node.type = 'button';
-  node.dataset.keepMenu = 'true';
-  node.setAttribute('aria-pressed', provider?.id === 'gemini' ? 'true' : 'false');
-  node.append(el('span', '', () => t('Gemini · CLI default model')));
-  node.onclick = (event) => { event.preventDefault(); event.stopPropagation(); choose({ id: 'gemini', model: 'default' }); };
-  const note = el('p', 'muted', () => t('Answers with Google Antigravity using the Gemini API key saved under Settings → Agents & automation, billed to that key. Gemini can delegate work to Gemini workers.'));
-  return [node, note];
+
+  const info = geminiStatusInfo;
+  const cliReady = info ? info.cliVerified : geminiState === 'ready';
+  const authMode = info?.authMode ?? geminiCatalog?.authMode ?? 'gemini-api-key';
+  const signedIn = info?.oauthSignedIn ?? geminiCatalog?.oauthSignedIn ?? false;
+  const hasKey = info?.hasKey ?? geminiCatalog?.hasKey ?? false;
+  const accountVerified = geminiAccountVerified();
+
+  $('geminiCliInstallRow').hidden = cliReady;
+  if (!cliReady && info) {
+    $('geminiCliInstallCmd').textContent = info.installCommand;
+    $<HTMLButtonElement>('geminiRunInstallBtn').hidden = !info.canLaunchInstaller;
+  }
+
+  $('geminiAuthState').textContent = !cliReady
+    ? t('Install the official Antigravity CLI, then click Reload.')
+    : geminiLoginInFlight
+      ? t('Your default browser is opening for Google sign-in…')
+      : authMode === 'oauth-personal' && signedIn
+        ? t('Signed in with Google (Antigravity ACP). No API key or Cloud billing needed for chat.')
+        : authMode === 'gemini-api-key' && hasKey
+          ? t('Using the Gemini API key saved in Settings → Agents & automation.')
+          : t('Sign in with Google in your default browser (no API key required) or add an API key in Settings.');
+
+  const signInBtn = $<HTMLButtonElement>('geminiSignInBtn');
+  signInBtn.hidden = !cliReady;
+  signInBtn.disabled = geminiLoginInFlight !== null;
+  signInBtn.textContent = signedIn ? t('Reconnect Google') : t('Sign in with Google');
+
+  const switchBtn = $<HTMLButtonElement>('geminiSwitchAuthBtn');
+  switchBtn.hidden = !(cliReady && signedIn && hasKey);
+  switchBtn.disabled = geminiLoginInFlight !== null;
+  switchBtn.textContent = authMode === 'oauth-personal' ? t('Use API key') : t('Use Google sign-in');
+
+  const signOutBtn = $<HTMLButtonElement>('geminiSignOutBtn');
+  signOutBtn.hidden = !signedIn;
+  signOutBtn.disabled = geminiLoginInFlight !== null;
+
+  const select = $<HTMLSelectElement>('geminiModelSelect');
+  const modelsList = geminiCatalog?.models ?? [];
+  $('geminiModelRow').hidden = !modelsList.length;
+  const activeModel = provider?.id === 'gemini'
+    ? (geminiModelById(provider.model) ?? geminiModelById(geminiCatalog?.defaultModelId) ?? modelsList[0] ?? null)
+    : null;
+  const desiredOptions = modelsList.map((entry) => ({ id: entry.id, label: entry.label }));
+  if (select.options.length !== desiredOptions.length || desiredOptions.some((opt, index) => {
+    const existing = select.options[index];
+    return !existing || existing.value !== opt.id || existing.text !== opt.label;
+  })) {
+    select.replaceChildren(...desiredOptions.map((opt) => {
+      const node = document.createElement('option');
+      node.value = opt.id;
+      node.textContent = opt.label;
+      return node;
+    }));
+  }
+  if (activeModel) select.value = activeModel.id;
+
+  const powerSection = $('geminiPowerSection');
+  const powerChoices = $('geminiPowerChoices');
+  powerSection.hidden = !activeModel;
+  if (!activeModel) {
+    powerChoices.replaceChildren();
+    delete powerChoices.dataset.signature;
+    return;
+  }
+
+  const steps = geminiEffortSliderSteps(activeModel, accountVerified);
+  const activeEffort = resolveGeminiEffort(activeModel, provider?.reasoningEffort, accountVerified);
+  const currentIndex = Math.max(0, steps.findIndex(step => step.effort === activeEffort));
+  const signature = JSON.stringify([activeModel.id, activeEffort, steps.map(s => [s.effort, s.available, s.lockReason])]);
+  if (powerChoices.dataset.signature === signature) return;
+  powerChoices.dataset.signature = signature;
+  powerChoices.replaceChildren();
+
+  const title = $('geminiPowerTitle');
+  const subtitle = $('geminiPowerModel');
+  const track = el('div', 'power-track');
+  const dots = el('div', 'power-dots');
+  dots.setAttribute('aria-hidden', 'true');
+  dots.append(...steps.map((step) => {
+    const dot = el('span', `power-dot${step.available ? '' : ' locked'}`);
+    if (!step.available && step.lockReason) {
+      dot.setAttribute('title', `${t(step.label)} · ${t(step.lockReason)}`);
+      dot.setAttribute('aria-label', `${t(step.label)} · ${t(step.lockReason)}`);
+    }
+    return dot;
+  }));
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = String(steps.length - 1);
+  slider.step = '1';
+  slider.value = String(currentIndex);
+  slider.dataset.keepMenu = 'true';
+  ui(slider, 'aria-label', () => t('Gemini thinking effort'));
+
+  const renderStep = (index: number) => {
+    const step = steps[index]!;
+    title.textContent = t(step.label);
+    subtitle.textContent = activeModel.label;
+    slider.setAttribute('aria-valuetext', step.available
+      ? `${activeModel.label} · ${t(step.label)}`
+      : `${activeModel.label} · ${t(step.label)} · ${t(step.lockReason ?? 'Locked')}`);
+    track.style.setProperty('--power-position', `${steps.length > 1 ? index / (steps.length - 1) * 100 : 100}%`);
+    return step;
+  };
+  renderStep(currentIndex);
+
+  slider.oninput = () => {
+    const idx = Number(slider.value);
+    const step = steps[idx]!;
+    if (!step.available) {
+      slider.value = String(currentIndex);
+      renderStep(currentIndex);
+      return;
+    }
+    renderStep(idx);
+    choose({ id: 'gemini', model: activeModel.id, reasoningEffort: step.effort });
+    powerChoices.dataset.signature = JSON.stringify([activeModel.id, step.effort, steps.map(s => [s.effort, s.available, s.lockReason])]);
+  };
+  track.append(dots, slider);
+  powerChoices.append(track);
+}
+
+function paintGemini(): HTMLElement[] {
+  const note = el('p', 'muted', () => t('Gemini chat delegates coding work only when Antigravity workers and a Gemini API key are configured in Settings.'));
+  return [note];
 }
 
 function paint(): void {
@@ -624,6 +967,8 @@ function paint(): void {
   const copilot = provider?.id === 'copilot';
   const gemini = provider?.id === 'gemini';
   $('copilotGatewayControls').hidden = !copilot;
+  $('geminiComposerControls').hidden = !gemini;
+  if (gemini) paintGeminiControls(provider);
   const notice = copilot ? copilotNotice : null;
   $('copilotReconnect').hidden = !notice;
   if (notice) {
@@ -679,7 +1024,7 @@ function paint(): void {
   const title = $('ollamaModelPanel').querySelector('.power-caption strong');
   if (title) ui(title as HTMLElement, 'textContent', () => gemini ? t('Gemini model') : copilot ? 'Microsoft Copilot model' : router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
   ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router || copilot || gemini);
-  $('ollamaModelChoices').replaceChildren(...(gemini ? paintGemini(provider) : copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
+  $('ollamaModelChoices').replaceChildren(...(gemini ? paintGemini() : copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
   repaintComposerLabel();
 }
 
@@ -765,7 +1110,7 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
     const provider = current();
     if (!provider) return null;
     if (provider.id === 'copilot') return `Copilot - ${copilotModelLabel(provider.model)}`;
-    if (provider.id === 'gemini') return t('Gemini · CLI default model');
+    if (provider.id === 'gemini') return geminiDisplayLabel(provider);
     const route = routeLabel(routeOfProvider(provider));
     return route ? `${provider.model} · ${route}` : provider.model;
   });
@@ -793,7 +1138,11 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
           toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", ['Google Gemini']));
           return;
         }
-        choose({ id: 'gemini', model: 'default' });
+        const existing = current();
+        const model = existing?.id === 'gemini' ? existing.model : lastGeminiChoice?.model ?? geminiCatalog?.defaultModelId ?? 'default';
+        const reasoningEffort = existing?.id === 'gemini' ? existing.reasoningEffort : lastGeminiChoice?.reasoningEffort ?? geminiCatalog?.defaultEffort ?? null;
+        choose({ id: 'gemini', model, ...(reasoningEffort ? { reasoningEffort } : {}) });
+        if (geminiState !== 'ready') void loadGeminiModels();
       } else if (button.dataset.provider === 'copilot') {
         if (localOnlyNow()) {
           toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", ['Microsoft Copilot']));
@@ -809,11 +1158,47 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
     });
   }
   $('refreshOllamaModels').addEventListener('click', () => {
-    if (current()?.id === 'copilot') void loadCopilotModels();
+    if (current()?.id === 'gemini') void loadGeminiModels(true);
+    else if (current()?.id === 'copilot') void loadCopilotModels();
     else if (current()?.id === 'openrouter') void loadRouterModels();
     else if (current()?.id === 'llamacpp') void loadLlamaCppModels();
     else void loadModels();
   });
+  $<HTMLSelectElement>('geminiModelSelect').addEventListener('change', () => {
+    const modelId = $<HTMLSelectElement>('geminiModelSelect').value;
+    const model = geminiModelById(modelId);
+    if (!model) return;
+    const effort = resolveGeminiEffort(model, current()?.reasoningEffort ?? lastGeminiChoice?.reasoningEffort, geminiAccountVerified());
+    choose({ id: 'gemini', model: model.id, ...(effort ? { reasoningEffort: effort } : {}) });
+  });
+  $<HTMLButtonElement>('geminiSignInBtn').addEventListener('click', () => void loginGeminiFromChat());
+  $<HTMLButtonElement>('geminiSwitchAuthBtn').addEventListener('click', () => void (async () => {
+    const currentMode = geminiStatusInfo?.authMode ?? geminiCatalog?.authMode ?? 'gemini-api-key';
+    const nextMode = currentMode === 'oauth-personal' ? 'gemini-api-key' : 'oauth-personal';
+    const reply = await window.api.setGeminiAuthMode?.(nextMode).catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (reply?.ok) {
+      geminiStatusInfo = reply.data;
+      await loadGeminiModels(true);
+    } else if (reply) {
+      toast(reply.error);
+    }
+  })());
+  $<HTMLButtonElement>('geminiSignOutBtn').addEventListener('click', () => void (async () => {
+    const reply = await window.api.logoutGeminiOAuth?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (reply?.ok) {
+      geminiStatusInfo = reply.data;
+      await loadGeminiModels(true);
+      toast(t('Signed out of Google Gemini in ParadigmEve.'));
+    } else if (reply) {
+      toast(reply.error);
+    }
+  })());
+  $<HTMLButtonElement>('geminiRunInstallBtn').addEventListener('click', () => void run(window.api.installGeminiCli()).then((ok) => {
+    if (ok) toast(t('PowerShell opened with the official Antigravity CLI installer. Click Reload once it finishes.'));
+  }));
+  $<HTMLButtonElement>('geminiCopyInstallBtn').addEventListener('click', () => void run(window.api.writeClipboard($('geminiCliInstallCmd').textContent ?? '')).then((ok) => {
+    if (ok) toast(t('Install command copied.'));
+  }));
   $('copilotGatewayCheck').addEventListener('click', () => {
     copilotAuthFailure = null;
     void checkCopilotGateway();

@@ -50,7 +50,7 @@ import type { SwarmState } from '../shared/session.js';
 import type { SetupAssistantSnapshot } from '../main/setup-assistant.js';
 import { $, ago, el, icon, run, shortAgo, toast } from './dom.js';
 import { chatApply, chatSettingsPatch, chatVisible, initChat, openChatView } from './chat.js';
-import { selectCopilotForNewChat } from './chat-provider.js';
+import { selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
 import { initWorkspaceLibrary, refreshPinsSurface, refreshPlansSurface } from './workspace-library.js';
 import { initWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
 import { initScheduleWorkspace } from './schedule-workspace.js';
@@ -466,7 +466,10 @@ function showTab(name: string): void {
   // Settings view, so labelling Setup/Home as "settings" mutates the hidden composer
   // while onboarding is open and makes its next layout depend on that offscreen state.
   document.querySelector<HTMLElement>('.app')!.dataset.screen = name;
-  if (name === 'setup') void refreshSetupCopilotAuthorization();
+  if (name === 'setup') {
+    void refreshSetupCopilotAuthorization();
+    void refreshSetupGeminiAuthorization();
+  }
   $('workspaceSettings').hidden = settings;
   $('pinsDestination').classList.toggle('is-active', name === 'pins');
   $('plansDestination').classList.toggle('is-active', name === 'plans');
@@ -2658,6 +2661,115 @@ function beginCopilotSetup(): Promise<void> {
   return copilotSetupAttempt;
 }
 $('setupChooseCopilot').addEventListener('click', () => void beginCopilotSetup());
+let geminiSetupAttempt: Promise<void> | null = null;
+let geminiAuthorizationRevision = 0;
+function paintSetupGeminiAuthorization(authorized: boolean, message: string): void {
+  const indicator = $('setupGeminiAuthIndicator');
+  indicator.dataset.state = authorized ? 'authorized' : 'unverified';
+  indicator.title = t(message);
+  indicator.setAttribute('aria-label', t(message));
+}
+function hideSetupGeminiHelper(): void {
+  $('setupGeminiHelper').hidden = true;
+  $('setupGeminiInstallCmd').hidden = true;
+  $('setupGeminiAddFolder').hidden = true;
+  $('setupGeminiRunInstall').hidden = true;
+  $('setupGeminiCopyInstall').hidden = true;
+  $('setupGeminiRecheck').hidden = true;
+}
+async function refreshSetupGeminiAuthorization(): Promise<void> {
+  if (geminiSetupAttempt) return;
+  const revision = ++geminiAuthorizationRevision;
+  const reply = await api.geminiStatus?.().catch(() => null);
+  if (revision !== geminiAuthorizationRevision || geminiSetupAttempt) return;
+  const ready = reply?.ok === true && Boolean(reply.data?.hasApprovedFolder && reply.data?.cliVerified && (reply.data?.oauthSignedIn || reply.data?.hasKey));
+  paintSetupGeminiAuthorization(
+    ready,
+    ready ? 'Gemini Antigravity setup verified' : 'Gemini Antigravity setup not verified'
+  );
+}
+function beginGeminiSetup(): Promise<void> {
+  if (geminiSetupAttempt) return geminiSetupAttempt;
+  const choose = $<HTMLButtonElement>('setupChooseGemini');
+  const status = $('setupAiChoiceStatus');
+  let authorized = false;
+  ++geminiAuthorizationRevision;
+  choose.disabled = true;
+  hideSetupGeminiHelper();
+  paintSetupGeminiAuthorization(false, 'Checking Google Antigravity CLI and folder setup…');
+  geminiSetupAttempt = (async () => {
+    status.textContent = t('Checking Google Antigravity CLI and approved folders…');
+    const current = await run(api.geminiStatus());
+    if (!current) {
+      status.textContent = t('Could not inspect Google Antigravity setup.');
+      paintSetupGeminiAuthorization(false, 'Gemini Antigravity setup not verified');
+      return;
+    }
+    if (!current.hasApprovedFolder) {
+      status.textContent = t('Choose at least one approved folder first, then sign in with Google.');
+      $('setupGeminiHelper').hidden = false;
+      $('setupGeminiHelperText').textContent = t('Gemini needs at least one approved Eve folder (same prerequisite as ChatGPT setup).');
+      $('setupGeminiAddFolder').hidden = false;
+      paintSetupGeminiAuthorization(false, 'Approved folder required before Gemini setup');
+      return;
+    }
+    if (!current.cliVerified) {
+      status.textContent = t('Install the official Google Antigravity CLI, then click Check again.');
+      $('setupGeminiHelper').hidden = false;
+      $('setupGeminiHelperText').textContent = t('Run the official PowerShell install command below to install agy.exe, then click Check again.');
+      $('setupGeminiInstallCmd').textContent = current.installCommand;
+      $('setupGeminiInstallCmd').hidden = false;
+      $('setupGeminiRunInstall').hidden = !current.canLaunchInstaller;
+      $('setupGeminiCopyInstall').hidden = false;
+      $('setupGeminiRecheck').hidden = false;
+      paintSetupGeminiAuthorization(false, 'Antigravity CLI not installed or not verified');
+      return;
+    }
+    if (!current.oauthSignedIn && !current.hasKey) {
+      status.textContent = t('Your default browser is opening so you can sign in to Google for Antigravity. No API key or Cloud billing is required for chat.');
+      const loggedIn = await run(api.loginGeminiOAuth());
+      if (!loggedIn) {
+        status.textContent = t('Google sign-in was not completed. Choose Use Google Gemini (Antigravity) to retry.');
+        paintSetupGeminiAuthorization(false, 'Gemini Antigravity setup not verified');
+        return;
+      }
+    }
+    const chosen = await selectGeminiForNewChat();
+    if (!chosen) {
+      status.textContent = t('Antigravity is signed in, but it did not advertise a usable Gemini model. Try Check again.');
+      paintSetupGeminiAuthorization(false, 'Gemini model discovery failed');
+      return;
+    }
+    const updated = await run(api.completeGeminiSetup(chosen.model, chosen.reasoningEffort));
+    if (updated) apply(updated);
+    authorized = true;
+    paintSetupGeminiAuthorization(true, 'Gemini Antigravity setup verified');
+    const effortSuffix = chosen.reasoningEffort ? ` · ${chosen.reasoningEffort}` : '';
+    status.textContent = t('Google Gemini is ready for the next new chat: {0}', [`${chosen.label}${effortSuffix}`]);
+  })().catch((error: Error) => {
+    status.textContent = error.message;
+    paintSetupGeminiAuthorization(authorized, authorized ? 'Gemini Antigravity setup verified' : 'Gemini Antigravity setup not verified');
+  }).finally(() => {
+    choose.disabled = false;
+    geminiSetupAttempt = null;
+  });
+  return geminiSetupAttempt;
+}
+$('setupChooseGemini').addEventListener('click', () => void beginGeminiSetup());
+$('setupGeminiAddFolder').addEventListener('click', () => void (async () => {
+  const next = await run(api.addRoot());
+  if (next) {
+    apply(next);
+    if (next.config.roots.length > 0) void beginGeminiSetup();
+  }
+})());
+$('setupGeminiRunInstall').addEventListener('click', () => void run(api.installGeminiCli()).then((ok) => {
+  if (ok) toast(t('PowerShell opened with the official Antigravity CLI installer. Click Check again once it finishes.'));
+}));
+$('setupGeminiCopyInstall').addEventListener('click', () => void run(api.writeClipboard($('setupGeminiInstallCmd').textContent ?? '')).then((ok) => {
+  if (ok) toast(t('Install command copied.'));
+}));
+$('setupGeminiRecheck').addEventListener('click', () => void beginGeminiSetup());
 $('guidedSetup').addEventListener('click', async () => {
   if (guidedSetup?.running === true) {
     const next = await run(api.stopGuidedSetup());

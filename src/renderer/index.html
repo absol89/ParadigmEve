@@ -456,7 +456,7 @@
             <div class="lede">
               <div class="setup-ai-choice" role="group" aria-labelledby="setupAiChoiceTitle">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sparkles" /></svg>
-                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve Browser and Companion. Microsoft Copilot always signs in through a private Edge profile, regardless of the Eve Browser setting. The same gateway authorization works from setup and chat.</small></span>
+                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve Browser and Companion. Microsoft Copilot always signs in through a private Edge profile. Google Gemini uses the official Antigravity CLI and signs in through your default browser (no API key or Cloud billing needed for chat).</small></span>
                 <div class="step-actions">
                   <button class="btn" id="setupChooseChatGpt" type="button">Set up ChatGPT</button>
                   <span class="copilot-use-control">
@@ -466,8 +466,25 @@
                       <svg class="ico copilot-auth-warning" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warning" /></svg>
                     </span>
                   </span>
+                  <span class="copilot-use-control">
+                    <button class="btn btn-solid" id="setupChooseGemini" type="button">Use Google Gemini (Antigravity)</button>
+                    <span class="copilot-auth-indicator" id="setupGeminiAuthIndicator" data-state="unverified" role="status" aria-live="polite" aria-label="Gemini Antigravity setup not verified" title="Gemini Antigravity setup not verified">
+                      <svg class="ico copilot-auth-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check" /></svg>
+                      <svg class="ico copilot-auth-warning" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warning" /></svg>
+                    </span>
+                  </span>
                 </div>
                 <span class="chosen" id="setupAiChoiceStatus" role="status"></span>
+                <div class="setup-gemini-helper" id="setupGeminiHelper" hidden>
+                  <p id="setupGeminiHelperText"></p>
+                  <code id="setupGeminiInstallCmd" hidden>irm https://antigravity.google/cli/install.ps1 | iex</code>
+                  <div class="step-actions">
+                    <button class="btn btn-solid" id="setupGeminiAddFolder" type="button" hidden>Choose a folder</button>
+                    <button class="btn btn-solid" id="setupGeminiRunInstall" type="button" hidden>Install in PowerShell</button>
+                    <button class="btn" id="setupGeminiCopyInstall" type="button" hidden>Copy command</button>
+                    <button class="btn" id="setupGeminiRecheck" type="button" hidden>Check again</button>
+                  </div>
+                </div>
               </div>
               <p>Six steps, one configuration. ParadigmEve enables its ordinary local tools by default, including command execution. ChatGPT still controls custom-app access and may ask for approval or block higher-risk actions.</p>
               <div class="step-actions">
@@ -1253,6 +1270,29 @@
                         <div class="copilot-gateway-buttons">
                           <button class="btn" id="copilotGatewayAuthorize" type="button" data-keep-menu="true">Sign in to Copilot in Edge</button>
                           <button class="btn" id="copilotGatewayCheck" type="button" data-keep-menu="true">Check gateway sign-in</button>
+                        </div>
+                      </div>
+                      <div id="geminiComposerControls" class="gemini-composer-controls" hidden>
+                        <p id="geminiAuthState" role="status">Google Gemini runs through the official Antigravity CLI.</p>
+                        <div class="copilot-gateway-buttons" id="geminiAuthButtons">
+                          <button class="btn" id="geminiSignInBtn" type="button" data-keep-menu="true">Sign in with Google</button>
+                          <button class="btn" id="geminiSwitchAuthBtn" type="button" data-keep-menu="true" hidden>Use API key</button>
+                          <button class="btn" id="geminiSignOutBtn" type="button" data-keep-menu="true" hidden>Sign out</button>
+                        </div>
+                        <div class="gemini-cli-install" id="geminiCliInstallRow" hidden>
+                          <code id="geminiCliInstallCmd">irm https://antigravity.google/cli/install.ps1 | iex</code>
+                          <div class="copilot-gateway-buttons">
+                            <button class="btn" id="geminiRunInstallBtn" type="button" data-keep-menu="true">Install in PowerShell</button>
+                            <button class="btn" id="geminiCopyInstallBtn" type="button" data-keep-menu="true">Copy command</button>
+                          </div>
+                        </div>
+                        <label class="gemini-model-field" id="geminiModelRow">
+                          <span>Model</span>
+                          <select id="geminiModelSelect" aria-label="Gemini model" data-keep-menu="true"><option value="" disabled>Loading models…</option></select>
+                        </label>
+                        <div class="gemini-power-section" id="geminiPowerSection">
+                          <div class="power-caption"><strong id="geminiPowerTitle">Thinking effort</strong><span id="geminiPowerModel">Select a model</span></div>
+                          <div id="geminiPowerChoices" role="group" aria-label="Gemini thinking effort"></div>
                         </div>
                       </div>
                       <div class="ollama-controls-row">

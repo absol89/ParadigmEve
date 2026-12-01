@@ -1783,6 +1783,10 @@ main {
 .copilot-auth-indicator[data-state='authorized'] { color: var(--green); }
 .copilot-auth-indicator[data-state='authorized'] .copilot-auth-check { display: block; }
 .copilot-auth-indicator[data-state='authorized'] .copilot-auth-warning { display: none; }
+.setup-gemini-helper { display: grid; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--wash) 55%, transparent); }
+.setup-gemini-helper[hidden] { display: none; }
+.setup-gemini-helper p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--soft); }
+.setup-gemini-helper code { display: block; padding: 6px 8px; border-radius: 6px; background: var(--surface); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
 
 .setup-option {
   display: flex;
@@ -3365,14 +3369,25 @@ select option { background: var(--card); color: var(--ink); }
 .power-header .model-reload { grid-column: 3; }
 .power-caption strong { font-size: 14px; font-weight: 600; }
 .power-caption span { font-size: 11px; color: var(--soft); }
-#composerPowerChoices:not(:empty) { padding: 0 3px; }
+#composerPowerChoices:not(:empty), #geminiPowerChoices:not(:empty) { padding: 0 3px; }
 .power-track { position: relative; height: 28px; border-radius: 999px; background: linear-gradient(to right, #4796ff var(--power-position, 0%), var(--edge) var(--power-position, 0%)); }
 .power-dots { position: absolute; inset: 0 16px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .power-dot { width: 4px; height: 4px; background: #fff9; border-radius: 50%; }
 .power-dot.locked { width: 7px; height: 7px; background: transparent; border: 1px solid var(--soft); opacity: .7; }
-#composerPowerChoices input { position: absolute; inset: -2px 0; appearance: none; width: 100%; height: 32px; border: 0; padding: 0; margin: 0; background: transparent; cursor: pointer; }
-#composerPowerChoices input::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; background: #fff; border-radius: 50%; border: 1px solid #d5dce5; box-shadow: 0 1px 4px #0004; }
-#composerPowerChoices input:focus-visible { outline: 2px solid #4796ff; outline-offset: 5px; }
+#composerPowerChoices input, #geminiPowerChoices input { position: absolute; inset: -2px 0; appearance: none; width: 100%; height: 32px; border: 0; padding: 0; margin: 0; background: transparent; cursor: pointer; }
+#composerPowerChoices input::-webkit-slider-thumb, #geminiPowerChoices input::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; background: #fff; border-radius: 50%; border: 1px solid #d5dce5; box-shadow: 0 1px 4px #0004; }
+#composerPowerChoices input:focus-visible, #geminiPowerChoices input:focus-visible { outline: 2px solid #4796ff; outline-offset: 5px; }
+.gemini-composer-controls { display: grid; gap: 10px; padding: 9px 8px 12px; }
+.gemini-composer-controls[hidden] { display: none; }
+.gemini-composer-controls p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
+.gemini-cli-install { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: color-mix(in srgb, var(--wash) 40%, transparent); }
+.gemini-cli-install[hidden] { display: none; }
+.gemini-cli-install code { display: block; font-size: 11.5px; overflow-wrap: anywhere; user-select: all; }
+.gemini-model-field { display: grid; gap: 4px; font-size: 12px; color: var(--soft); }
+.gemini-model-field[hidden] { display: none; }
+.gemini-model-field select { width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font: inherit; }
+.gemini-power-section { display: grid; gap: 6px; }
+.gemini-power-section[hidden] { display: none; }
 
 /* Contextual controls: normal chat contains prose and work, diagnostics stay optional. */
 #workspaceSettings { flex: 1; min-height: 40px; justify-content: flex-start; text-align: left; font-size: 14px; padding: 10px; border: 0; border-radius: 8px; }
