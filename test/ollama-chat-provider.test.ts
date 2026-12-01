@@ -1090,6 +1090,9 @@ it('lets a work Copilot account start only local Ollama workers, never cloud one
   });
   await workers('ollama', 'llama3.2');
   expect(businessWorkerRefusal()).toBeNull();
+  await saveConfig({ ...base, multiAgent: { ...base.multiAgent, enabled: true, workerRuntime: 'llamacpp',
+    experimentalApiWorkers: { enabled: true, provider: 'llamacpp', model: 'Ternary-Bonsai-2.5-27B-Q2_0.gguf' } } });
+  expect(businessWorkerRefusal()).toBeNull();
   for (const [runtime, model, endpoint] of [
     ['ollama', 'gpt-oss:120b-cloud', ''],
     ['ollama', 'llama3.2', 'https://ollama.com/v1'],

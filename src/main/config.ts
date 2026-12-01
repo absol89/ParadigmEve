@@ -505,10 +505,10 @@ const configSchema = z.object({
       enabled: z.boolean().optional().default(DEFAULT_MULTI_AGENT.enabled),
       heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional().default('off'),
       workerAccess: z.enum(['read-only', 'read-write']).optional().default('read-only').catch('read-only'),
-      workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
+      workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'llamacpp', 'api']).optional(),
       experimentalApiWorkers: z.object({
         enabled: z.boolean().optional().default(false),
-        provider: z.enum(['openrouter', 'ollama', 'antigravity']).nullable().optional().default(null),
+        provider: z.enum(['openrouter', 'ollama', 'antigravity', 'llamacpp']).nullable().optional().default(null),
         model: z.string().trim().max(160).nullable().optional().default(null)
       }).optional(),
       // Missing legacy opt-in is off; explicit true must come from Settings.

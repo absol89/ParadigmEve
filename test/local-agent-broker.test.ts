@@ -14,6 +14,8 @@ vi.mock('electron', () => ({
   shell: { openExternal: async () => undefined }
 }));
 
+vi.mock('../src/main/local-model-fetch.js', () => ({ localModelFetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init) }));
+
 const { defaultConfig, getConfig, initConfigPath, loadConfig, saveConfig } = await import('../src/main/config.js');
 const {
   activateWorkerExecutionPrincipal,
@@ -120,6 +122,54 @@ describe('production Ollama worker executor', () => {
       dropBrowser();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('runs a llama.cpp worker on its frozen local model and refuses a server that serves another model', async () => {
+    const base = getConfig();
+    await saveConfig({
+      ...base,
+      multiAgent: { ...base.multiAgent, enabled: true, workerRuntime: 'llamacpp',
+        experimentalApiWorkers: { enabled: true, provider: 'llamacpp', model: 'Ternary-Bonsai-2.5-27B-Q2_0.gguf' } }
+    });
+    let served = 'Ternary-Bonsai-2.5-27B-Q2_0.gguf';
+    const fetch = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: served }] });
+      if (url.endsWith('/props')) return Response.json({ default_generation_settings: { n_ctx: 65536 } });
+      return Response.json({ choices: [{ message: { content: 'LLAMACPP_WORKER_OK' } }] });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const browser = vi.fn();
+    const dropBrowser = onExecutorSpawnRequest('gpt-chat', browser);
+    const stop = startOllamaWorkerExecutor();
+    try {
+      const started = spawn({ caller: { conversationId: 'prime-llamacpp' }, workers: [{ task: 'Return the bounded result.' }] });
+      expect(workerInfo('worker-1', started.runId)?.model).toBe('Ternary-Bonsai-2.5-27B-Q2_0.gguf');
+      expect(snapshotSwarm()?.activeRuns?.find(run => run.runId === started.runId)?.agents
+        .find(row => row.info.id === 'worker-1')?.backend).toBe('llamacpp');
+      await vi.waitFor(() => expect(workerInfo('worker-1', started.runId)).toMatchObject({ state: 'finished', revivable: false, result: 'LLAMACPP_WORKER_OK' }));
+      const chat = fetch.mock.calls.find(call => String(call[0]).endsWith('/chat/completions'));
+      expect(String(chat?.[0])).toBe('http://127.0.0.1:8080/v1/chat/completions');
+      expect(JSON.parse(String((chat?.[1] as RequestInit).body))).toMatchObject({ model: 'Ternary-Bonsai-2.5-27B-Q2_0.gguf' });
+      expect(browser).not.toHaveBeenCalled();
+
+      served = 'some-other-model.gguf';
+      const second = spawn({ caller: { conversationId: 'prime-llamacpp' }, workers: [{ task: 'Again.' }] });
+      await vi.waitFor(() => expect(workerInfo('worker-2', second.runId)?.state).toBe('failed'));
+      expect(workerInfo('worker-2', second.runId)?.result).toContain('not serving the model this worker was assigned');
+    } finally {
+      stop();
+      dropBrowser();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuses a llama.cpp worker when no llama.cpp model is chosen', async () => {
+    const base = getConfig();
+    await saveConfig({ ...base, multiAgent: { ...base.multiAgent, enabled: true, workerRuntime: 'llamacpp',
+      experimentalApiWorkers: { enabled: true, provider: 'llamacpp', model: null } } });
+    expect(() => spawn({ caller: { conversationId: 'prime-llamacpp-none' }, workers: [{ task: 'x' }] })).toThrow(/no llama.cpp model is chosen/);
+    expect(snapshotSwarm()).toBeNull();
   });
 
   it('runs an OpenRouter worker with the stored key and its frozen model, and refuses one without a model', async () => {

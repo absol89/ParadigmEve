@@ -334,10 +334,10 @@ const settingsPatch = z.object({
     enabled: z.boolean(),
     heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional(),
     workerAccess: z.enum(['read-only', 'read-write']).optional(),
-    workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'api']).optional(),
+    workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'llamacpp', 'api']).optional(),
     experimentalApiWorkers: z.object({
       enabled: z.boolean(),
-      provider: z.enum(['openrouter', 'ollama', 'antigravity']).nullable(),
+      provider: z.enum(['openrouter', 'ollama', 'antigravity', 'llamacpp']).nullable(),
       model: z.string().trim().max(160).nullable()
     }).optional(),
     experimentalNativeDelegation: z.boolean().optional(),

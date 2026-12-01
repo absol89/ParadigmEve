@@ -266,11 +266,12 @@ export function businessWorkerRefusal(): string | null {
   const config = getConfig();
   const multi = config.multiAgent;
   const runtime = multi.workerRuntime === 'api' ? multi.experimentalApiWorkers?.provider : multi.workerRuntime;
-  const model = multi.experimentalApiWorkers?.provider === 'ollama' ? multi.experimentalApiWorkers.model?.trim() ?? '' : '';
+  const model = multi.experimentalApiWorkers?.provider === runtime ? multi.experimentalApiWorkers?.model?.trim() ?? '' : '';
   const endpoint = resolveOllamaEndpoint(config.agentRuntime.ollama.endpoint);
   if (runtime === 'ollama' && model && endpoint && providerRoute({ id: 'ollama', model }, endpoint) === 'ollama-local') return null;
+  if (runtime === 'llamacpp' && model) return null;
   return 'COPILOT_BUSINESS_LOCAL_WORKERS_ONLY: a work Microsoft Copilot account may start only workers that run on this computer ' +
-    '(Ollama with a local model). Cloud workers such as Gemini, ChatGPT or OpenRouter are not available to it; ' +
+    '(Ollama with a local model, or llama.cpp). Cloud workers such as Gemini, ChatGPT or OpenRouter are not available to it; ' +
     'connect other services through your IT department. No worker was created.';
 }
 

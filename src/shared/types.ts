@@ -361,11 +361,11 @@ export interface MultiAgentSettings {
   heartbeatMode?: 'off' | 'auditable-chat' | 'native-subagent';
   workerAccess?: 'read-only' | 'read-write';
   /** New assignments only. Absent on legacy configurations, which retain execution.worker. */
-  workerRuntime?: 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'antigravity' | 'api';
+  workerRuntime?: 'chatgpt' | 'native' | 'openrouter' | 'ollama' | 'antigravity' | 'llamacpp' | 'api';
   /** Explicit debug experiment selection; an unconfigured API worker never falls back to ChatGPT. */
   experimentalApiWorkers?: {
     enabled: boolean;
-    provider: 'openrouter' | 'ollama' | 'antigravity' | null;
+    provider: 'openrouter' | 'ollama' | 'antigravity' | 'llamacpp' | null;
     model: string | null;
   };
   /** Retained for legacy snapshots; the single Native worker route controls new opt-in. */

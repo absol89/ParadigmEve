@@ -546,6 +546,7 @@ it('offers five user-facing worker modes with one dropdown independently of hear
     ['native', 'Native subagents'],
     ['openrouter', 'OpenRouter'],
     ['ollama', 'Ollama'],
+    ['llamacpp', 'llama.cpp (this computer)'],
     ['antigravity', 'Google Antigravity ACP (API key, experimental)']
   ]);
   expect(modelRow.hidden).toBe(true);
@@ -1319,7 +1320,8 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
     ['ollama', false],
     ['openrouter', false],
     ['custom', false],
-    ['antigravity', false]
+    ['antigravity', false],
+    ['llamacpp', false]
   ]);
 
   (doc.getElementById('ollamaWorkerEndpoint') as HTMLInputElement).value = 'http://127.0.0.1:11434/v1';

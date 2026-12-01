@@ -12,19 +12,20 @@ import {
 
 describe('agent execution backend contract', () => {
   it('keeps the exact stable ids and user-facing labels', () => {
-    expect(AGENT_BACKEND_IDS).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity']);
+    expect(AGENT_BACKEND_IDS).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp']);
     expect(AGENT_BACKEND_LABELS).toEqual({
       'gpt-chat': 'GPT Chat',
       'gpt-work': 'GPT Work',
       ollama: 'Ollama',
       openrouter: 'OpenRouter',
       custom: 'Custom OpenAI-compatible',
-      antigravity: 'Antigravity ACP (experimental)'
+      antigravity: 'Antigravity ACP (experimental)',
+    llamacpp: 'llama.cpp (this computer)'
     });
   });
 
   it('uses one exact backend capability matrix for debug, dev, and shipping', () => {
-    expect(agentBackendsForBuild('debug')).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity']);
+    expect(agentBackendsForBuild('debug')).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp']);
     expect(agentBackendsForBuild('dev')).toEqual(['gpt-work', 'ollama', 'openrouter', 'custom']);
     expect(agentBackendsForBuild('shipping')).toEqual(['gpt-work', 'ollama', 'openrouter']);
     expect(agentBackendAvailableInBuild('gpt-chat', 'debug')).toBe(true);

@@ -98,7 +98,7 @@ function initAgentExecutionControls(): void {
   for (const id of ['agentOrchestratorBackend', 'agentWorkerBackend']) {
     const select = $<HTMLSelectElement>(id);
     const choices = id === 'agentOrchestratorBackend'
-      ? agentBackendsForBuild().filter((backend) => backend !== 'ollama' && backend !== 'openrouter' && backend !== 'antigravity')
+      ? agentBackendsForBuild().filter((backend) => backend !== 'ollama' && backend !== 'openrouter' && backend !== 'antigravity' && backend !== 'llamacpp')
       : agentBackendsForBuild();
     select.replaceChildren(...choices.map((backend) => {
       const option = document.createElement('option');
@@ -115,7 +115,7 @@ function updateWorkerExperimentStatus(): void {
   const mode = $<HTMLSelectElement>('workerExecutionMode').value;
   const workerAccess = $<HTMLSelectElement>('workerAccess').value;
   const model = $<HTMLInputElement>('experimentalApiWorkerModel').value.trim();
-  const otherProvider = mode === 'openrouter' || mode === 'ollama';
+  const otherProvider = mode === 'openrouter' || mode === 'ollama' || mode === 'llamacpp';
   $('experimentalWorkerModelRow').hidden = !otherProvider;
   $('antigravityCliRow').hidden = mode !== 'antigravity';
   $('antigravityKeyRow').hidden = mode !== 'antigravity';
@@ -133,7 +133,7 @@ function updateWorkerExperimentStatus(): void {
   } else if (!model) {
     status.textContent = t('Not ready: choose an exact worker model. No new worker starts on this provider yet.');
   } else {
-    status.textContent = t('Selected for new workers: {0} · {1}. Provider credentials and availability are checked when work starts.', [mode === 'openrouter' ? 'OpenRouter' : 'Ollama', model]);
+    status.textContent = t('Selected for new workers: {0} · {1}. Provider credentials and availability are checked when work starts.', [mode === 'openrouter' ? 'OpenRouter' : mode === 'llamacpp' ? 'llama.cpp' : 'Ollama', model]);
   }
 }
 
@@ -1526,7 +1526,7 @@ function apply(next: AppState): void {
   updateHeartbeatExecutionStatus();
   applyValue($<HTMLSelectElement>('workerExecutionMode'),
     config.multiAgent.workerRuntime === 'api' ? (config.multiAgent.experimentalApiWorkers?.provider ?? 'chatgpt') :
-      config.multiAgent.workerRuntime ?? (execution.worker === 'gpt-chat' ? 'chatgpt' : execution.worker === 'openrouter' || execution.worker === 'ollama' ? execution.worker : 'chatgpt'),
+      config.multiAgent.workerRuntime ?? (execution.worker === 'gpt-chat' ? 'chatgpt' : execution.worker === 'openrouter' || execution.worker === 'ollama' || execution.worker === 'llamacpp' ? execution.worker : 'chatgpt'),
     previousState?.config.multiAgent.workerRuntime === 'api' ? (previousState.config.multiAgent.experimentalApiWorkers?.provider ?? 'chatgpt') :
       previousState?.config.multiAgent.workerRuntime ?? (previousExecution.worker === 'gpt-chat' ? 'chatgpt' : previousExecution.worker === 'openrouter' || previousExecution.worker === 'ollama' ? previousExecution.worker : 'chatgpt'));
   applyValue($<HTMLInputElement>('experimentalApiWorkerModel'),
@@ -2784,7 +2784,7 @@ for (const id of [
     if (id === 'workerExecutionMode') {
       const mode = $<HTMLSelectElement>('workerExecutionMode').value;
       const model = $<HTMLInputElement>('experimentalApiWorkerModel');
-      if ((mode === 'openrouter' || mode === 'ollama') && model.dataset.provider !== mode) {
+      if ((mode === 'openrouter' || mode === 'ollama' || mode === 'llamacpp') && model.dataset.provider !== mode) {
         model.value = '';
         model.dataset.provider = mode;
       }

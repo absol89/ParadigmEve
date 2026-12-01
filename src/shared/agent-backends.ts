@@ -1,7 +1,7 @@
 import { BUILD_FLAVOR, type BuildFlavor } from './build-flavor.js';
 
 /** Stable product vocabulary for agent execution backends. */
-export const AGENT_BACKEND_IDS = ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity'] as const;
+export const AGENT_BACKEND_IDS = ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp'] as const;
 export type AgentBackendId = (typeof AGENT_BACKEND_IDS)[number];
 
 /** Exact labels shown anywhere this backend vocabulary is presented. */
@@ -11,7 +11,8 @@ export const AGENT_BACKEND_LABELS = {
   ollama: 'Ollama',
   openrouter: 'OpenRouter',
   custom: 'Custom OpenAI-compatible',
-  antigravity: 'Antigravity ACP (experimental)'
+  antigravity: 'Antigravity ACP (experimental)',
+  llamacpp: 'llama.cpp (this computer)'
 } as const satisfies Record<AgentBackendId, string>;
 
 /**
@@ -19,7 +20,7 @@ export const AGENT_BACKEND_LABELS = {
  * visibility authority: a backend absent here must not be offered by that flavor.
  */
 export const AGENT_BACKENDS_BY_BUILD_FLAVOR = {
-  debug: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity'],
+  debug: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp'],
   dev: ['gpt-work', 'ollama', 'openrouter', 'custom'],
   shipping: ['gpt-work', 'ollama', 'openrouter']
 } as const satisfies Record<BuildFlavor, readonly AgentBackendId[]>;
@@ -169,7 +170,7 @@ export function agentBackendExecutionStatus(
         'Ollama is available as a worker executor, but ParadigmEve still requires the owning agent/orchestrator to run through ChatGPT.'
     };
   }
-  if (backend === 'openrouter') {
+  if (backend === 'openrouter' || backend === 'llamacpp') {
     if (role === 'worker') {
       return { backend, label: AGENT_BACKEND_LABELS[backend], support: 'supported', readiness: 'unknown', reason: null, detail: null };
     }
@@ -179,7 +180,7 @@ export function agentBackendExecutionStatus(
       support: 'unsupported',
       readiness: 'unavailable',
       reason: 'openrouter-orchestrator-unavailable',
-      detail: 'OpenRouter is available as a worker executor, but the owning agent/orchestrator still runs through ChatGPT.'
+      detail: `${AGENT_BACKEND_LABELS[backend]} is available as a worker executor, but the owning agent/orchestrator still runs through ChatGPT.`
     };
   }
   if (backend === 'antigravity') {

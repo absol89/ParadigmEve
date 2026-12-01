@@ -88,6 +88,14 @@ worker is one-shot: it finishes (or fails) as a terminal row, cannot be revived,
 fails any in-flight Ollama worker visibly instead of reconstructing its transcript. Ollama cannot
 be the agent driver. GPT Work and custom remain unavailable agent executors.
 
+In 2.4.8 debug builds, **llama.cpp (this computer)** is a worker driver to the same standard: Worker
+execution > llama.cpp, then the exact model id `llama-server` reports on `127.0.0.1:8080`. The model is
+frozen at spawn and checked against the server before the first request (a server serving another
+model fails the worker; nothing substitutes). Workers use the same tools, permissions, project scope
+and one-shot lifecycle as Ollama, run one at a time (one server slot), and count as local for the
+work-Copilot rule. The tool catalog needs a large server context (`-c`); a 27B model on CPU is slow
+but leaves VRAM free for other work.
+
 The desktop chat can also send a single turn to Ollama (2.3.5). The chat owns its history, not the
 provider: every turn, whichever provider answered, lands in the same session archive with a
 `provider` tag on Ollama messages. Ollama turns read the whole archive; a ChatGPT turn after Ollama
