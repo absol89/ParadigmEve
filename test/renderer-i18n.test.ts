@@ -628,7 +628,6 @@ describe('localized app interface', () => {
   });
 
   it('translates computed Gemini setup and effort lock messages in every catalog', () => {
-    // These are passed to t(message) and t(step.lockReason), so the literal-call scan misses them.
     const computedKeys = [
       'Sign in with Google to unlock Extra',
       'Not available for this model',
