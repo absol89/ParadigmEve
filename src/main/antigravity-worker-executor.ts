@@ -253,6 +253,8 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     logInfo(`multi-agent: ${worker.id} completed Antigravity ACP worker (${Date.now() - startedAt} ms); state=${finished.info.state}`);
   } catch (error) {
     const reason = safeReason(error);
+    const diagnostic = (error as { acpDiagnostic?: unknown } | null)?.acpDiagnostic;
+    if (typeof diagnostic === 'string') logWarn(`multi-agent: ${worker.id} Antigravity ${reason} ${diagnostic}`);
     const changed = changedSoFar ? await changedSoFar().catch(() => ' Project changes could not be checked.') : '';
     const refused = blocked.length ? ` Eve refused (${blocked.length}): ${blocked.slice(0, MAX_REPORTED_ITEMS).join('; ')}.` : '';
     const silent = reason === 'ANTIGRAVITY_EMPTY_ANSWER' ? ' Gemini gave no final response.' : '';

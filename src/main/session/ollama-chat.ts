@@ -569,6 +569,8 @@ async function answerWithGemini(sessionId: string, turnId: string, signal: Abort
     return await runGeminiChatTurn({ sessionId, conversationId, history, system, principal, delegateTools, signal, onText });
   } catch (error) {
     const message = (error as Error).message;
+    const diagnostic = (error as { acpDiagnostic?: unknown }).acpDiagnostic;
+    if (typeof diagnostic === 'string') logWarn(`session ${sessionId}: Gemini ACP ${message} ${diagnostic}`);
     if (/^(ANTIGRAVITY|GEMINI)_[A-Z0-9_]+$/.test(message)) throw new ProviderCapabilityError(`Gemini stopped: ${message}. Nothing was retried.`);
     throw error;
   } finally {

@@ -417,4 +417,24 @@ describe('Antigravity ACP native coding bridge', () => {
     await expect(runAntigravityAcp({ launch: { ...wrapped, args: [...wrapped.args, '--dangerously-skip-permissions'] }, task: 'x', spawnProcess: happyServer().spawnProcess }))
       .rejects.toThrow('ANTIGRAVITY_UNSAFE_LAUNCH');
   });
+
+  it('explains an empty end_turn with the update kinds and a redacted stderr tail', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        fake.stderr.write('warn: thinking only; api_key=SECRETVALUE AIzaSyA1234567890123456789012345\n');
+        toolCallUpdate(fake, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'private thought' } });
+        toolCallUpdate(fake, { sessionUpdate: 'agent_message_chunk', content: [{ type: 'text', text: 'x' }] });
+        setTimeout(() => fake.reply(message.id, { stopReason: 'end_turn' }), 10);
+        return;
+      }
+      original(message);
+    };
+    const failure = await runAntigravityAcp({ launch, task: 'Answer', spawnProcess: fake.spawnProcess }).catch(error => error);
+    expect(failure.message).toBe('ANTIGRAVITY_EMPTY_ANSWER');
+    expect(failure.acpDiagnostic).toContain('agent_thought_chunk=1');
+    expect(failure.acpDiagnostic).toContain('message-content-array=1');
+    expect(failure.acpDiagnostic).not.toMatch(/SECRETVALUE|AIzaSy|private thought/);
+  });
 });

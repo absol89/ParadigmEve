@@ -128,6 +128,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let closed = false;
   let fatal: Error | null = null;
   let diagnosticBytes = 0;
+  let stderrTail = '';
+  const updateKinds = new Map<string, number>();
+  const countUpdate = (kind: string) => {
+    if (updateKinds.size < 24 || updateKinds.has(kind)) updateKinds.set(kind, (updateKinds.get(kind) ?? 0) + 1);
+  };
 
   function fail(error: Error): void {
     if (fatal) return;
@@ -152,6 +157,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   const onStderrError = () => fail(rpcError('ANTIGRAVITY_STDERR_FAILED'));
   const onStderrData = (chunk: Buffer | string) => {
     diagnosticBytes += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
+    stderrTail = (stderrTail + (typeof chunk === 'string' ? chunk : chunk.toString('utf8'))).slice(-1200);
     if (diagnosticBytes > MAX_WIRE_LINE_BYTES) {
       fail(rpcError('ANTIGRAVITY_STDERR_LIMIT_EXCEEDED'));
     }
@@ -199,15 +205,19 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
     if (message.method !== 'session/update') return;
     const params = record(message.params);
-    if (!sessionId || params?.sessionId !== sessionId) return;
+    if (!sessionId || params?.sessionId !== sessionId) { countUpdate('other-session'); return; }
     const update = record(params.update);
+    countUpdate(typeof update?.sessionUpdate === 'string' ? update.sessionUpdate.slice(0, 40) : 'malformed');
     if (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update') {
       noteToolCall(update);
       return;
     }
     if (update?.sessionUpdate !== 'agent_message_chunk') return;
     const content = record(update.content);
-    if (content?.type !== 'text' || typeof content.text !== 'string') return;
+    if (content?.type !== 'text' || typeof content.text !== 'string') {
+      countUpdate(`message-content-${typeof content?.type === 'string' ? content.type.slice(0, 20) : Array.isArray(update.content) ? 'array' : 'missing'}`);
+      return;
+    }
     messageBytes += Buffer.byteLength(content.text, 'utf8');
     if (messageBytes > MAX_TEXT_BYTES) {
       fail(rpcError('ANTIGRAVITY_OUTPUT_TOO_LARGE'));
@@ -215,6 +225,14 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
     messageText += content.text;
     try { input.onText?.(content.text); } catch {   }
+  }
+
+  function acpDiagnostic(): string {
+    const kinds = [...updateKinds].map(([kind, count]) => `${kind}=${count}`).join(',') || 'none';
+    const tail = stderrTail.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted-key]')
+      .replace(/((?:api[_-]?key|token|authorization|secret)["'\s:=]+)[^\s"',]+/gi, '$1[redacted]')
+      .replace(/[\r\n]+/g, ' | ').replace(/[^\x20-\x7e|]/g, '').trim().slice(-600);
+    return `updates=${kinds} stopReason=end_turn stderr_bytes=${diagnosticBytes}${tail ? ` stderr_tail="${tail}"` : ''}`;
   }
 
   function noteToolCall(update: RpcObject): void {
@@ -366,7 +384,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     if (peerViolation) throw rpcError('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
     if (rejectedPermissions && !input.decidePermission) throw rpcError('ANTIGRAVITY_PERMISSION_REQUIRES_HUMAN');
     const final = messageText.trim();
-    if (!final) throw rpcError('ANTIGRAVITY_EMPTY_ANSWER');
+    if (!final) throw Object.assign(rpcError('ANTIGRAVITY_EMPTY_ANSWER'), { acpDiagnostic: acpDiagnostic() });
     const providerError = providerErrorInText(final);
     if (providerError) throw rpcError(providerError);
     return { final, sessionId, rejectedPermissions, approvedPermissions, toolCalls: [...toolCalls.values()] };
