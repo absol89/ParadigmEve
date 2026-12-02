@@ -13,7 +13,100 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
-## [2.4.8] — Task-scoped managers and private Gemini ACP experiment
+## [2.4.8] — Copilot, Google Antigravity ACP and continuity hardening (unreleased)
+
+**Cumulative development changes since public 2.4.6, including the 2.4.7
+development line below.** This is not a published 2.4.8 release. The user
+reports installing the private Windows x64 C25 debug candidate; source,
+package, installation and live acceptance have distinct evidence.
+
+### Providers and local work
+
+- **Microsoft Copilot:** Added an optional Windows x64 local CopilotEve
+  gateway with a separately authorized private Microsoft Edge profile,
+  Copilot Auto / Quick / Think choices, and guarded Eve Core tool requests.
+  Exact Microsoft account and conversation identity is retained across
+  follow-ups; renewal, recovery and uncertain-send safeguards avoid guessing
+  or replaying a message. An installed personal-account candidate passed a
+  conversation-continuity follow-up. For worker delegation, classified personal
+  accounts can use configured workers, organizational accounts are limited to
+  local Ollama or llama.cpp workers while the chat stays in Copilot (a chat moved
+  to another provider regains every worker), and unclassified accounts get no
+  broker tool. Full
+  organizational tool execution and unattended renewal remain unproven.
+- **Google Gemini / Antigravity ACP:** Added explicit Gemini chat and
+  experimental worker routes through Google's **official agy CLI and ACP**,
+  executable trust checks and project-scoped permissions. Gemini chat source
+  offers separate interactive Google OAuth or Gemini API-key authorization,
+  discovery of available models and verified thinking-effort selection.
+  Delegated coding workers require a Gemini API key; they never inherit
+  consumer OAuth credentials. No scraped credentials, silent provider/model/
+  authentication fallback or automatic permission approval is used. A real
+  installed C6 read-only API-key worker smoke test passed; broader OAuth,
+  coding and platform acceptance is not established by that test. API usage
+  may incur separate Google Cloud charges.
+- **Workers:** Added local llama.cpp integration alongside ChatGPT,
+  OpenRouter and Ollama choices. An explicit read-only or read-and-write grant
+  is frozen at worker assignment, bounded by approved folders and permissions.
+  Gemini native edit requests receive per-operation approval and an independent
+  in-project change check, **not an OS filesystem sandbox**. Windows Gemini
+  shell execution remains refused without proven containment.
+- **Task-scoped managers:** A manager can coordinate and wait for its own
+  workers, then deliver one consolidated report to Prime. Fixed repeat-wait
+  receipt handling, bounded waits and fair worker slot sharing. C3/C4 live
+  Windows dogfood confirmed selected one- and three-manager workflows; full
+  capacity, cancellation, restart and cross-platform behavior remains open.
+
+### Reliability, UI and translations
+
+- **ChatGPT send safety:** Reworked multi-level model/version and reasoning
+  selection, language-dependent picker controls, hydration and stale state.
+  After the menu closes Eve verifies the requested model and effort before
+  Send; an unverified selection fails closed, never silently downgrades.
+- **Recording and Compact & Resume:** Improved exact conversation/turn
+  recording, delivery receipts, protected handoff writing, successor recovery
+  and Prime tab/draft preservation. Later source changes capture page-Fiber-only
+  app-shell turns and escaped handoff markers. The latter escaped-marker fix
+  was committed **after C25**; installation of C25 alone does not establish a
+  successful natural compaction and successor promotion.
+- **Compaction tool check (after C25):** Eve now always reports how many local
+  tool calls are running, also for a chat whose recording has not reattached
+  yet (a tab just reopened by a pickup, or right after wake). Compact & Resume
+  no longer presses Stop until it has a real count, waits up to 10 seconds
+  through a silent app instead of giving up after three polls, and keeps a
+  restart-recovery ticket that was refused only for an unknown count. In C25 the
+  refusal "Could not verify that local tools had stopped" could interrupt a
+  running turn for nothing; no work was lost and nothing was sent twice.
+- **Scheduled routines are missed, never late (after C25):** An Eve routine that
+  could not start within 15 minutes of its time (or within its own duration, if
+  longer), typically because Eve was closed or the PC was asleep, is now
+  recorded as missed instead of starting hours late on wake. Past runs no longer
+  stay "Waiting to start" forever. Schedules remain once or weekly at any
+  minute; every-N-minutes, 60-second and 30-second repeats are not supported in
+  2.4.8.
+- **Workflow and recovery:** Improved worker ownership, reconnection,
+  network-outage behavior, Setup, Plans, Threads, and permission-scoped
+  continuity. Uncertain sends are never automatically replayed.
+- **Translations:** Expanded the 2.4.7 catalogs (German, French, Brazilian
+  Portuguese, Japanese, Korean, Simplified/Traditional Chinese, Russian,
+  Turkish and Vietnamese), updated shared/setup strings, and added Gemini
+  setup/model/effort language coverage across supported locales. Key coverage
+  does not imply every locale is professionally reviewed; English fallback
+  remains possible.
+
+**Release and provider limits:** Public **2.4.6** remains the last verified
+release. C25 is a private debug installation, not a published release. Its
+bundled Copilot gateway was built locally from an **unpinned, modified C28**
+checkout, without confirmed reproducible upstream provenance. No public
+installer, complete cross-platform acceptance, Google/Microsoft certification
+or endorsement is implied. See the [2.4.8 development notes](docs/release-notes/v2.4.8.md)
+for dated candidate evidence and remaining gates.
+
+### Historical early 2.4.8 notes — C1 through C7 (superseded status)
+
+The following items retain early candidate history. Their statements that
+later work was source-only, uninstalled or not live-tested refer to **those
+early checkpoints**, not the whole C25 development line.
 
 - **Private Windows debug experiment (C6/C7):** Opt-in Google Antigravity
   ACP one-shot worker (Google LLC-signed `agy.exe` v1.5.1+, Gemini API
