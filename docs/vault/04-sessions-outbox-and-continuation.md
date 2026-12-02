@@ -390,6 +390,18 @@ Automatic compaction gives an already-running local tool call up to **six minute
 turn is stopped. A call still running beyond that bound causes the automatic source handoff to be
 refused rather than treating an unknown machine state as safe to compact.
 
+The running-call count is a reading the page must actually receive (2.4.8, after C25). `/activity`
+returns `pendingTools` and `settlingTools` even for a chat whose recorder entry has not reattached
+yet, such as a tab a compaction pickup has just reopened or a chat polled right after wake; the
+count needs no recorder entry and conservatively includes unattributed calls. Before pressing
+Stop, the page needs one numeric count; if the app stays silent for 10 seconds it refuses with
+"Could not verify that local tools had stopped" **without touching the running turn**. After Stop,
+a silence is waited through for up to 10 seconds instead of three polls. A restart-recovery ticket
+refused only for an unknown count is kept for its next pickup instead of being withdrawn. Before
+this, a C25 pickup could stop a running turn, then refuse within about a second, and a recovery
+ticket was dropped until the chat crossed the threshold again. No work was lost and nothing was
+sent twice in either version.
+
 ## Workspace continuity
 
 The per-chat learned cwd in `workspace.ts` moves as part of the successful continuation publish. Chat A's workspace key is removed, so a stale old tab cannot continue resolving relative paths against a session that moved to B.

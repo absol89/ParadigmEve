@@ -505,6 +505,37 @@ export function failEveCronOccurrence(id: string, failure: ScheduleFailure): Pro
   });
 }
 
+export const EVE_CRON_MISSED_GRACE_MS = 15 * 60_000;
+
+export function missedGraceMs(occurrence: Pick<EveCronOccurrence, 'durationMinutes'>): number {
+  return Math.max(EVE_CRON_MISSED_GRACE_MS, (occurrence.durationMinutes ?? 0) * 60_000);
+}
+
+export function missOverdueEveCronOccurrences(now = Date.now()): Promise<EveCronOccurrence[]> {
+  return serial(async () => {
+    const state = await loadState();
+    const missed: EveCronOccurrence[] = [];
+    const occurrences = state.occurrences.map(row => {
+      if (row.state !== 'scheduled' || row.claimedAt !== undefined || row.work.target.kind !== 'installation-agent' ||
+          now - row.dueAt <= missedGraceMs(row)) return row;
+      const updated = eveCronOccurrenceSchema.parse({
+        ...row,
+        state: 'failed',
+        failure: {
+          kind: 'missed',
+          failedAt: now,
+          error: `Missed: Eve was not running or awake within ${Math.round(missedGraceMs(row) / 60_000)} minutes of the scheduled time, so it was not started late.`
+        },
+        updatedAt: nextTimestamp(row.updatedAt, now)
+      });
+      missed.push(updated);
+      return updated;
+    });
+    if (missed.length) await publish(scheduleStateSchema.parse({ ...state, occurrences }));
+    return structuredClone(missed);
+  });
+}
+
 export function resetScheduleForTests(): void {
   mutations = Promise.resolve();
 }

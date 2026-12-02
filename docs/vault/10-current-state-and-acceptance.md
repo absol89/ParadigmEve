@@ -2,7 +2,7 @@
 
 Back to [vault index](README.md).
 
-This page distinguishes historical **2.4.1/2.4.6 source and acceptance evidence** from the current **2.4.7 development** line on `release/2.4.7`. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. A Git commit, passing source tests, a local installer, installed bytes and an actual provider/browser acceptance are different evidence levels; do not substitute one for another.
+This page distinguishes historical **2.4.1/2.4.6/2.4.7 source and acceptance evidence** from the current **2.4.8 development** line on `release/2.4.8`. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. A Git commit, passing source tests, a local installer, installed bytes and an actual provider/browser acceptance are different evidence levels; do not substitute one for another.
 
 Current 2.4.6 Guided setup evidence is split deliberately by level. The release line passed full
 `verify:ci`, packaging checks, the real Windows `Load unpacked` picker (`1152` via focus → `Ctrl+A` → type,
@@ -16,6 +16,22 @@ restarting automatic setup. The setup family, typecheck/diff-check, real-Chrome 
 `accept:fresh-install` (**192/192**) pass with the fix. A truly pristine installed first run still
 requires a disposable Windows VM/account or another machine; do not manufacture that evidence by
 deleting the current user's AppData.
+
+## 2.4.8 C25 — installed private candidate, release gates open
+
+- **Installed:** C25 Windows x64 debug (December 2, 2026), built at the app-shell Fiber recording fix.
+  One unattended Compact & Resume committed live after a long sleep, with session identity kept.
+- **Source only, for C26:** escaped handoff-marker parsing; `/activity` always carrying the
+  running local-call count so Compact & Resume never presses Stop on an unknown count; Eve
+  routines more than 15 minutes late failed as `missed` instead of started late.
+- **Open gates before a tag:** live Compact & Resume on the installed C26 started by hand,
+  automatically, after sleep and from restart recovery, each keeping the session and sending once
+  per side; a pinned, reproducible Copilot gateway for any public package; a live Gemini delegate
+  round trip if the orchestrator is claimed.
+- **Scheduling:** once and weekly at any `HH:mm`. No every-N-minutes, 60-second or 30-second
+  trigger exists; that is planned as a separate interval lane in a later release.
+
+See [2.4.8 release notes](../release-notes/v2.4.8.md).
 
 ## 2.4.7 C24 Copilot personal continuation — first live gate passed
 
@@ -85,8 +101,8 @@ The [runtime manual](02-runtime-browser-recovery.md), [session/continuation manu
 - The app offers English plus twelve locales: Svenska (`sv-SE`), Español (Latinoamérica, `es-419`),
   Deutsch (`de`), Français (`fr`), Português (Brasil) (`pt-BR`), 日本語 (`ja`), 한국어 (`ko`),
   简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Русский (`ru`), Türkçe (`tr`) and Tiếng Việt (`vi`).
-  English is the source text in code. All twelve JSON catalogs had **2,139 matching source keys**
-  with no absent/empty values in the November 18 source audit, but this is structural coverage,
+  English is the source text in code. All twelve JSON catalogs had **2,226 matching source keys**
+  with no absent/empty values in the December 2 source audit (`npm run audit:locales`), but this is structural coverage,
   **not** a claim that every sentence has passed native-speaker review. Missing runtime keys still
   fall back to English. The native setup guide and splash have their own narrower language support.
 - The language is chosen in Setup or Settings → Appearance and stored as `cos.ui.language`.

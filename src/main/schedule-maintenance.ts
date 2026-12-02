@@ -1,5 +1,5 @@
 import { admitEvecronOccurrence, reconcileEvecronDelivery } from './evecron-runner.js';
-import { materializeEveCronOccurrences } from './schedule.js';
+import { materializeEveCronOccurrences, missOverdueEveCronOccurrences } from './schedule.js';
 import { listInputs, type InputEntry } from './session/input.js';
 import type { EveCronOccurrence } from '../shared/schedule.js';
 
@@ -12,6 +12,7 @@ type TimerHandle = ReturnType<typeof setTimeout>;
 export interface ScheduleMaintenanceRunResult {
   materialized: number;
   due: number;
+  missed: string[];
   admitted: string[];
   alreadyAdmitted: string[];
   /** Admitted occurrences whose outbox row was ACKed and that now run. */
@@ -25,6 +26,7 @@ export interface ScheduleMaintenanceRunResult {
 interface ScheduleMaintenanceDeps {
   now: () => number;
   materialize: (fromAt: number, throughAt: number, now: number) => Promise<EveCronOccurrence[]>;
+  missOverdue: (now: number) => Promise<EveCronOccurrence[]>;
   inputs: () => Promise<InputEntry[]>;
   admit: (occurrenceId: string, now: number) => Promise<unknown>;
   reconcile: (occurrenceId: string, now: number) => Promise<{ outcome: 'started' | 'failed' | 'waiting'; occurrence: EveCronOccurrence }>;
@@ -44,6 +46,7 @@ function dependencies(options: ScheduleMaintenanceOptions): ScheduleMaintenanceD
   return {
     now: options.deps?.now ?? options.now ?? Date.now,
     materialize: options.deps?.materialize ?? materializeEveCronOccurrences,
+    missOverdue: options.deps?.missOverdue ?? missOverdueEveCronOccurrences,
     inputs: options.deps?.inputs ?? listInputs,
     admit: options.deps?.admit ?? admitEvecronOccurrence,
     reconcile: options.deps?.reconcile ?? reconcileEvecronDelivery
@@ -77,13 +80,15 @@ export async function runScheduleMaintenanceOnce(
     now + SCHEDULE_MAINTENANCE_LOOKAHEAD_MS,
     now
   );
+  const missed = new Set((await deps.missOverdue(now)).map(row => row.id));
   const outbox = await deps.inputs();
   const due = occurrences
-    .filter(row => row.state === 'scheduled' && row.dueAt <= now)
+    .filter(row => row.state === 'scheduled' && row.dueAt <= now && !missed.has(row.id))
     .sort((left, right) => left.dueAt - right.dueAt || left.id.localeCompare(right.id));
   const result: ScheduleMaintenanceRunResult = {
     materialized: occurrences.length,
     due: due.length,
+    missed: [...missed],
     admitted: [],
     alreadyAdmitted: [],
     started: [],

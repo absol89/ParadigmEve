@@ -8804,6 +8804,7 @@
   // An automatic source-page refusal is not a submitted handoff. Report its exact ticket and
   // reason so a later safe pickup can retry without the UI claiming ChatGPT is already answering.
   const COMPACTION_APPROVAL_WAIT = 'ChatGPT is waiting for your tool approval; the unsent compaction ticket is waiting.';
+  const COMPACTION_TOOLS_UNVERIFIED = 'Could not verify that local tools had stopped. Nothing was compacted.';
   function reportDeferredCompaction(forId, token, why) {
     if (!forId || !token || !why) return;
     void ask({ type: 'compact', conversationId: forId, token, sourceDeferred: true, sourceError: why }).catch(() => undefined);
@@ -8950,7 +8951,7 @@
       // Internal Stop/settle failure is NOT a user Cancel. Retire only the exact ticket if
       // its source checkpoint still proves no Send happened. Once anything is dispatched,
       // never abort the handoff from this stale source-side failure.
-      if (noInterrupt) void ask({ type: 'compact', conversationId: forId,
+      if (noInterrupt && barrier !== COMPACTION_TOOLS_UNVERIFIED) void ask({ type: 'compact', conversationId: forId,
         token: String(filed.data.token || filed.data.job?.token || ''), sourceLost: true }).catch(() => undefined);
       else if (automatic) reportDeferredCompaction(forId, String(filed.data.token || filed.data.job?.token || ''), barrier);
       pressedAt = 0;
@@ -9261,6 +9262,9 @@
     // nearly done.
     if (CLF_DOM.generating()) {
       if (noInterrupt) return 'ChatGPT is still answering in this chat. Restart recovery never stops a running turn, so nothing was compacted.';
+      const counted = await waitUntil(async () => !current() || (await peekPendingTools(forId)) !== null, TOOL_COUNT_PROBE_MS);
+      if (!current()) return 'This chat changed before compaction could start.';
+      if (!counted) return COMPACTION_TOOLS_UNVERIFIED;
       nativePhase = 'interrupting';
       renderControl();
       const stop = CLF_DOM.stopButton();
@@ -9288,29 +9292,28 @@
     // brief. What makes that harmless is not this barrier but the app: from the moment the
     // marked prompt is submitted it refuses every local call from this chat until the move
     // is over, so nothing a lingering turn does can change the machine the brief describes.
-    let unanswered = 0;
+    let unansweredSince = 0;
     let unavailable = false;
     const settled = await waitUntil(async () => {
       if (!current()) return true;
       const count = await peekPendingTools(forId);
       if (!current()) return true;
       if (count === null) {
-        if (++unanswered >= SETTLE_UNKNOWN_TRIES) {
+        unansweredSince ||= Date.now();
+        if (Date.now() - unansweredSince >= TOOL_COUNT_PROBE_MS) {
           unavailable = true;
           return true;
         }
         return false;
       }
-      unanswered = 0;
+      unansweredSince = 0;
       pendingTools = count;
       return count === 0;
     }, settleMs);
     if (!current()) return 'This chat changed while compaction was waiting for local tools.';
     if (activeVoiceSession()) return 'Voice is active; the unsent compaction ticket is waiting.';
     if (CLF_DOM.approvalWaiting()) return COMPACTION_APPROVAL_WAIT;
-    if (unavailable) {
-      return 'Could not verify that local tools had stopped. Nothing was compacted.';
-    }
+    if (unavailable) return COMPACTION_TOOLS_UNVERIFIED;
     if (!settled) {
       return 'Local tools were still running after the settle timeout. Nothing was compacted.';
     }
@@ -10313,8 +10316,7 @@
    * that runs longer is still refused, and the page answers the pickup as resumed meanwhile.
    */
   const AUTO_TOOL_SETTLE_MS = 6 * 60_000;
-  /** How many silent answers about pending calls to sit through before refusing. */
-  const SETTLE_UNKNOWN_TRIES = 3;
+  const TOOL_COUNT_PROBE_MS = 10_000;
 
   /**
    * How many local calls are running right now, asked fresh.

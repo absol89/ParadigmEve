@@ -162,6 +162,22 @@ without an ACK (failed, or cancelled after a pickup or Send timeout) fails the o
 Waiting to start. Nothing is re-sent: if Send had been authorized, the failure says the message may
 have reached ChatGPT. Pickup misses are logged as `input <id>: not picked up` with offer timing.
 
+## Missed, never late
+
+Maintenance runs once a minute (a poll, not a recurrence). An Eve occurrence that is still
+unclaimed more than **15 minutes** after its due time, or after its own `durationMinutes` window
+when that is longer, is failed as `missed` and never started. This applies however long ago it was
+due, including rows older than the 24-hour materialization lookback, so nothing stays "Waiting to
+start" in the past. Typical cause: Eve was closed, or the PC was asleep. Windows, macOS and Linux
+all suspend timers during sleep; a routine whose time passed while asleep is recorded as missed on
+wake instead of firing hours late or in a burst. Claimed, running and terminal occurrences are
+never re-marked, and session-target rows (which have no runner yet) are left alone. Before 2.4.8
+(after C25), anything due in the last 24 hours started on wake regardless of lateness.
+
+Recurrence granularity today: once, and weekly on chosen weekdays, each at any `HH:mm` in an IANA
+time zone. There is no every-N-minutes, 60-second or 30-second trigger; several times a day needs
+separate entries. Interval triggers are planned as a separate lane in a later release.
+
 ## Done requires task-specific durable verification
 
 The unified Core MCP `schedule` tool uses `action="complete"` inside the exact running

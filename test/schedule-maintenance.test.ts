@@ -114,6 +114,45 @@ it('materializes a bounded horizon and admits only due installation-agent work i
   expect(inputs.some(row => row.scheduleOccurrenceId === dueOccurrence.id)).toBe(true);
 });
 
+it('fails an occurrence as missed after its 15-minute start grace instead of starting it late', async () => {
+  await once('2026-09-18', '10:00');
+  const onTime = await runScheduleMaintenanceOnce({ now: () => DUE + 15 * 60_000 });
+  expect(onTime.admitted).toHaveLength(1);
+
+  await once('2026-09-18', '06:00');
+  const afterSleep = await runScheduleMaintenanceOnce({ now: () => DUE + 15 * 60_000 });
+  expect(afterSleep.admitted).toEqual([]);
+  expect(afterSleep.missed).toHaveLength(1);
+  const missed = (await readScheduleState()).occurrences.find(row => row.id === afterSleep.missed[0])!;
+  expect(missed).toMatchObject({ state: 'failed', failure: { kind: 'missed' } });
+  expect((await listInputs()).some(row => row.scheduleOccurrenceId === missed.id)).toBe(false);
+});
+
+it('marks an occurrence missed even after it has left the 24-hour lookback', async () => {
+  await once('2026-09-18', '10:00');
+  await materializeEveCronOccurrences(DUE - 60_000, DUE + 60_000, DUE - 60_000);
+  const result = await runScheduleMaintenanceOnce({ now: () => DUE + 3 * SCHEDULE_MAINTENANCE_LOOKBACK_MS });
+  expect(result.missed).toHaveLength(1);
+  expect(result.admitted).toEqual([]);
+});
+
+it('extends the missed grace to the occurrence duration and never misses claimed work', async () => {
+  const long = await createEveCronEntry({
+    title: 'long window',
+    state: 'enabled',
+    durationMinutes: 60,
+    trigger: { kind: 'once', localDate: '2026-09-18', localTime: '10:00', timeZone: 'Europe/Stockholm' },
+    exceptions: [],
+    work: approvedWork()
+  }, CREATED);
+  const result = await runScheduleMaintenanceOnce({ now: () => DUE + 45 * 60_000 });
+  expect(result.missed).toEqual([]);
+  expect(result.admitted).toHaveLength(1);
+  const later = await runScheduleMaintenanceOnce({ now: () => DUE + 3 * 60 * 60_000 });
+  expect(later.missed).toEqual([]);
+  expect((await readScheduleState()).occurrences.find(row => row.entryId === long.id)?.state).not.toBe('failed');
+});
+
 it('is restart-idempotent and never admits a second outbox row for the same stable occurrence', async () => {
   await once('2026-09-18', '10:00');
   const first = await runScheduleMaintenanceOnce({ now: () => DUE });

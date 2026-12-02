@@ -2989,6 +2989,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
           bootstrapMessageId: null,
           nextSince: Number.isFinite(since) ? Math.max(0, since) : 0,
           job: null,
+          pendingTools: runningToolCalls(id),
+          settlingTools: settlingToolCalls(id),
           progress: conversationProgress(id),
           goal: await goalView(),
           ...(goalFencedChat(id) || superseded

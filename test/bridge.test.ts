@@ -1950,6 +1950,8 @@ describe('activity feed', () => {
     expect(reply.status).toBe(200);
     expect(reply.body.entries).toEqual([]);
     expect(reply.body.sessionId).toBeNull();
+    expect(reply.body.pendingTools).toBe(0);
+    expect(reply.body.settlingTools).toBe(0);
   });
 
   /**

@@ -280,7 +280,7 @@ interface Hook {
     onClaim?: ((claimed: boolean) => void) | null,
     options?: Record<string, any>
   ): Promise<void>;
-  startCompact(automatic?: boolean): Promise<void>;
+  startCompact(automatic?: boolean, noInterrupt?: boolean): Promise<void>;
   cancelCompact(): Promise<void>;
   chronological<T extends { seq: number; time: number; kind: string; turnId?: string | null }>(entries: T[]): T[];
   streamTurnGroups(
@@ -16327,6 +16327,57 @@ describe('the context meter and automatic compaction', () => {
       expect(sends()).toBe(compacts ? 1 : 0);
       if (!compacts) expect(live.document.querySelector('.clf-pill-text')?.textContent ?? '').toContain('still running after the settle timeout');
     });
+
+  const manualCompact = (message: Record<string, unknown>) => {
+    if (message.ticket) return { ok: true, data: { token: 'abcdefghijklmnop', sourceSend: { state: 'not-attempted' } } };
+    if (message.sourceAttempt) return { ok: true, data: { allowed: true } };
+    if (message.sourceDispatch) return { ok: true, data: { armed: true } };
+    return { ok: true, data: { prompt: '[[CLF-HANDOFF:abcdefghijklmnop]] Write the brief.', token: 'abcdefghijklmnop' } };
+  };
+
+  it('never stops a running turn when the app will not say how many local calls are running', async () => {
+    live = await harness(undefined, {
+      activity: () => withContext(100, settings(), { pendingTools: undefined }),
+      compact: manualCompact
+    });
+    startGenerating(live.document);
+    const stopped = vi.fn(() => stopGenerating(live!.document));
+    live.document.querySelector('[data-testid="stop-button"]')!.addEventListener('click', stopped);
+    const sends = watchSend(live.document);
+    await live.hook.startCompact();
+    expect(stopped).not.toHaveBeenCalled();
+    expect(sends()).toBe(0);
+    expect(live.document.querySelector('.clf-pill-text')?.textContent ?? '').toContain('Could not verify that local tools had stopped');
+  });
+
+  it('keeps waiting through a brief silence about local calls instead of refusing after three polls', async () => {
+    let silentUntil = 0;
+    live = await harness(undefined, {
+      activity: () => withContext(100, settings(), { pendingTools: live!.window.Date.now() < silentUntil ? undefined : 0 }),
+      compact: manualCompact
+    });
+    startGenerating(live.document);
+    const stopped = vi.fn(() => {
+      stopGenerating(live!.document);
+      silentUntil = live!.window.Date.now() + 3_000;
+    });
+    live.document.querySelector('[data-testid="stop-button"]')!.addEventListener('click', stopped);
+    await live.hook.startCompact();
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(live.sent.some(message => message.type === 'compact' && message.sourceDispatch)).toBe(true);
+  });
+
+  it('keeps a restart-recovery ticket when only the local call count was unknown', async () => {
+    live = await harness(undefined, {
+      activity: () => withContext(205_000, settings(), { pendingTools: undefined }),
+      compact: () => ({ ok: true, data: { token: 'abcdefghijklmnop', prompt: 'Write the brief.',
+        ...automaticTicket('not-attempted') } })
+    });
+    const sends = watchSend(live.document);
+    await live.hook.startCompact(false, true);
+    expect(sends()).toBe(0);
+    expect(live.sent.filter(message => message.type === 'compact' && message.sourceLost)).toEqual([]);
+  });
 
   it('does not let a duplicate press revoke the first compaction awaiting its ticket', async () => {
     let releaseTicket!: (value: unknown) => void;
