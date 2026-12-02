@@ -16822,6 +16822,30 @@ describe('reconciling durable continuation markers', () => {
     expect(live.window.sessionStorage.getItem('clf-compact-capture')).toBeNull();
   });
 
+  it('recovers a source handoff whose marker the page stored as escaped Markdown', async () => {
+    live = await harness(`https://chatgpt.com/c/${CHAT}`, {
+      activity: activityReply,
+      compact: (message) => {
+        if (message.sourceMessageId) return { ok: true, data: { bound: true } };
+        if (typeof message.summary === 'string') return { ok: true, data: { stored: true, job: null } };
+        return { ok: false, error: 'unexpected_compact_shape' };
+      }
+    });
+    const turn = markedTurn('source');
+    const messages = turn.messages as Array<Record<string, unknown>>;
+    messages[0]!.rawText = `\\[\\[CLF\\-HANDOFF:${TOKEN}\\]\\]\\\napp\\-owned prompt`;
+    const section = assistantTurn(live.document, 'turn-source', []);
+    await bindFiberTurns([{ section, turn }]);
+
+    expect(live.sent.filter((message) => message.type === 'compact').map((message) => ({
+      sourceMessageId: message.sourceMessageId,
+      summary: message.summary
+    }))).toEqual([
+      { sourceMessageId: 'user-source-raw', summary: undefined },
+      { sourceMessageId: undefined, summary: 'TASK — continue the work.\nNEXT — run verification.' }
+    ]);
+  });
+
   /**
    * The shape ChatGPT actually renders, and the one that broke the reload.
    *

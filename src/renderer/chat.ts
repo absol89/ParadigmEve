@@ -37,7 +37,7 @@ import type {
 import {
   ATTRIBUTION_LABELS,
   CHAT_ACTIVE_MS,
-  CONTINUATION_MARKER,
+  continuationMarkerOf,
   TURN_OUTCOME_LABELS,
   foldProgress,
   isHeartbeatReviewOrigin,
@@ -2307,8 +2307,8 @@ type TimelineItem = { kind: 'event'; event: SessionEvent } | { kind: 'compaction
 
 function continuationMarker(event: SessionEvent): { kind: 'HANDOFF' | 'RESUME'; token: string } | null {
   if (event.kind !== 'user_message') return null;
-  const match = CONTINUATION_MARKER.exec(event.message.text);
-  return match ? { kind: match[1] as 'HANDOFF' | 'RESUME', token: match[2]! } : null;
+  const marker = continuationMarkerOf(event.message.text);
+  return marker ? { kind: marker.kind, token: marker.token } : null;
 }
 
 /**
@@ -2473,7 +2473,8 @@ function compactionRow(block: CompactionBlock, previous?: HTMLElement, latest = 
   if (block.prompt) {
     raw.append(el('h4', '', () => t("Brief request")));
     // The routing marker is the app's, not the user's; the card already says what this is.
-    const request = (userPromptText(block.prompt.message.text) ?? block.prompt.message.text).replace(CONTINUATION_MARKER, '');
+    const prompt = userPromptText(block.prompt.message.text) ?? block.prompt.message.text;
+    const request = prompt.slice(continuationMarkerOf(prompt)?.marker.length ?? 0);
     raw.append(textBlock('pre', request, block.prompt.message.truncated, block.prompt.message.chars));
   }
   if (block.brief) {

@@ -11,7 +11,7 @@ import {
   type ResultPinProvenance
 } from '../shared/pins.js';
 import type { PlanLibrary, PlanView } from '../shared/plans.js';
-import { CONTINUATION_MARKER, type SessionEvent } from '../shared/session.js';
+import { continuationMarkerOf, type SessionEvent } from '../shared/session.js';
 import {
   DEFAULT_CONCEPT_PREVIEW_SETTINGS,
   type ConceptPreviewSettings
@@ -564,8 +564,7 @@ async function openPinSource(pin: QuiltPinDetailViewModel): Promise<void> {
 
 function isResumeBoundary(event: SessionEvent): boolean {
   if (event.kind !== 'user_message') return false;
-  const match = CONTINUATION_MARKER.exec(event.message.text);
-  return match?.[1] === 'RESUME';
+  return continuationMarkerOf(event.message.text)?.kind === 'RESUME';
 }
 
 /**

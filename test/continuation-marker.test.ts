@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CONTINUATION_MARKER } from '../src/shared/session.js';
+import { CONTINUATION_MARKER, continuationMarkerOf } from '../src/shared/session.js';
 
 const TOKEN = '9TrLcrd37Lf7b64FZMJ9MQ';
 
@@ -19,6 +19,22 @@ describe('Compact & Resume marker', () => {
   it('still refuses a marker glued to other text', () => {
     expect(CONTINUATION_MARKER.exec(`[[CLF-RESUME:${TOKEN}]]x`)).toBeNull();
     expect(CONTINUATION_MARKER.exec(`[[CLF-RESUME:${TOKEN}]]\\x`)).toBeNull();
+  });
+
+  it('reads the marker back from escaped Markdown page text', () => {
+    const token = 'YJ-UJVhzSXEjFMhLSG9e5A';
+    const escaped = `\\[\\[CLF\\-HANDOFF:YJ\\-UJVhzSXEjFMhLSG9e5A\\]\\]\\\nWrite the brief.`;
+    expect(CONTINUATION_MARKER.exec(escaped)).toBeNull();
+    expect(continuationMarkerOf(escaped)).toMatchObject({ kind: 'HANDOFF', token });
+    expect(continuationMarkerOf(`[[CLF-RESUME:${token}]]\nGo.`)).toMatchObject({ kind: 'RESUME', token });
+    expect(continuationMarkerOf(`x \\[\\[CLF\\-HANDOFF:${TOKEN}\\]\\]`)).toBeNull();
+  });
+
+  it('keeps the escaped grammar identical in the Companion', () => {
+    const content = readFileSync('extension/content.js', 'utf8');
+    const session = readFileSync('src/shared/session.ts', 'utf8');
+    const grammar = /const CONTINUATION_MARKER_ESCAPED = (.+);/;
+    expect(content.match(grammar)?.[1]).toBe(session.match(grammar)?.[1]);
   });
 
   it('is mirrored exactly by the Companion, which cannot import it', () => {
