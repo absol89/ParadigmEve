@@ -21,6 +21,15 @@ afterEach(() => {
   Reflect.set(process, 'resourcesPath', originalResources);
 });
 
+const windowsIt = it.skipIf(process.platform !== 'win32');
+
+it.skipIf(process.platform === 'win32')('refuses to start or authorize Copilot outside Windows without spawning anything', async () => {
+  gateway.health.mockRejectedValue(new Error('not running'));
+  const { authorizeCopilotGateway } = await import('../src/main/copilot-gateway.js');
+  await expect(authorizeCopilotGateway()).rejects.toThrow('ships only with the Windows x64 build');
+  expect(gateway.spawn).not.toHaveBeenCalled();
+});
+
 it('enables gateway diagnostic files only for a compiled debug build, ignoring inherited flags', async () => {
   const { copilotGatewayEnvironmentForBuild } = await import('../src/main/copilot-gateway.js');
   const inherited = process.env.COPILOT_DEBUG_LOG;
@@ -37,7 +46,7 @@ it('enables gateway diagnostic files only for a compiled debug build, ignoring i
   }
 });
 
-it('uses Microsoft Edge and one gateway-owned profile for simultaneous authorization requests', async () => {
+windowsIt('uses Microsoft Edge and one gateway-owned profile for simultaneous authorization requests', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
   // Startup probe, then the receipt after explicit sign-in.
@@ -60,7 +69,7 @@ it('uses Microsoft Edge and one gateway-owned profile for simultaneous authoriza
   expect(gateway.spawn).toHaveBeenCalledTimes(1);
 });
 
-it('opens Edge only on an explicit reconnect action, even if another account is authorized', async () => {
+windowsIt('opens Edge only on an explicit reconnect action, even if another account is authorized', async () => {
   gateway.health.mockResolvedValue({ authenticated: true, gatewayBuild: 'c19' });
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
@@ -72,7 +81,7 @@ it('opens Edge only on an explicit reconnect action, even if another account is 
   await expect(pending).resolves.toBeUndefined();
 });
 
-it('refuses a login window that closes without Microsoft authentication', async () => {
+windowsIt('refuses a login window that closes without Microsoft authentication', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
   gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c19' });
@@ -83,7 +92,7 @@ it('refuses a login window that closes without Microsoft authentication', async 
   await expect(pending).rejects.toThrow('sign-in was not completed');
 });
 
-it('does not treat a zero exit code as authorization without healthy gateway proof', async () => {
+windowsIt('does not treat a zero exit code as authorization without healthy gateway proof', async () => {
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValue(child);
   gateway.health.mockResolvedValue({ authenticated: false, gatewayBuild: 'c19' });
@@ -103,7 +112,7 @@ it('fails closed, without spawning over it, when a gateway it cannot use holds p
   expect(gateway.spawn).not.toHaveBeenCalled();
 });
 
-it('gives the key to the server process only, never to the sign-in browser process', async () => {
+windowsIt('gives the key to the server process only, never to the sign-in browser process', async () => {
   const server = Object.assign(new EventEmitter(), { unref: vi.fn() });
   const login = Object.assign(new EventEmitter(), { unref: vi.fn() });
   gateway.spawn.mockReturnValueOnce(server).mockReturnValueOnce(login);

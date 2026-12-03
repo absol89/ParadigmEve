@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -28,7 +28,7 @@ describe('Antigravity Windows executable identity', () => {
   });
 
   it.skipIf(process.platform !== 'win32')('blocks an unsigned binary before it can be launched', async () => {
-    const folder = await mkdtemp(path.join(tmpdir(), 'eve-agy-signer-test-'));
+    const folder = await realpath(await mkdtemp(path.join(tmpdir(), 'eve-agy-signer-test-')));
     try {
       const candidate = path.join(folder, 'agy.exe');
       await writeFile(candidate, 'not a Google-signed binary');
