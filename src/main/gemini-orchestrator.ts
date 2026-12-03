@@ -80,7 +80,9 @@ export interface DelegationBridge {
 
 export function bridgePipePath(runDir: string, platform: NodeJS.Platform = process.platform): string {
   const id = randomBytes(8).toString('hex');
-  return platform === 'win32' ? `\\\\.\\pipe\\paradigmeve-acp-${id}` : path.join(runDir, `b-${id}.sock`);
+  if (platform === 'win32') return `\\\\.\\pipe\\paradigmeve-acp-${id}`;
+  const socket = path.posix.join(runDir, `b-${id}.sock`);
+  return Buffer.byteLength(socket, 'utf8') <= 100 ? socket : path.posix.join('/tmp', `b-${id}.sock`);
 }
 
 export async function startDelegationBridge(

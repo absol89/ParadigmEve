@@ -71,6 +71,29 @@ function mcpClient(command: string, args: string[], env: Record<string, string>)
 }
 
 describe('per-turn delegation bridge and MCP shim', () => {
+  it('keeps Unix socket addresses short when the staged directory is too long for macOS', () => {
+    const longRunDir = path.join(dir, 'nested-'.repeat(24));
+    for (const platform of ['darwin', 'linux'] as const) {
+      const socket = bridgePipePath(longRunDir, platform);
+      expect(Buffer.byteLength(socket, 'utf8')).toBeLessThan(104);
+      expect(socket).toMatch(/^\/tmp\/b-[0-9a-f]{16}\.sock$/);
+    }
+    expect(bridgePipePath('/tmp/eve-run', 'darwin')).toMatch(/^\/tmp\/eve-run\/b-[0-9a-f]{16}\.sock$/);
+  });
+
+  it.runIf(process.platform !== 'win32')('starts and closes the authenticated bridge with a long Unix run path', async () => {
+    const socket = bridgePipePath(path.join(dir, 'nested-'.repeat(24)));
+    const bridge = await startDelegationBridge(socket, async () => ({ content: [{ type: 'text', text: 'ok' }], isError: false }));
+    const client = mcpClient(process.execPath, [shimPath], { EVE_ACP_BRIDGE: bridge.pipe, EVE_ACP_TOKEN: bridge.token });
+    try {
+      const reply = await client.call('tools/call', { name: 'delegate_worker', arguments: { task: 'hello' } });
+      expect(reply.result).toEqual({ content: [{ type: 'text', text: 'ok' }], isError: false });
+    } finally {
+      client.close();
+      await bridge.close();
+    }
+  });
+
   it('lists only delegate_worker and forwards a call with the right token', async () => {
     const calls: Array<[string, unknown]> = [];
     const bridge = await startDelegationBridge(bridgePipePath(dir), async (name, args) => {
