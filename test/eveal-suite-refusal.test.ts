@@ -27,3 +27,15 @@ it('keeps the general refusal for a chat without a run folder', async () => {
   expect(message).toContain('/projects');
   expect(message).not.toContain('/eveal-run');
 });
+
+it('does not treat a native path containing the suite name as its virtual mount', async () => {
+  const nativePath = path.join(root, 'somewhere-else', 'paradigmeve-eveal', 'fixtures', 'probe-kit');
+  const message = await refusal([projects, run], nativePath);
+  expect(message).toContain('not inside an approved folder');
+  expect(message).not.toContain('/paradigmeve-eveal is the read-only EVE-Al suite');
+});
+
+it('still rejects traversal from the read-only suite mount', async () => {
+  const message = await refusal([projects, run], '/paradigmeve-eveal/../projects');
+  expect(message).toContain('Path traversal');
+});

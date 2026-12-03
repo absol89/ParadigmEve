@@ -245,7 +245,9 @@ function isNativePosixPath(roots: readonly Root[], input: unknown): input is str
   const trimmed = input.trim();
   if (!path.posix.isAbsolute(trimmed)) return false;
   const first = trimmed.split('/').find((part) => part.length > 0)?.toLowerCase();
-  return first !== undefined && !roots.some((root) => root.name.toLowerCase() === first);
+  return first !== undefined &&
+    first !== 'paradigmeve-eveal' &&
+    !roots.some((root) => root.name.toLowerCase() === first);
 }
 
 /**
