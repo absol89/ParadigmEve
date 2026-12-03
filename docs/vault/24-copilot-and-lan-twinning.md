@@ -184,9 +184,12 @@ and **Send now** submits it through the ordinary path, once.
 On 11 November C28 installed successfully and the human verified a live follow-up in the
 original personal-account Copilot conversation after the update; the original marker and
 continuity exchange remained in context. The idle-renewal and expired-auth recovery paths
-remain source/mock-tested, not yet live accepted. C28's bundled gateway uses uncommitted
-source and is not yet reproducible from the gateway pin; do not promote this private
-candidate through CI until the gateway is independently checkpointed and pinned.
+remain source/mock-tested, not yet live accepted. The installed C28 candidate used
+uncommitted gateway source at that time. On 3 December the original source was
+recovered, tested and committed to `absol89/windows-copilot-api` at `7e550905`;
+Eve's gateway pin now selects that commit. A fresh public-commit fetch, PyInstaller
+build and pinned staging passed locally. This resolves source reproducibility, not
+the still-pending live renewal and organizational-account acceptance cases.
 
 ### C21 invariant timezone in the organizational request
 

@@ -57,7 +57,11 @@ This passes the live upgrade/continuity gate, **not** the still-pending idle
 refresh, sleep/wake, 24-hour expiry, reconnect-cancel, offline, different-account
 or organizational-account acceptance cases. C27 rollback copies remain available.
 The C28 gateway bundle was built from uncommitted external gateway source; the
-Eve source checkpoint alone cannot make the installer reproducible.
+Eve source checkpoint alone could not make that historical installer reproducible.
+On 3 December the gateway source was recovered and committed publicly at
+`absol89/windows-copilot-api@7e550905`. The release pin now points to that commit;
+a fresh public-source gateway build and pinned staging passed on Windows x64.
+This does not retroactively convert the installed candidate into a released build.
 
 ## 18 November 2026: 2.4.7 source versus installed acceptance
 
