@@ -13,6 +13,13 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.4.9] — Antigravity ACP lifecycle hardening (unreleased)
+
+- Cancel cleared workers, close ACP sessions where advertised and drain subprocess output.
+- Await worker, local-turn and Gemini service teardown during app shutdown.
+- Preserve Windows shell command refusal until containment is implemented.
+- Live acceptance and public publication remain separate.
+
 ## [2.4.8] — Copilot, Google Antigravity ACP and continuity hardening (unreleased)
 
 **Cumulative development changes since public 2.4.6, including the 2.4.7
