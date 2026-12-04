@@ -30,6 +30,7 @@ import { getSecret } from './secrets.js';
 import { admitWorkerExecution, settleWorkerExecution } from './session/recorder.js';
 
 const inFlight = new Map<string, AbortController>();
+const inFlightTasks = new Set<Promise<void>>();
 const MAX_REPORTED_ITEMS = 40;
 
 function key(runId: string, agentId: string): string {
@@ -234,6 +235,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     }
     if (grant && before) {
       const after = await takeInventory(grant.projectReal);
+      if (controller.signal.aborted) throw new Error('ANTIGRAVITY_ABORTED');
       const changes = compareInventories(before, after);
       const unexpected = grant.access === 'read-write' ? unapprovedChanges(grant.projectReal, changes, approvedPaths) : changes;
       const commandWritten = commandsApproved > 0 && containment ? unexpected : [];
@@ -260,6 +262,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       ].filter(Boolean);
       report = `${result.final}\n${lines.join('\n')}`;
     }
+    if (controller.signal.aborted) throw new Error('ANTIGRAVITY_ABORTED');
     const finished = finishAgent({ localPrincipal: principal }, report);
     logInfo(`multi-agent: ${worker.id} completed Antigravity ACP worker (${Date.now() - startedAt} ms); state=${finished.info.state}`);
   } catch (error) {
@@ -289,7 +292,7 @@ export function executeAntigravityWorkerForTests(worker: WorkerSpawn, deps: Part
   return execute(worker, { ...defaultDeps, ...deps });
 }
 
-export function startAntigravityWorkerExecutor(): () => void {
+export function startAntigravityWorkerExecutor(): () => Promise<void> {
   for (const run of snapshotSwarm()?.activeRuns ?? []) {
     for (const row of run.agents) {
       if (row.backend !== 'antigravity' || row.info.role !== 'worker') continue;
@@ -304,7 +307,10 @@ export function startAntigravityWorkerExecutor(): () => void {
     }
   }
   const dropSpawn = onExecutorSpawnRequest('antigravity', (workers) => {
-    for (const worker of workers) void execute(worker);
+    for (const worker of workers) {
+      const task = execute(worker).finally(() => { inFlightTasks.delete(task); });
+      inFlightTasks.add(task);
+    }
   });
   const dropRevive = onExecutorReviveRequest('antigravity', (revivals) => {
     for (const revival of revivals) {
@@ -321,5 +327,6 @@ export function startAntigravityWorkerExecutor(): () => void {
     dropRevive();
     for (const controller of inFlight.values()) controller.abort();
     inFlight.clear();
+    return Promise.allSettled([...inFlightTasks]).then(() => undefined);
   };
 }

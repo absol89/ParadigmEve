@@ -361,6 +361,7 @@ function clearLocalWorkerPrincipals(): void {
 function revokeLocalPrincipalForAgent(agent: Agent): void {
   const run = runForAgent(agent);
   if (!run) return;
+  if (agent.backend === 'antigravity') releaseAcpWorkerState(run.runId, agent.info.id);
   const key = localPrincipalKey(run.runId, agent.info.id);
   const principal = localWorkerPrincipals.get(key);
   if (!principal) return;
@@ -1034,6 +1035,12 @@ export function agentForCaller(caller: Caller): string | null {
 const acpGrants = new Map<string, AcpProjectGrant>();
 const acpTextOnly = new Set<string>();
 
+function releaseAcpWorkerState(runId: string, agentId: string): void {
+  const key = `${runId}:${agentId}`;
+  acpGrants.delete(key);
+  acpTextOnly.delete(key);
+}
+
 export function acpTextOnlyWorker(runId: string, agentId: string): boolean {
   return acpTextOnly.has(`${runId}:${agentId}`);
 }
@@ -1469,6 +1476,7 @@ function endRun(run: Run, reason: string): void {
   for (const worker of retired) retiredWorkers.set(worker.conversationId, worker);
   retiredPersist?.();
   const what = `${run.runId} (${[...run.agents.keys()].join(', ')})`;
+  for (const agent of run.agents.values()) releaseAcpWorkerState(run.runId, agent.info.id);
   runs.delete(run.runId);
   if (currentPrimeConversationId === run.primeConversationId) currentPrimeConversationId = null;
   for (const worker of retired) consecutiveWakeFailures.delete(worker.conversationId);
@@ -1625,6 +1633,7 @@ function settleSpawnStage(stage: SpawnStageState, accepted: boolean): void {
   const run = stage.run;
   if (runs.get(stage.run.runId) === stage.run) {
     for (const agent of stage.created) {
+      releaseAcpWorkerState(run.runId, agent.info.id);
       if (run.agents.get(agent.info.id) === agent) run.agents.delete(agent.info.id);
     }
     // A rejected first spawn had no accepted owner state at all; a rejected spawn into dormant
@@ -5078,6 +5087,7 @@ export function pauseSwarmForDisable(reason = 'multi-agent mode was turned off')
       agent.info.revivable = false;
       agent.info.result = reason.slice(0, MAX_MESSAGE_CHARS);
       agent.queue = [];
+      revokeLocalPrincipalForAgent(agent);
       recount(agent);
       continue;
     }

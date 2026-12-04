@@ -175,6 +175,11 @@ export function stopLocalTurn(sessionId: string, turnId: string): boolean {
   return true;
 }
 
+export function stopAllLocalTurns(): Promise<void> {
+  for (const turn of active.values()) turn.controller.abort(new Error('stopped'));
+  return Promise.allSettled([...chains.values()]).then(() => undefined);
+}
+
 function stored(text: string): StoredText {
   if (text.length <= MAX_REPLY_INLINE) return { text, truncated: false, chars: text.length };
   return { text: `${text.slice(0, MAX_REPLY_INLINE)}\n…[${text.length - MAX_REPLY_INLINE} more characters not stored]`, truncated: true, chars: text.length };

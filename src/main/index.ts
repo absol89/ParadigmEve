@@ -10,6 +10,8 @@ import { getConfig, initConfigPath, loadConfig } from './config.js';
 import { clearDisabledUsage } from './session/usage.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
 import { startAntigravityWorkerExecutor } from './antigravity-worker-executor.js';
+import { stopGeminiAcpService } from './gemini-acp-service.js';
+import { stopAllLocalTurns } from './session/ollama-chat.js';
 import { connect, disconnect, getStatus, onStatusChange, shutdownConnection } from './connection.js';
 import { registerIpc } from './ipc.js';
 import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
@@ -169,7 +171,7 @@ let stopSessionRetention: (() => void) | null = null;
 let stopRequestCheckIns: (() => void) | null = null;
 let stopScheduleMaintenance: (() => Promise<void>) | null = null;
 let stopOllamaWorkerExecutor: (() => void) | null = null;
-let stopAntigravityWorkerExecutor: (() => void) | null = null;
+let stopAntigravityWorkerExecutor: (() => Promise<void>) | null = null;
 let stopChatReviewHeartbeat: (() => void) | null = null;
 let stopChatReviewHeartbeatStatus: (() => void) | null = null;
 let lanHeartbeatStatus: ChatReviewHeartbeatPublicStatus | null = null;
@@ -860,7 +862,7 @@ void app.whenReady().then(async () => {
   // path as a fresh spawn. Prime/orchestrator execution remains in ChatGPT.
   stopOllamaWorkerExecutor?.();
   stopOllamaWorkerExecutor = startOllamaWorkerExecutor();
-  stopAntigravityWorkerExecutor?.();
+  void stopAntigravityWorkerExecutor?.();
   stopAntigravityWorkerExecutor = startAntigravityWorkerExecutor();
   let savedAgentIdentity: unknown = null;
   let agentIdentityReadable = true;
@@ -1264,8 +1266,10 @@ app.on('will-quit', (event) => {
   stopLanPeerRuntime();
   stopOllamaWorkerExecutor?.();
   stopOllamaWorkerExecutor = null;
-  stopAntigravityWorkerExecutor?.();
+  const antigravityWorkerDrain = stopAntigravityWorkerExecutor?.() ?? Promise.resolve();
   stopAntigravityWorkerExecutor = null;
+  const localTurnsDrain = stopAllLocalTurns();
+  const geminiServiceDrain = stopGeminiAcpService();
   tray?.destroy();
   tray = null;
 
@@ -1280,7 +1284,15 @@ app.on('will-quit', (event) => {
       {
         name: 'process cleanup',
         budgetMs: 15_000,
-        run: () => [unifiedExecManager.terminateAllProcesses(), stopComputerHelper(), shutdownPetOverlay(), pluginManager.close()]
+        run: () => [
+          antigravityWorkerDrain,
+          localTurnsDrain,
+          geminiServiceDrain,
+          unifiedExecManager.terminateAllProcesses(),
+          stopComputerHelper(),
+          shutdownPetOverlay(),
+          pluginManager.close()
+        ]
       },
       // Phase 3: recorder work can enqueue both session projections and named durable state.
       { name: 'recorder flush', budgetMs: 10_000, run: () => [flushRecorder()] },

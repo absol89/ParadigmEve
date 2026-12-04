@@ -575,10 +575,11 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     await running;
     expect(aborted).toBe(true);
     expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', revivable: false });
+    expect(acpGrantForWorker(runId, 'worker-1')).toBeNull();
   });
 
   it('aborts the external ACP prompt when the parent run is cleared', async () => {
-    const { spawnInfo } = spawnWorker('prime-acp-cleared-run');
+    const { spawnInfo, runId } = spawnWorker('prime-acp-cleared-run');
     let ready!: () => void;
     const entered = new Promise<void>(resolve => { ready = resolve; });
     let aborted = false;
@@ -596,5 +597,16 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     await running;
     expect(aborted).toBe(true);
     expect(snapshotSwarm()).toBeNull();
+    expect(acpGrantForWorker(runId, 'worker-1')).toBeNull();
+  });
+
+  it('releases the issued ACP grant once a worker finishes normally', async () => {
+    const { spawnInfo, runId } = spawnWorker('prime-acp-grant-release');
+    expect(acpGrantForWorker(runId, 'worker-1')).not.toBeNull();
+    await executeAntigravityWorkerForTests(spawnInfo, deps(async () => ({
+      final: 'All done.', sessionId: 's-done', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: []
+    })));
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'finished', revivable: false });
+    expect(acpGrantForWorker(runId, 'worker-1')).toBeNull();
   });
 });

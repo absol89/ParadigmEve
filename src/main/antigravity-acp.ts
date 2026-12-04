@@ -19,12 +19,14 @@ const MAX_RPC_PENDING = 4;
 const INIT_TIMEOUT_MS = 120_000;
 const TURN_TIMEOUT_MS = 180_000;
 const MINIMUM_CLI_VERSION = [1, 5, 10] as const;
-const ACP_SHUTDOWN_GRACE_MS = 350;
-const ACP_SHUTDOWN_FORCE_MS = 1_500;
+const ACP_SESSION_CLOSE_TIMEOUT_MS = 500;
+const ACP_SHUTDOWN_GRACE_MS = 1_000;
+const ACP_SHUTDOWN_FORCE_MS = 2_500;
 
 function closedWithin(close: Promise<void>, timeoutMs: number): Promise<boolean> {
   return new Promise(resolve => {
     const timer = setTimeout(() => resolve(false), timeoutMs);
+    timer.unref?.();
     void close.then(() => { clearTimeout(timer); resolve(true); });
   });
 }
@@ -32,8 +34,12 @@ function closedWithin(close: Promise<void>, timeoutMs: number): Promise<boolean>
 async function retireAcpProcess(
   child: ChildProcessWithoutNullStreams,
   close: Promise<void>,
-  stopTree: (pid: number) => Promise<void>
+  stopTree: (pid: number) => Promise<void>,
+  graceMs = ACP_SHUTDOWN_GRACE_MS,
+  forceMs = ACP_SHUTDOWN_FORCE_MS
 ): Promise<void> {
+  child.stdout?.resume?.();
+  child.stderr?.resume?.();
   try { child.stdin.end(); } catch { }
   const pid = child.pid;
   if (!Number.isSafeInteger(pid) || !pid || pid <= 0) {
@@ -41,11 +47,11 @@ async function retireAcpProcess(
     child.stdin.destroy();
     return;
   }
-  if (await closedWithin(close, ACP_SHUTDOWN_GRACE_MS)) return;
+  if (await closedWithin(close, graceMs)) return;
   if (child.exitCode === null && child.signalCode === null) {
     await stopTree(pid);
   }
-  if (!await closedWithin(close, ACP_SHUTDOWN_FORCE_MS)) {
+  if (!await closedWithin(close, forceMs)) {
     child.stdin.destroy();
     child.stdout.destroy();
     child.stderr?.destroy();
@@ -105,6 +111,8 @@ export interface AntigravityAcpRunInput {
   terminateTree?: (pid: number) => Promise<void>;
   initTimeoutMs?: number;
   turnTimeoutMs?: number;
+  shutdownGraceMs?: number;
+  shutdownForceMs?: number;
 }
 export interface AntigravityAcpRunResult {
   final: string;
@@ -124,6 +132,8 @@ export interface AntigravityModelDiscoveryInput {
   spawnProcess?: typeof spawn;
   terminateTree?: (pid: number) => Promise<void>;
   initTimeoutMs?: number;
+  shutdownGraceMs?: number;
+  shutdownForceMs?: number;
   hasKey?: boolean;
   oauthSignedIn?: boolean;
 }
@@ -318,7 +328,10 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let nextId = 1;
   let buffer = '';
   let sessionId: string | null = null;
+  let supportsSessionClose = false;
   let cancelSent = false;
+  let retiring = false;
+  let tryFailed = false;
   let messageText = '';
   let messageBytes = 0;
   let rejectedPermissions = 0;
@@ -379,6 +392,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
     const id = rpcId(message.id);
     if (id !== null && typeof message.method === 'string') {
+      if (retiring) return;
       if (message.method === 'session/request_permission') {
         handlePermission(id, record(message.params));
       } else {
@@ -391,6 +405,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     if (id !== null) {
       const waiting = pending.get(id);
       if (!waiting) {
+        if (retiring) return;
         fail(rpcError('ANTIGRAVITY_UNMATCHED_RESPONSE'));
         return;
       }
@@ -407,6 +422,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       }
       return;
     }
+    if (retiring) return;
     if (message.method !== 'session/update') return;
     const params = record(message.params);
     if (!sessionId || params?.sessionId !== sessionId) { countUpdate('other-session'); return; }
@@ -533,7 +549,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   const cancelSession = () => {
     if (!sessionId || cancelSent || closed || !stdin.writable) return;
     try {
-      send({ method: 'session/cancel', params: { sessionId } });
+      stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId } }) + '\n', 'utf8');
       cancelSent = true;
     } catch { }
   };
@@ -562,6 +578,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     if (!supportedAntigravityCliVersion(record(initialized.agentInfo)?.version)) {
       throw rpcError('ANTIGRAVITY_CLI_VERSION_UNSUPPORTED_OR_UNKNOWN');
     }
+    supportsSessionClose = Boolean(record(record(initialized.agentCapabilities)?.sessionCapabilities)?.close);
 
     const advertised = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
     const supportsAuth = advertised.some((entry) => record(entry)?.id === authMethod);
@@ -648,14 +665,30 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       ...(observedModel ? { observedModel } : {}),
       ...(observedEffort ? { observedEffort } : {})
     };
+  } catch (error) {
+    tryFailed = true;
+    throw error;
   } finally {
+    retiring = true;
     input.signal?.removeEventListener('abort', onAbort);
     cancelSession();
+    if (supportsSessionClose && sessionId && !closed && !fatal && stdin.writable) {
+      await request('session/close', { sessionId }, ACP_SESSION_CLOSE_TIMEOUT_MS).catch(() => undefined);
+    }
     fail(rpcError('ANTIGRAVITY_PROCESS_CLOSED'));
     stdout.off('data', receive);
-    stdout.off('error', onStdoutError);
     stderr?.off('data', onStderrData);
-    await retireAcpProcess(child, childClosed, input.terminateTree ?? (pid => terminateProcessTree(pid, true)));
+    try {
+      await retireAcpProcess(
+        child,
+        childClosed,
+        input.terminateTree ?? (pid => terminateProcessTree(pid, true)),
+        input.shutdownGraceMs,
+        input.shutdownForceMs
+      );
+    } catch (shutdownError) {
+      if (!tryFailed) throw shutdownError;
+    }
   }
 }
 
@@ -685,7 +718,10 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
   let closed = false;
   let fatal: Error | null = null;
   let sessionId: string | null = null;
+  let supportsSessionClose = false;
   let cancelSent = false;
+  let retiring = false;
+  let tryFailed = false;
 
   function fail(error: Error): void {
     if (fatal) return;
@@ -738,13 +774,18 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
       if (!message || message.jsonrpc !== '2.0') { fail(rpcError('ANTIGRAVITY_INVALID_JSON_RPC')); return; }
       const id = rpcId(message.id);
       if (id !== null && typeof message.method === 'string') {
+        if (retiring) continue;
         try { send({ id, error: { code: -32601, message: 'Method not available during model discovery' } }); }
         catch { fail(rpcError('ANTIGRAVITY_UNSUPPORTED_REQUEST')); }
         continue;
       }
       if (id !== null) {
         const waiting = pending.get(id);
-        if (!waiting) { fail(rpcError('ANTIGRAVITY_UNMATCHED_RESPONSE')); return; }
+        if (!waiting) {
+          if (retiring) continue;
+          fail(rpcError('ANTIGRAVITY_UNMATCHED_RESPONSE'));
+          return;
+        }
         pending.delete(id);
         clearTimeout(waiting.timeout);
         if (message.error !== undefined) {
@@ -763,7 +804,7 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
   const cancelSession = () => {
     if (!sessionId || cancelSent || closed || !stdin.writable) return;
     try {
-      send({ method: 'session/cancel', params: { sessionId } });
+      stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId } }) + '\n', 'utf8');
       cancelSent = true;
     } catch { }
   };
@@ -774,6 +815,8 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
   stdout.on('end', () => fail(rpcError('ANTIGRAVITY_STDOUT_CLOSED')));
   stdout.on('error', onStdoutError);
   stdin.on('error', onStdinError);
+  child.stderr?.on('error', () => undefined);
+  child.stderr?.resume?.();
   child.on('error', () => fail(rpcError('ANTIGRAVITY_PROCESS_START_FAILED')));
   child.on('exit', () => { closed = true; fail(rpcError('ANTIGRAVITY_PROCESS_EXITED')); });
   input.signal?.addEventListener('abort', onAbort, { once: true });
@@ -791,6 +834,7 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
     if (!supportedAntigravityCliVersion(rawVersion)) {
       throw rpcError('ANTIGRAVITY_CLI_VERSION_UNSUPPORTED_OR_UNKNOWN');
     }
+    supportsSessionClose = Boolean(record(record(initialized.agentCapabilities)?.sessionCapabilities)?.close);
     const advertised = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
     if (!advertised.some(entry => record(entry)?.id === authMethod)) {
       throw rpcError(authMethod === 'gemini-api-key' ? 'ANTIGRAVITY_API_KEY_AUTH_NOT_ADVERTISED' : 'ANTIGRAVITY_OAUTH_AUTH_NOT_ADVERTISED');
@@ -807,12 +851,28 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
       hasKey: input.hasKey === true,
       oauthSignedIn: input.oauthSignedIn ?? authMethod === 'oauth-personal'
     });
+  } catch (error) {
+    tryFailed = true;
+    throw error;
   } finally {
+    retiring = true;
     input.signal?.removeEventListener('abort', onAbort);
     cancelSession();
+    if (supportsSessionClose && sessionId && !closed && !fatal && stdin.writable) {
+      await request('session/close', { sessionId }, ACP_SESSION_CLOSE_TIMEOUT_MS).catch(() => undefined);
+    }
     fail(rpcError('ANTIGRAVITY_PROCESS_CLOSED'));
     stdout.off('data', receive);
-    stdout.off('error', onStdoutError);
-    await retireAcpProcess(child, childClosed, input.terminateTree ?? (pid => terminateProcessTree(pid, true)));
+    try {
+      await retireAcpProcess(
+        child,
+        childClosed,
+        input.terminateTree ?? (pid => terminateProcessTree(pid, true)),
+        input.shutdownGraceMs,
+        input.shutdownForceMs
+      );
+    } catch (shutdownError) {
+      if (!tryFailed) throw shutdownError;
+    }
   }
 }

@@ -658,4 +658,160 @@ describe('Antigravity ACP native coding bridge', () => {
       launch, authMethod: 'oauth-personal', task: 'x', spawnProcess: happyServer().spawnProcess
     })).rejects.toThrow('ANTIGRAVITY_UNSAFE_LAUNCH');
   });
+
+  it('drains trailing stdout and stderr bytes during retirement so child close fires cleanly', async () => {
+    const fake = Object.assign(happyServer(), { pid: 765440, exitCode: null as number | null, signalCode: null as string | null });
+    let stdoutEnded = false;
+    let stderrEnded = false;
+    const maybeClose = () => {
+      if (stdoutEnded && stderrEnded) fake.emit('close', 0, null);
+    };
+    fake.stdout.once('end', () => { stdoutEnded = true; maybeClose(); });
+    fake.stderr.once('end', () => { stderrEnded = true; maybeClose(); });
+    fake.stdin.once('finish', () => {
+      fake.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'session-1', update: {} } }) + '\n');
+      fake.stderr.write('trailing diagnostic\n');
+      fake.exitCode = 0;
+      fake.emit('exit', 0, null);
+      fake.stdout.end();
+      fake.stderr.end();
+    });
+    const terminateTree = vi.fn(async () => undefined);
+    const result = await runAntigravityAcp({
+      launch, task: 'Complete with trailing bytes', spawnProcess: fake.spawnProcess, terminateTree,
+      shutdownGraceMs: 250, shutdownForceMs: 250
+    });
+    expect(result.final).toBe('Observed a result.');
+    expect(terminateTree).not.toHaveBeenCalled();
+  });
+
+  it('sends session/close after session/cancel when advertised by agentCapabilities', async () => {
+    const fake = new FakeAcp();
+    fake.onRequest = (message) => {
+      switch (message.method) {
+        case 'initialize':
+          fake.reply(message.id, {
+            protocolVersion: 1,
+            agentInfo: { name: 'Antigravity ACP Server', version: '1.5.21' },
+            authMethods: [{ id: 'gemini-api-key' }],
+            agentCapabilities: { sessionCapabilities: { close: {} } }
+          });
+          break;
+        case 'authenticate':
+          fake.reply(message.id, {});
+          break;
+        case 'session/new':
+          fake.reply(message.id, { sessionId: 'session-close-1' });
+          break;
+        case 'session/prompt':
+          fake.update('Closed cleanly.', 'session-close-1');
+          fake.reply(message.id, { stopReason: 'end_turn' });
+          break;
+        case 'session/close':
+          fake.update('Late chunk ignored.', 'session-close-1');
+          fake.reply(message.id, {});
+          break;
+      }
+    };
+    const chunks: string[] = [];
+    const result = await runAntigravityAcp({
+      launch, task: 'Close session cleanly', spawnProcess: fake.spawnProcess, onText: c => chunks.push(c)
+    });
+    expect(result.final).toBe('Closed cleanly.');
+    expect(chunks).toEqual(['Closed cleanly.']);
+    expect(fake.fromClient.map(m => m.method)).toEqual([
+      'initialize', 'authenticate', 'session/new', 'session/prompt', 'session/cancel', 'session/close'
+    ]);
+    expect(fake.fromClient.find(m => m.method === 'session/close')?.params).toEqual({ sessionId: 'session-close-1' });
+  });
+
+  it('sends session/close during model discovery when advertised and drains trailing stderr', async () => {
+    const fake = Object.assign(new FakeAcp(), { pid: 765441, exitCode: null as number | null, signalCode: null as string | null });
+    let stdoutEnded = false;
+    let stderrEnded = false;
+    const maybeClose = () => {
+      if (stdoutEnded && stderrEnded) fake.emit('close', 0, null);
+    };
+    fake.stdout.once('end', () => { stdoutEnded = true; maybeClose(); });
+    fake.stderr.once('end', () => { stderrEnded = true; maybeClose(); });
+    fake.onRequest = (message) => {
+      switch (message.method) {
+        case 'initialize':
+          fake.stderr.write('startup log\n');
+          fake.reply(message.id, {
+            protocolVersion: 1,
+            agentInfo: { name: 'Antigravity ACP Server', version: '1.5.21' },
+            authMethods: [{ id: 'gemini-api-key' }],
+            agentCapabilities: { sessionCapabilities: { close: {} } }
+          });
+          break;
+        case 'authenticate':
+          fake.reply(message.id, {});
+          break;
+        case 'session/new':
+          fake.reply(message.id, {
+            sessionId: 'session-disc-close',
+            configOptions: [{ id: 'model', category: 'model', currentValue: 'gemini-3.1-pro', options: [{ value: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro' }] }]
+          });
+          break;
+        case 'session/close':
+          fake.reply(message.id, {});
+          break;
+      }
+    };
+    fake.stdin.once('finish', () => {
+      fake.exitCode = 0;
+      fake.emit('exit', 0, null);
+      fake.stdout.end();
+      fake.stderr.end();
+    });
+    const terminateTree = vi.fn(async () => undefined);
+    const catalog = await discoverAntigravityModels({
+      launch, authMethod: 'gemini-api-key', spawnProcess: fake.spawnProcess, terminateTree,
+      shutdownGraceMs: 250, shutdownForceMs: 250
+    });
+    expect(catalog.models.map(m => m.id)).toEqual(['gemini-3.1-pro']);
+    expect(fake.fromClient.map(m => m.method)).toEqual([
+      'initialize', 'authenticate', 'session/new', 'session/cancel', 'session/close'
+    ]);
+    expect(terminateTree).not.toHaveBeenCalled();
+  });
+
+  it('still writes session/cancel on fatal transport errors before retiring the child', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = (message) => {
+      if (message.method === 'session/prompt') {
+        fake.stderr.write('x'.repeat(1_048_600));
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({
+      launch, task: 'Trigger fatal stderr limit', spawnProcess: fake.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_STDERR_LIMIT_EXCEEDED');
+    expect(fake.fromClient.filter(m => m.method === 'session/cancel')).toHaveLength(1);
+    expect(fake.killed).toBe(true);
+  });
+
+  it('preserves the original try error even when forced shutdown cannot confirm process exit', async () => {
+    const fake = Object.assign(happyServer(), { pid: 765442, exitCode: null, signalCode: null });
+    const original = fake.onRequest;
+    fake.onRequest = (message) => {
+      if (message.method !== 'session/prompt') original(message);
+    };
+    const terminateTree = vi.fn(async () => undefined);
+    await expect(runAntigravityAcp({
+      launch,
+      task: 'Time out and hang',
+      spawnProcess: fake.spawnProcess,
+      terminateTree,
+      turnTimeoutMs: 20,
+      shutdownGraceMs: 20,
+      shutdownForceMs: 20
+    })).rejects.toThrow('ANTIGRAVITY_RPC_TIMEOUT');
+    expect(terminateTree).toHaveBeenCalledOnce();
+    expect(fake.stdin.destroyed).toBe(true);
+    expect(fake.stdout.destroyed).toBe(true);
+  });
 });

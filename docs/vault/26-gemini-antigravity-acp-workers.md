@@ -45,7 +45,7 @@ test does not itself establish that an ACP worker can answer.
    lookup failure, **not** a missing executable. Run the **configured full
    executable path** before changing installation or credentials. The file
    must be a regular non-reparse `agy.exe` with a valid **Google LLC
-   Authenticode signature** and a supported version (1.5.1 or newer).
+   Authenticode signature** and a supported version (1.5.10 or newer).
 
 2. Open [Google AI Studio API keys](https://aistudio.google.com/api-keys).
    Identify or create an API key associated with the **intended Google

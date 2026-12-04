@@ -9,6 +9,7 @@ import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { stageAntigravityOAuthLogin, stageAntigravityRun } from './antigravity-run.js';
 import { getConfig, updateConfig } from './config.js';
+import { terminateProcessTree } from './exec.js';
 import { logInfo, logWarn } from './logger.js';
 import { getSecret, hasSecret } from './secrets.js';
 
@@ -39,6 +40,13 @@ interface OAuthMarker {
 let cachedCatalog: { key: string; catalog: GeminiModelCatalog } | null = null;
 let inFlightDiscovery: Promise<GeminiModelCatalog> | null = null;
 let inFlightLogin: Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> | null = null;
+const activeServiceControllers = new Set<AbortController>();
+const activeServiceTasks = new Set<Promise<unknown>>();
+
+export function stopGeminiAcpService(): Promise<void> {
+  for (const controller of activeServiceControllers) controller.abort();
+  return Promise.allSettled([...activeServiceTasks]).then(() => undefined);
+}
 
 export function clearGeminiCatalogCache(): void {
   cachedCatalog = null;
@@ -121,37 +129,45 @@ export async function listGeminiModels(options: { force?: boolean; authMode?: Ge
 
   const run = (async (): Promise<GeminiModelCatalog> => {
     const controller = new AbortController();
-    const useOAuth = authMode === 'oauth-personal' && oauthSignedIn;
-    const projectReal = options.projectReal !== undefined ? options.projectReal : await firstApprovedRootRealPath();
-    const staged = await stageAntigravityRun({
-      purpose: 'orchestrator',
-      cli,
-      projectReal,
-      authMode: useOAuth ? 'oauth-personal' : 'gemini-api-key',
-      ...(useOAuth ? { oauthProfileRoot: profileRoot } : {}),
-      verifyCli: verifyOfficialAntigravityExecutable,
-      apiKey: async () => key || 'eve-catalog-probe-not-a-live-key',
-      signal: controller.signal
-    });
+    activeServiceControllers.add(controller);
     try {
-      const catalog = await discoverAntigravityModels({
-        launch: staged.launch,
-        authMethod: useOAuth ? 'oauth-personal' : 'gemini-api-key',
-        signal: controller.signal,
-        hasKey,
-        oauthSignedIn
+      const useOAuth = authMode === 'oauth-personal' && oauthSignedIn;
+      const projectReal = options.projectReal !== undefined ? options.projectReal : await firstApprovedRootRealPath();
+      const staged = await stageAntigravityRun({
+        purpose: 'orchestrator',
+        cli,
+        projectReal,
+        authMode: useOAuth ? 'oauth-personal' : 'gemini-api-key',
+        ...(useOAuth ? { oauthProfileRoot: profileRoot } : {}),
+        verifyCli: verifyOfficialAntigravityExecutable,
+        apiKey: async () => key || 'eve-catalog-probe-not-a-live-key',
+        signal: controller.signal
       });
-      const finalCatalog: GeminiModelCatalog = { ...catalog, authMode, hasKey, oauthSignedIn };
-      cachedCatalog = { key: cacheKey, catalog: finalCatalog };
-      return structuredClone(finalCatalog);
+      try {
+        const catalog = await discoverAntigravityModels({
+          launch: staged.launch,
+          authMethod: useOAuth ? 'oauth-personal' : 'gemini-api-key',
+          signal: controller.signal,
+          hasKey,
+          oauthSignedIn
+        });
+        const finalCatalog: GeminiModelCatalog = { ...catalog, authMode, hasKey, oauthSignedIn };
+        cachedCatalog = { key: cacheKey, catalog: finalCatalog };
+        return structuredClone(finalCatalog);
+      } finally {
+        await staged.remove().catch(() => undefined);
+      }
     } finally {
-      await staged.remove().catch(() => undefined);
+      activeServiceControllers.delete(controller);
     }
   })();
 
-  inFlightDiscovery = run.finally(() => {
-    if (inFlightDiscovery === run) inFlightDiscovery = null;
+  const tracked = run.finally(() => {
+    activeServiceTasks.delete(tracked);
+    if (inFlightDiscovery === tracked) inFlightDiscovery = null;
   });
+  activeServiceTasks.add(tracked);
+  inFlightDiscovery = tracked;
   return inFlightDiscovery;
 }
 
@@ -166,93 +182,120 @@ export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog;
     if (!cli) throw new Error('ANTIGRAVITY_CLI_NOT_CONFIGURED');
     const profileRoot = geminiOAuthProfileDirectory();
     const controller = new AbortController();
-    const staged = await stageAntigravityOAuthLogin({
-      cli,
-      oauthProfileRoot: profileRoot,
-      verifyCli: verifyOfficialAntigravityExecutable,
-      signal: controller.signal
-    });
+    activeServiceControllers.add(controller);
     try {
-      logInfo('gemini-acp: launching official agy acp --login in default browser');
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(staged.launch.command, [...staged.launch.args], {
-          cwd: staged.launch.cwd,
-          env: staged.launch.env,
-          shell: false,
-          windowsHide: true,
-          stdio: 'pipe'
-        });
-        const timer = setTimeout(() => {
-          try { child.kill(); } catch { }
-          reject(new Error('ANTIGRAVITY_OAUTH_LOGIN_TIMEOUT'));
-        }, OAUTH_LOGIN_TIMEOUT_MS);
-        child.once('error', () => {
-          clearTimeout(timer);
-          reject(new Error('ANTIGRAVITY_PROCESS_START_FAILED'));
-        });
-        child.once('exit', (code) => {
-          clearTimeout(timer);
-          if (code === 0) resolve();
-          else reject(new Error('ANTIGRAVITY_OAUTH_LOGIN_INCOMPLETE'));
-        });
+      const staged = await stageAntigravityOAuthLogin({
+        cli,
+        oauthProfileRoot: profileRoot,
+        verifyCli: verifyOfficialAntigravityExecutable,
+        signal: controller.signal
       });
-    } finally {
-      await staged.remove().catch(() => undefined);
-    }
-
-    const projectReal = await firstApprovedRootRealPath();
-    const probeStaged = await stageAntigravityRun({
-      purpose: 'orchestrator',
-      cli,
-      projectReal,
-      authMode: 'oauth-personal',
-      oauthProfileRoot: profileRoot,
-      verifyCli: verifyOfficialAntigravityExecutable,
-      apiKey: async () => '',
-      signal: controller.signal
-    });
-    let catalog: GeminiModelCatalog;
-    try {
-      catalog = await discoverAntigravityModels({
-        launch: probeStaged.launch,
-        authMethod: 'oauth-personal',
-        signal: controller.signal,
-        hasKey: await hasSecret('antigravityGeminiApiKey'),
-        oauthSignedIn: true
-      });
-    } finally {
-      await probeStaged.remove().catch(() => undefined);
-    }
-
-    await writeFile(
-      path.join(profileRoot, OAUTH_MARKER_FILE),
-      JSON.stringify({ verifiedAt: Date.now(), cliVersion: catalog.cliVersion }) + '\n',
-      { mode: 0o600 }
-    );
-    await updateConfig((latest) => ({
-      ...latest,
-      agentRuntime: {
-        ...latest.agentRuntime,
-        antigravity: {
-          executablePath: latest.agentRuntime.antigravity?.executablePath ?? cli,
-          shell: latest.agentRuntime.antigravity?.shell ?? 'off',
-          authMode: 'oauth-personal'
-        }
+      try {
+        logInfo('gemini-acp: launching official agy acp --login in default browser');
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn(staged.launch.command, [...staged.launch.args], {
+            cwd: staged.launch.cwd,
+            env: staged.launch.env,
+            shell: false,
+            windowsHide: true,
+            detached: process.platform !== 'win32',
+            stdio: 'pipe'
+          });
+          child.stdout?.resume?.();
+          child.stderr?.resume?.();
+          let settled = false;
+          const finish = (err?: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            controller.signal.removeEventListener('abort', onAbort);
+            if (err) reject(err);
+            else resolve();
+          };
+          const stopChild = (reason: Error) => {
+            const pid = child.pid;
+            if (Number.isSafeInteger(pid) && pid && pid > 0) {
+              void terminateProcessTree(pid, true).finally(() => finish(reason));
+            } else {
+              try { child.kill(); } catch { }
+              finish(reason);
+            }
+          };
+          const onAbort = () => stopChild(new Error('ANTIGRAVITY_ABORTED'));
+          controller.signal.addEventListener('abort', onAbort, { once: true });
+          const timer = setTimeout(() => {
+            stopChild(new Error('ANTIGRAVITY_OAUTH_LOGIN_TIMEOUT'));
+          }, OAUTH_LOGIN_TIMEOUT_MS);
+          timer.unref?.();
+          child.once('error', () => finish(new Error('ANTIGRAVITY_PROCESS_START_FAILED')));
+          child.once('close', (code) => {
+            if (code === 0) finish();
+            else finish(new Error('ANTIGRAVITY_OAUTH_LOGIN_INCOMPLETE'));
+          });
+        });
+      } finally {
+        await staged.remove().catch(() => undefined);
       }
-    }));
-    clearGeminiCatalogCache();
-    cachedCatalog = {
-      key: `${cli}|oauth-personal|${catalog.hasKey}|true`,
-      catalog
-    };
-    const status = await geminiStatus();
-    logInfo(`gemini-acp: oauth-personal verified cli=${catalog.cliVersion ?? 'unknown'} models=${catalog.models.length}`);
-    return { catalog, status };
+
+      const projectReal = await firstApprovedRootRealPath();
+      const probeStaged = await stageAntigravityRun({
+        purpose: 'orchestrator',
+        cli,
+        projectReal,
+        authMode: 'oauth-personal',
+        oauthProfileRoot: profileRoot,
+        verifyCli: verifyOfficialAntigravityExecutable,
+        apiKey: async () => '',
+        signal: controller.signal
+      });
+      let catalog: GeminiModelCatalog;
+      try {
+        catalog = await discoverAntigravityModels({
+          launch: probeStaged.launch,
+          authMethod: 'oauth-personal',
+          signal: controller.signal,
+          hasKey: await hasSecret('antigravityGeminiApiKey'),
+          oauthSignedIn: true
+        });
+      } finally {
+        await probeStaged.remove().catch(() => undefined);
+      }
+
+      await writeFile(
+        path.join(profileRoot, OAUTH_MARKER_FILE),
+        JSON.stringify({ verifiedAt: Date.now(), cliVersion: catalog.cliVersion }) + '\n',
+        { mode: 0o600 }
+      );
+      await updateConfig((latest) => ({
+        ...latest,
+        agentRuntime: {
+          ...latest.agentRuntime,
+          antigravity: {
+            executablePath: latest.agentRuntime.antigravity?.executablePath ?? cli,
+            shell: latest.agentRuntime.antigravity?.shell ?? 'off',
+            authMode: 'oauth-personal'
+          }
+        }
+      }));
+      clearGeminiCatalogCache();
+      cachedCatalog = {
+        key: `${cli}|oauth-personal|${catalog.hasKey}|true`,
+        catalog
+      };
+      const status = await geminiStatus();
+      logInfo(`gemini-acp: oauth-personal verified cli=${catalog.cliVersion ?? 'unknown'} models=${catalog.models.length}`);
+      return { catalog, status };
+    } finally {
+      activeServiceControllers.delete(controller);
+    }
   })();
 
-  inFlightLogin = run.finally(() => {
-    if (inFlightLogin === run) inFlightLogin = null;
+  const tracked = run.finally(() => {
+    activeServiceTasks.delete(tracked);
+    if (inFlightLogin === tracked) inFlightLogin = null;
   });
+  activeServiceTasks.add(tracked);
+  inFlightLogin = tracked;
   return inFlightLogin;
 }
 
