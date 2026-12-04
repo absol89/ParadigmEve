@@ -126,7 +126,7 @@ function updateWorkerExperimentStatus(): void {
     status.textContent = t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
   } else if (mode === 'antigravity') {
     status.textContent = !$<HTMLInputElement>('antigravityCliPath').value.trim()
-      ? t('Not ready: enter the full path to the official agy CLI (v1.5.1+). The Gemini API key is saved separately below.')
+      ? t('Not ready: enter the full path to the official agy CLI (v1.5.10+). The Gemini API key is saved separately below.')
       : workerAccess === 'read-write'
       ? t('Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.')
       : t('Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.');

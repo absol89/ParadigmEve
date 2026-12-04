@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { discoverAntigravityModels, runAntigravityAcp, supportedAntigravityCliVersion } from '../src/main/antigravity-acp.js';
 import type { AntigravityAcpLaunchDescription } from '../src/main/antigravity-acp-policy.js';
 import type { spawn } from 'node:child_process';
@@ -54,6 +54,7 @@ class FakeAcp extends EventEmitter {
   kill(): boolean {
     this.killed = true;
     this.emit('exit', 0, null);
+    this.emit('close', 0, null);
     return true;
   }
   spawnProcess = (() => this as unknown as ReturnType<typeof spawn>) as typeof spawn;
@@ -92,7 +93,7 @@ describe('one-shot Antigravity ACP v1 client', () => {
     expect(result).toEqual({
       final: 'Observed a result.', sessionId: 'session-1', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: []
     });
-    expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/prompt']);
+    expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/prompt', 'session/cancel']);
     expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'gemini-api-key' });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientInfo).toEqual({
       name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.8'
@@ -104,6 +105,64 @@ describe('one-shot Antigravity ACP v1 client', () => {
       cwd: launch.cwd, mcpServers: []
     });
     expect(fake.killed).toBe(true);
+  });
+
+  it('cancels the session after end_turn to stop background work without replaying the prompt', async () => {
+    const fake = happyServer();
+    await runAntigravityAcp({ launch, task: 'One-shot', spawnProcess: fake.spawnProcess });
+    expect(fake.fromClient.filter(m => m.method === 'session/cancel').map(m => m.params))
+      .toEqual([{ sessionId: 'session-1' }]);
+    expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+  });
+
+  it('cancels an active session on prompt timeout before terminating the transport', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = message => {
+      if (message.method !== 'session/prompt') original(message);
+    };
+    await expect(runAntigravityAcp({
+      launch, task: 'Never complete', spawnProcess: fake.spawnProcess, turnTimeoutMs: 20
+    })).rejects.toThrow('ANTIGRAVITY_RPC_TIMEOUT');
+    expect(fake.fromClient.filter(m => m.method === 'session/cancel')).toHaveLength(1);
+    expect(fake.killed).toBe(true);
+  });
+
+  it('forces the owned process tree after a bounded graceful shutdown', async () => {
+    const fake = Object.assign(happyServer(), { pid: 765432, exitCode: null, signalCode: null });
+    const terminateTree = vi.fn(async (pid: number) => {
+      expect(pid).toBe(fake.pid);
+      fake.kill();
+    });
+    const result = await runAntigravityAcp({
+      launch, task: 'Complete', spawnProcess: fake.spawnProcess, terminateTree
+    });
+    expect(result.final).toBe('Observed a result.');
+    expect(terminateTree).toHaveBeenCalledOnce();
+  });
+
+  it('does not terminate a reused PID when the ACP child exits gracefully', async () => {
+    const fake = Object.assign(happyServer(), { pid: 765433, exitCode: null as number | null, signalCode: null as string | null });
+    fake.stdin.once('finish', () => {
+      fake.exitCode = 0;
+      fake.emit('exit', 0, null);
+      fake.emit('close', 0, null);
+    });
+    const terminateTree = vi.fn(async () => undefined);
+    await runAntigravityAcp({ launch, task: 'Complete', spawnProcess: fake.spawnProcess, terminateTree });
+    expect(terminateTree).not.toHaveBeenCalled();
+    expect(fake.fromClient.filter(m => m.method === 'session/cancel')).toHaveLength(1);
+  });
+
+  it('refuses to report success if even forced shutdown cannot close the owned process', async () => {
+    const fake = Object.assign(happyServer(), { pid: 765434, exitCode: null, signalCode: null });
+    const terminateTree = vi.fn(async () => undefined);
+    await expect(runAntigravityAcp({
+      launch, task: 'Complete but not stopped', spawnProcess: fake.spawnProcess, terminateTree
+    })).rejects.toThrow('ANTIGRAVITY_PROCESS_SHUTDOWN_UNCONFIRMED');
+    expect(terminateTree).toHaveBeenCalledOnce();
+    expect(fake.stdin.destroyed).toBe(true);
+    expect(fake.stdout.destroyed).toBe(true);
   });
 
   it('declines permission requests instead of pretending they were approved', async () => {
@@ -199,7 +258,7 @@ describe('one-shot Antigravity ACP v1 client', () => {
   });
 
   it('rejects unknown and allowlist-restricted CLI versions before any authentication or session', async () => {
-    for (const version of ['1.4.9', '1.5.0', 'v1.5.0', 'agy_acp_server_1.5.0', undefined]) {
+    for (const version of ['1.4.9', '1.5.0', '1.5.9', 'v1.5.9', 'agy_acp_server_1.5.9', undefined]) {
       const fake = new FakeAcp();
       fake.onRequest = m => {
         if (m.method === 'initialize') fake.reply(m.id, {
@@ -214,10 +273,10 @@ describe('one-shot Antigravity ACP v1 client', () => {
   });
 
   it('accepts documented runtime version prefixes but not prereleases or ambiguous strings', () => {
-    for (const version of ['1.5.1', 'v1.5.1', 'agy_acp_server_1.5.18', '2.0.0']) {
+    for (const version of ['1.5.10', 'v1.5.10', 'agy_acp_server_1.5.18', '2.0.0']) {
       expect(supportedAntigravityCliVersion(version)).toBe(true);
     }
-    for (const version of ['', null, 'latest', '1.5.0', '1.5.1-rc1', '1.5.17 extra', 'zed']) {
+    for (const version of ['', null, 'latest', '1.5.9', '1.5.10-rc1', '1.5.17 extra', 'zed']) {
       expect(supportedAntigravityCliVersion(version)).toBe(false);
     }
   });
@@ -538,7 +597,7 @@ describe('Antigravity ACP native coding bridge', () => {
       hasKey: false,
       oauthSignedIn: true
     });
-    expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new']);
+    expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/cancel']);
     expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'oauth-personal' });
     expect(catalog.cliVersion).toBe('1.5.21');
     expect(catalog.defaultModelId).toBe('gemini-3.1-pro');
@@ -564,7 +623,7 @@ describe('Antigravity ACP native coding bridge', () => {
     expect(result.observedModel).toBe('gemini-4-neon');
     expect(result.observedEffort).toBe('xhigh');
     expect(fake.fromClient.map(m => m.method)).toEqual([
-      'initialize', 'authenticate', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt'
+      'initialize', 'authenticate', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/cancel'
     ]);
   });
 

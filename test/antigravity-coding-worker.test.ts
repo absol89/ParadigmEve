@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }));
 
 const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
-const { acpGrantForWorker, offerMessages, resetAgentsForTests, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
+const { acpGrantForWorker, clearAgent, offerMessages, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
   classifyProjectCommand, decideAcpPermission, redactCommand
@@ -554,5 +554,47 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     }));
     expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', result: 'ANTIGRAVITY_RPC_TIMEOUT' });
     expect(offerMessages('prime').map(message => message.text).join(" | ")).toContain('Project files changed before it stopped: modified src/a.ts');
+  });
+
+  it('aborts the external ACP prompt when the user clears its active worker', async () => {
+    const { spawnInfo, runId } = spawnWorker('prime-acp-cleared-worker');
+    let ready!: () => void;
+    const entered = new Promise<void>(resolve => { ready = resolve; });
+    let aborted = false;
+    const running = executeAntigravityWorkerForTests(spawnInfo, deps(async input => {
+      ready();
+      return new Promise<never>((_resolve, reject) => {
+        input.signal!.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('ANTIGRAVITY_ABORTED'));
+        }, { once: true });
+      });
+    }));
+    await entered;
+    expect(clearAgent('worker-1', runId).cleared).toBe('worker');
+    await running;
+    expect(aborted).toBe(true);
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', revivable: false });
+  });
+
+  it('aborts the external ACP prompt when the parent run is cleared', async () => {
+    const { spawnInfo } = spawnWorker('prime-acp-cleared-run');
+    let ready!: () => void;
+    const entered = new Promise<void>(resolve => { ready = resolve; });
+    let aborted = false;
+    const running = executeAntigravityWorkerForTests(spawnInfo, deps(async input => {
+      ready();
+      return new Promise<never>((_resolve, reject) => {
+        input.signal!.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('ANTIGRAVITY_ABORTED'));
+        }, { once: true });
+      });
+    }));
+    await entered;
+    resetSwarm();
+    await running;
+    expect(aborted).toBe(true);
+    expect(snapshotSwarm()).toBeNull();
   });
 });

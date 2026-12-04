@@ -10,8 +10,11 @@ import {
   issueWorkerExecutionPrincipal,
   onExecutorReviveRequest,
   onExecutorSpawnRequest,
+  onSwarmChange,
+  onSwarmEnd,
   revokeWorkerExecutionPrincipal,
   snapshotSwarm,
+  workerInfo,
   type WorkerSpawn
 } from './agents.js';
 import { runAntigravityAcp, type AcpPermissionOutcome, type AntigravityAcpRunInput } from './antigravity-acp.js';
@@ -120,6 +123,13 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     failAgent(worker.id, reason, failureNote(worker, reason), { revivable: false }, worker.runId);
     return;
   }
+  const stopOnWorkerChange = onSwarmChange(() => {
+    const state = workerInfo(worker.id, worker.runId)?.state;
+    if (!state || !['invited', 'active', 'waking', 'detached'].includes(state)) controller.abort();
+  });
+  const stopOnRunEnd = onSwarmEnd((_reason, _retired, endedRunId) => {
+    if (endedRunId === worker.runId) controller.abort();
+  });
   let staged: StagedAntigravityRun | null = null;
   const startedAt = Date.now();
   const receipts = new Map<string, string>();
@@ -215,6 +225,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
         }
       } : {})
     });
+    if (controller.signal.aborted) throw new Error('ANTIGRAVITY_ABORTED');
 
     let report = result.final;
     if (!grant) {
@@ -252,7 +263,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     const finished = finishAgent({ localPrincipal: principal }, report);
     logInfo(`multi-agent: ${worker.id} completed Antigravity ACP worker (${Date.now() - startedAt} ms); state=${finished.info.state}`);
   } catch (error) {
-    const reason = safeReason(error);
+    const reason = controller.signal.aborted ? 'ANTIGRAVITY_ABORTED' : safeReason(error);
     const diagnostic = (error as { acpDiagnostic?: unknown } | null)?.acpDiagnostic;
     if (typeof diagnostic === 'string') logWarn(`multi-agent: ${worker.id} Antigravity ${reason} ${diagnostic}`);
     const changed = changedSoFar ? await changedSoFar().catch(() => ' Project changes could not be checked.') : '';
@@ -261,6 +272,8 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     const failed = failAgent(worker.id, reason, failureNote(worker, reason, changed + refused + silent), { revivable: false }, worker.runId);
     if (failed) logWarn(`multi-agent: ${worker.id} Antigravity ACP worker failed: ${reason}`);
   } finally {
+    stopOnWorkerChange();
+    stopOnRunEnd();
     for (const receipt of receipts.values()) {
       await settleWorkerExecution(receipt, 'unknown').catch(() => undefined);
     }
