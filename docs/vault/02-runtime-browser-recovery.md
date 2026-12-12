@@ -37,7 +37,14 @@ does **not** authorize a new Chrome process or ChatGPT tab. Model discovery is
 passive against an already-running Companion document; an explicit browser action
 is needed if none is present. On first run, ordinary launch and installer/second-
 instance recovery may not open a Companion browser until ChatGPT onboarding is
-complete. Copilot-first onboarding is not ChatGPT setup. Once ChatGPT is fully
+complete. Direct-provider first runs (Copilot, Gemini and OpenRouter) are not
+ChatGPT setup. An OpenRouter-first choice is completed only after the saved
+credential authenticates against OpenRouter's `/api/v1/key` endpoint and the
+chosen chat model is advertised; it preserves the selected model for New Chat
+without a tunnel or browser. A 401 must fail this check, never be treated as
+proof just because the public model catalog loaded. Direct chat still requires
+local session recording, and a later established ChatGPT Prime retains its own
+browser-recovery authority. Once ChatGPT is fully
 configured, exact-tab and preserved-session recovery retain their established
 authority and no active draft/tab is replaced.
 

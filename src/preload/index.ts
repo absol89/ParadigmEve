@@ -369,6 +369,7 @@ const api = {
   setupStatus: () => call<SetupAssistantSnapshot>('setup:status'),
   completeSetup: () => call<AppState>('setup:complete'),
   completeCopilotSetup: (model: string) => call<AppState>('setup:completeCopilot', { model }),
+  completeOpenRouterSetup: (model: string) => call<AppState>('setup:completeOpenRouter', { model }),
   completeGeminiSetup: (model: string, reasoningEffort: import('../shared/session.js').GeminiEffort | null = null) =>
     call<AppState>('setup:completeGemini', { model, reasoningEffort }),
   authorizeCopilotGateway: () => call<boolean>('copilot:authorize'),

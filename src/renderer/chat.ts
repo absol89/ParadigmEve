@@ -1,6 +1,6 @@
 import { ui, t } from './i18n.js';
 import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, confirmedHandoverChatModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
-import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, applyGeminiOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
+import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, applyGeminiOnboardingDefault, applyOpenRouterOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
@@ -3682,6 +3682,7 @@ export function chatApply(state: AppState, previous?: Config): void {
   applyOllamaModelPreferences(config);
   applyCopilotOnboardingDefault(config);
   applyGeminiOnboardingDefault(config);
+  applyOpenRouterOnboardingDefault(config);
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
   applyChatModels(config, previous);
 

@@ -448,6 +448,20 @@ export function applyGeminiOnboardingDefault(config: Config): void {
   }
 }
 
+/** Restore an explicitly verified OpenRouter first-run choice to New Chat without
+ * overriding any later model-picker action or an established conversation. */
+let seededRouterSetupDefault = false;
+export function applyOpenRouterOnboardingDefault(config: Config): void {
+  const onboarding = config.onboarding;
+  if (seededRouterSetupDefault || onboarding?.provider !== 'openrouter' || !onboarding.model) return;
+  seededRouterSetupDefault = true;
+  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
+    choices.set(null, { id: 'openrouter', model: onboarding.model });
+    lastRouterModel = onboarding.model;
+    if (scope === null) paint();
+  }
+}
+
 function choose(provider: ChatProvider | null): void {
   const choice = provider?.id === 'ollama' ? models.find(row => row.id === provider.model) : undefined;
   const chosen = provider && choice?.ollamaEndpoint ? { ...provider, ollamaEndpoint: choice.ollamaEndpoint }

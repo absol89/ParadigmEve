@@ -1086,9 +1086,9 @@ function missingStep(next: AppState): { step: string; text: string } | null {
  * and the browser step blocks only when an enabled feature actually requires the companion.
  */
 function requiredSetupStep(next: AppState): string | null {
-  // A verified Copilot-only first run has no ChatGPT tunnel, key, Companion or
+  // A verified direct-provider first run has no ChatGPT tunnel, key, Companion or
   // tool-call prerequisites. Preserve that one-time choice across restarts.
-  if (next.config.onboarding?.complete === true && next.config.onboarding.provider === 'copilot') return null;
+  if (next.config.onboarding?.complete === true && next.config.onboarding.provider) return null;
   const prerequisite = missingStep(next);
   if (prerequisite) return prerequisite.step;
   // A live tunnel/browser/request clock is runtime health, not durable onboarding authority.
@@ -1331,7 +1331,7 @@ function updateSummary({ bridge, update, config, status, companionBrowser }: App
   // that has not caught up yet - normal while an update downloads - and telling that user to
   // load the bundled folder again would talk them into downgrading a working extension. The
   // app sentence already owns being behind.
-  const copilotOnly = config.onboarding?.complete === true && config.onboarding.provider === 'copilot';
+  const copilotOnly = config.onboarding?.complete === true && config.onboarding.provider !== undefined;
   const stale =
     !copilotOnly && bridge.extensionVersion && isNewer(update.current, bridge.extensionVersion)
       ? bridge.extensionVersion
@@ -2589,6 +2589,54 @@ $('companionBrowserAction').addEventListener('click', async () => {
 $('connectBtn').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
 $('setupChooseChatGpt').addEventListener('click', () => $<HTMLButtonElement>('guidedSetup').click());
+// First-run API chat is separate from Guided ChatGPT setup. No browser, tunnel,
+// ChatGPT account or companion extension is required for this choice.
+$('setupChooseOpenRouter').addEventListener('click', () => {
+  $('setupOpenRouterHelper').hidden = false;
+  $('setupAiChoiceStatus').textContent = t('OpenRouter can answer directly in Eve. Enter its API key, then verify the model.');
+});
+let openRouterSetupAttempt: Promise<void> | null = null;
+function beginOpenRouterSetup(): Promise<void> {
+  if (openRouterSetupAttempt) return openRouterSetupAttempt;
+  const choose = $<HTMLButtonElement>('setupOpenRouterConnect');
+  const status = $('setupAiChoiceStatus');
+  const secretInput = $<HTMLInputElement>('setupOpenRouterKey');
+  const supplied = secretInput.value;
+  const model = $<HTMLInputElement>('setupOpenRouterModel').value.trim();
+  if (!model) {
+    status.textContent = t('Choose an OpenRouter model before continuing.');
+    return Promise.resolve();
+  }
+  choose.disabled = true;
+  openRouterSetupAttempt = (async () => {
+    if (supplied.trim()) {
+      status.textContent = t('Saving your OpenRouter key securely…');
+      const saved = await run(api.setGoalKey(supplied));
+      if (!saved) {
+        status.textContent = t('OpenRouter key could not be saved. Check macOS Keychain and retry.');
+        return;
+      }
+      if (secretInput.value === supplied) secretInput.value = '';
+      apply(saved);
+    }
+    status.textContent = t('Checking OpenRouter key and model…');
+    const updated = await run(api.completeOpenRouterSetup(model));
+    if (!updated) {
+      status.textContent = t('OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.');
+      return;
+    }
+    apply(updated);
+    status.textContent = t('OpenRouter is ready for your first chat: {0}', [model]);
+    showTab('chat');
+  })().catch((error: Error) => {
+    status.textContent = error.message;
+  }).finally(() => {
+    choose.disabled = false;
+    openRouterSetupAttempt = null;
+  });
+  return openRouterSetupAttempt;
+}
+$('setupOpenRouterConnect').addEventListener('click', () => void beginOpenRouterSetup());
 let copilotSetupAttempt: Promise<void> | null = null;
 let copilotAuthorizationRevision = 0;
 function paintSetupCopilotAuthorization(authorized: boolean, message: string): void {

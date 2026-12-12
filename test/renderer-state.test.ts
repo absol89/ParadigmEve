@@ -2370,6 +2370,52 @@ it('boots directly to chat with the explicitly selected Copilot provider and no 
   expect(doc.getElementById('updateText')?.textContent ?? '').not.toContain('Eve Browser setup is not finished');
 });
 
+it('offers a no-ChatGPT OpenRouter first chat, saves the key and selects the verified model', async () => {
+  let state: any;
+  const completed = vi.fn(async (model: string) => ({
+    ok: true as const,
+    data: {
+      ...state,
+      config: { ...state.config, onboarding: { complete: true, provider: 'openrouter', model } },
+      hasGoalKey: true
+    }
+  }));
+  const mounted = await mountChat({}, [], { completeOpenRouterSetup: completed });
+  state = mounted.state;
+  const doc = mounted.window.document;
+  expect(doc.getElementById('setupOpenRouterHelper')?.hasAttribute('hidden')).toBe(true);
+  (doc.getElementById('setupChooseOpenRouter') as HTMLButtonElement).click();
+  expect((doc.getElementById('setupOpenRouterHelper') as HTMLElement).hidden).toBe(false);
+  (doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value = 'a-test-secret';
+  (doc.getElementById('setupOpenRouterConnect') as HTMLButtonElement).click();
+  await settle();
+  await settle();
+  await settle();
+  expect(mounted.keys).toEqual([{ method: 'setGoalKey', value: 'a-test-secret' }]);
+  expect((doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value).toBe('');
+  expect(completed).toHaveBeenCalledOnce();
+  expect(completed).toHaveBeenCalledWith('openrouter/free');
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('OpenRouter is ready');
+  expect(doc.getElementById('composerModelLabel')?.textContent).toContain('OpenRouter');
+});
+
+it('does not complete OpenRouter onboarding after a refused credential save', async () => {
+  const completed = vi.fn();
+  const mounted = await mountChat({}, [], {
+    setGoalKey: async () => ({ ok: false as const, error: 'macOS Keychain not available' }),
+    completeOpenRouterSetup: completed
+  });
+  const doc = mounted.window.document;
+  (doc.getElementById('setupChooseOpenRouter') as HTMLButtonElement).click();
+  (doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value = 'preserve-this-draft';
+  (doc.getElementById('setupOpenRouterConnect') as HTMLButtonElement).click();
+  await settle();
+  await settle();
+  expect(completed).not.toHaveBeenCalled();
+  expect((doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value).toBe('preserve-this-draft');
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('could not be saved');
+});
+
 it('authorizes Copilot in Edge from onboarding and completes setup after sign-in without a second click', async () => {
   const authorized = vi.fn(async () => ({ ok: true, data: true }));
   let healthCalls = 0;

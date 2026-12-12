@@ -457,8 +457,9 @@
             <div class="lede">
               <div class="setup-ai-choice" role="group" aria-labelledby="setupAiChoiceTitle">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sparkles" /></svg>
-                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>ChatGPT uses Eve Browser and Companion. Microsoft Copilot always signs in through a private Edge profile. Google Gemini uses the official Antigravity CLI and signs in through your default browser (no API key or Cloud billing needed for chat).</small></span>
+                <span><strong id="setupAiChoiceTitle">Choose your first AI</strong><br /><small>OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.</small></span>
                 <div class="step-actions">
+                  <button class="btn btn-solid" id="setupChooseOpenRouter" type="button">Use OpenRouter</button>
                   <button class="btn" id="setupChooseChatGpt" type="button">Set up ChatGPT</button>
                   <span class="copilot-use-control">
                     <button class="btn btn-solid" id="setupChooseCopilot" type="button">Use Microsoft Copilot in Edge</button>
@@ -476,6 +477,14 @@
                   </span>
                 </div>
                 <span class="chosen" id="setupAiChoiceStatus" role="status"></span>
+                <div class="setup-gemini-helper" id="setupOpenRouterHelper" hidden>
+                  <label for="setupOpenRouterKey">OpenRouter API key</label>
+                  <input id="setupOpenRouterKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-or-v1-…" />
+                  <label for="setupOpenRouterModel">First chat model</label>
+                  <input id="setupOpenRouterModel" type="text" spellcheck="false" value="openrouter/free" autocomplete="off" />
+                  <p class="hint">Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.</p>
+                  <div class="step-actions"><button class="btn btn-solid" id="setupOpenRouterConnect" type="button">Verify key and start OpenRouter chat</button></div>
+                </div>
                 <div class="setup-gemini-helper" id="setupGeminiHelper" hidden>
                   <p id="setupGeminiHelperText"></p>
                   <code id="setupGeminiInstallCmd" hidden>irm https://antigravity.google/cli/install.ps1 | iex</code>

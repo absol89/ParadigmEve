@@ -199,6 +199,12 @@ let routerReply = 'Hello from OpenRouter';
 async function openRouterFetch(url: string, init?: RequestInit): Promise<Response> {
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   routerRequests.push({ url, body, headers: Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>)) });
+  if (url === 'https://openrouter.ai/api/v1/key') {
+    const bearer = new Headers(init?.headers).get('authorization');
+    return bearer && bearer !== 'Bearer or-stripped-test'
+      ? Response.json({ data: { label: 'authorized' } })
+      : Response.json({ error: { message: 'Missing Authentication header', code: 401 } }, { status: 401 });
+  }
   if (url === 'https://openrouter.ai/api/v1/models') return Response.json({ data: [
     { id: 'stepfun/step-5-preview', name: 'StepFun: Step 5 Preview', context_length: 1000000,
       architecture: { input_modalities: ['text'], output_modalities: ['text'] },
@@ -975,7 +981,57 @@ it('acceptance C: an Ollama Cloud chat is archived locally as cloud and stays re
 }, 60_000);
 
 
-const { resetOpenRouterCatalogForTests } = await import('../src/main/openrouter-client.js');
+const { resetOpenRouterCatalogForTests, verifyOpenRouterKey } = await import('../src/main/openrouter-client.js');
+
+it('verifies a saved OpenRouter key without billing a chat and diagnoses a rejected auth header', async () => {
+  await setSecret('openRouterApiKey', 'or-probe-test');
+  try {
+    const requests: Array<{ url: string; auth: string | null; method: string | undefined }> = [];
+    const accepted = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      requests.push({ url: String(input), auth: new Headers(init?.headers).get('authorization'), method: init?.method });
+      return Response.json({ data: { label: 'Test' } });
+    };
+    await expect(verifyOpenRouterKey(accepted as typeof fetch)).resolves.toBeUndefined();
+    expect(requests).toEqual([{ url: 'https://openrouter.ai/api/v1/key', auth: 'Bearer or-probe-test', method: undefined }]);
+    const rejected = async (): Promise<Response> => Response.json({ error: { message: 'Missing Authentication header' } }, { status: 401 });
+    await expect(verifyOpenRouterKey(rejected as typeof fetch)).rejects.toThrow(/401\/403.*VPN\/proxy/i);
+  } finally {
+    await clearSecret('openRouterApiKey');
+  }
+  const neverCalled = vi.fn();
+  await expect(verifyOpenRouterKey(neverCalled)).rejects.toThrow(/Add an OpenRouter API key/);
+  expect(neverCalled).not.toHaveBeenCalled();
+});
+
+it('completes OpenRouter-only setup without a ChatGPT tunnel and refuses a stripped key or disabled archive', async () => {
+  const complete = handlers.get('setup:completeOpenRouter')!;
+  const defaults = defaultConfig();
+  await saveConfig({ ...defaults, tunnel: { ...defaults.tunnel, tunnelId: '' } });
+  await setSecret('openRouterApiKey', 'or-probe-test');
+  try {
+    resetOpenRouterCatalogForTests();
+    const accepted = await complete(rendererEvent, { model: 'stepfun/step-5-preview' });
+    expect(accepted.ok).toBe(true);
+    expect(accepted.data.config.onboarding).toEqual({ complete: true, provider: 'openrouter', model: 'stepfun/step-5-preview' });
+    expect(routerRequests.filter(row => row.url.endsWith('/key'))).toHaveLength(1);
+    expect(routerRequests.some(row => row.url.endsWith('/chat/completions'))).toBe(false);
+
+    await saveConfig({ ...defaults, sessions: { ...defaults.sessions, record: false } });
+    const disabled = await complete(rendererEvent, { model: 'stepfun/step-5-preview' });
+    expect(disabled.ok).toBe(false);
+    expect(disabled.error).toMatch(/session recording/i);
+    expect((await import('../src/main/config.js')).getConfig().onboarding?.complete).toBe(false);
+
+    await saveConfig(defaults);
+    await setSecret('openRouterApiKey', 'or-stripped-test');
+    const rejected = await complete(rendererEvent, { model: 'stepfun/step-5-preview' });
+    expect(rejected.ok).toBe(false);
+    expect(rejected.error).toMatch(/401\/403/);
+    expect((await import('../src/main/config.js')).getConfig().onboarding?.complete).toBe(false);
+  } finally {
+    await clearSecret('openRouterApiKey');
+  }
+});
 
 it('answers an OpenRouter chat with the stored key and archives it as OpenRouter', async () => {
   resetOpenRouterCatalogForTests();

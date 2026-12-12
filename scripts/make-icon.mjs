@@ -1,10 +1,8 @@
 /**
  * Generates ParadigmEve application and extension icons.
  *
- * Windows and the Chrome Companion use the user's approved icon artwork so the installer,
- * installed executable, taskbar/window icon, tray, and browser-extension identity all agree.
- * macOS/Linux retain the compact symbolic mark, which was designed specifically for those
- * platform icon treatments.
+ * Windows, macOS, Linux and the Chrome Companion all use the same approved
+ * artwork/icon.png so the installer, app, Dock, taskbar and extension identity agree.
  *
  *   build/icon.ico            Windows app/installer icon (7 sizes)
  *   build/icon.png            1024 px macOS/Linux packaging source
@@ -265,9 +263,9 @@ const windowsPngFor = async (size) => {
 
 const icoImages = await Promise.all(ICO_SIZES.map(async (size) => ({ size, png: await windowsPngFor(size) })));
 writeFileSync(path.join(root, 'build', 'icon.ico'), encodeIco(icoImages));
-writeFileSync(path.join(root, 'build', 'icon.png'), pngFor(1024));
-writeFileSync(path.join(root, 'build', 'icon-preview.png'), pngFor(256));
-writeFileSync(path.join(root, 'build', 'runtime-icon.png'), pngFor(256));
+writeFileSync(path.join(root, 'build', 'icon.png'), await windowsPngFor(1024));
+writeFileSync(path.join(root, 'build', 'icon-preview.png'), await windowsPngFor(256));
+writeFileSync(path.join(root, 'build', 'runtime-icon.png'), await windowsPngFor(256));
 console.log(`Wrote ParadigmEve app icons (${ICO_SIZES.join(', ')} px Windows set)`);
 
 const iconsDir = path.join(root, 'extension', 'icons');

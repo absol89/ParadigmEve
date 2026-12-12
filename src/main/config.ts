@@ -391,7 +391,7 @@ const configSchema = z.object({
   // after the live end-to-end checks have succeeded.
   onboarding: z.object({
     complete: z.boolean(),
-    provider: z.enum(['copilot', 'gemini']).optional(),
+    provider: z.enum(['copilot', 'gemini', 'openrouter']).optional(),
     model: z.string().trim().min(1).max(160).optional(),
     reasoningEffort: z.enum(REASONING_EFFORTS).optional()
   }).optional(),

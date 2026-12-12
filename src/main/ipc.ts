@@ -20,7 +20,7 @@ import { recordDeliveredInput, recordedInputImage, recordedInputImageThumbnail }
 import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview } from './session/provider-history.js';
 import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
-import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
+import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
 import {
@@ -2026,6 +2026,24 @@ export function registerIpc(
     await updateConfig((config) => ({
       ...config,
       onboarding: { complete: true, provider: 'copilot', model }
+    }));
+    return buildState();
+  });
+  handle('setup:completeOpenRouter', async (payload) => {
+    const { model } = z.object({ model: z.string().trim().min(1).max(160) }).strict().parse(payload);
+    if (!getConfig().sessions.record) {
+      throw new Error('Enable local session recording before starting a direct OpenRouter chat.');
+    }
+    // Both checks happen in main, after the user explicitly chose OpenRouter. A public
+    // model catalog alone does not establish key ownership or permission to send.
+    await verifyOpenRouterKey();
+    const models = await listOpenRouterModels();
+    if (!models.some((entry) => entry.id === model)) {
+      throw new Error('This model is not in the current OpenRouter catalog. Choose another model and retry.');
+    }
+    await updateConfig((config) => ({
+      ...config,
+      onboarding: { complete: true, provider: 'openrouter', model }
     }));
     return buildState();
   });

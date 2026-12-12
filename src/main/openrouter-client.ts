@@ -34,6 +34,27 @@ export async function openRouterKey(): Promise<string | null> {
   return await getSecret('openRouterApiKey');
 }
 
+/** Prove the saved key works before marking an OpenRouter-only first run complete.
+ * This is a key metadata request, not a model generation or a billable chat turn. */
+export async function verifyOpenRouterKey(fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
+  const key = (await openRouterKey())?.trim();
+  if (!key) throw new Error('Add an OpenRouter API key before starting your first chat.');
+  let response: Response;
+  try {
+    response = await fetchImpl(`${OPENROUTER_API_BASE}/key`, {
+      redirect: 'error',
+      headers: { authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch {
+    throw new Error('OpenRouter could not be reached to verify the API key. Check your connection, then retry.');
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('OpenRouter rejected the saved API key (401/403). Check the OpenRouter key, or a VPN/proxy that might strip authentication headers.');
+  }
+  if (!response.ok) throw new Error(`OpenRouter key verification failed (HTTP ${response.status}).`);
+}
+
 const cleanId = (value: unknown): string | null =>
   typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(value) ? value : null;
 
