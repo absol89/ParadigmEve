@@ -194,6 +194,17 @@ const api = {
   // Cloud transcription's own key. The tunnel key above is restricted to Tunnels and cannot transcribe.
   setTranscriptionKey: (value: string) => call<AppState>('secret:set', { value, key: 'transcriptionGroqApiKey' }),
   saveTranscription: (settings: TranscriptionSettings) => call<AppState>('transcription:save', { settings }),
+  voiceTranscribe: (id: string, audio: Uint8Array) => call<{ text: string; backend: string }>('voice:transcribe', { id, audio }),
+  voiceArmMicrophone: () => call<boolean>('voice:armMicrophone'),
+  voiceRevokeMicrophone: () => call<boolean>('voice:revokeMicrophone'),
+  voiceModels: (provider: 'ollama' | 'llamacpp') => call<string[]>('voice:models', { provider }),
+  voiceSetup: () => call<import('../main/local-voice-lab.js').LocalVoiceSetup>('voice:setup'),
+  voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
+    call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),
+  voiceSynthesize: (id: string, text: string, language: 'en' | 'sv' | 'na', voice: string) =>
+    call<Uint8Array>('voice:synthesize', { id, text, language, voice }),
+  voiceCancel: (id: string) => call<boolean>('voice:cancel', { id }),
   transcriptionStartFile: (sessionId: string | null) => call<{ id: string; name: string } | null>('transcription:startFile', { sessionId }),
   transcriptionStatus: (id: string) => call<TranscriptionJob | null>('transcription:status', { id }),
   transcriptionGpuProbe: () => call<AppState>('transcription:gpuProbe'),

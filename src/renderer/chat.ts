@@ -59,6 +59,7 @@ import { authoredMessageConversationId } from './pin-provenance.js';
 import { currentWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation, onWorkspaceThreadChatOpening } from './workspace-navigation.js';
 import { recentChatActivity, sessionWorking, workerReportedFinish } from '../shared/session-activity.js';
 import { initTranscriptionJobs } from './transcription-jobs.js';
+import { initChatVoice } from './chat-voice.js';
 
 const api = window.api;
 
@@ -125,6 +126,7 @@ let sessionPageLoading = false;
 let loadedOlderSessions = false;
 let activeId: string | null = null;
 let selectedId: string | null = null;
+let chatVoiceController: { cancel: () => void } | null = null;
 let chatFind: ReturnType<typeof initChatFind> | null = null;
 /** Shows the scrollbar-end buttons (first / latest message); installed by initChat once the history pane exists. */
 let syncChatEdges: () => void = () => undefined;
@@ -4305,6 +4307,7 @@ export function openChatView(name: string): void {
 }
 
 function showView(name: string): void {
+  if (name === 'settings') chatVoiceController?.cancel();
   window.requestAnimationFrame(() => syncChatEdges());
   const openingSettings = name === 'settings' && document.querySelector<HTMLElement>('#chatBody > .view[data-view="settings"]')?.hidden !== false;
   $('composer').hidden = name === 'settings';
@@ -4362,6 +4365,7 @@ function selectSession(
   id: string,
   options: { targetEventSeq?: number; preserveNavigation?: boolean } = {}
 ): void {
+  chatVoiceController?.cancel();
   rememberDraft();
   selectionGeneration++;
   chatFind?.selectionChanged();
@@ -4404,6 +4408,7 @@ function selectNewChat(
   contextQuiltId: string | null = null,
   options: { resetDraft?: boolean; replaceAgentIdentityFrom?: string | null } = {}
 ): void {
+  chatVoiceController?.cancel();
   rememberDraft(); selectionGeneration++; chatFind?.selectionChanged(); pendingNewInput = null;
   newChatSelected = true; selectedId = null; selectedProjectId = projectId; selectedContextQuiltId = contextQuiltId; detailFor = null; detailCursor = null;
   newChatAgentClaim = projectId === null && claimAgentIdentity && swarm?.currentAgentConversationId === null;
@@ -4441,8 +4446,12 @@ export function initChat(next: Deps): void {
     reveal: async (id, match) => { if (selectedId === id) await revealSourceEvent(match.seq); }
   });
   initTranscriptionJobs(() => selectedId);
+  chatVoiceController = initChatVoice({
+    owner: () => String(selectionGeneration) + ':' + draftKey(),
+    active: () => !$('composer').hidden && document.querySelector<HTMLElement>('.app')?.dataset.screen === 'chat'
+  });
   onWorkspaceNavigation(state => {
-    if (state.screen !== 'chat') return;
+    if (state.screen !== 'chat') { chatVoiceController?.cancel(); return; }
     pendingNewInput = null;
     if (!state.sessionId) {
       // Workspace/history navigation is returning to an existing draft surface. Only an

@@ -7,6 +7,7 @@ import { applyTranscriptionSettings, initTranscriptionSettings } from './transcr
 import { initPet } from './pet.js';
 import { initPets } from './pets.js';
 import { initBrowserPreferences } from './browser-preferences.js';
+import { initLocalVoiceLab } from './local-voice-lab.js';
 /**
  * Renderer. No Node, no filesystem, no network — everything goes through window.api.
  *
@@ -2966,6 +2967,7 @@ paintViewPets();
 $('viewPets').addEventListener('click', () => pets.toggle());
 api.onPetOverlayOpenOwner(screen => showTab(screen === 'pets' ? 'pets' : 'chat'));
 initBrowserPreferences();
+initLocalVoiceLab(() => showTab('settings'));
 initWorkspaceNavigation({ screen: 'chat' });
 initChat({ save: () => save(), state: () => state, applyState: apply });
 

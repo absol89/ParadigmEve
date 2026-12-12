@@ -118,7 +118,7 @@ export function publicTranscriptionDocument(value: unknown): unknown {
       ? { source: { ...source as Record<string, unknown>, path: undefined } } : {})
   };
 }
-type InternalJob = TranscriptionJob & { cancelled?: boolean; child?: ChildProcess };
+type InternalJob = TranscriptionJob & { cancelled?: boolean; child?: ChildProcess; done?: Promise<void> };
 const jobs = new Map<string, InternalJob>();
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 /** No raw subprocess output is written to disk or returned through IPC. */
@@ -193,12 +193,18 @@ export function cancelTranscriptionJob(id: string): boolean {
   return true;
 }
 
+export async function waitForTranscriptionJobCompletion(id: string): Promise<void> {
+  await jobs.get(id)?.done;
+}
+
 /** audioPath must be authorized by the main-process file picker or broker. */
 export async function startTranscriptionJob(input: {
   audioPath: string;
   engineRoot: string;
   outputRoot: string;
   pythonPath?: string;
+  localOnly?: boolean;
+  cacheRoot?: string;
 }): Promise<{ id: string }> {
   const audio = path.resolve(input.audioPath);
   if (!(await stat(audio)).isFile()) throw new Error('Selected audio is not a file.');
@@ -216,22 +222,25 @@ export async function startTranscriptionJob(input: {
   await mkdir(output, { recursive: true });
   // The engine's downloader checks disk space at this root before creating model folders.
   // It must exist on the very first run, while packaged engine resources remain immutable.
-  await mkdir(path.join(path.resolve(input.outputRoot), 'runtime'), { recursive: true });
+  const cacheRoot = path.resolve(input.cacheRoot ?? path.join(path.resolve(input.outputRoot), 'runtime'));
+  await mkdir(cacheRoot, { recursive: true });
   const job: InternalJob = { id, state: 'running' };
   jobs.set(id, job);
-  void execute(job, { audio, root, python, output });
+  job.done = execute(job, { audio, root, python, output, cacheRoot, localOnly: input.localOnly ?? false });
   return { id };
 }
 
-async function execute(job: InternalJob, runtime: { audio: string; root: string; python: string; output: string }): Promise<void> {
+async function execute(job: InternalJob, runtime: { audio: string; root: string; python: string; output: string; cacheRoot: string; localOnly: boolean }): Promise<void> {
   let lastDiagnostic: SafeTranscriptionError | null = null;
   try {
     const settings = getConfig().transcription ?? DEFAULT_TRANSCRIPTION_SETTINGS;
-    const groq = await getSecret('transcriptionGroqApiKey');
-    const openai = await getSecret('openaiApiKey');
+    const groq = runtime.localOnly ? null : await getSecret('transcriptionGroqApiKey');
+    const openai = runtime.localOnly ? null : await getSecret('openaiApiKey');
     const cloudKey = settings.cloud.provider === 'openai' ? openai : groq;
     const gpu = settings.gpu.enabled ? await probeTranscriptionGpu(runtime.root) : transcriptionGpuCapability();
-    const avenues = availableTranscriptionAvenues(settings, { groq, openai }, gpu);
+    const avenues = runtime.localOnly
+      ? (gpu.status === 'usable' ? ['gpu', 'local'] : ['local']) satisfies TranscriptionAvenue[]
+      : availableTranscriptionAvenues(settings, { groq, openai }, gpu);
     if (!avenues.length) throw new Error('No enabled transcription avenue is currently available.');
     const failures: string[] = [];
     for (const avenue of avenues) {
@@ -240,7 +249,7 @@ async function execute(job: InternalJob, runtime: { audio: string; root: string;
       const provider = avenue === 'cloud' ? settings.cloud.provider : 'local';
       job.provider = provider as TranscriptionRuntimeProvider;
       const env: NodeJS.ProcessEnv = { ...process.env, LDW_ROOT: runtime.root,
-        LDW_DATA_ROOT: path.join(path.dirname(runtime.output), 'runtime') };
+        LDW_DATA_ROOT: runtime.cacheRoot };
       delete env.GROQ_API_KEY;
       delete env.OPENAI_API_KEY;
       if (provider === 'groq') env.GROQ_API_KEY = cloudKey!;

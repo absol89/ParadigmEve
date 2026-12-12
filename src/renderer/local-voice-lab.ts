@@ -1,0 +1,374 @@
+import { DEFAULT_VOICE_GATE, LocalVoiceTurnGate } from '../shared/local-voice-turn.js';
+
+export function initLocalVoiceLab(openSettings: () => void): void {
+  const opener = document.createElement('button');
+  opener.className = 'btn';
+  opener.type = 'button';
+  opener.textContent = 'Local Voice (test)';
+  opener.title = 'Experimental on-device conversation, no cloud fallback';
+  document.querySelector('.app-topbar')?.append(opener);
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'plugin-dialog local-voice-lab';
+  dialog.setAttribute('aria-labelledby', 'localVoiceTitle');
+  dialog.innerHTML = `
+    <div class="plugin-dialog-head"><h2 id="localVoiceTitle">Local Voice · experimental</h2>
+      <button class="btn" type="button" data-voice="close" aria-label="Close voice lab">Close</button></div>
+    <div class="plugin-dialog-body">
+      <p class="muted">Opt-in microphone. Audio stays local. Silence starts transcription; the local model replies; Supertonic speaks on CPU. No cloud fallback, automatic Eve actions or API key usage.</p>
+      <p data-voice="setup" role="status" aria-live="polite">Local setup not checked yet.</p>
+      <div class="local-voice-actions">
+        <button class="btn primary" type="button" data-voice="check">Check local setup</button>
+        <button class="btn" type="button" data-voice="refresh">Refresh installed models</button>
+        <button class="btn" type="button" data-voice="settings">Ollama settings</button>
+        <button class="btn" type="button" data-voice="warm">Warm selected model (no audio)</button>
+        <button class="btn" type="button" data-voice="speaker">Test speakers (no LFM)</button>
+      </div>
+      <p class="muted">Ollama uses the endpoint and model already configured in Eve Settings, but only when the endpoint is local. Supertonic must be started separately at 127.0.0.1:7788.</p>
+      <div class="local-voice-grid">
+        <label>Conversation endpoint<select data-voice="provider"><option value="ollama">Ollama · local</option><option value="llamacpp">llama.cpp · local</option></select></label>
+        <label>Conversation model<select data-voice="model"></select></label>
+        <label>Speech language<select data-voice="lang"><option value="en">English</option><option value="sv">Swedish</option><option value="na">Automatic</option></select></label>
+        <label>CPU voice<select data-voice="voice"><option>M1</option><option>F1</option><option>M2</option><option>F2</option><option>M3</option><option>F3</option><option>M4</option><option>F4</option><option>M5</option><option>F5</option></select></label>
+        <label>Silence before sending <output data-voice="silence-value">1.8 s</output>
+          <input data-voice="silence" type="range" min="500" max="3500" step="100" value="1800" /></label>
+        <label>Microphone sensitivity <output data-voice="level-value">0.025</output>
+          <input data-voice="level" type="range" min="0.005" max="0.12" step="0.005" value="0.025" /></label>
+      </div>
+      <div class="local-voice-actions">
+        <button class="btn primary" type="button" data-voice="mic">Start listening</button>
+        <button class="btn" type="button" data-voice="stopMic" disabled>Stop listening</button>
+        <button class="btn" type="button" data-voice="ptt" disabled>Hold to talk</button>
+        <button class="btn" type="button" data-voice="stop">Stop everything / cancel</button>
+      </div>
+      <p data-voice="status" role="status" aria-live="polite">Microphone off. Check local Ollama and Supertonic servers before starting.</p>
+      <label>Typed test without microphone<input data-voice="typed" type="text" maxlength="1000" placeholder="Say something to the local model" /></label>
+      <button class="btn" type="button" data-voice="ask">Send typed test to LFM and speak</button>
+      <p class="muted">You said</p><p data-voice="heard" class="local-voice-content"></p>
+      <button class="btn" type="button" data-voice="copy">Copy spoken request for an Eve chat</button>
+      <p class="muted">Local model replied</p><p data-voice="answer" class="local-voice-content"></p>
+      <p data-voice="timing" class="muted" aria-live="polite">Model timing appears here after the first reply.</p>
+    </div>`;
+  document.body.append(dialog);
+  const field = <T extends HTMLElement>(name: string): T => dialog.querySelector<T>(`[data-voice="${name}"]`)!;
+  const provider = field<HTMLSelectElement>('provider');
+  const model = field<HTMLSelectElement>('model');
+  const language = field<HTMLSelectElement>('lang');
+  const voice = field<HTMLSelectElement>('voice');
+  const silence = field<HTMLInputElement>('silence');
+  const level = field<HTMLInputElement>('level');
+  const status = field<HTMLParagraphElement>('status');
+  const setupStatus = field<HTMLParagraphElement>('setup');
+  const timingStatus = field<HTMLParagraphElement>('timing');
+  const microphone = field<HTMLButtonElement>('mic');
+  const stopMic = field<HTMLButtonElement>('stopMic');
+  const ptt = field<HTMLButtonElement>('ptt');
+  const ask = field<HTMLButtonElement>('ask');
+  const speaker = field<HTMLButtonElement>('speaker');
+  const warm = field<HTMLButtonElement>('warm');
+  const check = field<HTMLButtonElement>('check');
+  const refresh = field<HTMLButtonElement>('refresh');
+  const heard = field<HTMLParagraphElement>('heard');
+  const answer = field<HTMLParagraphElement>('answer');
+  let stream: MediaStream | null = null;
+  let context: AudioContext | null = null;
+  let mediaRecorder: MediaRecorder | null = null;
+  let timer: number | undefined;
+  let gate = new LocalVoiceTurnGate();
+  let player: HTMLAudioElement | null = null;
+  let playerUrl: string | null = null;
+  let requestId: string | null = null;
+  let recording: Blob[] = [];
+  let finalizing = false;
+  let busy = false;
+  let generation = 0;
+  let micOpening = false;
+  let history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  let configuredModel = '';
+  let modelRefresh = 0;
+
+  const note = (value: string): void => { status.textContent = value; };
+  const configGate = (): LocalVoiceTurnGate => new LocalVoiceTurnGate({ ...DEFAULT_VOICE_GATE,
+    silenceMs: Number(silence.value), threshold: Number(level.value) });
+  const updateControls = (): void => {
+    microphone.textContent = stream ? 'Listening · click to stop' : 'Start listening';
+    microphone.disabled = micOpening;
+    stopMic.disabled = !stream;
+    ptt.disabled = !stream || busy;
+    ask.disabled = busy;
+    speaker.disabled = busy;
+    warm.disabled = busy || !model.value;
+    check.disabled = busy;
+    refresh.disabled = busy;
+    provider.disabled = busy;
+    model.disabled = busy;
+  };
+  const refreshModels = async (): Promise<void> => {
+    const seq = ++modelRefresh;
+    const endpoint = provider.value as 'ollama' | 'llamacpp';
+    model.replaceChildren();
+    updateControls();
+    const response = await window.api.voiceModels(endpoint);
+    if (seq !== modelRefresh || endpoint !== provider.value || !dialog.open) return;
+    if (!response.ok) { note(`Model discovery failed: ${response.error}. Check the local endpoint in Settings.`); return; }
+    for (const item of response.data) {
+      const option = document.createElement('option'); option.value = item; option.textContent = item;
+      model.append(option);
+    }
+    if (endpoint === 'ollama') {
+      const preferred = Array.from(model.options).find(option => option.value === configuredModel);
+      const lfm = Array.from(model.options).find(option => option.value === 'eveal-lfm3:latest');
+      if (preferred) model.value = preferred.value;
+      else if (lfm) model.value = lfm.value;
+    }
+    if (!model.value) note('No local models found. Start Ollama or llama.cpp and refresh.');
+    updateControls();
+  };
+
+  const checkSetup = async (): Promise<void> => {
+    setupStatus.textContent = 'Checking the local transcription engine, Ollama settings and Supertonic…';
+    const result = await window.api.voiceSetup();
+    if (!dialog.open) return;
+    if (!result.ok) { setupStatus.textContent = `Local setup check failed: ${result.error}`; return; }
+    configuredModel = result.data.configuredModel;
+    const asr = result.data.transcription === 'ready' ? 'Whisper models ready'
+      : result.data.transcription === 'assets-missing' ? 'Whisper models missing — use Transcription setup'
+      : 'Whisper runtime missing';
+    const tts = result.data.speech === 'ready' ? `Supertonic ready (${result.data.speechModel})`
+      : 'Supertonic is OFF — start the local speech server before the voice test';
+    setupStatus.textContent = `Ollama: ${result.data.endpoint} · ${asr} · ${tts}.`;
+  };
+
+  const stopPlayback = (): void => {
+    if (player) { player.pause(); player.onended?.(new Event('ended')); player.src = ''; player = null; }
+    if (playerUrl) { URL.revokeObjectURL(playerUrl); playerUrl = null; }
+  };
+  const playWav = async (wav: Uint8Array, epoch: number): Promise<void> => {
+    const src = URL.createObjectURL(new Blob([new Uint8Array(wav)], { type: 'audio/wav' }));
+    if (epoch !== generation) { URL.revokeObjectURL(src); return; }
+    playerUrl = src;
+    const audio = new Audio(src);
+    player = audio;
+    note('Playing local speech…');
+    try {
+      await new Promise<void>((resolve, reject) => {
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new Error('VOICE_PLAYBACK_FAILED'));
+        void audio.play().catch(reject);
+      });
+    } finally { stopPlayback(); }
+  };
+  const stopMicrophone = (): void => {
+    void window.api.voiceRevokeMicrophone();
+    if (timer !== undefined) { window.clearInterval(timer); timer = undefined; }
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    mediaRecorder = null;
+    finalizing = false;
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream = null;
+    if (context) void context.close();
+    context = null;
+    gate.cancel();
+    updateControls();
+  };
+  const cancel = (): void => {
+    generation += 1;
+    if (requestId) void window.api.voiceCancel(requestId);
+    requestId = null;
+    busy = false;
+    recording = [];
+    history = [];
+    stopPlayback();
+    stopMicrophone();
+    note('Stopped. Local audio capture and playback are off.');
+    updateControls();
+  };
+
+  const request = async <T>(call: (id: string) => Promise<{ ok: true; data: T } | { ok: false; error: string }>,
+    epoch: number): Promise<T> => {
+    const id = crypto.randomUUID(); requestId = id;
+    const result = await call(id);
+    if (epoch !== generation) throw new Error('VOICE_CANCELLED');
+    requestId = null;
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  };
+
+  const paintTiming = (reply: { elapsedMs: number; loadMs: number | null; generationMs: number | null; tokens: number | null }): void => {
+    const parts = [`Request ${(reply.elapsedMs / 1000).toFixed(1)}s`];
+    if (reply.loadMs !== null) parts.push(`model loading ${(reply.loadMs / 1000).toFixed(1)}s`);
+    if (reply.generationMs !== null) parts.push(`generation ${(reply.generationMs / 1000).toFixed(1)}s`);
+    if (reply.tokens !== null) parts.push(`${reply.tokens} tokens`);
+    timingStatus.textContent = parts.join(' · ') + '. Compare with the next warm turn.';
+  };
+
+  const localConversation = async (words: string, epoch: number): Promise<void> => {
+    if (!words.trim()) { note('No intelligible speech was detected.'); return; }
+    heard.textContent = words;
+    note('Generating a short local reply…');
+    const reply = await request(id => window.api.voiceReply(id, provider.value as 'ollama' | 'llamacpp', model.value, words, history), epoch);
+    answer.textContent = reply.text;
+    paintTiming(reply);
+    history.push({ role: 'user', content: words.slice(0, 600) }, { role: 'assistant', content: reply.text.slice(0, 600) });
+    history = history.slice(-8);
+    note('Synthesizing speech on CPU with Supertonic…');
+    const wav = await request(id => window.api.voiceSynthesize(id, reply.text, language.value as 'en' | 'sv' | 'na', voice.value), epoch);
+    await playWav(wav, epoch);
+  };
+
+  const runTurn = async (audio?: Uint8Array, typed?: string): Promise<void> => {
+    if (busy || !model.value) { note('Select an available local model before starting.'); return; }
+    busy = true; updateControls();
+    const epoch = generation;
+    try {
+      let words = typed ?? '';
+      if (audio) {
+        note('Transcribing locally with Whisper…');
+        const result = await request(id => window.api.voiceTranscribe(id, audio), epoch);
+        words = result.text;
+        note(`Transcribed locally (${result.backend}).`);
+      }
+      await localConversation(words, epoch);
+      if (epoch === generation) note(stream ? 'Listening for your next turn…' : 'Ready for another local test.');
+    } catch (error) {
+      if (epoch === generation) note(`Local voice unavailable: ${(error as Error).message}`);
+    } finally {
+      if (epoch === generation) { busy = false; updateControls(); }
+    }
+  };
+
+  const finishRecording = (): void => {
+    const recorder = mediaRecorder;
+    if (recorder?.state !== 'recording') return;
+    finalizing = true;
+    recorder.stop();
+    note('Processing microphone turn…');
+  };
+  const startRecording = (): void => {
+    if (!mediaRecorder || busy || mediaRecorder.state !== 'inactive') return;
+    recording = [];
+    mediaRecorder.start(200);
+    note('Speaking… pause to send your turn.');
+  };
+
+  microphone.addEventListener('click', async () => {
+    if (stream) { stopMicrophone(); note('Microphone disabled.'); return; }
+    if (micOpening) return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { note('Microphone capture is not supported here.'); return; }
+    const epoch = generation;
+    micOpening = true; updateControls();
+    try {
+      const selected = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+      if (!selected) { note('WebM/Opus microphone capture is unavailable on this system.'); return; }
+      const grant = await window.api.voiceArmMicrophone();
+      if (!grant.ok || !grant.data) { note('Microphone permission could not be granted.'); return; }
+      if (!dialog.open || epoch !== generation) return;
+      const opened = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (!dialog.open || epoch !== generation) {
+        for (const track of opened.getTracks()) track.stop();
+        return;
+      }
+      stream = opened;
+      context = new AudioContext();
+      await context.resume();
+      const input = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser(); analyser.fftSize = 2048;
+      input.connect(analyser);
+      const pcm = new Float32Array(analyser.fftSize);
+      mediaRecorder = new MediaRecorder(stream, { mimeType: selected });
+      mediaRecorder.ondataavailable = (event) => { if (event.data.size > 0) recording.push(event.data); };
+      mediaRecorder.onstop = () => {
+        finalizing = false;
+        const parts = recording; recording = [];
+        if (!stream || !parts.length || busy) return;
+        void new Blob(parts, { type: selected }).arrayBuffer().then(bytes => runTurn(new Uint8Array(bytes)));
+      };
+      gate = configGate();
+      timer = window.setInterval(() => {
+        if (!stream || busy || finalizing || !context) return;
+        analyser.getFloatTimeDomainData(pcm);
+        let power = 0;
+        for (const sample of pcm) power += sample * sample;
+        const rms = Math.sqrt(power / pcm.length);
+        const event = gate.frame(Math.min(1, rms), performance.now(), player !== null);
+        if (event === 'start') startRecording();
+        else if (event === 'finish') finishRecording();
+        else if (event === 'discard') { if (mediaRecorder?.state === 'recording') mediaRecorder.stop(); recording = []; }
+      }, 100);
+      note('Listening locally. Speak, then pause to send.');
+      updateControls();
+    } catch (error) { stopMicrophone(); note(`Microphone permission or initialization failed: ${(error as Error).message}`); }
+    finally { micOpening = false; updateControls(); }
+  });
+
+  ptt.addEventListener('pointerdown', (event) => {
+    if (!stream || busy) return;
+    event.preventDefault();
+    ptt.setPointerCapture(event.pointerId);
+    if (gate.press(performance.now()) === 'start') startRecording();
+  });
+  const release = (): void => { if (gate.release(performance.now()) === 'finish') finishRecording(); };
+  ptt.addEventListener('pointerup', release);
+  ptt.addEventListener('pointercancel', release);
+  ptt.addEventListener('keydown', event => {
+    if (event.repeat || (event.key !== ' ' && event.key !== 'Enter')) return;
+    event.preventDefault();
+    if (stream && !busy && gate.press(performance.now()) === 'start') startRecording();
+  });
+  ptt.addEventListener('keyup', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); release(); } });
+
+  const resetIdleGate = (): void => { if (!stream || (mediaRecorder?.state === 'inactive' && !busy)) gate = configGate(); };
+  silence.addEventListener('input', () => { field<HTMLOutputElement>('silence-value').textContent = `${(Number(silence.value) / 1000).toFixed(1)} s`; resetIdleGate(); });
+  level.addEventListener('input', () => { field<HTMLOutputElement>('level-value').textContent = Number(level.value).toFixed(3); resetIdleGate(); });
+  ask.addEventListener('click', () => { const value = field<HTMLInputElement>('typed').value.trim(); if (value) void runTurn(undefined, value); });
+  warm.addEventListener('click', async () => {
+    if (busy || !model.value) return;
+    const epoch = generation;
+    busy = true; updateControls();
+    try {
+      note('Warming the selected local model… first loading may take a minute. Stop everything cancels it.');
+      const reply = await request(id => window.api.voiceReply(id, provider.value as 'ollama' | 'llamacpp',
+        model.value, 'Respond with a single word: ready.'), epoch);
+      paintTiming(reply);
+      if (epoch === generation) note('Local model replied. It stays available for subsequent turns when supported by its server.');
+    } catch (error) {
+      if (epoch === generation) note(`Could not warm the local model: ${(error as Error).message}`);
+    } finally { if (epoch === generation) { busy = false; updateControls(); } }
+  });
+  speaker.addEventListener('click', async () => {
+    if (busy) return;
+    const epoch = generation;
+    busy = true; updateControls();
+    try {
+      note('Testing local speech only. The conversational model will not run…');
+      const sample = language.value === 'sv' ? 'Hej! Det här är ett test av den lokala rösten.' : 'Hello! This is a local speech test.';
+      const wav = await request(id => window.api.voiceSynthesize(id, sample,
+        language.value as 'en' | 'sv' | 'na', voice.value), epoch);
+      await playWav(wav, epoch);
+      if (epoch === generation) note('Speaker test passed. The microphone is still off unless you enabled it.');
+    } catch (error) {
+      if (epoch === generation) note(`Speaker test failed: ${(error as Error).message}. Start local Supertonic on port 7788.`);
+    } finally { if (epoch === generation) { busy = false; updateControls(); } }
+  });
+  field<HTMLButtonElement>('copy').addEventListener('click', async () => {
+    const text = heard.textContent?.trim();
+    if (!text) { note('No spoken request to copy yet.'); return; }
+    const copied = await window.api.writeClipboard(text);
+    note(copied.ok && copied.data ? 'Copied. Paste into the Eve chat you choose; nothing was sent.' : 'Could not copy the request.');
+  });
+  provider.addEventListener('change', () => { history = []; void refreshModels(); });
+  model.addEventListener('change', () => { history = []; updateControls(); });
+  const refreshLocalSetup = async (): Promise<void> => { await checkSetup(); await refreshModels(); };
+  check.addEventListener('click', () => { void refreshLocalSetup(); });
+  refresh.addEventListener('click', () => { void refreshModels(); });
+  field<HTMLButtonElement>('settings').addEventListener('click', () => {
+    dialog.close();
+    openSettings();
+    document.getElementById('ollamaWorkerEndpoint')?.scrollIntoView({ block: 'center' });
+  });
+  stopMic.addEventListener('click', () => { stopMicrophone(); note('Microphone stopped. Use Stop everything to cancel a running reply.'); });
+  field<HTMLButtonElement>('stop').addEventListener('click', cancel);
+  field<HTMLButtonElement>('close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', cancel);
+  opener.addEventListener('click', () => { dialog.showModal(); void refreshLocalSetup(); });
+}

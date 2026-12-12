@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="./schedule-surface.css" />
     <link rel="stylesheet" href="./schedule-editor.css" />
     <link rel="stylesheet" href="./archive-surface.css" />
+    <link rel="stylesheet" href="./local-voice-lab.css" />
   </head>
   <body>
     <!-- Icon sprite. Inline so there is no request and no font, and every glyph
@@ -1220,6 +1221,7 @@
                     <button id="composerFolder" type="button"><svg class="ico" viewBox="0 0 24 24"><use href="#i-folder" /></svg>Share a folder</button>
                   </div>
                 </details>
+                <button id="chatMic" class="composer-mic" type="button" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg></button>
                 <div class="composer-options">
                   <details class="composer-menu" id="composerSettings">
                     <summary aria-label="Chat options" title="Chat options"><svg class="ico" viewBox="0 0 24 24"><use href="#i-gear" /></svg></summary>
@@ -1323,6 +1325,7 @@
                   <button class="send-button" id="chatSend" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
                 </div>
               </div>
+              <p id="chatVoiceStatus" role="status" aria-live="polite" hidden></p>
               <p id="composerStatus" role="status" aria-live="polite"></p>
             </form>
             <p class="foot" id="chatFoot" hidden></p>

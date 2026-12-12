@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from 'vitest';
+import { JSDOM } from 'jsdom';
+
+describe('opt-in local voice lab setup and controls', () => {
+  it('uses configured Ollama model, checks readiness, and never starts the microphone by opening the dialog', async () => {
+    const dom = new JSDOM('<header class="app-topbar"></header><input id="ollamaWorkerEndpoint" />', { url: 'https://local.test/' });
+    const oldWindow = globalThis.window;
+    const oldDocument = globalThis.document;
+    Object.assign(globalThis, { window: dom.window, document: dom.window.document });
+    dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    dom.window.HTMLDialogElement.prototype.close = function () {
+      this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close'));
+    };
+    dom.window.HTMLElement.prototype.scrollIntoView = () => undefined;
+    const setup = vi.fn(async () => ({ ok: true as const, data: {
+      endpoint: 'http://127.0.0.1:11434', configuredModel: 'chosen:latest',
+      transcription: 'ready', speech: 'unavailable', speechModel: null
+    } }));
+    const models = vi.fn(async () => ({ ok: true as const, data: ['eveal-lfm3:latest', 'chosen:latest'] }));
+    const synth = vi.fn(async () => ({ ok: false as const, error: 'Server offline' }));
+    const revoke = vi.fn(async () => ({ ok: true as const, data: true }));
+    const openSettings = vi.fn();
+    Object.defineProperty(dom.window, 'api', { value: {
+      voiceSetup: setup, voiceModels: models, voiceSynthesize: synth, voiceRevokeMicrophone: revoke,
+      voiceCancel: vi.fn(async () => ({ ok: true, data: true }))
+    } });
+    try {
+      const { initLocalVoiceLab } = await import('../src/renderer/local-voice-lab.js');
+      initLocalVoiceLab(openSettings);
+      dom.window.document.querySelector<HTMLButtonElement>('.app-topbar button')!.click();
+      await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="setup"]')?.textContent)
+        .toContain('Supertonic is OFF'));
+      await vi.waitFor(() => expect(dom.window.document.querySelector<HTMLSelectElement>('[data-voice="model"]')!.value)
+        .toBe('chosen:latest'));
+      expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="mic"]')?.textContent).toBe('Start listening');
+      expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="stopMic"]')!.disabled).toBe(true);
+      expect(setup).toHaveBeenCalledOnce();
+      expect(models).toHaveBeenCalledWith('ollama');
+      expect(synth).not.toHaveBeenCalled();
+      dom.window.document.querySelector<HTMLButtonElement>('[data-voice="speaker"]')!.click();
+      await vi.waitFor(() => expect(synth).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="status"]')?.textContent)
+        .toContain('Speaker test failed'));
+      dom.window.document.querySelector<HTMLButtonElement>('[data-voice="settings"]')!.click();
+      expect(openSettings).toHaveBeenCalledOnce();
+      expect(revoke).toHaveBeenCalledOnce();
+    } finally {
+      Object.assign(globalThis, { window: oldWindow, document: oldDocument });
+      dom.window.close();
+    }
+  });
+});

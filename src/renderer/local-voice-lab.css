@@ -1,0 +1,11 @@
+.local-voice-lab { width: min(660px, calc(100vw - 24px)); }
+.local-voice-lab .plugin-dialog-body { display: grid; gap: 12px; }
+.local-voice-lab .local-voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.local-voice-lab label { display: grid; gap: 5px; min-width: 0; }
+.local-voice-lab :is(input,select) { box-sizing: border-box; width: 100%; border: 1px solid var(--line); border-radius: 5px; background: var(--page); color: var(--ink); padding: 6px; }
+.local-voice-lab .local-voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.local-voice-lab .local-voice-content { min-height: 20px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.local-voice-lab p { margin: 0; }
+.local-voice-lab [data-voice="setup"] { border: 1px solid var(--line); border-radius: 7px; padding: 10px; line-height: 1.5; }
+.local-voice-lab button:disabled { opacity: .55; cursor: not-allowed; }
+@media(max-width: 500px) { .local-voice-lab .local-voice-grid { grid-template-columns: 1fr; } }

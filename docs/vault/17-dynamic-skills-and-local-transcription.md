@@ -76,6 +76,81 @@ improvement. Ordinary task results belong in their normal work owner.
 
 ## Local transcription and diarization
 
+### 2.4.9 composer voice dictation (unreleased source)
+
+The microphone in the **Eve chat composer** is distinct from the experimental
+Local Voice Lab. A short click toggles recording; holding the button records
+until release (keyboard Space/Enter is supported). The recording is explicitly
+opt-in, limited to 60 seconds and 12 MiB, and uses the existing local-only
+Whisper transcription IPC, with no cloud transcription fallback. It does not
+start LFM, Supertonic, or a worker.
+
+The recognized text is **appended to the selected chat's current unsent draft**
+and surfaced for review. The regular Send control is still required: no voice
+callback bypasses provider/model selection, outbox, provider-switch consent,
+approved project permissions or user authorization. A session switch, app
+navigation, microphone cancel, or stale transcription response discards the
+recording or pending result; it never redirects a transcript into a different
+chat, overwrites typing, or automatically replays a send. Audio is released and
+the microphone permission revoked on stop/cancel. The original Local Voice Lab
+remains an independent test surface for local LFM-to-TTS.
+
+### Experimental 2.4.9 C2 local voice lab
+
+**C4 local-cache correction (2026-12-05):** The Voice Lab uses the existing
+`<userData>/transcriptions/runtime` verified model/tool cache rather than
+creating an independent, empty `<userData>/voice-lab/transcripts/runtime`
+cache. This avoids duplicate first-use downloads, which were failing on Eve
+because the old pinned FFmpeg release URL returned HTTP 404. The voice-lab
+recordings and per-turn transcript outputs remain private and temporary in
+`<userData>/voice-lab/`; only shared read-only model/tool inputs come from
+the regular transcription cache. Check local setup now distinguishes a bundled
+Whisper executable from the required model assets being present. Existing
+source tests passed and an independently executed local Vulkan Whisper pass on
+both WAV and WebM/Opus inputs completed using the verified shared cache.
+Those direct engine tests are not a claim that C4 has been installed or that
+the microphone UI has passed live acceptance.
+
+The following private C3 refinement keeps the original C2 scope and adds clear
+controls for **Check local setup**, **Refresh installed models**, **Ollama settings**,
+**Warm selected model (no audio)**, and **Test speakers (no LFM)**. Start listening,
+Stop listening, Hold to talk, and Stop everything/cancel are separate actions. Opening
+the dialog never starts the microphone, local inference or speech synthesis.
+
+The default Ollama endpoint and model are taken from Eve's existing Ollama settings.
+Only an explicit HTTP loopback host and the expected Ollama API path are accepted;
+HTTPS or a LAN endpoint configured for other Eve purposes is rejected for local
+voice instead of silently switching transport. The setup check reports whether
+the bundled transcription runtime and separately started local Supertonic server
+are present. Each model reply reports measured request duration, and native
+Ollama loading/generation durations and output tokens when available, so the user
+can compare cold and warm runs directly. A separate speaker-only test does not
+load an LLM, and the explicit warm-up test does not request speech synthesis.
+
+The native window offers a separate, explicitly opened **Local Voice C2** dialog. It is
+an experimental turn-based conversation, not real full duplex and not a replacement for
+Prime chat. Listening starts only when the user enables the microphone; a single-use,
+short-lived audio-only permission is granted for the native app window. Silence duration
+and RMS threshold are adjustable; push-to-talk and Stop cancel recording/playback.
+
+The renderer records short microphone turns as WebM/Opus. Main-process IPC checks size
+and format, stages the file privately, invokes the existing transcription engine with
+an explicit **local-only** ASR route and removes the temporary audio/transcription output
+after the transcription process exits. The stored transcription cloud setting and API
+credentials never authorize cloud transcription for this lab. The resulting text can
+be answered only by an exact model found at the selected loopback Ollama or llama.cpp
+endpoint; cloud stubs are filtered from Ollama discovery. The voice lab never changes
+Eve's configured providers or spawns workers.
+
+Speech synthesis is requested from a separately user-started local Supertonic server
+on `127.0.0.1:7788`, using its CPU ONNX runtime. The browser plays returned WAV bytes
+and does not connect to the TTS server directly. Missing model servers fail visibly;
+there is **no automatic cloud fallback**. Cancellation aborts in-flight model and TTS
+requests. Speech can be copied into a selected Eve chat manually, but there is no
+implicit tool delegation, background task execution or automatic send. The initial
+turn controller and loopback adapter have offline tests; microphone/ASR/model/TTS
+latency and memory performance still require explicit live hardware acceptance.
+
 ### What runs locally
 
 The packaged Windows engine can provide:
