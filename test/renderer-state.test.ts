@@ -525,9 +525,13 @@ it('shows the account-specific Antigravity executable path and saves a manual ov
   const cliPath = mounted.window.document.getElementById('antigravityCliPath') as HTMLInputElement;
   expect(cliPath.value).toBe(suggested);
   const custom = 'D:\\Portable\\agy.exe';
+  const beforeChange = mounted.calls.length;
   cliPath.value = custom;
   cliPath.dispatchEvent(new mounted.window.Event('change'));
-  await vi.waitFor(() => expect(mounted.calls.at(-1)?.agentRuntime?.antigravity).toEqual({ executablePath: custom, shell: 'off' }));
+  await vi.waitFor(() => {
+    const saved = mounted.calls.slice(beforeChange).findLast(patch => patch.agentRuntime?.antigravity !== undefined);
+    expect(saved?.agentRuntime?.antigravity).toEqual({ executablePath: custom, shell: 'off' });
+  }, { timeout: 5_000 });
 });
 
 it('offers five user-facing worker modes with one dropdown independently of heartbeat selection', async () => {

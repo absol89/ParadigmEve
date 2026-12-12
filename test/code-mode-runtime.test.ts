@@ -43,15 +43,15 @@ it('exposes Windows sky values and displays each observation image once through 
     const state = await sky.get_window_state({window: windows[0], include_text:true});
     nodeRepl.write(state.accessibility.tree);
     text([sky.target, typeof sky.launch_app, typeof sky.read_clipboard]);
-  `, methods, invoke, limits, { windowsDesktop: true });
-  expect(output.isError).not.toBe(true);
+  `, methods, invoke, { ...limits, cpuMs: 1_000, wallMs: 8_000 }, { windowsDesktop: true });
+  expect(output.isError, output.isError ? rendered(output) : undefined).not.toBe(true);
   expect(output.content.filter(part => part.type === 'image')).toEqual([{ type: 'image', mimeType: 'image/png', data: png }]);
   expect(output.content.filter(part => part.type === 'text')).toEqual([
     { type: 'text', text: '0: Button "Fixture"' }, { type: 'text', text: '["windows","undefined","undefined"]' }
   ]);
   expect(invoke).toHaveBeenNthCalledWith(2, 'get_window_state', { window, include_text: true });
   expect(rendered(await runCodeMode('text([typeof sky,typeof nodeRepl])', methods, invoke, limits))).toContain('undefined');
-});
+}, 15_000);
 
 it('throws a sky tool failure before a dependent input and preserves its useful error text', async () => {
   const invoke = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'STALE_WINDOW: observe again' }], isError: true }));

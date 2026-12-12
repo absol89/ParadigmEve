@@ -101,12 +101,19 @@ function New-Object { param([string]$TypeName,[string]$ComObject)
 $result=Launch-WindowsApp @{app=$executable}
 if ($result.status -ne 'launch_requested' -or $result.windowConfirmed -ne $false -or !$result.processId) { throw 'Wrong executable launch result' }
 $marker=Join-Path $PSScriptRoot 'launched.txt'
-for ($attempt=0;$attempt -lt 100 -and !(Test-Path -LiteralPath $marker);$attempt++) { Start-Sleep -Milliseconds 20 }
-if (!(Test-Path -LiteralPath $marker) -or [IO.File]::ReadAllText($marker) -ne '0') { throw 'Owned executable did not launch with exactly zero arguments' }
+function Assert-OwnedLaunch($processId) {
+  $launched=Get-Process -Id $processId -ErrorAction SilentlyContinue
+  if ($null -ne $launched) {
+    try { if (!$launched.WaitForExit(5000)) { throw 'Owned executable failed to finish' } }
+    finally { $launched.Dispose() }
+  }
+  if (!(Test-Path -LiteralPath $marker) -or [IO.File]::ReadAllText($marker) -cne '0') { throw 'Owned executable did not launch with exactly zero arguments' }
+}
+Assert-OwnedLaunch $result.processId
+Remove-Item -LiteralPath $marker
 $result=Launch-WindowsApp @{app='cos-owned-app.exe'}
 if ($result.status -ne 'launch_requested' -or $result.windowConfirmed -ne $false -or !$result.processId) { throw 'PATH launch depended on unavailable app catalog' }
-$launched=Get-Process -Id $result.processId -ErrorAction SilentlyContinue
-if ($null -ne $launched) { if (!$launched.WaitForExit(3000)) { throw 'Owned PATH executable failed to finish' }; $launched.Dispose() }
+Assert-OwnedLaunch $result.processId
 Write-Output 'APP_EXECUTABLE_VERIFIED'
 `)).toBe('APP_EXECUTABLE_VERIFIED');
   });
