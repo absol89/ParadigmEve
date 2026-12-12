@@ -346,8 +346,6 @@ function schedulePreservedBrowserRecheck(delays: number[] = [20_000, 60_000]): v
 function chatGptSetupComplete(): boolean {
   const onboarding = getConfig().onboarding;
   if (onboarding?.complete !== true) return false;
-  // Direct-first providers must not start Eve Browser merely because their own
-  // onboarding completed. An already-owned ChatGPT Prime still permits recovery.
   if (onboarding.provider === undefined) return true;
   return chatGptConversationId(currentAgentConversationId());
 }

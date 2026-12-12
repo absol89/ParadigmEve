@@ -2231,5 +2231,17 @@
   "Antigravity CLI not installed or not verified": "Antigravity-CLI:n är inte installerad eller verifierad",
   "Gemini model discovery failed": "Det gick inte att hitta Gemini-modeller",
   "Extra": "Extra",
-  "Locked": "Låst"
+  "Locked": "Låst",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "Med OpenRouter kan du chatta direkt i Eve utan ChatGPT eller webbläsartillägg. ChatGPT använder Eve Browser och Companion. Microsoft Copilot loggar in via en privat Edge-profil. Gemini använder det officiella kommandoradsverktyget Antigravity.",
+  "Use OpenRouter": "Använd OpenRouter",
+  "First chat model": "Modell för första chatten",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "Nyckeln sparas i datorns säkra lagring för inloggningsuppgifter. Modellen måste finnas i OpenRouters katalog. Sessionsinspelning måste vara aktiverad för direktchatt.",
+  "Verify key and start OpenRouter chat": "Verifiera nyckeln och starta en OpenRouter-chatt",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter kan svara direkt i Eve. Ange API-nyckeln och verifiera sedan modellen.",
+  "Choose an OpenRouter model before continuing.": "Välj en OpenRouter-modell innan du fortsätter.",
+  "Saving your OpenRouter key securely…": "Sparar din OpenRouter-nyckel säkert…",
+  "OpenRouter key could not be saved. Check macOS Keychain and retry.": "Det gick inte att spara OpenRouter-nyckeln. Kontrollera nyckelringen i macOS och försök igen.",
+  "Checking OpenRouter key and model…": "Kontrollerar OpenRouter-nyckeln och modellen…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "Det gick inte att verifiera OpenRouter-inställningarna. Ditt val är oförändrat. Kontrollera felet och försök igen.",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter är redo för din första chatt: {0}"
 }

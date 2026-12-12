@@ -631,7 +631,7 @@ describe('cross-platform packaging targets', () => {
     expect(builder.linux.maintainer).toMatch(/^ParadigmEve private build <[^>]+@users\.noreply\.github\.com>$/);
     expect(pkg.desktopName).toBe('com.paradigmeve.app.desktop');
     expect(pkg).not.toHaveProperty('homepage');
-    expect(iconScript).toContain("build', 'icon.png'), pngFor(1024)");
+    expect(iconScript).toContain("build', 'icon.png'), await windowsPngFor(1024)");
 
     const main = readFileSync(path.join(root, 'src', 'main', 'index.ts'), 'utf8');
     expect(main).toContain("if (process.platform === 'win32')");

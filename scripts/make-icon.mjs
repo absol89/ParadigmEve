@@ -1,15 +1,3 @@
-/**
- * Generates ParadigmEve application and extension icons.
- *
- * Windows, macOS, Linux and the Chrome Companion all use the same approved
- * artwork/icon.png so the installer, app, Dock, taskbar and extension identity agree.
- *
- *   build/icon.ico            Windows app/installer icon (7 sizes)
- *   build/icon.png            1024 px macOS/Linux packaging source
- *   build/icon-preview.png    256 px preview
- *   build/runtime-icon.png    Linux BrowserWindow icon
- *   extension/icons/*.png     Chrome Companion icons
- */
 
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

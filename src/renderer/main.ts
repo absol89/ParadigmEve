@@ -1086,8 +1086,6 @@ function missingStep(next: AppState): { step: string; text: string } | null {
  * and the browser step blocks only when an enabled feature actually requires the companion.
  */
 function requiredSetupStep(next: AppState): string | null {
-  // A verified direct-provider first run has no ChatGPT tunnel, key, Companion or
-  // tool-call prerequisites. Preserve that one-time choice across restarts.
   if (next.config.onboarding?.complete === true && next.config.onboarding.provider) return null;
   const prerequisite = missingStep(next);
   if (prerequisite) return prerequisite.step;
@@ -2589,8 +2587,6 @@ $('companionBrowserAction').addEventListener('click', async () => {
 $('connectBtn').addEventListener('click', () => void toggleConnection());
 $('wizConnect').addEventListener('click', () => void toggleConnection());
 $('setupChooseChatGpt').addEventListener('click', () => $<HTMLButtonElement>('guidedSetup').click());
-// First-run API chat is separate from Guided ChatGPT setup. No browser, tunnel,
-// ChatGPT account or companion extension is required for this choice.
 $('setupChooseOpenRouter').addEventListener('click', () => {
   $('setupOpenRouterHelper').hidden = false;
   $('setupAiChoiceStatus').textContent = t('OpenRouter can answer directly in Eve. Enter its API key, then verify the model.');

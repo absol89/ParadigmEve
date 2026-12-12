@@ -448,8 +448,6 @@ export function applyGeminiOnboardingDefault(config: Config): void {
   }
 }
 
-/** Restore an explicitly verified OpenRouter first-run choice to New Chat without
- * overriding any later model-picker action or an established conversation. */
 let seededRouterSetupDefault = false;
 export function applyOpenRouterOnboardingDefault(config: Config): void {
   const onboarding = config.onboarding;

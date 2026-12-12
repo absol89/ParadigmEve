@@ -34,8 +34,6 @@ export async function openRouterKey(): Promise<string | null> {
   return await getSecret('openRouterApiKey');
 }
 
-/** Prove the saved key works before marking an OpenRouter-only first run complete.
- * This is a key metadata request, not a model generation or a billable chat turn. */
 export async function verifyOpenRouterKey(fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
   const key = (await openRouterKey())?.trim();
   if (!key) throw new Error('Add an OpenRouter API key before starting your first chat.');

@@ -2034,8 +2034,6 @@ export function registerIpc(
     if (!getConfig().sessions.record) {
       throw new Error('Enable local session recording before starting a direct OpenRouter chat.');
     }
-    // Both checks happen in main, after the user explicitly chose OpenRouter. A public
-    // model catalog alone does not establish key ownership or permission to send.
     await verifyOpenRouterKey();
     const models = await listOpenRouterModels();
     if (!models.some((entry) => entry.id === model)) {

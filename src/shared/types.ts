@@ -430,7 +430,6 @@ export interface BridgeSettings {
 /** Durable completion of the one-time first-user journey, never a live health signal. */
 export interface OnboardingState {
   complete: boolean;
-  /** A direct-provider first run must not borrow ChatGPT tunnel/tool-call proof. */
   provider?: 'copilot' | 'gemini' | 'openrouter';
   /** Exact gateway-advertised model selected during the first-run choice. */
   model?: string;

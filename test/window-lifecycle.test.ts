@@ -338,8 +338,12 @@ runPreservedBrowserStartup`, restored) as () => Promise<void>;
       currentAgentConversationId: () => state.agent,
     }) as () => boolean;
     expect(gate()).toBe(false);
-    state.onboarding = { complete: true, provider: 'chatgpt' };
+    state.onboarding = { complete: true };
     expect(gate()).toBe(true);
+    for (const provider of ['openrouter', 'gemini', 'copilot']) {
+      state.onboarding = { complete: true, provider, model: 'test' };
+      expect(gate()).toBe(false);
+    }
     state.onboarding = { complete: true, provider: 'copilot', model: 'gpt-5' };
     expect(gate()).toBe(false);
     state.agent = 'copilot-5b0c8d2e-0000-4000-8000-000000000000';
@@ -359,7 +363,7 @@ runPreservedBrowserStartup`, restored) as () => Promise<void>;
 
     const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
     expect(main).toContain('shouldOpenCompanionBrowserOnLaunch(process.argv, browserExtensionRequired(getConfig()), chatGptSetupComplete())');
-    expect(main).toContain("onboarding.provider !== 'copilot'");
+    expect(main).toContain("onboarding.provider === undefined");
     expect(main).toContain('async function restoreForegroundCompanionBrowser(): Promise<void>');
     expect(main).toContain('openFreshChatWhenEmpty: exactAgent === null');
     expect(main).toContain('if (browserConversationOpen(exactAgent) !== false) return;');
