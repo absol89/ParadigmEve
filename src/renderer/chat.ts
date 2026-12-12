@@ -4237,6 +4237,7 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
     provider: provider.id,
     ...(provider.id === 'copilot' ? { copilotTransport: provider.transport ?? 'gateway' as const } : {}),
     ...((provider.id === 'ollama' || provider.id === 'llamacpp') && composerLocalOnlyForNewChat() ? { localOnly: true as const } : {}),
+    ...(provider.id === 'ollama' && provider.ollamaEndpoint ? { ollamaEndpoint: provider.ollamaEndpoint } : {}),
     ...(provider.id === 'ollama' && provider.think !== undefined ? { ollamaThink: provider.think } : {}),
     ...(provider.id === 'ollama' && provider.numCtx !== undefined ? { ollamaNumCtx: provider.numCtx } : {})
   } : {};

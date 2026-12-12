@@ -59,6 +59,7 @@ const inputArgsBase = z.object({
   /** Microsoft Copilot execution surface; omitted currently means the proven localhost gateway. */
   copilotTransport: z.enum(['browser', 'gateway']).optional(),
   /** Explicit Ollama native /api/chat thinking choice. Absent preserves Ollama's default. */
+  ollamaEndpoint: z.string().max(2048).optional(),
   ollamaThink: z.boolean().optional(),
   /** Explicit local Ollama context tokens; absent lets the runtime size the prompt automatically. */
   ollamaNumCtx: z.number().int().min(2048).max(1_048_576).optional(),
@@ -66,7 +67,7 @@ const inputArgsBase = z.object({
   localOnly: z.literal(true).optional(),
   /** The switch scope the user confirmed in the composer (see provider-history.ts). */
   providerConsent: z.object({
-    to: z.enum(['chatgpt', 'ollama-local', 'ollama-cloud', 'llamacpp-local', 'openrouter', 'copilot', 'gemini-acp']),
+    to: z.enum(['chatgpt', 'ollama-local', 'ollama-remote', 'ollama-cloud', 'llamacpp-local', 'openrouter', 'copilot', 'gemini-acp']),
     messages: z.number().int().nonnegative(),
     images: z.number().int().nonnegative(),
     files: z.number().int().nonnegative()

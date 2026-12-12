@@ -13,19 +13,38 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
-## [2.4.9] — Antigravity ACP lifecycle hardening (unreleased)
+## [2.4.9] — Local voice dictation, self-hosted Ollama and ACP cleanup (2026-12-12)
 
-- Cancel cleared workers, close ACP sessions where advertised and drain subprocess output.
-- Await worker, local-turn and Gemini service teardown during app shutdown.
-- Preserve Windows shell command refusal until containment is implemented.
-- Live acceptance and public publication remain separate.
+- **Speak to any selected Eve chat provider:** Hold or toggle the composer
+  microphone and locally transcribe with Whisper. Review the text in the
+  originating unsent draft before pressing Send. A late transcription cannot
+  migrate to another chat or silently change its selected provider/model.
+- **Local voice experiments:** Add an isolated Voice Lab without granting the
+  small local LFM model unrestricted tool authority. GPU memory and macOS ARM
+  live microphone performance require hardware acceptance.
+- **Self-hosted Ollama:** Discover exact models on a configured Tailscale/HTTPS
+  Ollama endpoint, distinguish remote self-hosted routes from local inference
+  and Ollama Cloud, and retain endpoint identity across model selection, Send,
+  history consent and session persistence. HTTP is limited to loopback or
+  explicit Tailscale-range IP literals; users must verify their tailnet peer.
+  Cloud credentials are not forwarded to a self-hosted server. Goal/Loop
+  custom-model fallbacks remain separate from the chat picker.
+- **Antigravity ACP:** Cancel cleared workers, close advertised ACP sessions,
+  drain stdout/stderr, and wait for bounded process-tree, worker, local-turn
+  and Gemini-service shutdown. Windows shell commands remain denied without
+  containment.
+- **Packaging:** Refresh the pinned OpenAI tunnel-client to `v0.0.23`
+  with verified checksums for Windows, macOS and Linux on x64/arm64.
+- **Release boundary:** Source/tag, packaged artifact, installation and
+  real-hardware acceptance are separate. Public publication and updater
+  promotion are not implied by a local source tag.
 
-## [2.4.8] — Copilot, Google Antigravity ACP and continuity hardening (unreleased)
+## [2.4.8] — Copilot, Google Antigravity ACP and continuity hardening (2026-12-03)
 
-**Cumulative development changes since public 2.4.6, including the 2.4.7
-development line below.** This is not a published 2.4.8 release. The user
-reports installing the private Windows x64 C25 debug candidate; source,
-package, installation and live acceptance have distinct evidence.
+**Cumulative changes since public 2.4.6, including the 2.4.7 development
+line below.** The December 2026 C25 observations were private candidate
+evidence; the later 2.4.8 source tag and public release are separate from
+those historical installation tests.
 
 ### Providers and local work
 
@@ -101,12 +120,11 @@ package, installation and live acceptance have distinct evidence.
   does not imply every locale is professionally reviewed; English fallback
   remains possible.
 
-**Release and provider limits:** Public **2.4.6** remains the last verified
-release. C25 is a private debug installation, not a published release. Its
-bundled Copilot gateway was built locally from an **unpinned, modified C28**
-checkout, without confirmed reproducible upstream provenance. No public
-installer, complete cross-platform acceptance, Google/Microsoft certification
-or endorsement is implied. See the [2.4.8 development notes](docs/release-notes/v2.4.8.md)
+**Historical C25 limits:** C25 was a private debug installation whose bundled
+Copilot gateway had not yet been pinned to the subsequently published C28
+source. Later release packaging pinned the gateway. C25's evidence alone
+cannot establish cross-platform acceptance, Google/Microsoft certification
+or endorsement. See [2.4.8 development notes](docs/release-notes/v2.4.8.md)
 for dated candidate evidence and remaining gates.
 
 ### Historical early 2.4.8 notes — C1 through C7 (superseded status)

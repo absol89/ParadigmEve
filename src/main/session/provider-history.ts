@@ -22,7 +22,7 @@ import type { InputAttachment, InputImage } from '../../shared/input.js';
 import { authorizeSessionProviderRoutes, readAsset, readCanonicalTranscriptEvents, readOverflowText } from './store.js';
 import { readStagedAttachment } from './input-attachments.js';
 import { archivableAttachment } from './input-history.js';
-import { knownCloudModel, resolveOllamaEndpoint, type OllamaChatContent, type OllamaChatMessage } from '../ollama-client.js';
+import { remoteOllamaEndpoint, ollamaHost, knownCloudModel, resolveOllamaEndpoint, type OllamaChatContent, type OllamaChatMessage } from '../ollama-client.js';
 
 export type ProviderRoute = ChatProviderRoute;
 
@@ -30,6 +30,7 @@ export type ProviderRoute = ChatProviderRoute;
 export const PROVIDER_ROUTE_LABELS: Record<ProviderRoute, string> = {
   chatgpt: 'ChatGPT (OpenAI)',
   'ollama-local': 'Ollama on this computer',
+  'ollama-remote': 'Self-hosted Ollama (remote)',
   'ollama-cloud': 'Ollama Cloud',
   'llamacpp-local': 'llama.cpp on this computer',
   openrouter: 'OpenRouter',
@@ -50,8 +51,8 @@ export function providerRoute(provider: ChatProvider | null | undefined, endpoin
   if (provider.id === 'openrouter') return 'openrouter';
   if (provider.id === 'copilot') return 'copilot';
   if (provider.id === 'gemini') return 'gemini-acp';
-  if (!endpoint || endpoint.startsWith('https://') || isOllamaCloudModel(provider.model) || knownCloudModel(provider.model)) return 'ollama-cloud';
-  return 'ollama-local';
+  if (!endpoint || ollamaHost(endpoint) === 'cloud' || isOllamaCloudModel(provider.model) || knownCloudModel(provider.model, endpoint)) return 'ollama-cloud';
+  return ollamaHost(endpoint) === 'remote' ? 'ollama-remote' : 'ollama-local';
 }
 
 interface ArchivedImage { sessionId: string; assetId: string; mimeType: string; name?: string }
@@ -68,6 +69,7 @@ export interface ArchivedTurn {
   role: 'user' | 'assistant';
   /** The route that answered (assistant) or was sent (user) this turn. */
   route: ProviderRoute;
+  ollamaEndpoint?: string;
   model?: string;
   text: string;
   images: ArchivedImage[];
@@ -114,7 +116,8 @@ export async function archivedTurns(sessionId: string, options: { fullText?: boo
       }
       turns.push({
         role: 'user',
-        route: providerRoute(event.provider),
+        route: providerRoute(event.provider, event.provider?.ollamaEndpoint ?? resolveOllamaEndpoint()),
+        ...(event.provider?.ollamaEndpoint ? { ollamaEndpoint: event.provider.ollamaEndpoint } : {}),
         ...(event.provider ? { model: event.provider.model } : {}),
         text: event.authoredText ?? (fullText ? await readFullText(sessionId, event.message, () => { overflowReads++; }) : event.message.text),
         images,
@@ -182,13 +185,18 @@ export async function providerSwitchPreview(
   // owns an authored user turn necessarily received this conversation before, so do not invent a
   // new consent prompt on upgrade merely because the new summary field is absent.
   const previouslyUsed = users.some((turn) => turn.route === to);
-  const unseen = unseenBy(turns, to);
+  const remote = provider?.id === 'ollama' ? remoteOllamaEndpoint() : undefined;
+  if (provider?.ollamaEndpoint && provider.ollamaEndpoint !== remote) {
+    throw new Error('Ollama endpoint changed. Refresh and reselect the model.');
+  }
+  const newServer = !!remote && !users.some(turn => turn.ollamaEndpoint === remote && turn.route === to);
+  const unseen = newServer ? turns : unseenBy(turns, to);
   return {
-    switching: from !== null && from !== to && unseen.length > 0 && !authorizedRoutes.includes(to) && !previouslyUsed,
+    switching: from !== null && unseen.length > 0 && (newServer || (from !== to && !authorizedRoutes.includes(to) && !previouslyUsed)),
     from,
     to,
     fromLabel: from ? PROVIDER_ROUTE_LABELS[from] : null,
-    toLabel: PROVIDER_ROUTE_LABELS[to],
+    toLabel: remote ? PROVIDER_ROUTE_LABELS[to] + ' via ' + remote : PROVIDER_ROUTE_LABELS[to],
     messages: unseen.length,
     images: unseen.reduce((sum, turn) => sum + turn.images.length, 0),
     files: unseen.reduce((sum, turn) => sum + turn.files.length, 0),
@@ -420,9 +428,13 @@ export async function admitChatProvider(input: {
   provider?: ChatProvider['id'];
   model: string | null;
   copilotTransport?: 'browser' | 'gateway';
+  ollamaEndpoint?: string;
   providerConsent?: ProviderSwitchConsent;
   localOnly?: true;
 }, session: { id: string; localOnly?: boolean; provider?: ChatProvider; providerAuthorizations?: ChatProviderRoute[] } | null): Promise<void> {
+  if (input.provider === 'ollama' && input.ollamaEndpoint !== remoteOllamaEndpoint()) {
+    throw new Error('Ollama endpoint changed. Refresh and reselect the model.');
+  }
   if (!input.sessionId) {
     if (input.localOnly && !['ollama-local', 'llamacpp-local'].includes(providerRoute(input.provider && input.model ? {
       id: input.provider,

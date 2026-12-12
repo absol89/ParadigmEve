@@ -60,6 +60,7 @@ export async function recordDeliveredInput(entry: Readonly<InputEntry>): Promise
   const provider: ChatProvider | null = (entry.provider === 'ollama' || entry.provider === 'llamacpp' || entry.provider === 'openrouter' || entry.provider === 'copilot') && entry.model
     ? { id: entry.provider, model: entry.model,
       ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
+      ...(entry.provider === 'ollama' && entry.ollamaEndpoint ? { ollamaEndpoint: entry.ollamaEndpoint } : {}),
       ...(entry.provider === 'ollama' && entry.ollamaThink !== undefined ? { think: entry.ollamaThink } : {}),
       ...(entry.provider === 'ollama' && entry.ollamaNumCtx !== undefined ? { numCtx: entry.ollamaNumCtx } : {}) } : null;
   const ordinaryNativeBrowserSend = !provider && !messageId.startsWith('input:') && entry.mode !== 'finish' &&

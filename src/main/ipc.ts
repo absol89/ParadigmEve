@@ -18,7 +18,7 @@ import { validateInputImages } from './session/input-images.js';
 import { stageInputAttachment, type AttachmentSource } from './session/input-attachments.js';
 import { recordDeliveredInput, recordedInputImage, recordedInputImageThumbnail } from './session/input-history.js';
 import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview } from './session/provider-history.js';
-import { listOllamaModels } from './ollama-client.js';
+import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { listOpenRouterModels, openRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
@@ -1694,8 +1694,11 @@ export function registerIpc(
   });
   // ---- Ollama as a chat provider. The chat owns its history; these only read or gate it.
   handle('ollama:models', async () => {
+    const endpoint = resolveOllamaEndpoint();
     const models = await listOllamaModels();
-    return models.map((model) => ({ ...model, route: model.cloud ? 'ollama-cloud' as const : providerRoute({ id: 'ollama', model: model.id }) }));
+    if (endpoint !== resolveOllamaEndpoint()) throw new Error('Ollama endpoint changed. Refresh models.');
+    const ollamaEndpoint = remoteOllamaEndpoint(endpoint);
+    return models.map((model) => ({ ...model, ...(ollamaEndpoint ? { ollamaEndpoint } : {}), route: model.cloud ? 'ollama-cloud' as const : providerRoute({ id: 'ollama', model: model.id }) }));
   });
   handle('llamacpp:models', async () => listLlamaCppModels());
   // ---- OpenRouter as a chat provider: its public catalog, and whether the shared key is stored.
@@ -1739,6 +1742,7 @@ export function registerIpc(
       provider: z.object({
         id: z.enum(['ollama', 'llamacpp', 'openrouter', 'copilot', 'gemini']),
         model: z.string().trim().min(1).max(160),
+        ollamaEndpoint: z.string().max(2048).optional(),
         transport: z.enum(['browser', 'gateway']).optional()
       }).strict().nullable(),
       traceId: z.string().uuid().optional()

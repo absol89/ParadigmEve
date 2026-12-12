@@ -76,7 +76,7 @@ export function resolveGeminiEffort(
 }
 
 type Route = ChatProviderRoute;
-interface OllamaChoice { id: string; route: Route; cloud?: boolean; installed?: boolean; vision?: boolean }
+interface OllamaChoice { ollamaEndpoint?: string; id: string; route: Route; cloud?: boolean; installed?: boolean; vision?: boolean }
 interface LlamaCppChoice { id: string }
 interface RouterChoice { id: string; name: string; vision: boolean; tools: boolean; contextLength: number | null; free: boolean }
 interface CopilotChoice { id: string; name: string }
@@ -88,6 +88,8 @@ let llamaCppState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let llamaCppError = '';
 let modelsState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let modelsError = '';
+let configuredEndpoint: string | undefined;
+let discoveryGeneration = 0;
 let modelDiscovery: Promise<void> | null = null;
 let preferenceSave: Promise<void> = Promise.resolve();
 let routerModels: RouterChoice[] = [];
@@ -181,12 +183,13 @@ function routeOfProvider(provider: ChatProvider | null | undefined): Route | nul
   if (provider.id === 'copilot') return 'copilot';
   if (provider.id === 'gemini') return 'gemini-acp';
   if (provider.id === 'llamacpp') return 'llamacpp-local';
-  return models.find((choice) => choice.id === provider.model)?.route ?? null;
+  return models.find(choice => choice.id === provider.model && choice.ollamaEndpoint === provider.ollamaEndpoint)?.route ?? null;
 }
 
 const routeLabel = (route: Route | null): string =>
   route === 'ollama-local' ? t("On this computer")
     : route === 'llamacpp-local' ? 'llama.cpp · ' + t("On this computer")
+      : route === 'ollama-remote' ? 'Self-hosted Ollama (remote)'
       : route === 'ollama-cloud' ? t("Ollama Cloud")
         : route === 'openrouter' ? t("OpenRouter")
           : route === 'copilot' ? 'Microsoft Copilot'
@@ -397,6 +400,19 @@ function withModelPreference(provider: ChatProvider): ChatProvider {
 
 /** Main's durable config is the source of truth; renderer caches only make model switching instant. */
 export function applyOllamaModelPreferences(config: Config): void {
+  const next = config.agentRuntime?.ollama?.endpoint ?? '';
+  if (configuredEndpoint !== undefined && configuredEndpoint !== next) {
+    discoveryGeneration++;
+    models = [];
+    modelsState = 'idle';
+    modelDiscovery = null;
+    lastOllamaModel = null;
+    for (const [key, provider] of choices) {
+      if (provider?.id === 'ollama') choices.set(key, { id: 'ollama', model: '' });
+    }
+    void loadModels();
+  }
+  configuredEndpoint = next;
   modelPreferences.clear();
   for (const [model, preference] of Object.entries(config.ui.ollamaModelPreferences ?? {})) {
     modelPreferences.set(model, { ...preference });
@@ -433,8 +449,9 @@ export function applyGeminiOnboardingDefault(config: Config): void {
 }
 
 function choose(provider: ChatProvider | null): void {
-  const ollamaLocal = provider?.id === 'ollama' && models.find((choice) => choice.id === provider.model)?.route === 'ollama-local';
-  const chosen = ollamaLocal ? withModelPreference(provider) : provider;
+  const choice = provider?.id === 'ollama' ? models.find(row => row.id === provider.model) : undefined;
+  const chosen = provider && choice?.ollamaEndpoint ? { ...provider, ollamaEndpoint: choice.ollamaEndpoint }
+    : provider && choice?.route === 'ollama-local' ? withModelPreference(provider) : provider;
   choices.set(scope, chosen);
   // `choose()` is only called by an explicit provider/model picker action. Do not infer whether
   // that action "really changed" the provider from the renderer's cached choice: while another
@@ -469,20 +486,23 @@ export function markProviderSwitchAccepted(sessionId: string | null): void {
 
 function loadModels(): Promise<void> {
   if (modelDiscovery) return modelDiscovery;
+  const generation = discoveryGeneration;
   modelDiscovery = (async () => {
     modelsState = 'loading';
     paint();
     const reply = await window.api.listOllamaModels().catch((error: Error) => ({ ok: false as const, error: error.message }));
-    if (reply.ok) {
+    if (generation !== discoveryGeneration) return;
+    if (reply?.ok && Array.isArray(reply.data)) {
       models = reply.data;
       modelsState = 'ready';
       modelsError = '';
     } else {
+      models = [];
       modelsState = 'error';
-      modelsError = reply.error;
+      modelsError = reply?.ok ? 'Ollama returned an invalid model list.' : reply?.error ?? 'Ollama model discovery failed.';
     }
     paint();
-  })().finally(() => { modelDiscovery = null; });
+  })().finally(() => { if (generation === discoveryGeneration) modelDiscovery = null; });
   return modelDiscovery;
 }
 
@@ -749,7 +769,7 @@ function paintOllama(provider: ChatProvider | null): HTMLElement[] {
     const node = el('button', `btn model-choice${choice.installed === false ? ' is-not-installed' : ''}`) as HTMLButtonElement;
     node.type = 'button';
     node.dataset.keepMenu = 'true';
-    node.setAttribute('aria-pressed', provider?.id === 'ollama' && provider.model === choice.id ? 'true' : 'false');
+    node.setAttribute('aria-pressed', provider?.id === 'ollama' && provider.model === choice.id && provider.ollamaEndpoint === choice.ollamaEndpoint ? 'true' : 'false');
     node.append(el('span', '', choice.id), el('span', `route-badge${choice.route === 'ollama-local' ? ' is-local' : ''}`,
       () => choice.installed === false ? t("Cloud · not added yet") : routeLabel(choice.route)));
     if (choice.vision) node.title = t("Can read images");
@@ -757,9 +777,11 @@ function paintOllama(provider: ChatProvider | null): HTMLElement[] {
     return node;
   };
   const local = visible.filter((choice) => choice.route === 'ollama-local');
-  const cloud = visible.filter((choice) => choice.route !== 'ollama-local');
+  const remote = visible.filter(choice => choice.route === 'ollama-remote');
+  const cloud = visible.filter(choice => choice.route === 'ollama-cloud');
   const groups: HTMLElement[] = [];
   if (local.length) groups.push(el('div', 'ollama-group-title', () => t("On this computer")), ...local.map(button));
+  if (remote.length) groups.push(el('div', 'ollama-group-title', 'Self-hosted Ollama - ' + remote[0]!.ollamaEndpoint), ...remote.map(button));
   if (cloud.length) groups.push(el('div', 'ollama-group-title', () => t("Ollama Cloud")), ...cloud.map(button));
   if (!groups.length && modelsState === 'ready') groups.push(el('p', 'muted', () => localOnly ? t("No models on this computer. Pull one with ollama pull, or turn Local only off.") : t("No models match.")));
   return groups;
@@ -1035,6 +1057,7 @@ function paint(): void {
 /** Whether this turn might hand history to a provider other than the chat's newest turn's. */
 export function providerSwitchPossible(session: SessionSummary | null | undefined, provider: ChatProvider | null): boolean {
   if (!session) return false;
+  if (provider?.id === 'ollama' && provider.ollamaEndpoint !== session.provider?.ollamaEndpoint) return true;
   const from = routeOfProvider(session.provider);
   const to = routeOfProvider(provider);
   // Consent is about crossing a privacy/provider route, not about changing model ids inside the
@@ -1056,7 +1079,8 @@ export async function confirmProviderSwitch(sessionId: string, provider: ChatPro
   // Main enforces the same rule on send; without a preview, let it decide and explain.
   const previewStartedAt = performance.now();
   // Consent previews accept exact provider identity, not per-turn inference settings.
-  const previewProvider = provider ? { id: provider.id, model: provider.model } : null;
+  const previewProvider = provider ? { id: provider.id, model: provider.model,
+    ...(provider.ollamaEndpoint ? { ollamaEndpoint: provider.ollamaEndpoint } : {}) } : null;
   const reply = await window.api.providerPreview?.(sessionId, previewProvider, traceId).catch(() => null);
   markProviderSwitch(traceId, 'preview-ipc', previewStartedAt);
   if (!reply?.ok) return undefined;

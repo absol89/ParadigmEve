@@ -27,7 +27,7 @@ import { setWorkspaceFor } from '../workspace.js';
 import { userTitle } from './title.js';
 import { effectiveCapabilities, getConfig } from '../config.js';
 import { logInfo, logWarn } from '../logger.js';
-import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } from '../ollama-client.js';
+import { remoteOllamaEndpoint, ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } from '../ollama-client.js';
 import { createLlamaCppAgentModelRuntime, LLAMACPP_ENDPOINT, listLlamaCppModels } from '../llamacpp-client.js';
 import { createOllamaAgentModelRuntime } from '../ollama-agent-runtime.js';
 import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, openRouterModelInfo } from '../openrouter-client.js';
@@ -224,6 +224,7 @@ async function run(entry: InputEntry): Promise<void> {
     model: entry.model,
     ...(entry.provider === 'copilot' ? { transport: entry.copilotTransport ?? 'gateway' as const } : {}),
     ...(entry.provider === 'gemini' && entry.reasoningEffort ? { reasoningEffort: entry.reasoningEffort } : {}),
+    ...(entry.provider === 'ollama' && entry.ollamaEndpoint ? { ollamaEndpoint: entry.ollamaEndpoint } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaThink !== undefined ? { think: entry.ollamaThink } : {}),
     ...(entry.provider === 'ollama' && entry.ollamaNumCtx !== undefined ? { numCtx: entry.ollamaNumCtx } : {})
   };
@@ -461,6 +462,9 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       return;
     }
     const settings = getConfig().agentRuntime.ollama;
+    if (provider.id === 'ollama' && (!resolveOllamaEndpoint(settings.endpoint) || entry.ollamaEndpoint !== remoteOllamaEndpoint())) {
+      throw new ProviderCapabilityError('Ollama endpoint changed or invalid. Select the model again.');
+    }
     // OpenRouter: the key Settings stores for Goal, its catalog for image and tool support.
     const routerKey = provider.id === 'openrouter' ? (await openRouterKey())?.trim() || null : null;
     if (provider.id === 'openrouter' && !routerKey) {
@@ -517,7 +521,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
         runtime: provider.id === 'llamacpp' ? createLlamaCppAgentModelRuntime(localModelFetch)
           : routerKey ? createOpenRouterAgentModelRuntime(routerKey)
           : createOllamaAgentModelRuntime(localModelFetch, {
-            native: providerRoute(provider, endpoint) === 'ollama-local',
+            native: ['ollama-local', 'ollama-remote'].includes(providerRoute(provider, endpoint)),
             think: provider.think,
             numCtx: provider.numCtx
           }),

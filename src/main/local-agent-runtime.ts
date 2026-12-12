@@ -126,13 +126,7 @@ export type LocalAgentRuntimePrerequisites =
   | { ready: true; endpoint: string; model: string }
   | { ready: false; reason: LocalAgentRuntimePrerequisiteReason; detail: string };
 
-/**
- * Runtime endpoint policy is intentionally narrower than "fetch accepts this URL".
- * Local HTTP is allowed only on loopback; anything remote must be HTTPS. Credentials,
- * fragments and query strings are refused so a model endpoint cannot smuggle secrets or route
- * one worker call somewhere different from the configured base.
- */
-export function normalizeLocalAgentEndpoint(raw: string): string | null {
+export function normalizeLocalAgentEndpoint(raw: string, backend?: LocalAgentBackendId): string | null {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return null;
   let url: URL;
@@ -143,8 +137,15 @@ export function normalizeLocalAgentEndpoint(raw: string): string | null {
   }
   const host = url.hostname.toLowerCase();
   const loopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  const [first, second = -1] = host.split('.').map(Number);
+  const tailnet = backend === 'ollama' && (
+    (first === 100 && second >= 64 && second <= 127 && /^\d+\.\d+\.\d+\.\d+$/.test(host)
+      && host !== '100.100.100.100' && trimmed.startsWith('http://' + host))
+    || host.startsWith('[fd7a:115c:a1e0:') && host !== '[fd7a:115c:a1e0::53]'
+  );
+  if (/[?#@\\]/.test(trimmed)) return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) return null;
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && (loopback || tailnet))) return null;
   return url.toString().replace(/\/+$/, '');
 }
 
@@ -174,12 +175,12 @@ export function localAgentRuntimePrerequisites(input: {
   if (!input.endpoint?.trim()) {
     return { ready: false, reason: 'endpoint-missing', detail: 'No local-agent endpoint is configured.' };
   }
-  const endpoint = normalizeLocalAgentEndpoint(input.endpoint);
+  const endpoint = normalizeLocalAgentEndpoint(input.endpoint, input.backend);
   if (!endpoint) {
     return {
       ready: false,
       reason: 'endpoint-invalid',
-      detail: 'The local-agent endpoint must be HTTPS, or HTTP on loopback, with no credentials/query/fragment.'
+      detail: 'Use HTTPS or loopback HTTP; Ollama also accepts HTTP on Tailscale IPs. No credentials, query or fragment.'
     };
   }
   const model = input.model?.trim() ?? '';

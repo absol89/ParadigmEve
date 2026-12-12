@@ -21,7 +21,14 @@ const REQUEST_TIMEOUT_MS = 20_000;
 
 /** The configured endpoint, or the local daemon when the setting is blank. Null when invalid. */
 export function resolveOllamaEndpoint(raw: string = getConfig().agentRuntime.ollama.endpoint): string | null {
-  return normalizeLocalAgentEndpoint(raw.trim() || OLLAMA_LOCAL_ENDPOINT);
+  const base = normalizeLocalAgentEndpoint(raw.trim() || OLLAMA_LOCAL_ENDPOINT, 'ollama');
+  return base && new URL(base).pathname === '/' ? base + '/v1' : base;
+}
+
+export function ollamaHost(endpoint: string): 'local' | 'remote' | 'cloud' {
+  const url = new URL(endpoint);
+  if (url.origin === 'https://ollama.com') return 'cloud';
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? 'local' : 'remote';
 }
 
 /** Ollama's native API lives beside the OpenAI-compatible `/v1` prefix. */
@@ -31,7 +38,7 @@ function nativeBase(endpoint: string): string {
 
 export async function ollamaHeaders(endpoint: string): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (endpoint.startsWith('https://')) {
+  if (ollamaHost(endpoint) === 'cloud') {
     const key = (await getSecret('ollamaApiKey'))?.trim();
     if (key) headers.authorization = `Bearer ${key}`;
   }
@@ -40,7 +47,7 @@ export async function ollamaHeaders(endpoint: string): Promise<Record<string, st
 
 function requireEndpoint(endpoint = resolveOllamaEndpoint()): string {
   if (!endpoint) {
-    throw new Error('OLLAMA_ENDPOINT_INVALID: the Ollama endpoint must be HTTPS, or HTTP on loopback.');
+    throw new Error('OLLAMA_ENDPOINT_INVALID: the Ollama endpoint must be HTTPS, or HTTP on loopback or a Tailscale IP.');
   }
   return endpoint;
 }
@@ -74,17 +81,19 @@ export interface OllamaModelChoice {
   id: string;
   /** Runs on Ollama's servers (a cloud model), even when reached through the local app. */
   cloud: boolean;
-  /** Already on this computer (a pulled model or cloud stub). False for a cloud catalog entry. */
   installed: boolean;
   /** The model declares image input. Unknown when absent. */
   vision?: boolean;
 }
 
 /** Ids this process has seen marked as cloud by the provider itself (`remote_host`, catalog). */
-const knownCloud = new Set<string>();
+const knownCloud = new Map<string, Set<string>>();
+export function remoteOllamaEndpoint(endpoint = resolveOllamaEndpoint()): string | undefined {
+  return endpoint && ollamaHost(endpoint) === 'remote' ? endpoint : undefined;
+}
 /** Whether the provider marked this exact model id as a cloud model in a listing. */
-export function knownCloudModel(id: string): boolean {
-  return knownCloud.has(id);
+export function knownCloudModel(id: string, endpoint = resolveOllamaEndpoint()): boolean {
+  return !!endpoint && !!knownCloud.get(endpoint)?.has(id);
 }
 
 /**
@@ -114,24 +123,15 @@ function validId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 160;
 }
 
-/**
- * Every model the user can pick, local and cloud.
- *
- * The local app's OpenAI-compatible `/v1/models` lists only pulled models, so cloud models the
- * user never pulled were invisible. Read the native `/api/tags` instead (it marks cloud stubs with
- * `remote_host` and declares capabilities) and add the public Ollama Cloud catalog under the local
- * app's cloud names; picking one pulls its tiny stub on first use. A direct HTTPS endpoint such as
- * ollama.com is all cloud. Falls back to `/v1/models` when `/api/tags` is unavailable.
- */
 export async function listOllamaModels(fetchImpl: typeof fetch = globalThis.fetch): Promise<OllamaModelChoice[]> {
   const endpoint = requireEndpoint();
-  const remote = endpoint.startsWith('https://');
+  const directCloud = ollamaHost(endpoint) === 'cloud';
   let installed: TagsModel[];
   try {
     installed = await tags(`${nativeBase(endpoint)}/api/tags`, endpoint, fetchImpl);
   } catch (error) {
     if ((error as Error).message.startsWith('OLLAMA_UNAUTHORIZED')) throw error;
-    return (await listOpenAiModels(endpoint, fetchImpl)).map((id) => ({ id, cloud: remote || isCloudName(id), installed: true }));
+    return (await listOpenAiModels(endpoint, fetchImpl)).map((id) => ({ id, cloud: directCloud || isCloudName(id), installed: true }));
   }
   const out: OllamaModelChoice[] = [];
   const seen = new Set<string>();
@@ -139,12 +139,12 @@ export async function listOllamaModels(fetchImpl: typeof fetch = globalThis.fetc
   for (const row of installed) {
     if (!validId(row.name) || seen.has(row.name)) continue;
     seen.add(row.name);
-    const cloud = remote || typeof row.remote_host === 'string' || isCloudName(row.name);
+    const cloud = directCloud || typeof row.remote_host === 'string' || isCloudName(row.name);
     if (typeof row.remote_model === 'string') remoteModels.add(row.remote_model);
     const capabilities = Array.isArray(row.capabilities) ? row.capabilities : null;
     out.push({ id: row.name, cloud, installed: true, ...(capabilities ? { vision: capabilities.includes('vision') } : {}) });
   }
-  if (!remote) {
+  if (ollamaHost(endpoint) === 'local') {
     try {
       for (const row of await tags(OLLAMA_CLOUD_CATALOG, OLLAMA_CLOUD_CATALOG, fetchImpl, 10_000)) {
         if (!validId(row.name) || remoteModels.has(row.name)) continue;
@@ -157,7 +157,7 @@ export async function listOllamaModels(fetchImpl: typeof fetch = globalThis.fetc
       // The catalog is a convenience: offline or blocked, the installed models still list.
     }
   }
-  for (const choice of out) if (choice.cloud) knownCloud.add(choice.id);
+  knownCloud.set(endpoint, new Set(out.filter(choice => choice.cloud).map(choice => choice.id)));
   return out;
 }
 
@@ -183,14 +183,9 @@ async function listOpenAiModels(endpoint: string, fetchImpl: typeof fetch): Prom
   return [...ids];
 }
 
-/**
- * Makes a cloud model usable through the local app: a model picked from the cloud catalog is
- * pulled once (only a small stub; the model runs on Ollama's servers). Local models and direct
- * HTTPS endpoints need nothing. Never pulls a local (on-device) model, which can be gigabytes.
- */
 export async function ensureOllamaModel(model: string, fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
   const endpoint = requireEndpoint();
-  if (endpoint.startsWith('https://') || !(isCloudName(model) || knownCloud.has(model))) return;
+  if (ollamaHost(endpoint) !== 'local' || !(isCloudName(model) || knownCloudModel(model, endpoint))) return;
   const present = await tags(`${nativeBase(endpoint)}/api/tags`, endpoint, fetchImpl).catch(() => null);
   // An unreadable list proves nothing either way: send the turn and let a real error speak.
   if (!present || present.some((row) => row.name === model)) return;

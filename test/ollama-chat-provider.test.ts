@@ -219,6 +219,70 @@ async function post(route: string, body: unknown) {
   return { status: response.status, body: await response.json() as any };
 }
 
+it('limits VPN HTTP to Ollama IP literals and keeps cloud credentials off private servers', async () => {
+  const { resolveOllamaEndpoint, ollamaHeaders } = await import('../src/main/ollama-client.js');
+  const { normalizeLocalAgentEndpoint } = await import('../src/main/local-agent-runtime.js');
+  for (const host of ['100.64.0.1', '100.127.255.254', '[fd7a:115c:a1e0::12]']) {
+    const url = 'http://' + host + ':11434';
+    expect(resolveOllamaEndpoint(url)).toBe(url + '/v1');
+    expect(normalizeLocalAgentEndpoint(url)).toBeNull();
+  }
+  for (const host of ['100.63.255.255', '100.128.0.1', '100.100.100.100', '100.64.0.1.example.org', '10.0.0.1', 'gpu.ts.net', 'user@100.64.0.1', '100.64.0.1?x', '100.64.0.1#x']) {
+    expect(resolveOllamaEndpoint('http://' + host)).toBeNull();
+  }
+  expect((await ollamaHeaders('https://gpu.example.org/v1')).authorization).toBeUndefined();
+});
+
+it('discovers and chats with an exact self-hosted model without Goal or a Cloud catalog', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.stubGlobal('fetch', fakeFetch); });
+  const base = defaultConfig();
+  const server = 'http://100.77.88.99:11434';
+  const ollamaEndpoint = server + '/v1';
+  const model = 'team/gpu:Q4_K_M';
+  await saveConfig({ ...base, goal: { ...base.goal, enabled: false }, agentRuntime: {
+    ...base.agentRuntime, ollama: { ...base.agentRuntime.ollama, endpoint: server }
+  } });
+  const urls: string[] = [];
+  vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    urls.push(url);
+    expect(url.startsWith(server + '/')).toBe(true);
+    expect(init?.redirect).toBe('error');
+    expect(new Headers(init?.headers).has('authorization')).toBe(false);
+    if (url === server + '/api/tags') return Response.json({ models: [
+      { name: model }, { name: 'stub', remote_host: 'https://ollama.com' }
+    ] });
+    return fakeFetch(url.replace(server, 'http://127.0.0.1:11434'), init);
+  });
+  const result = await handlers.get('ollama:models')!(rendererEvent, undefined);
+  expect(result.data).toMatchObject([
+    { id: model, route: 'ollama-remote', cloud: false, ollamaEndpoint },
+    { id: 'stub', route: 'ollama-cloud', cloud: true }
+  ]);
+  expect(urls).toEqual([server + '/api/tags']);
+  const target = { provider: 'ollama', model, ollamaEndpoint };
+  expect((await send({ ...target, localOnly: true })).error).toMatch(/local only/i);
+  expect((await send({ ...target, ollamaEndpoint: server + '/wrong' })).ok).toBe(false);
+  let sessionId: string | null = null;
+  for (let i = 0; i < 2; i++) {
+    const id = randomUUID();
+    const accepted = await send({ ...target, sessionId, id });
+    expect(accepted.ok, accepted.error).toBe(true);
+    await inputSent(id);
+    sessionId = (await input.listInputs()).find(row => row.id === id)!.deliveredSessionId!;
+    await finished(sessionId, 'ollama-turn:' + id);
+    expect((await getSession(sessionId))?.provider).toMatchObject({ id: 'ollama', model, ollamaEndpoint });
+  }
+  expect(urls.filter(url => url === server + '/api/chat')).toHaveLength(2);
+  const second = 'https://gpu.example.org/v1';
+  await saveConfig({ ...base, agentRuntime: {
+    ...base.agentRuntime, ollama: { ...base.agentRuntime.ollama, endpoint: second }
+  } });
+  expect((await send({ ...target, sessionId })).error).toMatch(/endpoint changed/i);
+  expect((await send({ ...target, sessionId, ollamaEndpoint: second })).error).toMatch(/PROVIDER_SWITCH_CONSENT_REQUIRED/);
+  expect(ollamaRequests.filter(r => isChat(r.url)).map(r => r.body.model)).toEqual([model, model]);
+});
+
 function send(fields: Record<string, unknown>) {
   return handlers.get('sessions:send')!(rendererEvent, {
     id: randomUUID(), sessionId: null, text: 'Hi', mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null, automation: 'off',

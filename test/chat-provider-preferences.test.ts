@@ -24,7 +24,7 @@ it('uses one exact-model preference for displayed controls and sends across chat
     return { ok: true, data: { config } };
   });
   Object.defineProperty(dom.window, 'api', { value: {
-    listOllamaModels: async () => ({ ok: true, data: [{ id: 'local', route: 'ollama-local' }, { id: 'cloud', route: 'ollama-cloud' }] }),
+    listOllamaModels: async () => ({ ok: true, data: [{ id: 'local', route: 'ollama-local' }, { id: 'cloud', route: 'ollama-cloud' }, { id: 'gpu', route: 'ollama-remote', ollamaEndpoint: 'http://100.77.88.99:11434/v1' }] }),
     setOllamaModelPreference: setPreference
   } });
   const picker = await import('../src/renderer/chat-provider.js');
@@ -62,4 +62,15 @@ it('uses one exact-model preference for displayed controls and sends across chat
   expect(picker.composerProvider()).not.toHaveProperty('numCtx');
   picker.applyComposerProvider('remote', { provider: { id: 'ollama', model: 'cloud', think: false, numCtx: 8192 } } as SessionSummary);
   expect(picker.composerProvider()).toEqual({ id: 'ollama', model: 'cloud' });
+  const gpu = Array.from(dom.window.document.querySelectorAll<HTMLButtonElement>('#ollamaModelChoices button'))
+    .find(button => button.textContent?.includes('gpu'));
+  expect(gpu?.textContent).toContain('Self-hosted');
+  gpu!.click();
+  const selected = { id: 'ollama' as const, model: 'gpu', ollamaEndpoint: 'http://100.77.88.99:11434/v1' };
+  expect(await picker.prepareComposerProvider()).toEqual(selected);
+  picker.applyComposerProvider('gpu-restored', { provider: selected } as SessionSummary);
+  expect(await picker.prepareComposerProvider()).toEqual(selected);
+  expect(picker.providerSwitchPossible({ provider: selected } as SessionSummary, {
+    ...selected, ollamaEndpoint: 'https://other.example.org/v1'
+  })).toBe(true);
 });

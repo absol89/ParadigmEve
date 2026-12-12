@@ -29,7 +29,7 @@ import { inheritWorkspace, releasePrimeWorkspace, bindAgentWorkspace, workspaceF
 import { isContained } from './sandbox.js';
 import type { AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { issueLocalAgentExecutionPrincipal, localAgentExecutionPrincipalIssued, revokeLocalAgentExecutionPrincipal, type LocalAgentBackendId, type LocalAgentExecutionPrincipal } from './local-agent-runtime.js';
-import { knownCloudModel, resolveOllamaEndpoint } from './ollama-client.js';
+import { knownCloudModel, ollamaHost, resolveOllamaEndpoint } from './ollama-client.js';
 
 export const PRIME_ID = 'prime';
 
@@ -1250,7 +1250,7 @@ type WorkerCapacityClass = 'gpt' | 'ollama-local' | 'ollama-cloud' | 'openrouter
 function ollamaCapacityClass(model: string | null | undefined): WorkerCapacityClass {
   const configured = model?.trim() || getConfig().agentRuntime.ollama.model.trim();
   const endpoint = resolveOllamaEndpoint(getConfig().agentRuntime.ollama.endpoint);
-  const cloud = /(?:^|[:-])cloud$/i.test(configured) || knownCloudModel(configured) || (!!endpoint && endpoint.startsWith('https://'));
+  const cloud = /(?:^|[:-])cloud$/i.test(configured) || knownCloudModel(configured) || (!!endpoint && ollamaHost(endpoint) === 'cloud');
   return cloud ? 'ollama-cloud' : 'ollama-local';
 }
 

@@ -674,7 +674,8 @@ describe('provider adoption in the composer', () => {
     expect(provider).toContain('event.stopPropagation(); choose({ id: \'ollama\', model: choice.id })');
     expect(provider).not.toContain('const thinkChoices = new Map');
     expect(provider).not.toContain('const contextChoices = new Map');
-    expect(provider).toContain('const previewProvider = provider ? { id: provider.id, model: provider.model } : null');
+    expect(provider).toContain('const previewProvider = provider ? { id: provider.id, model: provider.model,');
+    expect(provider).toContain('...(provider.ollamaEndpoint ? { ollamaEndpoint: provider.ollamaEndpoint } : {}) } : null;');
     const chat = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'chat.ts'), 'utf8');
     expect(chat).toContain('{ ollamaThink: provider.think }');
     expect(chat).toContain('{ ollamaNumCtx: provider.numCtx }');

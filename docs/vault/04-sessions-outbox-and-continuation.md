@@ -860,3 +860,23 @@ mistaken for B's completed turn (§21 records the remaining ledger gap).
 
 Legacy shadow repair requires exact old continuation proof. It may repair missing projections;
 it must not guess a new rebind, delete history or become the path for new continuations.
+
+### 2.4.9 private candidate: self-hosted Ollama in chat
+
+One configured Ollama endpoint at a time, shared with Ollama workers. No Goal/Loop
+setup, OpenRouter key or automation model selection is needed. In Settings, under
+Ollama (optional), save the GPU daemon URL (for example
+`http://100.77.88.99:11434`, with or without /v1). Leave blank for this computer.
+Only use HTTP if you have verified that the IP is the intended peer on your
+encrypted tailnet. Shared-address space alone does not establish identity.
+Use HTTPS for DNS names and other networks. Keep port 11434 off the public Internet.
+Only https://ollama.com receives the stored Ollama Cloud key.
+
+Private candidate acceptance (repeat on Windows x64 and macOS arm64):
+1. With Goal disabled, open Ollama in the ordinary composer. With Local only off,
+   compare the Self-hosted group against the server's /api/tags. No synthesized
+   Cloud catalog; actual cloud stubs remain labeled Cloud.
+2. Select an exact tagged model, send twice, reopen the chat, and verify server,
+   model and tool permission prompts. Local only must exclude the remote host.
+3. Switch to a second server offering the same tag. Require fresh selection and
+   history approval. Disconnect VPN and verify no fallback to another provider.

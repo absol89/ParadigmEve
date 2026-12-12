@@ -209,7 +209,7 @@ const api = {
   transcriptionStatus: (id: string) => call<TranscriptionJob | null>('transcription:status', { id }),
   transcriptionGpuProbe: () => call<AppState>('transcription:gpuProbe'),
   transcriptionCancel: (id: string) => call<boolean>('transcription:cancel', { id }),
-  listOllamaModels: () => call<Array<{ id: string; route: 'chatgpt' | 'ollama-local' | 'ollama-cloud'; cloud: boolean; installed: boolean; vision?: boolean }>>('ollama:models'),
+  listOllamaModels: () => call<Array<{ ollamaEndpoint?: string; id: string; route: 'chatgpt' | 'ollama-local' | 'ollama-remote' | 'ollama-cloud'; cloud: boolean; installed: boolean; vision?: boolean }>>('ollama:models'),
   setOllamaModelPreference: (model: string, patch: { think?: boolean | null; numCtx?: number | null }) =>
     call<AppState>('ollama:modelPreference', { model, patch }),
   listLlamaCppModels: () => call<Array<{ id: string }>>('llamacpp:models'),
