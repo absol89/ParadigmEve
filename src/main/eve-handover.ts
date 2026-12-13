@@ -55,7 +55,7 @@ async function move(to: string): Promise<EveMoveResult> {
   // Protect a live old Prime: moving it from under a turn that is genuinely running would strand
   // that turn's tool results. A gone or limit-locked chat has no fresh activity, so it passes.
   const previous = from ? sessions.find(row => row.conversationId === from) : undefined;
-  if (previous?.activeTurnId && Date.now() - previous.updatedAt < OLD_PRIME_ACTIVE_MS) {
+  if (previous?.endedAt == null && previous?.activeTurnId && Date.now() - previous.updatedAt < OLD_PRIME_ACTIVE_MS) {
     return refuse('OLD_PRIME_ACTIVE', 'The current Prime chat is working right now. Stop it or wait until it has been quiet for five minutes, then ask again.');
   }
 

@@ -279,6 +279,10 @@ Owner transfer is not a separate heuristic. `session/continuation.ts` freezes th
 `prime` binding during preflight and commits the new owner conversation only after the session's
 durable A -> B rebind succeeds.
 
+An explicit `move_eve_here` owner transfer also protects a recent open turn in a live Prime
+session, but a session with durable `endedAt` is already ended. A leftover `activeTurnId`
+in that ended session must not block transfer merely because its metadata was updated recently.
+
 That preserves one authority: the continuation transaction.
 
 The worker Plan's source follows its **session provenance** through any subsequent continuation;

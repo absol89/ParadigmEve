@@ -73,11 +73,16 @@ describe('moving Eve to this chat on request', () => {
   });
 
   it('protects an old Prime that is working right now but not a stale open turn', async () => {
-    sessions.push(row(NEW), row(OLD, { activeTurnId: 't1', updatedAt: Date.now() - 1000 }));
+    sessions.push(row(NEW), row(OLD, { endedAt: null, activeTurnId: 't1', updatedAt: Date.now() - 1000 }));
     expect(await moveEveToConversation(NEW)).toMatchObject({ ok: false, code: 'OLD_PRIME_ACTIVE' });
     expect(identity.currentAgentConversationId()).toBe(OLD);
-    sessions.splice(0, sessions.length, row(NEW), row(OLD, { activeTurnId: 't1', updatedAt: Date.now() - OLD_PRIME_ACTIVE_MS - 1000 }));
+    sessions.splice(0, sessions.length, row(NEW), row(OLD, { endedAt: null, activeTurnId: 't1', updatedAt: Date.now() - OLD_PRIME_ACTIVE_MS - 1000 }));
     expect(await moveEveToConversation(NEW)).toMatchObject({ ok: true, changed: true });
+  });
+
+  it('lets an explicitly ended Prime move even when stale turn metadata was recently updated', async () => {
+    sessions.push(row(NEW), row(OLD, { endedAt: Date.now() - 1000, activeTurnId: 'stale-turn', updatedAt: Date.now() }));
+    expect(await moveEveToConversation(NEW)).toMatchObject({ ok: true, changed: true, from: OLD, to: NEW });
   });
 
   it('leaves everything unchanged when the worker family cannot move', async () => {
