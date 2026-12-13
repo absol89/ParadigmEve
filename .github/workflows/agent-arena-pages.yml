@@ -53,6 +53,8 @@ jobs:
           cp -R agent-arena/. _site/agent-arena/
           rm -rf _site/agent-arena/v0.2/reviewer
           test ! -e _site/agent-arena/v0.2/reviewer
+          node scripts/pages-redirects.mjs _site
+          test -f _site/v0.2/EVEAL.md
           test -f _site/index.html
           test -f _site/agent-arena/v0.2/EVEAL.md
       - uses: actions/upload-pages-artifact@v4

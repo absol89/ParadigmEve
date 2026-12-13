@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(process.cwd(), 'website');
@@ -44,5 +46,31 @@ describe('ParadigmEve public static website', () => {
     expect(css).toContain('@media(max-width:720px)');
     expect(css).toContain('@media(prefers-reduced-motion:reduce)');
     expect(css).toContain('focus-visible');
+  });
+
+  it('leaves redirect stubs at every former suite address now that the suite lives under /agent-arena/', () => {
+    expect(workflow).toContain('node scripts/pages-redirects.mjs _site');
+    expect(workflow.indexOf('node scripts/pages-redirects.mjs _site')).toBeGreaterThan(workflow.indexOf('rm -rf _site/agent-arena/v0.2/reviewer'));
+    const site = mkdtempSync(join(tmpdir(), 'eve-pages-'));
+    try {
+      cpSync(root, site, { recursive: true });
+      cpSync(resolve(process.cwd(), 'agent-arena'), join(site, 'agent-arena'), { recursive: true });
+      rmSync(join(site, 'agent-arena', 'v0.2', 'reviewer'), { recursive: true, force: true });
+      const before = new Set(readdirSync(site, { recursive: true }).map(String));
+      const run = spawnSync(process.execPath, [resolve(process.cwd(), 'scripts', 'pages-redirects.mjs'), site], { encoding: 'utf8' });
+      expect(run.status, run.stderr).toBe(0);
+      const written = readdirSync(site, { recursive: true }).map(String).filter(file => !before.has(file));
+      const eveal = readFileSync(join(site, 'v0.2', 'EVEAL.md'), 'utf8');
+      expect(eveal).toContain('(../agent-arena/v0.2/EVEAL.md)');
+      expect(readFileSync(join(site, 'v0.2', 'index.html'), 'utf8')).toContain('url=../agent-arena/v0.2/README.md');
+      expect(readFileSync(join(site, 'v0.1.html'), 'utf8')).toContain('url=agent-arena/v0.1.html');
+      expect(readFileSync(join(site, 'v0.3', 'web', 'index.html'), 'utf8')).toContain('url=../../agent-arena/v0.3/web/');
+      expect(readFileSync(join(site, 'START-HERE.md'), 'utf8')).toContain('(agent-arena/START-HERE.md)');
+      expect(readFileSync(join(site, 'index.html'), 'utf8')).toBe(html);
+      expect(written).not.toContain('index.html');
+      expect(written.some(stub => stub.includes('reviewer'))).toBe(false);
+    } finally {
+      rmSync(site, { recursive: true, force: true });
+    }
   });
 });
