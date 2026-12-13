@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Pins yararlı mesajları, istemleri ve sonuçları Threads içinde yer işareti olarak saklar.",
+  "Plans are persistent task checklists for work that continues across chats.": "Plans, sohbetler arasında devam eden işler için kalıcı görev listeleridir.",
+  "Schedule runs saved local reminders and routines.": "Schedule kaydedilmiş yerel hatırlatıcıları ve rutinleri çalıştırır.",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive, kaynak sohbetleri değiştirmeden yerel olarak kaydedilmiş sohbetleri ve araç sonuçlarını incelemenizi sağlar.",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Threads kaydedilmiş Pins öğelerini konuya göre düzenler; Quilts ilişkili Threads öğelerini gruplar.",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Workers, sınırlı görevleri yerine getirip incelenebilir sonuçlar sunan görevlendirilmiş yapay zekâ yardımcılarıdır.",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume uzun bir sohbetin devrini yeni bir konuşmaya taşıyarak çalışma oturumunu korur.",
   "View": "Görünüm",
   "Toggle Sidebar": "Kenar çubuğunu aç/kapat",
   "Pins": "Sabitlenenler",

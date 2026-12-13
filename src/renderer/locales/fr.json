@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Les Pins conservent les messages, consignes et résultats utiles comme favoris dans les Threads.",
+  "Plans are persistent task checklists for work that continues across chats.": "Les Plans sont des listes de tâches persistantes pour un travail qui se poursuit entre les conversations.",
+  "Schedule runs saved local reminders and routines.": "Schedule exécute des rappels et des routines locales enregistrés.",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive permet de consulter les conversations et résultats d’outils enregistrés localement sans modifier les conversations d’origine.",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Les Threads organisent les Pins enregistrés par sujet ; les Quilts regroupent les Threads liés.",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Les Workers sont des assistants IA délégués qui effectuent des tâches délimitées et rendent des résultats vérifiables.",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume transfère la synthèse d’un long chat vers une nouvelle conversation tout en conservant la session de travail.",
   "ParadigmEve setup is not running.": "La configuration de ParadigmEve n'est pas en cours.",
   "Stopping ParadigmEve setup…": "Arrêt de la configuration de ParadigmEve…",
   "Eve is creating the restricted tunnel API key.": "Eve crée la clé API restreinte du tunnel.",

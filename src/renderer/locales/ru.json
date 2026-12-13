@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Pins сохраняют полезные сообщения, запросы и результаты как закладки в Threads.",
+  "Plans are persistent task checklists for work that continues across chats.": "Plans — постоянные списки задач для работы, продолжающейся между чатами.",
+  "Schedule runs saved local reminders and routines.": "Schedule запускает сохранённые локальные напоминания и регулярные задачи.",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive позволяет просматривать локально записанные чаты и результаты инструментов, не меняя исходные чаты.",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Threads упорядочивают сохранённые Pins по темам, а Quilts объединяют связанные Threads.",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Workers — делегированные ИИ-помощники, выполняющие ограниченные задачи с проверяемыми результатами.",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume переносит сводку длинного чата в новую беседу, сохраняя рабочую сессию.",
   "View": "Вид",
   "Toggle Sidebar": "Переключить боковую панель",
   "Pins": "Закреплённое",

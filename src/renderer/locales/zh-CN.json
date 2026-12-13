@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Pins 将有用的消息、提示词和结果作为书签保存在 Threads 中。",
+  "Plans are persistent task checklists for work that continues across chats.": "Plans 是跨聊天持续工作的持久任务清单。",
+  "Schedule runs saved local reminders and routines.": "Schedule 运行已保存的本地提醒和例行任务。",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive 可查看本地记录的聊天和工具结果，而不更改原始聊天。",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Threads 按主题整理已保存的 Pins；Quilts 汇集相关 Threads。",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Workers 是负责有限任务并报告可核查结果的委派 AI 助手。",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume 将长聊天的交接摘要带入新对话，同时保留工作会话。",
   "View": "查看",
   "Companion connected. Eve is creating the {0} tunnel.": "Companion 已连接。Eve 正在创建 {0} 隧道。",
   "Eve is adding the {0} app in ChatGPT.": "Eve 正在将 {0} 应用添加到 ChatGPT。",

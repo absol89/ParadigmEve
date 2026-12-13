@@ -117,10 +117,10 @@
           <hr />
           <button class="btn" id="openStaticArchiveMenu" type="button">Open static chat archive</button>
         </div></details>
-        <button class="workspace-destination" id="pinsDestination" type="button" data-destination="pins">Pins</button>
-        <button class="workspace-destination" id="plansDestination" type="button" data-destination="plans">Plans</button>
-        <button class="workspace-destination" id="scheduleDestination" type="button" data-destination="schedule">Schedule</button>
-        <button class="workspace-destination" id="archiveDestination" type="button" data-destination="archive" translate="no">Archive</button>
+        <button class="workspace-destination" id="pinsDestination" type="button" data-destination="pins" title="Pins keep useful messages, prompts, and results as bookmarks in Threads.">Pins</button>
+        <button class="workspace-destination" id="plansDestination" type="button" data-destination="plans" title="Plans are persistent task checklists for work that continues across chats.">Plans</button>
+        <button class="workspace-destination" id="scheduleDestination" type="button" data-destination="schedule" title="Schedule runs saved local reminders and routines.">Schedule</button>
+        <button class="workspace-destination" id="archiveDestination" type="button" data-destination="archive" translate="no" title="Archive lets you review locally recorded chats and tool results without changing the source chats.">Archive</button>
       </div>
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-resize" id="sidebarResize" role="separator" tabindex="0" aria-label="Chat list width" aria-orientation="vertical" aria-controls="sidebar" title="Drag to resize · Double-click to reset"></div>
@@ -145,7 +145,7 @@
         </div>
         <div class="thread-settings-nav" id="threadSettingsNav" hidden>
           <button class="thread-settings-concepts" id="conceptsSettingsNav" type="button" aria-label="Open Concepts settings"># Concepts</button>
-          <button class="thread-settings-toggle" id="threadSettingsToggle" type="button" aria-expanded="false" aria-controls="threadSettingsItems" aria-label="Expand Threads settings">% Threads  +</button>
+          <button class="thread-settings-toggle" id="threadSettingsToggle" type="button" aria-expanded="false" aria-controls="threadSettingsItems" aria-label="Expand Threads settings" title="Threads organize saved Pins by topic; Quilts group related Threads.">% Threads  +</button>
           <div class="thread-settings-items" id="threadSettingsItems" hidden>
             <div class="thread-settings-entries" id="threadSettingsEntries">
               <div class="thread-settings-child" id="expensesThreadSettings" data-thread-settings-surface="expenses" hidden></div>
@@ -943,7 +943,7 @@
                   <div class="setting"><span class="setting-text"><b>Goal, Loop and Plan reasoning</b><em>Used with the account's selected ChatGPT model when ChatGPT is the source.</em></span><select id="helperReasoning" aria-label="Goal, Loop and Plan reasoning"></select></div>
                   <label class="setting"><span class="setting-text"><b>Include tool details in Goal and handoffs</b><em>Goal receives recorded tool arguments and results. Handoff briefs retain tool details.</em></span><input id="goalIncludeToolCalls" type="checkbox" /></label>
                   </div>
-                <h2 class="settings-section-title">Workers and ChatGPT models</h2>
+                <h2 class="settings-section-title" title="Workers are delegated AI helpers that perform bounded tasks with reviewable results.">Workers and ChatGPT models</h2>
                 <div class="pane">
                   <label class="setting" for="heartbeatExecutionMode"><span class="setting-text"><b>Heartbeat behavior</b><em>Separate from worker settings. Off prevents new review activity. Auditable chat uses a read-only worker. Native subagent requests hosted delegation in Prime; only Prime’s interpreted result is kept.</em></span><select id="heartbeatExecutionMode"><option value="off">OFF</option><option value="auditable-chat">Auditable chat</option><option value="native-subagent">Native subagent</option></select></label>
                   <p class="muted" id="heartbeatExecutionStatus" role="status">Off — no automatic heartbeat reviews.</p>
@@ -1249,7 +1249,7 @@
                   <select hidden id="sessionObjectiveMode" aria-label="Goal behavior"><option value="goal">Goal · stop when complete</option><option value="loop">Loop · keep going</option></select>
                   <button id="createPlan" type="button"><svg class="ico" viewBox="0 0 24 24"><use href="#i-chat" /></svg><span>Create plan</span></button>
                   <button id="queueAtFinish" type="button" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock" /></svg><span>Queue at Session finish</span></button>
-                  <button id="compactSession" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy" /></svg><span>Compact &amp; resume</span></button>
+                  <button id="compactSession" type="button" title="Compact &amp; Resume carries a long chat's handoff into a fresh conversation while preserving the work session."><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy" /></svg><span>Compact &amp; resume</span></button>
                   <button id="cancelCompaction" type="button" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg><span>Cancel compaction</span></button>
                   <p id="sessionControlStatus" role="status"></p>
                 </div>

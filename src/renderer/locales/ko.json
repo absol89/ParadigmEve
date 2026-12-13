@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Pins는 유용한 메시지, 프롬프트, 결과를 Threads에 북마크로 저장합니다.",
+  "Plans are persistent task checklists for work that continues across chats.": "Plans는 여러 채팅에 걸쳐 이어지는 작업을 위한 영구 작업 목록입니다.",
+  "Schedule runs saved local reminders and routines.": "Schedule은 저장된 로컬 알림과 루틴을 실행합니다.",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive에서는 원본 채팅을 바꾸지 않고 로컬에 기록된 채팅과 도구 결과를 확인할 수 있습니다.",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Threads는 저장된 Pins를 주제별로 정리하고, Quilts는 관련 Threads를 묶습니다.",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Workers는 범위가 정해진 작업을 수행하고 검토 가능한 결과를 보고하는 AI 도우미입니다.",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume은 긴 채팅의 인계 내용을 새 대화로 옮기면서 작업 세션을 유지합니다.",
   "View": "보기",
   "Companion connected. Eve is creating the {0} tunnel.": "Companion이 연결되었습니다. Eve가 {0} 터널을 만드는 중입니다.",
   "Eve is adding the {0} app in ChatGPT.": "Eve가 ChatGPT에 {0} 앱을 추가하는 중입니다.",

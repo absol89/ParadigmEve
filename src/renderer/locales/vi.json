@@ -1,4 +1,11 @@
 {
+  "Pins keep useful messages, prompts, and results as bookmarks in Threads.": "Pins lưu tin nhắn, lời nhắc và kết quả hữu ích làm dấu trang trong Threads.",
+  "Plans are persistent task checklists for work that continues across chats.": "Plans là danh sách việc cần làm được lưu bền vững cho công việc tiếp tục qua nhiều cuộc trò chuyện.",
+  "Schedule runs saved local reminders and routines.": "Schedule chạy lời nhắc và quy trình định kỳ cục bộ đã lưu.",
+  "Archive lets you review locally recorded chats and tool results without changing the source chats.": "Archive cho phép xem các cuộc trò chuyện và kết quả công cụ được ghi cục bộ mà không sửa cuộc trò chuyện gốc.",
+  "Threads organize saved Pins by topic; Quilts group related Threads.": "Threads sắp xếp các Pins đã lưu theo chủ đề; Quilts nhóm các Threads liên quan.",
+  "Workers are delegated AI helpers that perform bounded tasks with reviewable results.": "Workers là trợ lý AI được giao những nhiệm vụ có phạm vi rõ ràng và báo cáo kết quả có thể kiểm tra.",
+  "Compact & Resume carries a long chat's handoff into a fresh conversation while preserving the work session.": "Compact & Resume chuyển bản bàn giao của cuộc trò chuyện dài sang cuộc trò chuyện mới, giữ nguyên phiên làm việc.",
   "Companion connected. Eve is creating the {0} tunnel.": "Companion đã kết nối. Eve đang tạo tunnel {0}.",
   "Eve is adding the {0} app in ChatGPT.": "Eve đang thêm ứng dụng {0} vào ChatGPT.",
   "ParadigmEve setup is not running.": "Quá trình thiết lập ParadigmEve hiện không chạy.",
