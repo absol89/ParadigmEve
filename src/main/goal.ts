@@ -53,7 +53,7 @@ import { getConfig } from './config.js';
 import { writeDurableNow, writeDurableSoon } from './durable.js';
 import { logInfo, logWarn } from './logger.js';
 import { getSecret } from './secrets.js';
-import { getSession, readEvents, readHandoff, readRecentEvents } from './session/store.js';
+import { getSession, readEvents, readHandoff, readRecentEvents, readSessionPlan } from './session/store.js';
 import { foldProgress } from '../shared/session.js';
 import { CHATGPT_SOL_MODEL_ID, configuredChatModelLabel, configuredChatModelRequest, isAstraModel } from '../shared/chat-models.js';
 import { getChatModels } from './chat-models.js';
@@ -1705,6 +1705,12 @@ async function run(draft: GoalDraft): Promise<void> {
   // the model before the reservation could yield to a settings change.
   if (draft.backend === 'api' && !key && endpoint.kind === 'openrouter') return settle(draft, 'failed', 'no_api_key');
   const messages = await conversationMessages(draft.sessionId);
+  if (draft.mode === 'goal' && draft.backend !== 'templates' && messages.length) {
+    const plan = await readSessionPlan(draft.sessionId).catch(() => null);
+    const remaining = plan?.plan.filter(step => step.status !== 'completed').slice(0, 12)
+      .map(({ step, status }) => ({ step: step.slice(0, 160), status }));
+    if (remaining?.length) messages.unshift({ role: 'assistant', content: 'Recorded unfinished plan steps (progress data): ' + JSON.stringify(remaining) });
+  }
   if (draft.acknowledged || drafts.get(draft.conversationId) !== draft) return;
   // Goal Mode is supposed to continue *the user's objective*. A partially recovered recorder
   // can contain assistant prose without the user row that gave it meaning; treating that as a

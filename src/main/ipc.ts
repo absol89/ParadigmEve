@@ -199,7 +199,7 @@ import {
   deleteSession,
   getSession,
   latestProjectConversation,
-  listSessionPage,
+  listSessionPage, sessionStorage,
   findSessionByConversation,
   readEvents,
   readRecentEvents,
@@ -322,6 +322,7 @@ const settingsPatch = z.object({
     conceptPromptTextSize: z.enum(CONCEPT_PREVIEW_TEXT_SIZES).optional(),
     conceptPromptRows: z.number().int().min(CONCEPT_TEXT_ROWS_MIN).max(CONCEPT_TEXT_ROWS_MAX).optional(),
     minimizeToTray: z.boolean(),
+    showMenuBarIcon: z.boolean().optional(),
     autoConnect: z.boolean(),
     startAtLogin: z.boolean().optional(),
     privacyScreenshots: z.boolean(),
@@ -556,6 +557,7 @@ function mergeSettings(
       conceptDescriptionRows: pick(current.ui.conceptDescriptionRows, base.ui.conceptDescriptionRows, wanted.ui.conceptDescriptionRows),
       conceptPromptTextSize: pick(current.ui.conceptPromptTextSize, base.ui.conceptPromptTextSize, wanted.ui.conceptPromptTextSize),
       conceptPromptRows: pick(current.ui.conceptPromptRows, base.ui.conceptPromptRows, wanted.ui.conceptPromptRows),
+      showMenuBarIcon: pick(current.ui.showMenuBarIcon ?? true, base.ui.showMenuBarIcon ?? true, wanted.ui.showMenuBarIcon ?? base.ui.showMenuBarIcon ?? true),
       minimizeToTray: pick(current.ui.minimizeToTray, base.ui.minimizeToTray, wanted.ui.minimizeToTray),
       autoConnect: pick(current.ui.autoConnect, base.ui.autoConnect, wanted.ui.autoConnect),
       startAtLogin: pick(current.ui.startAtLogin, base.ui.startAtLogin, wanted.ui.startAtLogin),
@@ -771,7 +773,8 @@ function rendererHandle(getWindow: () => BrowserWindow | null) {
 export function registerIpc(
   getWindow: () => BrowserWindow | null,
   quitToInstall: () => void,
-  archiveRuntime: ArchiveRuntime | null = null
+  archiveRuntime: ArchiveRuntime | null = null,
+  syncTray?: () => void
 ): void {
   const handle = rendererHandle(getWindow);
   handle('voice:transcribe', payload => voiceTranscribe(payload, transcriptionEngineRoot()));
@@ -1042,6 +1045,7 @@ export function registerIpc(
       await refreshLanPeerRuntime();
     }
     if (before.ui.autoRefreshPlugins !== next.ui.autoRefreshPlugins) wakeBrowserWork();
+    if (process.platform === 'darwin' && before.ui.showMenuBarIcon !== next.ui.showMenuBarIcon) syncTray?.();
     logInfo('settings updated');
     // The config and runtime side effects above still complete so the app does not stay half-on,
     // but the UI must not be told the pause was safely accepted when its retained authority
@@ -1403,6 +1407,10 @@ export function registerIpc(
     logInfo(value.trim() === '' ? `${what} cleared` : `${what} stored`);
     return buildState();
   });
+  handle('openrouter:verifyKey', async () => {
+    await verifyOpenRouterKey();
+    return true;
+  });
 
   /**
    * Transcription avenues have a single writer: this handler. No other surface edits them, so
@@ -1533,7 +1541,17 @@ export function registerIpc(
     return buildState();
   });
 
-  handle('diagnostics:run', async () => runDiagnostics());
+  handle('diagnostics:run', async () => {
+    const report = await runDiagnostics();
+    const win = getWindow();
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && typeof app.getAppMetrics === 'function') {
+      const pid = win.webContents.getOSProcessId();
+      const metric = app.getAppMetrics().find(row => row.pid === pid);
+      if (metric) report.checks.push({ name: 'Renderer', status: 'pass', ok: true,
+        detail: `PID ${pid} | CPU ${metric.cpu.percentCPUUsage.toFixed(1)}% | ${Math.round(metric.memory.workingSetSize / 1024)} MiB | ${win.isVisible() ? 'visible' : 'hidden'}` });
+    }
+    return report;
+  });
   handle('desktop:requestAccessibility', async () => {
     await refreshMacOSDesktopAccess({ promptAccessibility: true });
     return buildState();
@@ -1579,9 +1597,14 @@ export function registerIpc(
 
   // ------------------------------------------------------------- sessions
 
+  handle('sessions:storage', async payload => {
+    const { id } = z.object({ id: z.string().min(8).max(64).regex(/^[0-9a-z-]+$/i) }).parse(payload);
+    return sessionStorage(id);
+  });
   handle('sessions:list', async (payload) => {
-    const { cursor, limit } = z
+    const { cursor, limit, query } = z
       .object({
+        query: z.string().max(400).optional(),
         cursor: z
           .object({
             updatedAt: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
@@ -1594,7 +1617,7 @@ export function registerIpc(
       .parse(payload ?? {});
     const config = getConfig();
     await listInputs(); // Restore exact helper origins before the first sidebar page.
-    const page = await listSessionPage({ cursor, limit: limit ?? 60 });
+    const page = await listSessionPage({ cursor, query, limit: limit ?? 60 });
     // Older recordings omitted worker origins' parent IDs. The broker's exact
     // retained owner can repair that presentation without reviving a worker or
     // guessing from reusable names such as worker-1.
@@ -1791,7 +1814,10 @@ export function registerIpc(
     const { id, text, mode } = sessionIdArg.extend({ text: z.string().max(16000), mode: z.enum(['goal', 'loop']) }).parse(payload);
     return setSessionObjective(id, text, mode);
   });
-  handle('sessions:compact', async (payload) => compactSession(sessionIdArg.parse(payload).id));
+  handle('sessions:compact', async (payload) => {
+    const { id, focus } = sessionIdArg.extend({ focus: z.string().trim().min(1).max(2000).optional() }).strict().parse(payload);
+    return compactSession(id, focus);
+  });
   handle('sessions:resumeFromHandoff', async (payload) => {
     const input = sessionIdArg.extend({ handoffId: z.string().min(8).max(64).regex(/^[0-9a-z-]+$/i) }).strict().parse(payload);
     return resumeFromSavedSummary(input.id, input.handoffId);

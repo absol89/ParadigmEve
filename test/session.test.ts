@@ -107,6 +107,20 @@ const evidence = (patch: Partial<ReturnType<typeof emptyEvidence>> = {}) => ({ .
 // ------------------------------------------------------------------- store
 
 describe('session store', () => {
+  it('finds recordings outside the first page by title or exact ChatGPT address and reports local bytes', async () => {
+    const { listSessionPage, sessionStorage } = await import('../src/main/session/store.js');
+    const conversationId = '12345678-0000-4000-8000-012345678900';
+    const row = await createSession({ title: 'Sök i äldre chattar', conversationId });
+    await createSession({ title: 'Another chat', conversationId: null });
+    expect((await listSessionPage({ limit: 1, query: 'ÄLDRE' })).sessions.map(s => s.id)).toEqual([row.id]);
+    const address = 'https://chatgpt.com/g/work/c/' + conversationId;
+    expect((await listSessionPage({ query: address })).sessions.map(s => s.id)).toEqual([row.id]);
+    expect((await listSessionPage({ query: address.replace('chatgpt.com', 'chatgpt.com.example') })).sessions).toEqual([]);
+    expect((await listSessionPage({ query: address.replace('g/work', 'share') })).sessions).toEqual([]);
+    const bytes = await sessionStorage(row.id);
+    expect(bytes.recording).toBeGreaterThan(0);
+    expect(bytes.assets).toBe(0);
+  });
   it('preserves tool calls appended after an unattributed repair snapshot', async () => {
     const summary = await createSession({ title: 'Unattributed activity', conversationId: null });
     const call = (callId: string, time: number) => ({

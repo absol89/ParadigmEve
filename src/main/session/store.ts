@@ -1,3 +1,4 @@
+import { conversationIdFromChatUrl } from '../../shared/chat-url.js';
 /**
  * Durable session history.
  *
@@ -693,7 +694,9 @@ async function rebuildSummaryFromHistory(
   const rebuilt = emptySummary(id, 'Recovered session', null);
   let sawProjected = false;
   const canonicalKeys = new Set(messages.keys());
-  let carry = Buffer.alloc(0);
+  const seenConversations = new Set(rebuilt.chatIds);
+  const fragments: Buffer[] = [];
+  let length = 0;
   const handle = await fs.open(path.join(sessionDir(id), 'events.jsonl'), 'r').catch(() => null);
   const accept = (line: Buffer): void => {
     if (line.length === 0 || line.length > MAX_LINE_BYTES) return;
@@ -717,7 +720,10 @@ async function rebuildSummaryFromHistory(
       const eventConversation = 'conversationId' in event && typeof event.conversationId === 'string' ? event.conversationId : null;
       if (eventConversation) {
         rebuilt.conversationId = eventConversation;
-        if (!rebuilt.chatIds.includes(eventConversation)) rebuilt.chatIds.push(eventConversation);
+        if (!seenConversations.has(eventConversation)) {
+          seenConversations.add(eventConversation);
+          rebuilt.chatIds.push(eventConversation);
+        }
       }
       applyToSummary(rebuilt, event);
       sawProjected = true;
@@ -733,18 +739,21 @@ async function rebuildSummaryFromHistory(
         const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
         if (bytesRead === 0) break;
         position += bytesRead;
-        let joined = carry.length ? Buffer.concat([carry, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+        const data = chunk.subarray(0, bytesRead);
         let start = 0;
-        for (;;) {
-          const newline = joined.indexOf(0x0a, start);
+        while (start < data.length) {
+          const newline = data.indexOf(0x0a, start);
+          const part = data.subarray(start, newline < 0 ? data.length : newline);
+          length += part.length;
+          if (length <= MAX_LINE_BYTES && part.length) fragments.push(Buffer.from(part));
           if (newline < 0) break;
-          accept(joined.subarray(start, newline));
+          if (length <= MAX_LINE_BYTES) accept(fragments.length === 1 ? fragments[0]! : Buffer.concat(fragments, length));
+          fragments.length = 0;
+          length = 0;
           start = newline + 1;
         }
-        carry = joined.subarray(start);
-        if (carry.length > MAX_LINE_BYTES) carry = Buffer.alloc(0);
       }
-      accept(carry);
+      if (length && length <= MAX_LINE_BYTES) accept(Buffer.concat(fragments, length));
     }
   } finally {
     await handle?.close().catch(() => undefined);
@@ -1512,6 +1521,16 @@ export interface ReadOptions {
  * an append-only log is that a half-written final line costs one event, not the
  * session. Reading the file in one go is fine at the sizes the caps allow.
  */
+const journalWarnings = new Map<string, number>();
+function reportDamagedLines(id: string, scope: string, damaged: number): void {
+  const key = id + ':' + scope;
+  if (!damaged) { journalWarnings.delete(key); return; }
+  if (journalWarnings.get(key) === damaged) return;
+  if (journalWarnings.size >= 1024) journalWarnings.delete(journalWarnings.keys().next().value!);
+  journalWarnings.set(key, damaged);
+  logWarn(`session ${id}: skipped ${damaged} unreadable ${scope}event line(s)`);
+}
+
 export async function readEvents(sessionId: string, options: ReadOptions = {}): Promise<SessionEvent[]> {
   assertSessionId(sessionId);
   await settleSessionWrites(sessionId);
@@ -1579,7 +1598,7 @@ export async function readEvents(sessionId: string, options: ReadOptions = {}): 
     if (options.agent && message.agent !== options.agent) continue;
     out.push(message);
   }
-  if (damaged > 0) logWarn(`session ${sessionId}: skipped ${damaged} unreadable event line(s)`);
+  reportDamagedLines(sessionId, '', damaged);
   // `seq` is the immutable cursor domain; logical chronology is only allowed to reorder a
   // bounded turn whose `turn_start` is present in this read window. Global time sorting used
   // to move unrelated/replayed page history across turn boundaries and disagreed with the
@@ -1714,7 +1733,7 @@ async function readRecentEventsFromDisk(
   }
   candidates.sort((left, right) => left.seq - right.seq);
   const selected = candidates.slice(Math.max(0, candidates.length - cap));
-  if (damaged > 0) logWarn(`session ${sessionId}: skipped ${damaged} unreadable recent event line(s)`);
+  reportDamagedLines(sessionId, 'recent ', damaged);
   return chronological(selected);
 }
 
@@ -2297,19 +2316,44 @@ function comesAfterCursor(summary: SessionSummary, cursor: SessionListCursor): b
  * last visible sort key rather than an offset, so a live session moving to the front cannot make
  * history pagination duplicate/skip the boundary it already crossed.
  */
+export async function sessionStorage(id: string) {
+  const root = sessionDir(id);
+  const bytes = { recording: 0, assets: 0 };
+  async function visit(dir: string, assets: boolean, depth: number): Promise<void> {
+    const stat = await fs.lstat(dir);
+    if (!stat.isDirectory() || stat.isSymbolicLink() || depth > 3) return;
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) await visit(file, assets || (depth === 0 && entry.name === 'assets'), depth + 1);
+      if (entry.isFile()) {
+        const info = await fs.lstat(file);
+        if (info.isFile()) bytes[assets ? 'assets' : 'recording'] += info.size;
+      }
+    }
+  }
+  await visit(root, false, 0);
+  return bytes;
+}
+
 export async function listSessionPage(options: {
+  query?: string;
   limit?: number;
   cursor?: SessionListCursor;
 } = {}): Promise<SessionPage> {
   const catalog = await ensureAttachmentCatalog();
   const limit = Math.max(1, Math.min(MAX_LISTED_SESSIONS, Math.floor(options.limit ?? MAX_LISTED_SESSIONS)));
+  const query = options.query?.trim().toLowerCase();
+  const chatId = query && conversationIdFromChatUrl(query);
+  const matches = (row: SessionSummary) => !query || (chatId
+    ? [row.conversationId, ...row.chatIds].some(id => id?.toLowerCase() === chatId)
+    : row.title.toLowerCase().includes(query) || row.id.includes(query));
   const openIds = new Set(open.keys());
   const candidates: SessionSummary[] = [];
 
   // Open summaries are authoritative between debounced metadata writes. There are normally one
   // or a handful, so overlay them explicitly instead of rebuilding/sorting every retained row.
   for (const entry of open.values()) {
-    if (entry.summary.origin?.kind === 'helper') continue;
+    if (!matches(entry.summary) || entry.summary.origin?.kind === 'helper') continue;
     if (options.cursor && !comesAfterCursor(entry.summary, options.cursor)) continue;
     candidates.push({ ...entry.summary, chatIds: [...entry.summary.chatIds], agents: [...entry.summary.agents] });
   }
@@ -2322,7 +2366,7 @@ export async function listSessionPage(options: {
   for (const id of catalog.orderedIds) {
     if (openIds.has(id)) continue;
     const summary = catalog.summaries.get(id);
-    if (!summary || summary.origin?.kind === 'helper' || (options.cursor && !comesAfterCursor(summary, options.cursor))) continue;
+    if (!summary || !matches(summary) || summary.origin?.kind === 'helper' || (options.cursor && !comesAfterCursor(summary, options.cursor))) continue;
     if (durableEligible > limit) {
       durableHasMore = true;
       break;

@@ -61,12 +61,13 @@ const marker = (kind: 'HANDOFF' | 'RESUME', token: string): string =>
 export const sourceContinuationMarker = (token: string): string => marker('HANDOFF', token);
 export const destinationContinuationMarker = (token: string): string => marker('RESUME', token);
 
-export function nativeHandoffPrompt(token = '', includeToolCalls = true): string {
+export function nativeHandoffPrompt(token = '', includeToolCalls = true, focus?: string): string {
   const identity = sourceContinuationMarker(token);
   return (
     (identity ? `${identity}\n\n` : '') +
     'ParadigmEve is compacting this conversation so a fresh chat can continue the work. ' +
     'Stop whatever you were doing and do only this.\n\n' +
+    (focus ? 'Additional user focus for this handoff only (retain all other requirements):\n' + focus + '\n\n' : '') +
     'Write a handoff brief so a different coding agent can continue this unfinished task in a brand-new ' +
     "conversation, with no memory of anything here. Everything you know about this session — the user's " +
     (includeToolCalls ? 'messages, your own replies, and every tool call you made against this machine with its result — is the ' :

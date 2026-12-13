@@ -1,3 +1,4 @@
+import { waitingNote } from '../shared/app-notes.js';
 import { ui, t } from './i18n.js';
 import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, confirmedHandoverChatModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
 import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, applyGeminiOnboardingDefault, applyOpenRouterOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
@@ -593,6 +594,66 @@ async function toggleSessionBlock(id: string, blocked: boolean): Promise<void> {
   if (next === null) return;
   blockedChats = new Set(next);
   paintSessions();
+}
+
+function openRecordingSearch(): void {
+  const box = document.createElement('dialog');
+  box.className = 'recording-search';
+  const field = document.createElement('input');
+  field.type = 'search';
+  field.maxLength = 400;
+  field.placeholder = t('Chat title or ChatGPT URL');
+  field.setAttribute('aria-label', field.placeholder);
+  const close = el('button', 'btn', t('Close'));
+  close.onclick = () => box.close();
+  const results = el('div', 'recording-hits');
+  box.append(field, close, results);
+  document.body.append(box);
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const refresh = async (cursor?: { updatedAt: number; id: string }) => {
+    const current = generation;
+    const page = await run(api.listSessions({ query: field.value, limit: 60, cursor }));
+    if (!box.open || current !== generation || !page) return;
+    if (!cursor) results.replaceChildren();
+    if (!cursor && !page.sessions.length) results.append(el('p', 'meta', t('No matches')));
+    for (const summary of page.sessions) {
+      const row = el('div', 'recording-hit');
+      const open = el('button', 'btn', sessionDisplayTitle(summary) + '  ' + new Date(summary.updatedAt).toLocaleDateString());
+      open.onclick = () => {
+        if (generation !== current || !box.open) return;
+        mergeSessionRows([summary]);
+        box.close();
+        navigateWorkspace({ screen: 'chat', sessionId: summary.id });
+      };
+      const size = el('button', 'btn', t('Local storage'));
+      size.onclick = async () => {
+        const bytes = await run(api.sessionStorage(summary.id));
+        if (bytes && box.open && current === generation) {
+          const mib = (n: number) => (n / 1048576).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' MiB';
+          size.textContent = t('Recording {0} / Files {1}', [mib(bytes.recording), mib(bytes.assets)]);
+        }
+      };
+      row.append(open, size);
+      results.append(row);
+    }
+    const next = page.nextCursor;
+    if (next) {
+      const more = el('button', 'btn', t('Show more'));
+      more.onclick = () => { more.remove(); void refresh(next); };
+      results.append(more);
+    }
+  };
+  field.oninput = () => {
+    generation++;
+    results.replaceChildren();
+    clearTimeout(timer);
+    timer = setTimeout(() => void refresh(), 160);
+  };
+  box.onclose = () => { clearTimeout(timer); box.remove(); };
+  box.showModal();
+  field.focus();
+  void refresh();
 }
 
 async function deleteSession(id: string): Promise<void> {
@@ -1357,7 +1418,7 @@ async function refreshSessionControls(): Promise<void> {
   paintAutomationSwitch();
   $<HTMLButtonElement>('compactSession').disabled = !!controls.blocked || !!controls.job?.busy;
   $('cancelCompaction').hidden = !controls.job?.busy;
-  ui($('sessionControlStatus'), 'textContent', () => controls.blocked === 'worker' ? t("This worker is managed by your agent.") : controls.blocked === 'blocked' ? t("This chat is blocked.") : controls.repairStopped ? t("Automatic browser recovery stopped; open this chat to resume checks.") : controls.job?.busy ? t("Compaction is running in ChatGPT.") : '');
+  ui($('sessionControlStatus'), 'textContent', () => controls.blocked === 'worker' ? t("This worker is managed by your agent.") : controls.blocked === 'blocked' ? t("This chat is blocked.") : controls.repairStopped ? t("Automatic browser recovery stopped; open this chat to resume checks.") : controls.job?.busy ? t("Compaction is running in ChatGPT.") + (controls.job.nextCheckAt ? ' - ' + t('Next check at {0}', [new Date(controls.job.nextCheckAt).toLocaleTimeString()]) : '') : '');
 }
 
 async function navigateHistory(before: number | null, prepend = false): Promise<void> {
@@ -1988,7 +2049,8 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
     case 'tool_call':
       return toolBody(event, context);
     case 'note':
-      return el('p', 'meta', event.message.text);
+      return el('p', 'meta', event.source === 'app' && typeof event.handoffChecks === 'number'
+        ? () => t(waitingNote, [event.handoffChecks]) : event.message.text);
     /**
      * Rendered rather than left to fall through to "Unknown event".
      *
@@ -3571,28 +3633,40 @@ function wireGoal(save: () => Promise<void>): void {
   });
   // On blur, like every other key in this app: not saved keystroke by keystroke, and the
   // field is emptied the moment it has been handed over.
-  $('goalKey').addEventListener('blur', async () => {
+  let goalKeySavePending: Promise<boolean> | null = null;
+  async function savePendingGoalKey(): Promise<boolean> {
+    if (goalKeySavePending && !await goalKeySavePending) return false;
     const input = $<HTMLInputElement>('goalKey');
     const submitted = input.value;
     const key = submitted.trim();
     // Whitespace is not a key. Passing it through trim as an empty string used to invoke the
     // remove-key path and then claim a key was stored.
-    if (key === '') return;
-    const next = await run(api.setGoalKey(key));
-    if (next) {
+    if (key === '') return true;
+    const save = (async () => {
+      const next = await run(api.setGoalKey(key));
+      if (!next) return false;
       // A blur can be followed immediately by refocus + new typing while IPC is in flight.
       // Clear only the exact value that successfully crossed the secret-store boundary.
       if (input.value === submitted) input.value = '';
       applyGoal(next);
       toast('OpenRouter key stored');
-    }
-  });
+      return true;
+    })();
+    goalKeySavePending = save;
+    try { return await save; }
+    finally { if (goalKeySavePending === save) goalKeySavePending = null; }
+  }
+  $('goalKey').addEventListener('blur', () => { void savePendingGoalKey(); });
   $('goalKeyRemove').addEventListener('click', async () => {
     const next = await run(api.setGoalKey(''));
     if (next) {
       applyGoal(next);
       toast('OpenRouter key removed');
     }
+  });
+  $('goalKeyVerify').addEventListener('click', async () => {
+    if (!await savePendingGoalKey()) return;
+    if (await run(api.verifyOpenRouterKey())) toast(t('OpenRouter key verified; chat endpoint not tested.'));
   });
   // Same blur-to-save discipline as the OpenRouter key above. Empty submits nothing:
   // a keyless local endpoint is a supported configuration, not a key being removed.
@@ -3768,7 +3842,7 @@ function scheduleReload(): void {
       listTimer = undefined;
       if (listRefreshDirty) scheduleReload();
     });
-  }, 400);
+  }, selectedId && detailFor === selectedId && historyBefore === null ? 0 : 400);
 }
 
 /**
@@ -3972,6 +4046,7 @@ async function refreshInputQueue(): Promise<void> {
     const row = el('div', 'pending-message');
     row.classList.toggle('is-delivered', !entry.error && ['sent', 'tool'].includes(entry.state));
     row.classList.toggle('is-delivery-error', !!entry.error || entry.state === 'failed');
+    row.classList.toggle('is-undelivered', entry.deliveredAt === undefined && ['queued', 'browser', 'failed', 'cancelled'].includes(entry.state));
     row.dataset.inputId = entry.id;
     if (!visibleInputIds.has(entry.id)) row.classList.add('is-entering');
     visibleInputIds.add(entry.id);
@@ -4159,6 +4234,19 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   const images = imageDrafts.get(key) ?? [];
   const text = plan?.[0] ?? (input.value.trim() || (images.length ? 'Please look at the attached files.' : ''));
   if ($<HTMLButtonElement>('chatSend').disabled) return;
+  if (!plan && !delivery && selectedId && /^\/compact(?:\s|$)/.test(text) &&
+      !isDirectProviderConversation(sessions.find(row => row.id === selectedId)?.conversationId)) {
+    if (images.length || $<HTMLButtonElement>('compactSession').disabled) return false;
+    const target = selectedId;
+    const original = input.value;
+    const result = await run(api.compactSession(target, text.slice(8).trim() || undefined));
+    if (result && target === selectedId && draftKey() === key && input.value === original) {
+      input.value = '';
+      inputDrafts.delete(key);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return !!result;
+  }
   if (!text) {
     const target = selectedId, selection = selectionGeneration;
     const sameSelection = () => selectedId === target && selectionGeneration === selection;
@@ -4871,6 +4959,17 @@ export function initChat(next: Deps): void {
     paintDetail();
   });
 
+  const lookup = $('chatLookup');
+  if (lookup) {
+    ui(lookup, 'title', () => t('Search chats') + (navigator.platform?.includes('Mac') ? ' (Cmd+K)' : ' (Ctrl+K)'));
+    lookup.addEventListener('click', openRecordingSearch);
+  }
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== 'k' || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    openRecordingSearch();
+  });
   $('chatRefresh').addEventListener('click', () => void refreshAll());
 
   $('copyHandoff').addEventListener('click', async () => {

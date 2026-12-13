@@ -118,12 +118,14 @@ import {
   listUsageSessions,
   readRecentEvents,
   readActivityEvents,
+  readHandoff,
   sessionDurableModifiedAt
 } from './session/store.js';
 import { inFlightMcpRequests, inFlightToolCalls, runningToolCalls, runningToolProgress, settlingToolCalls } from './mcp/call-context.js';
 import { hasInboundToolRequest, inboundToolRequestAt, onInboundToolRequest } from './mcp/inbound.js';
+import { boundBrief, stripAnalysisScratchpad } from './session/brief-budget.js';
 import { nativeHandoffPrompt } from './session/handoff-prompt.js';
-import { briefShortfall, handoffPlanNotice, resumeBootstrapText } from './session/handoff.js';
+import { verifiedHandoffEvidence, briefShortfall, handoffPlanNotice, resumeBootstrapMatches, resumeBootstrapText } from './session/handoff.js';
 import {
   PRIME_ID,
   agentConversation,
@@ -389,31 +391,7 @@ const BROWSER_PRESENCE_REPUBLISH_MS = 10_000;
  */
 const MAX_BRIEF_CHARS = 256_000;
 
-/**
- * Cuts an over-long brief down to what will be typed, from the middle.
- *
- * Truncating the end was worse than not truncating at all: a brief is written TASK first
- * and NEXT / DO NOT last, so cutting the tail hands the fresh chat pages of history with
- * the instructions for what to do about it deleted — and nothing in the text says so. The
- * two ends are the parts that must survive, so the middle goes instead, with a marker in
- * its place. Both halves therefore end and begin at a line boundary where one is near.
- */
-function boundBrief(text: string, maxChars = MAX_BRIEF_CHARS): string {
-  if (text.length <= maxChars) return text;
-  const marker = '\n\n[… the middle of this brief was longer than the app carries across and was left out …]\n\n';
-  const room = maxChars - marker.length;
-  // The tail is the actionable half, so it gets the larger share.
-  const headRoom = Math.floor(room * 0.4);
-  const head = text.slice(0, headRoom);
-  const tail = text.slice(text.length - (room - headRoom));
-  const headBreak = head.lastIndexOf('\n');
-  const tailBreak = tail.indexOf('\n');
-  return (
-    (headBreak > headRoom - 400 ? head.slice(0, headBreak) : head) +
-    marker +
-    (tailBreak >= 0 && tailBreak < 400 ? tail.slice(tailBreak + 1) : tail)
-  );
-}
+
 
 /**
  * What the extension is asked to do: open a ChatGPT chat and type one message into it.
@@ -1851,22 +1829,24 @@ export async function setSessionAutomation(sessionId: string, automation: Sessio
   return sessionControlsFor(sessionId);
 }
 /** One ticket publication boundary shared by browser and app controls. */
-async function fileCompactionTicket(sessionId: string, id: string, automatic = false, recovery = false) {
+async function fileCompactionTicket(sessionId: string, id: string, automatic = false, recovery = false, focus?: string) {
   if (await controlledConversation(sessionId) !== id) throw new Error('conversation_changed');
   if (goalWorkerChat(id)) throw new Error('worker_compaction_disabled');
   if (isChatBlocked(id)) throw new Error('chat_blocked');
   if (automatic && !automaticCompactionAllowed(await getSession(sessionId))) throw new Error('automatic_compaction_disabled');
   const existing = continuationForSession(sessionId);
-  const opened = existing ?? await openContinuationNow(sessionId, id, automatic, null, recovery);
+  const opened = existing ?? await openContinuationNow(sessionId, id, automatic, null, recovery, focus);
   rememberToken(sessionId, opened.token);
   clearAutomaticCompactionDeadline(id);
   changed();
   return { opened, started: !existing };
 }
-export async function compactSession(sessionId: string): Promise<SessionControlsView> {
+export async function compactSession(sessionId: string, focus?: string): Promise<SessionControlsView> {
   const conversationId = await controlledConversation(sessionId);
   if (isDirectProviderConversation(conversationId)) throw new Error('Compact & resume works on a ChatGPT conversation; this chat currently has no ChatGPT conversation to compact.');
-  const { opened } = await fileCompactionTicket(sessionId, conversationId);
+  if (focus && continuationForSession(sessionId)) throw new Error('A compaction is already in progress.');
+  const { opened } = await fileCompactionTicket(sessionId, conversationId, false, false, focus);
+  if (focus && opened.focus !== focus) throw new Error('The active handoff has different instructions.');
   await openCompactionSource(sessionId, opened);
   return sessionControlsFor(sessionId);
 }
@@ -2709,6 +2689,26 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (revived?.report) await recordAgentMessage(revived.report, 'sent', id);
     noteVoiceState(id, body['events']);
     const observations = parseObservations(body['events']);
+    const resumes = observations.filter(row => row.kind === 'user_message' && row.messageId &&
+      continuationMarkerOf(row.text)?.kind === 'RESUME');
+    if (resumes.length === 1) {
+      const row = resumes[0]!;
+      const marker = continuationMarkerOf(row.text)!;
+      const receipt = continuationByToken(marker.token);
+      if (receipt?.state === 'committed' && receipt.to === id && receipt.destinationSend.state === 'sent' &&
+          receipt.destinationSend.conversationId === id && receipt.destinationSend.messageId &&
+          receipt.destinationSend.messageId !== row.messageId && receipt.handoffId && !row.authoredNow &&
+          !row.attachments?.length && observations.find(item => item.kind === 'user_message') === row) {
+        const owner = await findSessionByConversation(id, { requireUnique: true });
+        if (owner?.id === receipt.sessionId && owner.lastCommittedResumeHandoffId === receipt.handoffId) {
+          const saved = await readHandoff(owner.id, receipt.handoffId);
+          if (saved && row.text && resumeBootstrapMatches(row.text, saved.text) &&
+              !observations.some(item => item !== row && item.messageId === receipt.destinationSend.messageId)) {
+            row.messageId = receipt.destinationSend.messageId;
+          }
+        }
+      }
+    }
     for (const observation of observations) {
       if (observation.kind !== 'tool_evidence') continue;
       for (const call of observation.calls ?? []) {
@@ -3686,7 +3686,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       // Only the brief uses its existing explicit middle-omission policy.
       // Reserve the possible notice even if a plan update is settling during capture.
       const overhead = resumeBootstrapText('', token).length + handoffPlanNotice(sessionId).length;
-      const brief = boundBrief(String(body['summary']), Math.min(MAX_BRIEF_CHARS, MAX_CHATGPT_MESSAGE_CHARS - overhead));
+      const evidence = entry.handoffId ? '' : await verifiedHandoffEvidence(sessionId, id).catch(() => '');
+      const bounded = boundBrief(stripAnalysisScratchpad(String(body['summary'])), Math.min(MAX_BRIEF_CHARS, MAX_CHATGPT_MESSAGE_CHARS - overhead - evidence.length));
+      const brief = bounded.text;
+      if (bounded.truncated) logInfo('bridge: bounded a long handoff at section and code fence boundaries');
       // Refused here rather than deeper, because this is where the reason can still be said
       // in words the page will put on screen. A brief that cannot be a brief is a failed
       // compaction, and a failed compaction leaves the session exactly where it is — which
@@ -3735,7 +3738,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
           origin
         );
       }
-      const handoff = await attachSummary(token, brief);
+      const handoff = await attachSummary(token, brief + evidence);
       if (!handoff) {
         // `attachSummary` deliberately turns a rejected continuation-WAL write back into an
         // `awaiting-summary` transaction so the exact token/brief can be retried. Report that
@@ -3799,7 +3802,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (already) {
       const prompt =
         already.state === 'awaiting-summary' && sendUnattempted(already.sourceSend)
-          ? nativeHandoffPrompt(already.token, getConfig().goal.includeToolCalls === true)
+          ? nativeHandoffPrompt(already.token, getConfig().goal.includeToolCalls === true, already.focus)
           : null;
       return json(
         res,
@@ -3838,7 +3841,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         token: opened.token,
         sourceSend: opened.sourceSend,
         // The prompt the page injects as the compaction turn. Its answer is the brief.
-        prompt: nativeHandoffPrompt(opened.token, getConfig().goal.includeToolCalls === true),
+        prompt: nativeHandoffPrompt(opened.token, getConfig().goal.includeToolCalls === true, opened.focus),
         job: resumeJobFor(sessionId)
       },
       origin
@@ -5826,6 +5829,7 @@ export type ResumeStage =
  * state, and the two could disagree about whether a session had moved.
  */
 export interface ResumeJobView {
+  nextCheckAt?: number;
   sessionId: string;
   token: string;
   stage: ResumeStage;
@@ -5877,6 +5881,9 @@ export function resumeJobFor(sessionId: string): ResumeJobView | null {
   const entry = (token ? continuationByToken(token) : null) ?? continuationForSession(sessionId);
   if (!entry) return null;
   const command = commands.find((cmd) => cmd.spec.type === 'resume' && cmd.spec.sessionId === sessionId);
+  const watch = compactionWatch.get(entry.from);
+  const nextCheckAt = watch?.token === entry.token && !watch.told && watch.attempts > 0 &&
+    watch.attempts < COMPACTION_PICKUPS[watch.phase].attempts ? watch.since + COMPACTION_PICKUPS[watch.phase].every : null;
   const stage: ResumeStage =
     entry.state === 'committed'
       ? 'done'
@@ -5891,6 +5898,7 @@ export function resumeJobFor(sessionId: string): ResumeJobView | null {
     sessionId,
     token: entry.token,
     stage,
+    ...(nextCheckAt && nextCheckAt > Date.now() && RUNNING_STAGES.has(stage) ? { nextCheckAt } : {}),
     startedAt: entry.openedAt,
     automatic: entry.automatic,
     recovery: entry.recovery,
@@ -8260,7 +8268,7 @@ async function inspectOwedCompactions(now: number): Promise<boolean> {
         void recordNote(
           entry.sessionId,
           `Compact & Resume is still waiting for this chat's handoff: ${schedule.attempts} reloads did not collect it. ` +
-            'The request was already sent, so it is not sent again. Open the chat to let it finish, or cancel compaction to return to it.'
+            'The request was already sent, so it is not sent again. Open the chat to let it finish, or cancel compaction to return to it.', undefined, schedule.attempts
         ).catch(() => undefined);
       }
       if (phase !== 'asking') continue;

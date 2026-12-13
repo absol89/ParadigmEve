@@ -77,7 +77,7 @@
    * message id. Its message model is no longer reachable by climbing; it hangs below the element.
    */
   const EXCHANGE = '[data-turn-key]';
-  const SHELL_TURN = '[data-app-shell-main-surface] [data-thread-find-target="conversation"] [data-turn-key]';
+  const SHELL_TURN = ':is([data-app-shell-main-surface], [data-app-shell-focus-area="main"]) [data-thread-find-target="conversation"] [data-turn-key]';
   const SEARCH_UNIT = '[data-chatgpt-search-unit-key], [data-content-search-unit-key]';
   const USER_UNIT = '[data-turn-key] [data-chatgpt-search-unit-key$=":user"], [data-turn-key] [data-content-search-unit-key$=":user"]';
   /** Budget for one exchange's downward model search. The probe saw every hit well inside it. */

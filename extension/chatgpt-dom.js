@@ -844,7 +844,9 @@ var CLF_DOM = (() => {
     if (!box) return '';
     const copy = box.cloneNode(true);
     for (const node of copy.querySelectorAll('style,script,noscript,template')) node.remove();
-    return copy.textContent || '';
+    for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+    return [...(copy.children || [])].some(child => /^(P|DIV|LI|PRE|BLOCKQUOTE|H[1-6])$/.test(child.tagName))
+      ? [...copy.childNodes].map(child => child.textContent ?? '').join('\n') : copy.textContent || '';
   }
 
   /** A pre-Send draft lease lasts only for this operation and these exact DOM nodes. */
@@ -871,6 +873,7 @@ var CLF_DOM = (() => {
     return {
       attachments(nodes) { if (same()) files = [...nodes]; },
       current: ownsAttachments,
+      untouched: same,
       async clear() {
         if (!ownsAttachments() || !host) return false;
         const current = [...host.querySelectorAll('button[aria-label]')].filter(node => composerFileName(node));
@@ -1613,10 +1616,37 @@ var CLF_DOM = (() => {
    * recording "ParadigmEve Desktop is now connected" as a ChatGPT failure.
    */
   const acknowledgedAccessNotices = new WeakSet();
+  const MAXIMUM_LENGTH_NOTICE = /^You['\u2019]ve reached the maximum length for this conversation, but you can keep talking by starting a new chat\.?$/i;
+  function maximumLengthNotice(button) {
+    return safe(() => {
+      if (!/^start new chat$/i.test((button.textContent || '').replace(/\s+/g, ' ').trim())) return null;
+      if (!displayed(button) || onKeptPage(button) || button.getClientRects().length === 0 ||
+          button.closest(`${OWN_SURFACES}, .markdown, [data-message-author-role], [hidden], [inert], [aria-hidden="true"]`)) return null;
+      const label = (button.innerText || button.textContent || '').replace(/\s+/g, ' ').trim();
+      let node = button.parentElement;
+      for (let up = 0; node && up < 6 && node !== document.body; up++, node = node.parentElement) {
+        if (node.closest && node.closest(OWN_SURFACES)) return null;
+        if ((node.textContent || '').length >= 500) return null;
+        const value = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!displayed(node) || !value.endsWith(label)) continue;
+        const notice = value.slice(0, -label.length).trim();
+        if (MAXIMUM_LENGTH_NOTICE.test(notice)) return { text: notice, node };
+      }
+      return null;
+    }, null);
+  }
   function errors() {
     return safe(() => {
       const out = [];
       const texts = new Set();
+      const noticeCards = new Set();
+      for (const button of document.querySelectorAll('button')) {
+        const full = maximumLengthNotice(button);
+        if (!full || noticeCards.has(full.node)) continue;
+        noticeCards.add(full.node);
+        out.push({ ...full, turnId: null, recoverable: false, blocking: true });
+      }
+
       // Free-plan/file-chat exhaustion is rendered as an ordinary card rather than a dialog.
       // It still blocks Send just as completely as the access-throttling dialog below. Anchor on
       // the semantic heading + limit/reset copy so assistant prose mentioning "usage limits" is
@@ -2327,6 +2357,28 @@ var CLF_DOM = (() => {
   let uploadFailure = null;
   const uploadFailureReason = () => uploadFailure;
   const uploadFailed = (reason) => { uploadFailure = reason; return false; };
+  function timestampedTilePreview(host, button, stem, extension) {
+    const name = composerFileName(button);
+    if (!name?.startsWith(stem) || !name.endsWith(extension) ||
+        !/^\(\d{8}-\d{6}\)$/.test(name.slice(stem.length, name.length - extension.length))) return null;
+    const tile = button.closest('[data-composer-attachments] [role="button"][aria-label]');
+    const areas = host.querySelectorAll('[data-composer-attachments]');
+    if (!tile || areas.length !== 1 || areas[0].querySelectorAll('button').length !== 1) return null;
+    const previews = areas[0].querySelectorAll('img');
+    if (previews.length !== 1 || !tile.contains(previews[0]) || previews[0].getAttribute('alt') !== name) return null;
+    return previews[0];
+  }
+  function reencodedPngPreview(host, button, file) {
+    const preview = timestampedTilePreview(host, button, file.name.slice(0, -4), '.webp');
+    return preview && /^data:image\/(?:webp|png);base64,/.test(preview.getAttribute('src') || '') ? preview : null;
+  }
+  function pngSizeOf(buffer) {
+    if (Object.prototype.toString.call(buffer) !== '[object ArrayBuffer]' || buffer.byteLength < 24) return null;
+    const view = new DataView(buffer);
+    if (view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a || view.getUint32(12) !== 0x49484452) return null;
+    const width = view.getUint32(16), height = view.getUint32(20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
   async function uploadImages(images, stillCurrent = () => true, draft = null, files = []) {
     uploadFailure = null;
     if (files.length) images = [...(images || []), ...files];
@@ -2357,9 +2409,17 @@ var CLF_DOM = (() => {
     return new Promise((resolve) => {
       let observer, timer;
       let ownedTiles = null;
+      let complete = false;
+      let pngSize = null;
+      let preview = null;
+      const png = images.length === 1 && images[0] instanceof File && images[0].type === 'image/png' &&
+        /\.png$/i.test(images[0].name) ? images[0] : null;
+      if (png && typeof png.arrayBuffer === 'function') void png.slice(0, 24).arrayBuffer().then(buffer => {
+        if (!complete) { pngSize = pngSizeOf(buffer); check(); }
+      }).catch(() => undefined);
       const historyOnly = images.every((image) => !(image instanceof File) && image.history === true);
       let lastTiles = 0;
-      const finish = (ok, reason) => { if (!ok && reason) uploadFailure = reason; observer?.disconnect(); clearTimeout(timer); resolve(ok); };
+      const finish = (ok, reason) => { complete = true; preview?.removeEventListener('load', check); if (!ok && reason) uploadFailure = reason; observer?.disconnect(); clearTimeout(timer); resolve(ok); };
       const check = () => {
         if (!stillCurrent()) return finish(false, `page-changed-during-upload tiles=${lastTiles}`);
         const host = composerBox() || composerActions()?.host;
@@ -2387,6 +2447,15 @@ var CLF_DOM = (() => {
           // one-for-one to one requested history image. A concurrent human-added extra tile still
           // fails closed above because tiles.length would exceed images.length.
           if (exactMatched && tiles.length === images.length && unmatched.length === history.length) ownedTiles = tiles;
+        }
+        if (!ownedTiles && png && pngSize && tiles.length === 1 && draft?.untouched?.()) {
+          const image = reencodedPngPreview(host, tiles[0], png);
+          if (preview !== image) {
+            preview?.removeEventListener('load', check);
+            preview = image;
+            if (image && !image.complete) image.addEventListener('load', check, { once: true });
+          }
+          if (image?.complete && image.naturalWidth === pngSize.width && image.naturalHeight === pngSize.height) ownedTiles = tiles;
         }
         if (!ownedTiles) return;
         // ChatGPT can remount or replace image tiles while it normalizes an upload. For a

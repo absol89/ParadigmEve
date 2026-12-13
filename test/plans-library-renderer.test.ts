@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { initWorkspaceFind } from '../src/renderer/workspace-find.js';
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -24,6 +25,93 @@ beforeEach(() => {
 });
 
 afterEach(() => dom.window.close());
+
+it('finds literal checklist details across Live and Done, keeps tabs and preserves the query on refresh', () => {
+  const host = document.getElementById('host')!;
+  const plans: PlanViewModel[] = [
+    { id: 'a', title: 'Alpha', lifecycle: 'live', items: [{ id: 'x', title: 'Step', detail: 'RÄK [1].*\n  exakt', status: 'todo' }] },
+    { id: 'b', title: 'Räk [1].* exakt', lifecycle: 'done', items: [] },
+    { id: 'c', title: 'Other', lifecycle: 'live', items: [] },
+    { id: 'd', title: 'Räk [1].* exakt', lifecycle: 'live', audience: 'eve', items: [] }
+  ];
+  const library = createPlansLibrary({ host, plans });
+  const field = host.querySelector<HTMLInputElement>('input[type=search]')!;
+  field.value = 'räk [1].* exakt';
+  field.dispatchEvent(new dom.window.Event('input'));
+  expect(host.querySelectorAll('.plans-card')).toHaveLength(2);
+  expect(host.querySelector('.workspace-find-count')?.textContent).toBe('2');
+  field.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  expect(host.querySelector('.workspace-find-count')?.textContent).toBe('1 of 2');
+  field.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, key: 'Enter', shiftKey: true }));
+  expect(host.querySelector('.workspace-find-count')?.textContent).toBe('2 of 2');
+  library.update(plans);
+  expect(field.value).toBe('räk [1].* exakt');
+  host.querySelector<HTMLButtonElement>('[data-audience=eve]')!.click();
+  expect(host.querySelectorAll('.plans-card')).toHaveLength(1);
+  field.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+  expect(field.value).toBe('');
+  library.destroy();
+});
+
+it('searches only opted-in linked chats once and ignores stale results and errors', async () => {
+  const host = document.getElementById('host')!;
+  let release!: (matches: number[]) => void;
+  const pending = new Promise<number[]>(resolve => { release = resolve; });
+  const findSource = vi.fn(async (id: string, query: string) => {
+    if (query === 'old') return pending;
+    if (id === 'missing') throw new Error('unavailable');
+    return [123];
+  });
+  const revealSource = vi.fn();
+  const library = createPlansLibrary({ host, findSource, revealSource,
+    plans: ['session1', 'session1', 'missing', undefined].map((sourceSessionId, i) =>
+      ({ id: String(i), title: 'Plan', lifecycle: 'live', items: [], sourceSessionId })) });
+  const field = host.querySelector<HTMLInputElement>('input[type=search]')!;
+  const search = (value: string) => { field.value = value; field.dispatchEvent(new dom.window.Event('input')); };
+  search('old');
+  expect(findSource).not.toHaveBeenCalled();
+  host.querySelector<HTMLInputElement>('.plans-find input[type=checkbox]')!.click();
+  await vi.waitFor(() => expect(findSource).toHaveBeenCalledTimes(1));
+  search('new');
+  await vi.waitFor(() => expect(host.querySelectorAll('.plans-find-source')).toHaveLength(2));
+  release([]);
+  await pending;
+  expect(findSource).toHaveBeenCalledTimes(3);
+  expect(host.querySelector('.plans-find-status')?.textContent).toContain('could not');
+  expect(revealSource).not.toHaveBeenCalled();
+  host.querySelector<HTMLButtonElement>('.plans-find-source')!.click();
+  expect(revealSource).toHaveBeenCalledWith('session1', 123);
+  host.querySelector<HTMLInputElement>('.plans-find input[type=checkbox]')!.click();
+  expect(host.querySelectorAll('.plans-card')).toHaveLength(0);
+  library.destroy();
+});
+
+it.each(['MacIntel', 'Win32', 'Linux x86_64'])('routes Find on %s without stealing Chat or terminal shortcuts', platform => {
+  const host = document.getElementById('host')!;
+  host.className = 'app panel is-active';
+  host.dataset.screen = 'plans';
+  vi.stubGlobal('navigator', { platform });
+  try {
+    createPlansLibrary({ host });
+    const dismiss = initWorkspaceFind();
+    const shortcut = () => new dom.window.KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, key: 'f', metaKey: platform === 'MacIntel', ctrlKey: platform !== 'MacIntel'
+    });
+    expect(host.dispatchEvent(shortcut())).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector('input[type=search]'));
+    host.dataset.screen = 'chat';
+    expect(host.dispatchEvent(shortcut())).toBe(true);
+    host.dataset.screen = 'pins';
+    host.replaceChildren();
+    host.classList.add('xterm');
+    expect(host.dispatchEvent(shortcut())).toBe(true);
+    host.classList.remove('xterm');
+    expect(host.dispatchEvent(shortcut())).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('.workspace-page-find input'));
+    dismiss();
+    expect(document.querySelector('.workspace-page-find')).toBeNull();
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('lets the Plans background meet the workspace edges without flattening its cards', () => {
   const shell = plansLibraryCss.match(/\.plans-library\s*\{([^}]*)\}/)?.[1] ?? '';

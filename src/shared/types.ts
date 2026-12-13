@@ -157,6 +157,7 @@ export interface UiPrefs {
   rotateTurnMinutes?: number;
   developerMode?: boolean;
   minimizeToTray: boolean;
+  showMenuBarIcon?: boolean;
   autoConnect: boolean;
   startAtLogin?: boolean;
   /** Default screenshots to the active window instead of the whole primary monitor. */

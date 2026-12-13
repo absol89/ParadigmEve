@@ -3140,6 +3140,8 @@ nav button:hover, nav button.is-sel { background: var(--hover); color: var(--ink
 .pending-message { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 4px 0 26px auto; width: fit-content; max-width: 82%; text-align: start; }
 .pending-message-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.75; }
 .pending-message-status { position: absolute; right: 30px; top: calc(100% + 1px); height: 26px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1.45; color: var(--soft); }
+.pending-message.is-undelivered .pending-message-status { position: static; display: block; width: auto; height: auto; font-size: 11px; margin-top: 4px; color: var(--faint); }
+.pending-message.is-undelivered .pending-message-text { opacity: .76; border: 1px dashed var(--edge); }
 .pending-message.is-delivery-error .pending-message-status { position: static; display: block; width: auto; max-width: 100%; height: auto; margin-top: 4px; font-size: 11px; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .pending-message.is-delivery-error .pending-message-status { color: var(--red); }
 .pending-message-actions { position: absolute; right: 2px; top: calc(100% + 1px); display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
@@ -3578,5 +3580,30 @@ select option { background: var(--card); color: var(--ink); }
 .chat-find .btn-icon:disabled { opacity: .4; }
 @keyframes chat-find-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .chat-find { animation: none; } }
+::highlight(workspace-find) { background: #ffe599; color: #271d09; }
+::highlight(workspace-current) { background: #fb923c; color: #211200; }
+.workspace-current { outline: 2px solid #fb923c; outline-offset: 2px; }
+.workspace-find {
+  display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px;
+  min-width: 0; border: 1px solid var(--edge); border-radius: 12px;
+  background: var(--raise); color: var(--ink);
+}
+.workspace-find:focus-within { outline: 2px solid var(--accent); }
+.workspace-find input[type=search] {
+  flex: 1; min-width: 0; border: 0; background: transparent; padding: 4px;
+  box-shadow: none; outline: none; color: inherit; font: inherit;
+}
+.workspace-find-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.workspace-find button { padding: 0; width: 28px; height: 28px; border: 0; background: none; color: inherit; border-radius: 7px; font-size: 17px; }
+.workspace-find button:hover { background: var(--accent-wash); }
+.workspace-find button:disabled { opacity: .4; }
+.workspace-page-find { position: fixed; top: 52px; right: 24px; z-index: 100; width: min(390px, 90vw); box-shadow: var(--lift); -webkit-app-region: no-drag; }
 ::highlight(chat-find) { background-color: var(--accent-wash); color: inherit; }
 ::highlight(chat-find-current) { background-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--ink); }
+
+.recording-search { width: min(660px, 90vw); max-height: 75vh; margin: auto; padding: 16px; border: 1px solid var(--edge); border-radius: 12px; color: var(--ink); background: var(--card); }
+.recording-search::backdrop { background: #0006; }
+.recording-search input { width: calc(100% - 8rem); margin-right: .5rem; }
+.recording-hits { margin-top: .75rem; overflow: auto; max-height: 58vh; }
+.recording-hit { display: flex; gap: .4rem; margin-bottom: .35rem; }
+.recording-hit button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; }

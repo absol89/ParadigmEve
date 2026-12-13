@@ -680,7 +680,16 @@ describe('cross-platform packaging targets', () => {
     }
   });
 
-  it('keeps the static AppImage sandbox fallback conditional and duplicate-safe', () => {
+  it('refuses the static launcher fallback before starting the packaged Linux app', () => {
+    const main = readFileSync(path.join(root, 'src/main/index.ts'), 'utf8');
+    const guard = main.indexOf("process.platform === 'linux' && app.isPackaged && app.commandLine.hasSwitch('no-sandbox')");
+    expect(guard).toBeGreaterThan(-1);
+    expect(main.indexOf('process.exit(78)', guard)).toBeGreaterThan(guard);
+    expect(main.indexOf('process.exit(78)', guard)).toBeLessThan(main.indexOf('new BrowserWindow('));
+    const workflow = readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
+    expect(workflow).toContain('if [ "$label" = forced-fallback ] || ! unshare -Ur true');
+    expect(workflow).toContain('test "$status" -eq 78');
+    expect(workflow).toContain("grep -Fq 'ParadigmEve refused unsandboxed startup'");
     // Read the shipped template rather than requiring app-builder-lib to render it. The
     // assertions below are on the template's own text, so loading that dependency graph buys
     // no coverage and is the reason this case could hit the global 30s timeout under full-suite

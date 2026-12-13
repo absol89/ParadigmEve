@@ -26,7 +26,8 @@ Edge/Brave, plus a ChatGPT account/workspace that can create custom MCP apps.
 - **Unsigned beta:** Windows builds are not publisher-signed; macOS builds are unsigned and
   unnotarized. Verify each package against the release checksums.
 - **Linux:** a Secret Service keyring is required. Prefer the DEB on Debian/Ubuntu; when
-  unprivileged user namespaces are disabled, the AppImage launcher can fall back to `--no-sandbox`.
+  unprivileged user namespaces are disabled, the AppImage launcher can add `--no-sandbox`.
+  Starting with 2.5.0, Eve refuses that launch. Keep your system security settings in place.
 - **Permissions:** approve your folders and review capabilities before connecting. Filesystem roots
   and Computer Use screen/control/clipboard access remain explicit opt-ins, and shell commands run with
   your normal user privileges.

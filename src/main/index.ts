@@ -4,6 +4,7 @@ import { requestSessionFinishGoal, setFinishNotifier } from './session/finish.js
  */
 
 import path from 'node:path';
+import { linuxTrayReachable } from './linux-tray.js';
 import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerMonitor, screen, session } from 'electron';
 import { browserExtensionRequired } from '../shared/types.js';
 import { getConfig, initConfigPath, loadConfig } from './config.js';
@@ -120,6 +121,8 @@ import {
   registerNativeWindowActivation,
   shouldBeginAppBootstrap,
   shouldOpenCompanionBrowserOnLaunch,
+  closeActionForWindow,
+  createTrayRecovery,
   shouldQuitOnWindowAllClosed
 } from './window-lifecycle.js';
 import { trayGuidArgsForPlatform, trayImageSpec } from './tray-image.js';
@@ -145,6 +148,11 @@ import { claimNativeNotification } from './native-notification-dedupe.js';
 import { requestApprovalTabFocus, setApprovalNotifier } from './approval-wait.js';
 import { debugReliabilityEvent } from './reliability-debug-events.js';
 
+if (process.platform === 'linux' && app.isPackaged && app.commandLine.hasSwitch('no-sandbox')) {
+  console.error('ParadigmEve refused unsandboxed startup. Use the DEB on Debian or Ubuntu, or a host with sandbox support.');
+  process.exit(78);
+}
+
 // Electron derives userData from package/name casing. Pin the Windows spelling deliberately so
 // Settings, logs and the default self-maintenance root all use AppData\Roaming\ParadigmEve.
 // Windows resolves the previous lowercase spelling to the same directory, so existing data stays
@@ -161,6 +169,8 @@ let window: BrowserWindow | null = null;
 let startupSplash: BrowserWindow | null = null;
 let startupSplashEligible = !isBackgroundLaunch(process.argv);
 let tray: Tray | null = null;
+let linuxTrayVisible: boolean | null = null;
+const trayRecovery = createTrayRecovery();
 let quitting = false;
 let shutdownStarted = false;
 let shutdownComplete = false;
@@ -544,8 +554,12 @@ function createWindow(): void {
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
 
   window.on('close', (event) => {
-    if (!quitting && getConfig().ui.minimizeToTray) {
-      event.preventDefault();
+    const action = closeActionForWindow({ platform: process.platform, minimizeToTray: getConfig().ui.minimizeToTray, quitting, trayReachable: linuxTrayVisible });
+    if (action === 'close') return;
+    event.preventDefault();
+    if (action === 'minimize') window?.minimize();
+    else {
+      if (process.platform === 'linux' && linuxTrayVisible === null) trayRecovery.hiddenBeforeAnswer();
       window?.hide();
     }
   });
@@ -566,6 +580,7 @@ function createWindow(): void {
 }
 
 function showWindow(): void {
+  trayRecovery.shown();
   // Defense in depth for every current or future native activation source. The explicit gate
   // below additionally protects the long pre-window startup interval, while this invariant makes
   // a direct caller harmless once `before-quit` has started.
@@ -659,6 +674,25 @@ function trayIcon(running: boolean): Electron.NativeImage {
   }
   if (spec.template) image.setTemplateImage(true);
   return image;
+}
+
+function syncTray(): void {
+  if (process.platform === 'darwin' && getConfig().ui.showMenuBarIcon === false) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray || quitting) return;
+  tray = new Tray(trayIcon(false), ...trayGuidArgsForPlatform());
+  if (process.platform === 'linux') void linuxTrayReachable().then(reachable => {
+    linuxTrayVisible = reachable ?? false;
+    if (trayRecovery.answered({ reachable: linuxTrayVisible, windowAlive: !!window && !window.isDestroyed(), quitting }) === 'minimize') {
+      window?.showInactive();
+      window?.minimize();
+    }
+  });
+  tray.on('click', windowActivation.request);
+  refreshTray();
 }
 
 function refreshTray(): void {
@@ -936,7 +970,8 @@ void app.whenReady().then(async () => {
       quitting = true;
       app.quit();
     },
-    archiveRuntime
+    archiveRuntime,
+    syncTray
   );
   // A running, already-authorized Copilot gateway keeps its sign-in renewed while this computer is
   // awake. This never starts the gateway, sends a chat or opens a sign-in window.
@@ -957,9 +992,7 @@ void app.whenReady().then(async () => {
   try { await startPetOverlay(() => window, () => windowActivation.request()); }
   catch (error) { logWarn(`Desktop pets unavailable: ${error instanceof Error ? error.message : String(error)}`); }
 
-  tray = new Tray(trayIcon(false), ...trayGuidArgsForPlatform());
-  tray.on('click', windowActivation.request);
-  refreshTray();
+  syncTray();
   onStatusChange(refreshTray);
 
   logInfo('app started');

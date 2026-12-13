@@ -14,6 +14,7 @@ import { installSource, pluginEnvironment, resolveGithub, stopInstallers, type I
 import { terminateProcessTree } from '../exec.js';
 import { pluginCatalog, reviewedPluginLicense } from './catalog.js';
 import sharp from 'sharp';
+import { hasRasterSignature } from '../fsops.js';
 import { pluginExposure } from './exposure.js';
 import { fileCapabilityProvider } from '../file-capabilities.js';
 import { PluginOAuth, PluginNeedsAuth, PluginOAuthSetupError, clearPluginOAuth } from './oauth.js';
@@ -850,6 +851,8 @@ export class PluginManager {
       for (const block of result.content)
         if (block.type === 'image') {
           const data = Buffer.from(block.data, 'base64');
+          if (!hasRasterSignature(data))
+            return errorResult('PLUGIN_IMAGE_UNSUPPORTED: Only PNG, JPEG, GIF, WebP and AVIF images are accepted.');
           const info = await sharp(data, { limitInputPixels: 36000000 }).metadata();
           if (!info.width || !info.height || info.width * info.height > 36000000)
             return errorResult('PLUGIN_IMAGE_TOO_LARGE: Image exceeds the decoded-pixel limit.');

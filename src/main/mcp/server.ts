@@ -20,6 +20,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createInboundTiming, formatInboundTiming, requestIdFromHeader, withInboundRequestId } from './inbound.js';
 import http from 'node:http';
+import type { Socket } from 'node:net';
 import { createMcpHandler, type ListToolsResult } from '@modelcontextprotocol/server';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { getConfig } from '../config.js';
@@ -365,7 +366,44 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
   const checkHost = localhostHostValidation();
   const checkOrigin = localhostOriginValidation();
 
+  const sockets = new Map<Socket, Set<http.ServerResponse>>();
+  const finishedSockets = new WeakSet<Socket>();
+  const retiringSockets = new WeakSet<Socket>();
+  let stopping: Promise<void> | null = null;
+  let forceTimer: ReturnType<typeof setTimeout> | null = null;
+  let forceDeadline = Infinity;
+  let stopped = false;
+  const retireSocket = (socket: Socket, responses: Set<http.ServerResponse>): void => {
+    if (responses.size !== 0 || socket.destroyed || retiringSockets.has(socket)) return;
+    retiringSockets.add(socket);
+    if (!finishedSockets.has(socket)) {
+      socket.destroy();
+      return;
+    }
+    const halfClose = setTimeout(() => {
+      if (!socket.destroyed) socket.end();
+    }, process.platform === 'win32' ? 100 : 0);
+    const forceClose = setTimeout(function closeRetiredSocket() {
+      if (socket.destroyed) return;
+      logWarn('server retirement deadline elapsed; closing an unclosed peer socket');
+      socket.destroy();
+    }, 2_000);
+    halfClose.unref();
+    forceClose.unref();
+    socket.once('close', () => { clearTimeout(halfClose); clearTimeout(forceClose); });
+  };
   const server = http.createServer((req, res) => {
+    if (retiringSockets.has(req.socket)) {
+      logInfo('server refused late request: socket retiring');
+      req.resume();
+      return;
+    }
+    if (stopping) {
+      logInfo('server refused late request: stopping');
+      res.setHeader('connection', 'close');
+      jsonError(res, 503, 'server_stopping');
+      return;
+    }
     const timing = createInboundTiming();
     const url = req.url ?? '';
     const pathOnly = url.split('?')[0] ?? '';
@@ -382,6 +420,7 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     const publication = { completedAt: null as number | null, failed: false };
     res.once('close', () => { if (publication.completedAt === null) publication.failed = true; });
     res.on('finish', () => {
+      finishedSockets.add(req.socket);
       if (res.statusCode >= 200 && res.statusCode < 300 && !publication.failed) publication.completedAt = Date.now();
       else publication.failed = true;
       const shape = route
@@ -449,6 +488,27 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     // it; see inbound.ts for why it cannot be taken from the MCP call context.
     const requestId = requestIdFromHeader(req.headers['x-request-id']);
     const dispatch = async (body?: unknown): Promise<void> => {
+      if (retiringSockets.has(req.socket)) {
+        logInfo('server refused late request: socket retiring');
+        return;
+      }
+      if (stopping || res.destroyed) {
+        if (!res.destroyed) {
+          logInfo('server refused late request: stopping');
+          res.setHeader('connection', 'close');
+          jsonError(res, 503, 'server_stopping');
+        }
+        return;
+      }
+      const socket = req.socket;
+      const responses = sockets.get(socket)!;
+      responses.add(res);
+      const release = (): void => {
+        if (!responses.delete(res)) return;
+        if (stopping) retireSocket(socket, responses);
+      };
+      res.once('finish', release);
+      res.once('close', release);
       if (!selfTest && !tunnelProbe && requestId &&
           (body as { method?: unknown } | undefined)?.method === 'tools/call') {
         const key = providerSessionKey(route.id, providerProfileId, req.headers, body);
@@ -480,6 +540,23 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     }
     void dispatch();
   });
+
+  server.on('connection', (socket) => {
+    const responses = new Set<http.ServerResponse>();
+    sockets.set(socket, responses);
+    socket.once('close', () => sockets.delete(socket));
+    const destroySoon = socket.destroySoon.bind(socket);
+    socket.destroySoon = () => {
+      if (stopping) retireSocket(socket, responses);
+      else destroySoon();
+    };
+    if (stopping) socket.destroy();
+  });
+  const closeIdleConnections = server.closeIdleConnections.bind(server);
+  server.closeIdleConnections = () => {
+    if (!stopping) { closeIdleConnections(); return; }
+    for (const [socket, responses] of sockets) retireSocket(socket, responses);
+  };
 
   // Reject slow or oversized bodies rather than holding sockets open indefinitely.
   server.headersTimeout = 30_000;
@@ -523,36 +600,31 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
       stableContext(surface);
       void buildServer(getContext(), surface, observe).close();
     },
-    stop: (options = {}) =>
-      new Promise<void>((resolve) => {
-        // Stop accepting new work, but let requests already accepted by the MCP adapter
-        // finish and deliver their result. Destroying active sockets here created ambiguous
-        // commits: the caller saw `fetch failed` and could retry while the original mutation
-        // continued in this process. `server.close()` drains active connections. There is no
-        // force deadline for an ordinary disconnect/reconnect; only final process shutdown
-        // opts into one explicitly, where remaining work cannot outlive the app anyway.
-        let settled = false;
-        const forceAfterMs = options.forceAfterMs;
-        const force =
-          forceAfterMs === undefined
-            ? null
-            : setTimeout(() => {
-                if (settled) return;
-                // Force first, report second. This timer is the only thing between a wedged
-                // peer and a shutdown that never ends, so nothing it depends on may sit behind
-                // a call that could throw — and logging reaches the renderer, which by this
-                // point in a quit is already gone.
-                server.closeAllConnections();
-                logWarn(`server drain timed out after ${forceAfterMs}ms during final shutdown; forcing remaining connections closed`);
-              }, Math.max(0, forceAfterMs));
-        force?.unref?.();
-        server.closeIdleConnections?.();
+    stop: (options = {}) => {
+      if (!stopping) {
+        let resolveStop!: () => void;
+        stopping = new Promise<void>((resolve) => { resolveStop = resolve; });
+        const accepted = [...sockets.values()].reduce((count, responses) => count + responses.size, 0);
+        logInfo(`server stopping: draining ${accepted} accepted response(s)`);
         server.close(() => {
-          settled = true;
-          if (force) clearTimeout(force);
+          stopped = true;
+          if (forceTimer) clearTimeout(forceTimer);
           logInfo('server stopped');
-          resolve();
+          resolveStop();
         });
-      })
+        server.closeIdleConnections();
+      }
+      const forceAfterMs = options.forceAfterMs;
+      if (!stopped && forceAfterMs !== undefined && Date.now() + forceAfterMs < forceDeadline) {
+        if (forceTimer) clearTimeout(forceTimer);
+        forceDeadline = Date.now() + Math.max(0, forceAfterMs);
+        forceTimer = setTimeout(() => {
+          server.closeAllConnections();
+          logWarn(`server drain timed out after ${forceAfterMs}ms during final shutdown; forcing remaining connections closed`);
+        }, Math.max(0, forceAfterMs));
+        forceTimer.unref?.();
+      }
+      return stopping;
+    }
   };
 }

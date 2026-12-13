@@ -419,7 +419,7 @@ export type SessionEvent =
    * An app-authored line. `continuation` names the Compact & Resume it is about, so the
    * timeline can fold the note into that compaction's one row instead of showing it loose.
    */
-  | (BaseEvent & { kind: 'note'; message: StoredText; continuation?: string })
+  | (BaseEvent & { kind: 'note'; message: StoredText; continuation?: string; handoffChecks?: number })
   /**
    * A message routed between agents.
    *

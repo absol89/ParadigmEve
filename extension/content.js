@@ -9571,11 +9571,15 @@
    */
   function answerTurnFor(turns, index) {
     const turn = turns[index];
-    if (turn.endMessageId) return turn;
+    const users = (turn.messages || []).filter(message => message.role === 'user');
+    if (users.length !== 1) return null;
+    const prior = new Set(turns.slice(0, index).map(item => item.endMessageId).filter(Boolean));
+    if (turn.endMessageId && !prior.has(turn.endMessageId)) return turn;
     for (let at = index + 1; at < turns.length; at++) {
       const next = turns[at];
       const messages = next.messages || [];
       if (messages.some((message) => message.role === 'user')) return null;
+      if (next.endMessageId && prior.has(next.endMessageId)) continue;
       if (messages.some((message) => message.role === 'assistant') || (next.calls || []).length > 0) return next;
     }
     return null;
@@ -11308,6 +11312,7 @@
       if (!message && streamed !== found && generic !== found) return null;
       if (message && acceptedBootstrap?.messageId && acceptedBootstrap.messageId !== message.id) return null;
       acceptedBootstrap ||= { conversationId: found, epoch, messageId: message?.id || null };
+      if (message?.id && !acceptedBootstrap.messageId) acceptedBootstrap.messageId = message.id;
       return found;
     };
     if (boot.type === 'resume') {
@@ -11505,10 +11510,18 @@
     // starts it, and for a resume it is what the session is moved onto. Bounded by the same
     // clock the app is running, so this page never outlives the command it is working on.
     for (let tries = 0; tries < 80; tries++) {
-      await sleep(500);
+      if (tries || boot.type !== 'resume') await sleep(500);
       const found = boot.type === 'resume' ? bootstrapConversation() : CLF_DOM.conversationId();
       if (found) {
-        if (boot.type === 'resume') rememberResumeGoalPending(found, boot.id);
+        if (boot.type === 'resume') {
+          rememberResumeGoalPending(found, boot.id);
+          if (acceptedBootstrap?.messageId && resumeMarker && sendingBootstrap()) {
+            const receipt = ask({ type: 'compact', conversationId: found, token: resumeMarker[2],
+              destinationMessageId: acceptedBootstrap.messageId });
+            await Promise.race([receipt, sleep(2000)]);
+            if (!alive || epoch !== acceptedBootstrap.epoch || bootstrapConversation() !== found) return;
+          }
+        }
         publishBootstrapSelection(found);
         const acknowledged = await ask({ type: 'ack', id: boot.id, status: 'sent', conversationId: found, agent, client: RUN_ID });
         await clearAcknowledgedBootstrap(acknowledged);

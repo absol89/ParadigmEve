@@ -67,6 +67,37 @@ export function shouldQuitOnWindowAllClosed(
   return platform !== 'darwin' && !minimizeToTray;
 }
 
+export type CloseAction = 'close' | 'hide' | 'minimize';
+
+export function closeActionForWindow(options: {
+  platform: NodeJS.Platform; minimizeToTray: boolean; quitting: boolean; trayReachable: boolean | null;
+}): CloseAction {
+  if (options.quitting || !options.minimizeToTray) return 'close';
+  return options.platform === 'linux' && options.trayReachable === false ? 'minimize' : 'hide';
+}
+
+export function recoverAfterTrayCheck(options: {
+  reachable: boolean | null; hiddenWhileUnknown: boolean; windowAlive: boolean; quitting: boolean;
+}): 'minimize' | 'none' {
+  return options.reachable === false && options.hiddenWhileUnknown && options.windowAlive && !options.quitting ? 'minimize' : 'none';
+}
+
+export function createTrayRecovery(): {
+  hiddenBeforeAnswer(): void; shown(): void;
+  answered(options: { reachable: boolean | null; windowAlive: boolean; quitting: boolean }): 'minimize' | 'none';
+} {
+  let hidden = false;
+  return {
+    hiddenBeforeAnswer() { hidden = true; },
+    shown() { hidden = false; },
+    answered(options) {
+      const action = recoverAfterTrayCheck({ ...options, hiddenWhileUnknown: hidden });
+      hidden = false;
+      return action;
+    }
+  };
+}
+
 /**
  * macOS users return to a hidden app through the Dock, which Electron reports as `activate`.
  * Windows/Linux use the tray/second-instance paths and should not gain a synthetic handler.

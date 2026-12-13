@@ -452,6 +452,7 @@ const configSchema = z.object({
     conceptPromptRows: z.number().int().min(CONCEPT_TEXT_ROWS_MIN).max(CONCEPT_TEXT_ROWS_MAX)
       .optional().default(DEFAULT_CONCEPT_PREVIEW_SETTINGS.promptRows).catch(DEFAULT_CONCEPT_PREVIEW_SETTINGS.promptRows),
     minimizeToTray: z.boolean(),
+    showMenuBarIcon: z.boolean().default(true),
     autoConnect: z.boolean(),
     startAtLogin: z.boolean().optional().default(false),
     privacyScreenshots: z.boolean().optional().default(true),
@@ -757,6 +758,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
     ui: {
       desktopTimingLogs: false,
       minimizeToTray: false,
+      showMenuBarIcon: true,
       autoConnect: false,
       startAtLogin: false,
       privacyScreenshots: true,

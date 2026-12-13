@@ -703,6 +703,7 @@ function planCard(plan: PlanView): PlanViewModel {
   const pinState = pinStateForDraft(pinDraftForPlan(plan));
   return {
     id: plan.id,
+    sourceSessionId: source?.sessionId ?? undefined,
     title: plan.worker
       ? workerActivityCardTitle(
           plan.worker.id,
@@ -758,6 +759,14 @@ function paintPlans(): void {
     plansController = createPlansLibrary({
       host: $('plansLibraryHost'),
       plans: views,
+      async findSource(id, query) {
+        const result = await window.api.findInChat(id, query);
+        return result.ok ? result.data.map(match => match.seq) : null;
+      },
+      revealSource(id, seq) {
+        const target = exactSourceWorkspaceNavigation(id, seq);
+        if (target) navigateWorkspace(target);
+      },
       onToggleItemDone(planId, itemId, done) {
         void togglePlanItem(planId, itemId, done);
       },
@@ -921,7 +930,10 @@ export function initWorkspaceLibrary(): void {
   initialized = true;
   paintPins();
   paintPlans();
-  onWorkspaceNavigation(applyPinsNavigation);
+  onWorkspaceNavigation(state => {
+    if (state.screen !== 'plans') plansController?.suspendSearch();
+    applyPinsNavigation(state);
+  });
   window.api.onPlansChanged(schedulePlansRefresh);
   // Plan records change when update_plan runs, but the "Current" relation also depends on the
   // source session still having live work. A completed/final turn does not rewrite plans.json, so

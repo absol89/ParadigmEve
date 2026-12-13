@@ -1,12 +1,17 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createSocket } from 'node:dgram';
+import { networkInterfaces } from 'node:os';
+vi.mock('node:dgram', () => ({ createSocket: vi.fn() }));
+vi.mock('node:os', async importOriginal => ({ ...await importOriginal<typeof import('node:os')>(), networkInterfaces: vi.fn() }));
 import {
   decodeLanPeerDatagram,
   decodeLanPeerMessageDatagram,
   encodeLanPeerDatagram,
   encodeLanPeerMessageDatagram,
   lanPeerDirectReplyEligible,
-  lanPeerInterfaceAddresses
+  lanPeerInterfaceAddresses,
+  startLanPeerDiscovery
 } from '../src/main/lan-peer-discovery.js';
 import { projectLanHeartbeatHealth } from '../src/main/lan-peer-heartbeat.js';
 import {
@@ -42,6 +47,45 @@ function announcement() {
 }
 
 describe('LAN peer authenticated privacy boundary', () => {
+  it('recovers offline startup, address changes and failed joins without restarting or flooding warnings', () => {
+    const socket = {
+      on: vi.fn(), bind: (_port: number, ready: () => void) => ready(), close: vi.fn(),
+      setMulticastLoopback: vi.fn(), setMulticastTTL: vi.fn(), addMembership: vi.fn(),
+      dropMembership: vi.fn(), setMulticastInterface: vi.fn(),
+      send: vi.fn((_data, _port, _host, callback) => callback(null))
+    };
+    vi.mocked(createSocket).mockReturnValue(socket as unknown as ReturnType<typeof createSocket>);
+    let addresses: string[] = [];
+    vi.mocked(networkInterfaces).mockImplementation(() => ({
+      wifi: addresses.map(address => ({ address, internal: false, family: 'IPv4' as const, mac: '', cidr: null, netmask: '255.255.255.0' }))
+    }));
+    const onError = vi.fn();
+    const service = startLanPeerDiscovery({ groupKey: randomBytes(32), snapshot: announcement, onError });
+    try {
+      service.publish();
+      expect(onError).toHaveBeenCalledTimes(1);
+      addresses = ['192.168.1.4'];
+      service.publish();
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      addresses = ['192.168.1.5', '192.168.1.6'];
+      socket.setMulticastInterface.mockImplementation(address => {
+        if (address === addresses[0]) throw new Error('EADDRNOTAVAIL');
+      });
+      service.publish();
+      service.publish();
+      expect(socket.dropMembership).toHaveBeenCalledWith(expect.any(String), '192.168.1.4');
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(socket.send).toHaveBeenCalledTimes(3);
+      socket.setMulticastInterface.mockReset();
+      socket.addMembership.mockImplementationOnce(() => { throw new Error('join failed'); });
+      service.publish();
+      service.publish();
+      expect(socket.send).toHaveBeenCalledTimes(6);
+      expect(socket.addMembership.mock.calls.filter(([, ip]) => ip === addresses[1])).toHaveLength(1);
+    } finally { service.stop(); }
+    service.publish();
+    expect(socket.send).toHaveBeenCalledTimes(6);
+  });
   it('selects RFC1918 LAN interfaces without leaking onto public or overlay/VPN-style addresses', () => {
     const addresses = lanPeerInterfaceAddresses({
       Ethernet: [

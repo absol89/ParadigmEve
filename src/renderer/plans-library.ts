@@ -1,3 +1,4 @@
+import { createFindBar, phrasePattern, textMatches } from './workspace-find.js';
 import { el, icon } from './dom.js';
 import { t, ui } from './i18n.js';
 
@@ -33,6 +34,7 @@ export interface PlanItemViewModel {
 }
 
 export interface PlanViewModel {
+  sourceSessionId?: string;
   id: string;
   title: string;
   description?: string;
@@ -75,11 +77,14 @@ export interface PlansLibraryCallbacks {
 }
 
 export interface PlansLibraryOptions extends PlansLibraryCallbacks {
+  findSource?: (sessionId: string, query: string) => Promise<number[] | null>;
+  revealSource?: (sessionId: string, seq: number) => void;
   host: HTMLElement;
   plans?: readonly PlanViewModel[];
 }
 
 export interface PlansLibraryController {
+  suspendSearch(): void;
   update(plans: readonly PlanViewModel[]): void;
   destroy(): void;
 }
@@ -484,14 +489,76 @@ export function createPlansLibrary(options: PlansLibraryOptions): PlansLibraryCo
     });
     switcher.append(button);
   }
-  root.append(intro, switcher);
+  const search = el('div', 'plans-find');
+  const find = createFindBar(() => t('Search plans'), () => refresh(true));
+  const deep = document.createElement('input');
+  deep.type = 'checkbox';
+  const label = document.createElement('label');
+  label.append(deep, el('span', '', () => t('Include source chats')));
+  const status = el('span', 'plans-find-status');
+  status.setAttribute('role', 'status');
+  search.append(find.bar);
+  if (options.findSource) search.append(label, status);
+  deep.addEventListener('change', () => refresh(true));
+  root.append(intro, search, switcher);
   options.host.replaceChildren(root);
 
   let currentPlans: readonly PlanViewModel[] = options.plans ?? [];
-  function paint(plans: readonly PlanViewModel[]): void {
+  let generation = 0;
+  let timer: number | undefined;
+  let sourceKey = '';
+  const sources = new Map<string, number[]>();
+  function suspendSearch() {
+    ++generation;
+    window.clearTimeout(timer);
+    sourceKey = '';
+    sources.clear();
+    status.textContent = '';
+    find.update([]);
+  }
+  function refresh(reset = false) {
+    const query = find.field.value.trim();
+    const ids = [...new Set(currentPlans.flatMap(p => p.sourceSessionId ? [p.sourceSessionId] : []))];
+    const key = query && deep.checked && ids.length ? JSON.stringify([query, ids]) : '';
+    if (sourceKey !== key) {
+      suspendSearch();
+      sourceKey = key;
+      const request = generation;
+      if (key && options.findSource) {
+        const lookup = options.findSource;
+        status.textContent = '…';
+        timer = window.setTimeout(async () => {
+          let incomplete = false;
+          for (const id of ids) {
+            if (request !== generation) return;
+            const matches = await lookup(id, query).catch(() => null);
+            if (request !== generation) return;
+            if (!matches) incomplete = true;
+            else if (matches.length) sources.set(id, matches);
+          }
+          status.textContent = incomplete ? t('Some source chats could not be searched.') : '';
+          paint(currentPlans, false);
+        }, 300);
+      }
+    }
+    paint(currentPlans, reset);
+  }
+  function paint(plans: readonly PlanViewModel[], reset = true): void {
     currentPlans = plans;
-    const human = plans.filter(plan => (plan.audience ?? 'human') === 'human');
-    const eve = plans.filter(plan => plan.audience === 'eve');
+    const query = find.field.value.trim();
+    const pattern = query ? phrasePattern(query) : null;
+    const filtered = !pattern ? plans : plans.filter(plan => {
+      if (plan.sourceSessionId && sources.has(plan.sourceSessionId)) return true;
+      const fields = [plan.title, plan.description, plan.priority, plan.lifecycle, plan.pinLabel,
+        plan.reminder?.label, plan.provenance?.label, plan.provenance?.detail, plan.completedLabel,
+        plan.priority && t(PRIORITY_LABEL[plan.priority]),
+        ...plan.items.flatMap(item => [item.title, item.detail, item.status, item.priority,
+          item.priority && t(PRIORITY_LABEL[item.priority]), itemRelation(plan, item) === 'current' ? t('Current')
+            : itemRelation(plan, item) === 'next' ? t('Next') : null])];
+      return fields.some(field => field && field.search(pattern) >= 0);
+    });
+    const human = filtered.filter(plan => (plan.audience ?? 'human') === 'human');
+    const eve = filtered.filter(plan => plan.audience === 'eve');
     humanTab.querySelector<HTMLElement>('.plans-audience-count')!.textContent = String(human.length);
     eveTab.querySelector<HTMLElement>('.plans-audience-count')!.textContent = String(eve.length);
     for (const button of [humanTab, eveTab]) {
@@ -507,22 +574,45 @@ export function createPlansLibrary(options: PlansLibraryOptions): PlansLibraryCo
     const done = visible.filter(plan => plan.lifecycle === 'done');
     const sections = el('div', 'plans-sections');
     sections.append(
-      section('Live', live, audience === 'eve'
+      section('Live', live, query ? 'No matches' : audience === 'eve'
         ? 'No live Eve activity. Worker execution plans appear here when they are active.'
         : 'No live plans. Keep this view for meaningful goals and milestones from the work you asked Eve to do.', callbacks),
-      section('Done', done, audience === 'eve'
+      section('Done', done, query ? 'No matches' : audience === 'eve'
         ? 'Finished worker execution plans collect here after they are archived.'
         : 'Finished goals collect here after you archive them.', callbacks),
-      ...(audience === 'human' ? [verifiedWorkSection(eve)] : [])
+      ...(audience === 'human' && !query ? [verifiedWorkSection(eve)] : [])
     );
     root.querySelector('.plans-sections')?.remove();
     root.append(sections);
+    const hits: (Range | HTMLElement)[] = [];
+    if (pattern) {
+      const ordered = [...live, ...done];
+      sections.querySelectorAll<HTMLElement>('.plans-card').forEach((card, i) => {
+        const plan = ordered[i]!;
+        const ranges = textMatches(card, pattern);
+        hits.push(...ranges);
+        const id = plan.sourceSessionId;
+        const matches = id && sources.get(id);
+        if (id && matches) {
+          const link = document.createElement('button');
+          link.type = 'button';
+          link.className = 'plans-source-open plans-find-source';
+          link.textContent = t('Source chat') + ' · ' + matches.length;
+          link.addEventListener('click', () => options.revealSource?.(id, matches[0]!));
+          card.append(link);
+          hits.push(link);
+        } else if (!ranges.length) hits.push(card);
+      });
+    }
+    find.update(hits, reset);
   }
 
   paint(currentPlans);
   return {
-    update: paint,
+    update(plans) { currentPlans = plans; refresh(); },
+    suspendSearch,
     destroy(): void {
+      suspendSearch();
       if (root.parentElement === options.host) root.remove();
     }
   };

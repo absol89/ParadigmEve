@@ -52,6 +52,7 @@ import type { SetupAssistantSnapshot } from '../main/setup-assistant.js';
 import { $, ago, el, icon, run, shortAgo, toast } from './dom.js';
 import { chatApply, chatSettingsPatch, chatVisible, initChat, openChatView } from './chat.js';
 import { geminiEffortLabel, selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
+import { initWorkspaceFind } from './workspace-find.js';
 import { initWorkspaceLibrary, refreshPinsSurface, refreshPlansSurface } from './workspace-library.js';
 import { initWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
 import { initScheduleWorkspace } from './schedule-workspace.js';
@@ -460,7 +461,9 @@ document.addEventListener('change', event => {
 });
 queueMicrotask(syncSidebarChromeAnchor);
 
+const dismissWorkspaceFind = initWorkspaceFind();
 function showTab(name: string): void {
+  dismissWorkspaceFind();
   const workspace = name === 'chat' || name === 'pins' || name === 'plans' || name === 'schedule' || name === 'archive';
   const settings = !workspace;
   // Preserve the concrete screen identity. Some CSS is specific to the chat card's
@@ -938,6 +941,7 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
       autoRefreshPlugins: $<HTMLInputElement>('autoRefreshPlugins').checked,
       autoConnect: $<HTMLInputElement>('autoConnect').checked,
       startAtLogin: $<HTMLInputElement>('startAtLogin').checked,
+      showMenuBarIcon: $<HTMLInputElement>('showMenuBarIcon').checked,
       minimizeToTray: $<HTMLInputElement>('minimizeToTray').checked,
       developerMode: $<HTMLInputElement>('developerMode').checked,
       planAutoSend: $<HTMLInputElement>('planAutoSend').checked,
@@ -1731,6 +1735,8 @@ function apply(next: AppState): void {
     config.eveAuthority?.controlParadigmEve === true,
     previousState?.config.eveAuthority?.controlParadigmEve
   );
+  $('menuBarIconSetting').hidden = next.platform?.family !== 'macos';
+  applyChecked($<HTMLInputElement>('showMenuBarIcon'), config.ui.showMenuBarIcon !== false, previousState?.config.ui.showMenuBarIcon);
   $('privacyScreenshotsSetting').hidden = !(next.platform?.desktopAutomation ?? true);
   if (next.platform?.family === 'macos') {
     ui($('backgroundRunningCopy'), 'textContent', () => t("Leave it running while you use the connector. It stays available from the menu bar and Dock when you close the window."));
@@ -2609,7 +2615,10 @@ function beginOpenRouterSetup(): Promise<void> {
       status.textContent = t('Saving your OpenRouter key securely…');
       const saved = await run(api.setGoalKey(supplied));
       if (!saved) {
-        status.textContent = t('OpenRouter key could not be saved. Check macOS Keychain and retry.');
+        const storage = state?.secureStorage;
+        status.textContent = storage?.available === false
+          ? storage.detail || t('Secure credential storage is unavailable.')
+          : t('OpenRouter key could not be saved.');
         return;
       }
       if (secretInput.value === supplied) secretInput.value = '';
@@ -2914,6 +2923,7 @@ $('antigravityKeyRemove').addEventListener('click', async () => {
 for (const id of [
   'autoConnect',
   'startAtLogin',
+  'showMenuBarIcon',
   'minimizeToTray',
   'developerMode',
   'planAutoSend',

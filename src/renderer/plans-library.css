@@ -135,6 +135,21 @@
   cursor: default;
 }
 
+.plans-find {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  position: sticky; top: 0; z-index: 3; background: var(--plans-board);
+  margin: 0 0 12px; padding: 8px 0; color: var(--plans-soft); font-size: 13px;
+}
+.plans-find .workspace-find {
+  flex: 1 1 310px; color: var(--plans-ink); background: var(--plans-card);
+  border-color: var(--plans-line-strong);
+}
+.plans-find label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.plans-find input[type=checkbox] { margin: 0; accent-color: var(--plans-sapphire); }
+.plans-find-status:empty { display: none; }
+.plans-find-source { margin-top: 10px; }
+.plans-find:has(input[type=search]:not(:placeholder-shown)) ~ .plans-sections .plans-source-detail,
+.plans-find:has(input[type=search]:not(:placeholder-shown)) ~ .plans-sections .plans-source-copy strong { white-space: normal; overflow-wrap: anywhere; }
 .plans-audience-tabs {
   display: flex;
   gap: 7px;

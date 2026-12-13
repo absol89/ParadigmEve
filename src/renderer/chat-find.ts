@@ -1,3 +1,4 @@
+import { findShortcut } from './workspace-find.js';
 import { $ } from './dom.js';
 import { t, ui } from './i18n.js';
 import type { ChatFindMatch } from '../main/session/find.js';
@@ -51,7 +52,6 @@ function rangesIn(root: ParentNode, phrase: string): Range[] {
   return ranges;
 }
 
-const isMac = (): boolean => /mac/i.test(navigator.platform || navigator.userAgent);
 
 export function initChatFind(deps: ChatFindDeps): { selectionChanged(): void } {
   const bar = $('chatFind');
@@ -148,9 +148,7 @@ export function initChatFind(deps: ChatFindDeps): { selectionChanged(): void } {
   $('chatFindClose').addEventListener('click', close);
   // ⌘F on macOS, Ctrl+F elsewhere, while a chat is open on the chat screen.
   document.addEventListener('keydown', (event) => {
-    if (event.key.toLowerCase() !== 'f' || event.shiftKey || event.altKey || event.repeat) return;
-    if (isMac() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-    if ((event.target as Element | null)?.closest?.('.xterm')) return;
+    if (!findShortcut(event)) return;
     if (document.querySelector<HTMLElement>('.app')?.dataset.screen !== 'chat' || !deps.selectedId()) return;
     event.preventDefault();
     open();

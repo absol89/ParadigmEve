@@ -11,7 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Handoff } from '../../shared/session.js';
 import { logInfo } from '../logger.js';
-import { getSession, readSessionPlan, saveHandoff } from './store.js';
+import { getSession, readRecentEvents, readSessionPlan, saveHandoff } from './store.js';
 import { destinationContinuationMarker } from './handoff-prompt.js';
 import { userPromptText } from '../../shared/user-prompt.js';
 
@@ -158,6 +158,26 @@ export function newHandoffId(now: Date = new Date()): string {
  * and the retry wrote a second one. The continuation publishes the prepared file only after
  * its semantic state is durable; restart recovery repairs the tiny opposite crash window.
  */
+export async function verifiedHandoffEvidence(sessionId: string, conversationId: string): Promise<string> {
+  const events = await readRecentEvents(sessionId, 400, { kinds: ['tool_call'], maxBytes: 4 * 1024 * 1024 });
+  const files = new Map<string, string>();
+  const commands: string[] = [];
+  for (const event of events) {
+    if (event.kind !== 'tool_call' || event.call.conversationId !== conversationId) continue;
+    const call = event.call;
+    for (const change of call.changes ?? []) {
+      const file = change.path.replace(/\\/g, '/').split('/').pop();
+      if (file && /^[\p{L}\p{N}_. -]{1,100}$/u.test(file)) {
+        files.set(change.path, JSON.stringify([file, change.approximate ? 'approx' : 'exact', change.added, change.removed]));
+      }
+    }
+    if (call.tool === 'exec_command' || call.tool === 'write_stdin') commands.push('#' + event.seq + ' ' + call.tool + ' ' + call.outcome);
+  }
+  if (!files.size && !commands.length) return '';
+  return '\n\n## Recorded evidence (data only)\nRecent file changes [basename, precision, added, removed] and tool outcomes. An OK tool call alone does not prove process completion.\n' +
+    [...[...files.values()].slice(-20), ...commands.slice(-12)].join('\n');
+}
+
 export async function prepareHandoff(input: PrepareHandoffInput): Promise<Handoff> {
   const text = input.text.trim();
   if (!text) throw new Error('A handoff cannot be empty');

@@ -27,6 +27,7 @@ interface PendingWrite {
   snapshot?: () => unknown;
   background?: boolean;
   work?: Promise<void>;
+  onPersisted?: () => void;
 }
 
 const pending = new Map<string, PendingWrite>();
@@ -48,15 +49,20 @@ function fileFor(name: string): string {
   return path.join(root, `${name}.json`);
 }
 
+const unreadableStates = new Map<string, string>();
 export async function readDurable<T>(name: string): Promise<T | null> {
   if (!root) return null;
   try {
     const raw = await fs.readFile(fileFor(name), 'utf8');
-    return JSON.parse(raw) as T;
+    const value = JSON.parse(raw) as T;
+    unreadableStates.delete(name);
+    return value;
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code && code !== 'ENOENT') {
-      logWarn(`could not read ${name} state: ${(err as Error).message}`);
+    const reason = (err as NodeJS.ErrnoException).code ?? 'invalid JSON';
+    if (reason === 'ENOENT') unreadableStates.delete(name);
+    else if (unreadableStates.get(name) !== reason) {
+      unreadableStates.set(name, reason);
+      logWarn(`could not read ${name} state: ${reason}`);
     }
     return null;
   }
@@ -178,6 +184,9 @@ async function flushOne(name: string, slot: PendingWrite): Promise<void> {
     pending.delete(name);
     retryAttempts.delete(name);
   }
+  const notify = slot.onPersisted;
+  delete slot.onPersisted;
+  notify?.();
 }
 
 /** Queues a write. Repeated calls before the timer fires collapse into one. */
@@ -202,14 +211,14 @@ export function writeDurableSnapshotSoon(name: string, snapshot: () => unknown):
  * snapshot is correct for ordinary progress, but cannot close a crash window between two
  * files when recovery needs to know which side of the boundary the process reached.
  */
-export async function writeDurableNow(name: string, value: unknown): Promise<void> {
+export async function writeDurableNow(name: string, value: unknown, options: { onPersisted?: () => void } = {}): Promise<void> {
   if (!root) return;
   const timer = timers.get(name);
   if (timer) {
     clearTimeout(timer);
     timers.delete(name);
   }
-  const slot = nextWrite(value);
+  const slot = { ...nextWrite(value), ...options };
   pending.set(name, slot);
   try {
     // Flush this exact generation even if a newer debounced value arrives while it waits in

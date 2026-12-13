@@ -50,6 +50,16 @@ local-only session may use either local Ollama or local llama.cpp; other destina
 remain blocked. The server is opt-in and must be running before discovery; no fallback
 chooses a different provider. See [llama.cpp LFM3 setup](../local-llamacpp-lfm3.md).
 
+OpenRouter's anonymous model catalogue is not an authentication check. Settings
+offers **Verify OpenRouter key**, which calls the authenticated, non-generating
+`GET /api/v1/key` endpoint and returns only success or a redacted error. Before
+each OpenRouter chat turn, the runtime verifies that turn's exact stored key once
+before sending the prompt; tool rounds reuse the verified result. An unauthenticated
+key fails before any model request. If `/chat/completions` still returns 401 after
+`/key` succeeded, the error distinguishes the two endpoints and the model request
+is **not** retried. This protects usage and helps diagnose a Mac network/proxy
+path, but a successful `/key` check alone does not prove macOS chat delivery.
+
 Microsoft Copilot is a remote privacy destination even when Eve reaches it through the optional
 CopilotEve loopback gateway. The gateway binds only to 127.0.0.1:8000, advertises the models/modes
 available to its signed-in Microsoft account and receives selected model turns.

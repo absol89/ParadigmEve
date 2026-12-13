@@ -2719,13 +2719,14 @@ async function recordChatObservationsNow(
 }
 
 /** Records something the app itself decided, e.g. a saved handoff. */
-export async function recordNote(sessionId: string, text: string, continuation?: string): Promise<void> {
+export async function recordNote(sessionId: string, text: string, continuation?: string, handoffChecks?: number): Promise<void> {
   if (!recordingEnabled()) return;
   await appendEvent(sessionId, {
     time: Date.now(),
     source: 'app',
     kind: 'note',
     message: await storeText(sessionId, text, 4000),
+    ...(handoffChecks !== undefined ? { handoffChecks } : {}),
     ...(continuation ? { continuation } : {})
   }).catch(() => undefined);
   notifyChanged();

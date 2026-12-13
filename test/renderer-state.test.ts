@@ -2403,21 +2403,28 @@ it('offers a no-ChatGPT OpenRouter first chat, saves the key and selects the ver
   expect(doc.getElementById('composerModelLabel')?.textContent).toContain('OpenRouter');
 });
 
-it('does not complete OpenRouter onboarding after a refused credential save', async () => {
+it.each([
+  [true, null, 'OpenRouter key could not be saved.'],
+  [false, 'Keyring locked', 'Keyring locked'],
+  [false, null, 'Secure credential storage is unavailable.']
+] as const)('preserves OpenRouter setup after a refused save (%s, %s)', async (available, detail, expected) => {
   const completed = vi.fn();
-  const mounted = await mountChat({}, [], {
-    setGoalKey: async () => ({ ok: false as const, error: 'macOS Keychain not available' }),
+  const mounted = await mountChat({ secureStorage: { available, detail } }, [], {
+    setGoalKey: async () => ({ ok: false as const, error: 'Write failed' }),
     completeOpenRouterSetup: completed
   });
   const doc = mounted.window.document;
   (doc.getElementById('setupChooseOpenRouter') as HTMLButtonElement).click();
+  const model = doc.getElementById('setupOpenRouterModel') as HTMLInputElement;
+  const selected = model.value;
   (doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value = 'preserve-this-draft';
   (doc.getElementById('setupOpenRouterConnect') as HTMLButtonElement).click();
   await settle();
   await settle();
   expect(completed).not.toHaveBeenCalled();
   expect((doc.getElementById('setupOpenRouterKey') as HTMLInputElement).value).toBe('preserve-this-draft');
-  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toContain('could not be saved');
+  expect(model.value).toBe(selected);
+  expect(doc.getElementById('setupAiChoiceStatus')?.textContent).toBe(expected);
 });
 
 it('authorizes Copilot in Edge from onboarding and completes setup after sign-in without a second click', async () => {
@@ -2996,6 +3003,27 @@ it('sends the key to the secret store and never into the settings patch', async 
   // Cleared from the input as well: a stored key has no reason to stay on screen.
   expect(field.value).toBe('');
   expect(JSON.stringify(mounted.calls)).not.toContain('sk-or-v1');
+});
+
+it('verifies the newly saved OpenRouter key, never the older key racing with a blur save', async () => {
+  let release!: (response: any) => void;
+  const checks = vi.fn(async () => ({ ok: true as const, data: true }));
+  const mounted = await mountChat({}, [], {
+    setGoalKey: () => new Promise(resolve => { release = resolve; }),
+    verifyOpenRouterKey: checks
+  });
+  const doc = mounted.window.document;
+  const field = doc.getElementById('goalKey') as HTMLInputElement;
+  field.value = 'new-key-on-mac';
+  field.dispatchEvent(new mounted.window.Event('blur'));
+  (doc.getElementById('goalKeyVerify') as HTMLButtonElement).click();
+  await settle();
+  expect(checks).not.toHaveBeenCalled();
+  release({ ok: true, data: { ...mounted.state, hasGoalKey: true } });
+  await settle();
+  await settle();
+  expect(field.value).toBe('');
+  expect(checks).toHaveBeenCalledOnce();
 });
 
 it('keeps secret-key input on secure-storage failure', async () => {

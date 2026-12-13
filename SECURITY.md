@@ -96,7 +96,7 @@ from explicit consent.
 These are properties of the current design, not vulnerability reports by themselves:
 
 - **Release binaries are not publisher-signed; macOS builds are also unnotarized.** Apple-silicon Mach-O files may still carry ad-hoc signatures, which do not identify a publisher or establish Gatekeeper trust. Windows SmartScreen, macOS Gatekeeper or browsers can warn. Verify release SHA-256 checksums before running them.
-- **The Linux AppImage has a sandbox-availability fallback.** Its electron-builder static launcher can add `--no-sandbox` when the host disables unprivileged user namespaces. On Debian/Ubuntu, prefer the DEB on such restrictive systems if you do not want the portable AppImage to take that fallback.
+- **Linux sandbox protection.** The AppImage launcher can add `--no-sandbox` when unprivileged user namespaces are unavailable. Through 2.4.9 this could reduce isolation. Starting with 2.5.0, packaged Linux builds refuse this switch before opening a window. Prefer the DEB on Debian or Ubuntu.
 - **Fresh installs start Core work permissions enabled and read-only mode off, but Computer Use starts off.** Core tools are intentionally useful out of the box; desktop-wide screen/input/clipboard access is a separate explicit choice. Existing installs keep their explicit stored choices.
 - **Application path checks are not a kernel/VM sandbox.** They substantially constrain the app's filesystem tools, but same-user filesystem races can still exist. Do not treat approved roots as isolation from a hostile local process.
 - **Command and Windows Desktop capabilities are powerful by design.** If enabled, they can act wherever your logged-in user can act, subject to normal OS privilege boundaries.

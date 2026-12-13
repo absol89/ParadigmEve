@@ -186,6 +186,13 @@ export function imageMime(data: Buffer): SupportedImageMime | null {
   return null;
 }
 
+export function hasRasterSignature(data: Buffer): boolean {
+  if (imageMime(data)) return true;
+  if (data.length < 16 || data.toString('latin1', 4, 8) !== 'ftyp' || !/^(avif|avis|mif1|msf1)$/.test(data.toString('latin1', 8, 12))) return false;
+  const size = data.readUInt32BE(0);
+  return size >= 16 && size <= 2048 && size <= data.length;
+}
+
 let pngCrcTable: Uint32Array | null = null;
 
 function pngCrc32(data: Buffer, start: number, end: number): number {

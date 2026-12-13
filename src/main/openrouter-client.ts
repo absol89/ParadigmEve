@@ -34,17 +34,18 @@ export async function openRouterKey(): Promise<string | null> {
   return await getSecret('openRouterApiKey');
 }
 
-export async function verifyOpenRouterKey(fetchImpl: typeof fetch = globalThis.fetch): Promise<void> {
-  const key = (await openRouterKey())?.trim();
+export async function verifyOpenRouterKey(fetchImpl: typeof fetch = globalThis.fetch, selectedKey?: string, signal?: AbortSignal): Promise<void> {
+  const key = (selectedKey === undefined ? await openRouterKey() : selectedKey)?.trim();
   if (!key) throw new Error('Add an OpenRouter API key before starting your first chat.');
   let response: Response;
   try {
     response = await fetchImpl(`${OPENROUTER_API_BASE}/key`, {
       redirect: 'error',
-      headers: { authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(20_000)
+      headers: { Authorization: `Bearer ${key}` },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000)
     });
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw new Error('OpenRouter could not be reached to verify the API key. Check your connection, then retry.');
   }
   if (response.status === 401 || response.status === 403) {
@@ -100,18 +101,33 @@ export async function openRouterModelInfo(model: string, fetchImpl: typeof fetch
 
 /** The agent-loop transport for OpenRouter: its key, and an app attribution OpenRouter documents. */
 export function createOpenRouterAgentModelRuntime(key: string, fetchImpl: typeof fetch = globalThis.fetch): LocalAgentModelRuntime {
-  return createOllamaAgentModelRuntime(fetchImpl, {
+  let credentialVerified = false;
+  const runtime = createOllamaAgentModelRuntime(fetchImpl, {
     label: 'OPENROUTER',
     headers: async (endpoint) => {
       if (endpoint !== OPENROUTER_API_BASE) throw new Error('OpenRouter requests go only to openrouter.ai');
       return {
         'content-type': 'application/json',
-        authorization: `Bearer ${key}`,
+        Authorization: `Bearer ${key}`,
         'HTTP-Referer': 'https://github.com/absol89/ParadigmEve',
         'X-Title': 'ParadigmEve'
       };
     }
   });
+  return {
+    async complete(request) {
+      if (!credentialVerified) {
+        await verifyOpenRouterKey(fetchImpl, key, request.signal);
+        credentialVerified = true;
+      }
+      try {
+        return await runtime.complete(request);
+      } catch (error) {
+        if (!/^OPENROUTER_HTTP_ERROR: 401(?:\b|:)/.test((error as Error).message)) throw error;
+        throw new Error('OPENROUTER_HTTP_ERROR: 401: The key was accepted by OpenRouter /key, but /chat/completions refused authentication. No chat retry was sent. Check a network proxy, VPN, or OpenRouter routing for that endpoint.');
+      }
+    }
+  };
 }
 
 export function resetOpenRouterCatalogForTests(): void {

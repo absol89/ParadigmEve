@@ -321,8 +321,8 @@ export function startLanPeerDiscovery(options: LanPeerDiscoveryOptions): LanPeer
   const port = options.port ?? LAN_PEER_PORT;
   const multicastAddress = options.multicastAddress ?? LAN_PEER_MULTICAST_ADDRESS;
   const socket: Socket = createSocket({ type: 'udp4', reuseAddr: true });
-  const interfaceAddresses = lanPeerInterfaceAddresses();
-  const activeInterfaceAddresses: string[] = [];
+  const memberships = new Map<string, symbol>();
+  const interfaceErrors = new Map<string, string>();
   const records = new Map<string, PeerRecord>();
   const directReplyAt = new Map<string, number>();
   const seenDatagrams = new Map<string, number>();
@@ -358,20 +358,45 @@ export function startLanPeerDiscovery(options: LanPeerDiscoveryOptions): LanPeer
       }
     }
   };
+  const leave = (address: string) => {
+    if (!memberships.delete(address)) return;
+    try { socket.dropMembership(multicastAddress, address); } catch {}
+  };
+  const warnOnce = (address: string, error: unknown) => {
+    const message = String(error);
+    if (interfaceErrors.get(address) === message) return;
+    interfaceErrors.set(address, message);
+    reportError(error);
+  };
   const publish = () => {
-    if (stopped) return;
+    if (stopped || !timer) return;
     try {
+      const addresses = new Set(lanPeerInterfaceAddresses());
+      for (const address of memberships.keys()) if (!addresses.has(address)) leave(address);
+      for (const address of interfaceErrors.keys()) if (!addresses.has(address) && (address || addresses.size)) interfaceErrors.delete(address);
+      if (!addresses.size) warnOnce('', new Error('LAN discovery found no usable private IPv4 interface'));
       const datagram = encodeLanPeerDatagram(options.snapshot(), key);
-      for (const interfaceAddress of activeInterfaceAddresses) {
+      for (const address of addresses) {
         try {
-          socket.setMulticastInterface(interfaceAddress);
-          socket.send(datagram, port, multicastAddress, (error) => { if (error) reportError(error); });
+          if (!memberships.has(address)) {
+            socket.addMembership(multicastAddress, address);
+            memberships.set(address, Symbol());
+          }
+          const membership = memberships.get(address);
+          socket.setMulticastInterface(address);
+          socket.send(datagram, port, multicastAddress, (error) => {
+            if (stopped || memberships.get(address) !== membership) return;
+            if (!error) { interfaceErrors.delete(address); return; }
+            leave(address);
+            warnOnce(address, error);
+          });
         } catch (error) {
-          reportError(error);
+          leave(address);
+          warnOnce(address, error);
         }
       }
     } catch (error) {
-      reportError(error);
+      warnOnce('', error);
     }
     prune();
     notify();
@@ -524,21 +549,11 @@ export function startLanPeerDiscovery(options: LanPeerDiscoveryOptions): LanPeer
   socket.bind(port, () => {
     if (stopped) return;
     try {
-      if (interfaceAddresses.length === 0) throw new Error('LAN discovery found no usable private IPv4 interface');
-      for (const interfaceAddress of interfaceAddresses) {
-        try {
-          socket.addMembership(multicastAddress, interfaceAddress);
-          activeInterfaceAddresses.push(interfaceAddress);
-        } catch (error) {
-          reportError(error);
-        }
-      }
-      if (activeInterfaceAddresses.length === 0) throw new Error('LAN discovery could not join multicast on any private IPv4 interface');
       socket.setMulticastTTL(1);
       socket.setMulticastLoopback(false);
-      publish();
       timer = setInterval(publish, announceMs);
       timer.unref?.();
+      publish();
     } catch (error) {
       reportError(error);
       socket.close();

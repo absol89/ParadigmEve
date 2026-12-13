@@ -9,7 +9,7 @@ This supplement preserves full license texts omitted from the published native n
 - MPL-2.0.txt: https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt
 
 Retrieved 2026-09-08. These are unmodified license texts. Including GPLv3 here supplies
-the text incorporated by LGPLv3; it does not relicense Chat On Steroids as GPL software.
+the text incorporated by LGPLv3; it does not relicense ParadigmEve as GPL software.
 
 Upstream build/source projects:
 - sharp: https://github.com/lovell/sharp
@@ -17,9 +17,10 @@ Upstream build/source projects:
 - Windows libvips builds: https://github.com/libvips/build-win64-mxe
 - libvips source: https://github.com/libvips/libvips
 
-For the sharp 0.35.3 / libvips 8.18.3 binaries shipped with this release, the source
-download is available free of charge beside the installers:
-https://github.com/totec448-spec/chat-on-steroids/releases/download/v2.0.8/Chat-On-Steroids-Native-Sources.tar.gz
+The current dependency set uses sharp 0.35.6 / libvips 8.18.8. The release pipeline
+places `ParadigmEve-Native-Sources.tar.gz` beside the matching installers at:
+https://github.com/absol89/ParadigmEve/releases
+Use the source archive and checksums from the same release as your installer.
 
 It contains original component archives, locked Rust dependency sources, build repositories,
 patches, source license/copyright notices, a URL/SHA-256 inventory, and build/replacement
@@ -37,6 +38,6 @@ rebuilding and replacement. On macOS a modified application copy needs a new loc
 ad-hoc seal; no publisher key is required by this release.
 
 Electron/Chromium notices ship separately as `LICENSE.electron.txt` and
-`LICENSES.chromium.html` in application resources. Electron 43.8.6's source, dependency
-revisions and build scripts are at https://github.com/electron/electron/tree/v43.8.6
+`LICENSES.chromium.html` in application resources. Electron 45.7.0's source, dependency
+revisions and build scripts are at https://github.com/electron/electron/tree/v45.7.0
 (including its DEPS file). Tunnel and ripgrep retain their own notices.

@@ -196,6 +196,7 @@ const fakeFetch = async (resource: string | URL | Request, init?: RequestInit): 
 
 const routerRequests: Array<{ url: string; body: any; headers: Record<string, string> }> = [];
 let routerReply = 'Hello from OpenRouter';
+let routerChatUnauthorized = false;
 async function openRouterFetch(url: string, init?: RequestInit): Promise<Response> {
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   routerRequests.push({ url, body, headers: Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>)) });
@@ -213,7 +214,10 @@ async function openRouterFetch(url: string, init?: RequestInit): Promise<Respons
       architecture: { input_modalities: ['text'], output_modalities: ['text'] }, supported_parameters: [], pricing: { prompt: '0.000001', completion: '0.000002' } },
     { id: 'images/only', name: 'Image maker', architecture: { input_modalities: ['text'], output_modalities: ['image'] }, supported_parameters: [] }
   ] });
-  if (url === 'https://openrouter.ai/api/v1/chat/completions') return Response.json({ choices: [{ message: { content: routerReply } }] });
+  if (url === 'https://openrouter.ai/api/v1/chat/completions') {
+    if (routerChatUnauthorized) return Response.json({ error: { message: 'Missing Authentication header', code: 401 } }, { status: 401 });
+    return Response.json({ choices: [{ message: { content: routerReply } }] });
+  }
   return new Response('not found', { status: 404 });
 }
 
@@ -335,6 +339,7 @@ beforeEach(async () => {
   copilotRequests.length = 0;
   routerRequests.length = 0;
   routerReply = 'Hello from OpenRouter';
+  routerChatUnauthorized = false;
   copilotReply = 'Hello from Copilot';
   copilotReplies = [];
   copilotAuthenticated = false;
@@ -1033,6 +1038,51 @@ it('completes OpenRouter-only setup without a ChatGPT tunnel and refuses a strip
   }
 });
 
+it('verifies a stored OpenRouter key from Settings without sending a model request', async () => {
+  const check = handlers.get('openrouter:verifyKey')!;
+  await setSecret('openRouterApiKey', 'or-test-key');
+  try {
+    expect((await check(rendererEvent, undefined)).data).toBe(true);
+    expect(routerRequests.filter((row) => row.url.endsWith('/key'))).toHaveLength(1);
+    expect(routerRequests.some((row) => row.url.endsWith('/chat/completions'))).toBe(false);
+    await setSecret('openRouterApiKey', 'or-stripped-test');
+    const refused = await check(rendererEvent, undefined);
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(/401\/403/);
+    expect(routerRequests.some((row) => row.url.endsWith('/chat/completions'))).toBe(false);
+  } finally {
+    await clearSecret('openRouterApiKey');
+  }
+});
+
+it('stops before OpenRouter model usage on 401 preflight and never replays a 401 chat', async () => {
+  resetOpenRouterCatalogForTests();
+  async function failedChat() {
+    const id = randomUUID();
+    expect((await send({ id, provider: 'openrouter', model: 'stepfun/step-5-preview' })).ok).toBe(true);
+    await inputSent(id);
+    const sessionId = (await input.listInputs()).find((row) => row.id === id)!.deliveredSessionId!;
+    return finished(sessionId, `ollama-turn:${id}`);
+  }
+  await setSecret('openRouterApiKey', 'or-stripped-test');
+  try {
+    const refused = await failedChat();
+    expect(refused.find((event) => event.kind === 'chat_error')?.message.text).toMatch(/401\/403/);
+    expect(routerRequests.some((row) => row.url.endsWith('/chat/completions'))).toBe(false);
+
+    routerRequests.length = 0;
+    await setSecret('openRouterApiKey', 'or-test-key');
+    routerChatUnauthorized = true;
+    const mismatch = await failedChat();
+    expect(mismatch.find((event) => event.kind === 'chat_error')?.message.text).toMatch(/key was accepted.*\/chat\/completions refused/i);
+    expect(routerRequests.filter((row) => row.url.endsWith('/chat/completions'))).toHaveLength(1);
+    expect(routerRequests.filter((row) => row.url.endsWith('/key'))).toHaveLength(1);
+  } finally {
+    routerChatUnauthorized = false;
+    await clearSecret('openRouterApiKey');
+  }
+});
+
 it('answers an OpenRouter chat with the stored key and archives it as OpenRouter', async () => {
   resetOpenRouterCatalogForTests();
   await setSecret('openRouterApiKey', 'or-test-key');
@@ -1045,7 +1095,8 @@ it('answers an OpenRouter chat with the stored key and archives it as OpenRouter
     });
     expect(history.providerRoute({ id: 'openrouter', model: 'stepfun/step-5-preview' })).toBe('openrouter');
     const chat = routerRequests.find((request) => request.url.endsWith('/chat/completions'))!;
-    expect(chat.headers.authorization).toBe('Bearer or-test-key');
+    expect(new Headers(chat.headers).get('authorization')).toBe('Bearer or-test-key');
+    expect(routerRequests.filter((request) => request.url.endsWith('/key'))).toHaveLength(1);
     expect(chat.headers['X-Title']).toBe('ParadigmEve');
     expect(chat.body).toMatchObject({ model: 'stepfun/step-5-preview', stream: false });
     expect(Array.isArray(chat.body.tools) && chat.body.tools.length > 0).toBe(true);

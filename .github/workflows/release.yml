@@ -287,9 +287,6 @@ jobs:
           # Do not use Electron's Node mode through AppRun here: when user namespaces are blocked,
           # the 1.0.3 launcher can prepend --no-sandbox, which Node mode rejects as a bad option.
           # The unpacked native-runtime probe above already validates every native dependency.
-          # First launch with the runner's real namespace/tool environment. Then force the
-          # launcher's namespace probe to fail in a second, independently isolated profile so CI
-          # covers both the ordinary host decision and the documented --no-sandbox fallback.
           fake_bin="$(mktemp -d)"
           normal_smoke_root="$(mktemp -d)"
           fallback_smoke_root="$(mktemp -d)"
@@ -318,6 +315,10 @@ jobs:
             smoke_root="$2"
             launch_path="$3"
             log="$4"
+            expected=ready
+            if [ "$label" = forced-fallback ] || ! unshare -Ur true 2>/dev/null; then
+              expected=refused
+            fi
             mkdir -p \
               "$smoke_root/home" \
               "$smoke_root/config" \
@@ -335,6 +336,16 @@ jobs:
             status=$?
             set -e
             cat "$log"
+            if [ "$expected" = refused ]; then
+              test "$status" -eq 78
+              grep -Fq 'ParadigmEve refused unsandboxed startup' "$log"
+              if grep -Eq '\[info\] (app started|window loaded|renderer state ready)' "$log"; then
+                echo "Unsafe AppImage launch reached startup" >&2
+                exit 1
+              fi
+              echo "AppImage $label refused unsafe startup. GUI readiness was not tested."
+              return 0
+            fi
             if [ "$status" -ne 124 ]; then
               echo "AppImage $label GUI exited before the intentional timeout (status $status)" >&2
               exit 1
