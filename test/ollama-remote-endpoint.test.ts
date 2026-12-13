@@ -78,6 +78,8 @@ describe('self-hosted Ollama on another computer', () => {
       const preview = await providerSwitchPreview(session.id, { id: 'ollama', model: 'llama3.2' });
       expect(preview.unencryptedRemote, endpoint).toBe(unencrypted);
       expect(preview.toLabel.endsWith('(unencrypted remote)'), endpoint).toBe(unencrypted);
+      expect(preview.toName, endpoint).toBe(endpoint.includes('127.0.0.1') ? 'Ollama on this computer' : 'Self-hosted Ollama (remote)');
+      expect(preview.remote, endpoint).toEqual(endpoint.includes('127.0.0.1') ? null : expect.stringContaining(endpoint));
     }
   });
 });

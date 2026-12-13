@@ -223,6 +223,24 @@ describe('localized app interface', () => {
     }
   });
 
+  it('translates every Swedish catalog key in every other language', () => {
+    for (const locale of ['es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi']) {
+      const catalog = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      expect(Object.keys(svSE).filter(key => !Object.hasOwn(catalog, key)), locale).toEqual([]);
+    }
+  });
+
+  it('translates the remote Ollama consent labels', async () => {
+    const { setLanguage, t } = await import('../src/renderer/i18n.js');
+    for (const locale of ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi'] as const) {
+      setLanguage(locale);
+      const label = t('{0} via {1} (unencrypted remote)', [t('Self-hosted Ollama (remote)'), 'http://192.168.1.20:11434/v1']);
+      expect(label, locale).toContain('http://192.168.1.20:11434/v1');
+      expect(label, locale).not.toContain('unencrypted remote');
+      expect(t('Self-hosted Ollama (remote)'), locale).not.toBe('Self-hosted Ollama (remote)');
+    }
+  });
+
   it('normalizes an unknown stored locale to English and keeps both selectors and flags synchronized', async () => {
     window.localStorage.setItem('cos.ui.language', 'xx-retired');
     const { currentLanguage, initLanguage } = await import('../src/renderer/i18n.js');

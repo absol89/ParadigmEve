@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "Antigravity CLI chưa được cài đặt hoặc xác minh",
   "Gemini model discovery failed": "Không tìm thấy mô hình Gemini",
   "Extra": "Bổ sung",
-  "Locked": "Đã khóa"
+  "Locked": "Đã khóa",
+  "{0} via {1}": "{0} qua {1}",
+  "{0} via {1} (unencrypted remote)": "{0} qua {1} (máy chủ từ xa không mã hóa)",
+  "Self-hosted Ollama (remote)": "Ollama tự lưu trữ (từ xa)",
+  "llama.cpp on this computer": "llama.cpp trên máy này",
+  "Google Gemini (your Gemini API key)": "Google Gemini (khóa API Gemini của bạn)",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "OpenRouter trò chuyện trực tiếp trong Eve, không cần ChatGPT hay tiện ích trình duyệt. ChatGPT dùng Eve Browser và Companion. Microsoft Copilot đăng nhập qua một hồ sơ Edge riêng. Gemini dùng Antigravity CLI chính thức.",
+  "Use OpenRouter": "Dùng OpenRouter",
+  "First chat model": "Mô hình cho cuộc trò chuyện đầu tiên",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "Khóa của bạn được lưu trong kho thông tin xác thực an toàn của máy này. Mô hình phải có trong danh mục của OpenRouter. Cần bật ghi phiên để trò chuyện trực tiếp.",
+  "Verify key and start OpenRouter chat": "Xác minh khóa và bắt đầu trò chuyện OpenRouter",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter có thể trả lời trực tiếp trong Eve. Nhập khóa API, rồi xác minh mô hình.",
+  "Choose an OpenRouter model before continuing.": "Hãy chọn một mô hình OpenRouter trước khi tiếp tục.",
+  "Saving your OpenRouter key securely…": "Đang lưu khóa OpenRouter một cách an toàn…",
+  "Checking OpenRouter key and model…": "Đang kiểm tra khóa và mô hình OpenRouter…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "Chưa xác minh được thiết lập OpenRouter. Lựa chọn của bạn không đổi; hãy xem lỗi rồi thử lại.",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter đã sẵn sàng cho cuộc trò chuyện đầu tiên: {0}"
 }

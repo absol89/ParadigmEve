@@ -162,6 +162,8 @@ export interface ProviderSwitchPreview {
   to: ProviderRoute;
   fromLabel: string | null;
   toLabel: string;
+  toName: string;
+  remote: string | null;
   /** What the target route will receive for the first time. */
   messages: number;
   images: number;
@@ -199,6 +201,8 @@ export async function providerSwitchPreview(
     from,
     to,
     fromLabel: from ? PROVIDER_ROUTE_LABELS[from] : null,
+    toName: PROVIDER_ROUTE_LABELS[to],
+    remote: remote ?? null,
     toLabel: remote ? PROVIDER_ROUTE_LABELS[to] + ' via ' + remote + (unencryptedRemote ? ' (unencrypted remote)' : '') : PROVIDER_ROUTE_LABELS[to],
     messages: unseen.length,
     images: unseen.reduce((sum, turn) => sum + turn.images.length, 0),

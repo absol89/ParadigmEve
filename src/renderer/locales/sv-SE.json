@@ -2263,5 +2263,10 @@
   "OpenRouter key could not be saved.": "Det gick inte att spara OpenRouter-nyckeln.",
   "Checking OpenRouter key and model…": "Kontrollerar OpenRouter-nyckeln och modellen…",
   "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "Det gick inte att verifiera OpenRouter-inställningarna. Ditt val är oförändrat. Kontrollera felet och försök igen.",
-  "OpenRouter is ready for your first chat: {0}": "OpenRouter är redo för din första chatt: {0}"
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter är redo för din första chatt: {0}",
+  "{0} via {1}": "{0} via {1}",
+  "{0} via {1} (unencrypted remote)": "{0} via {1} (okrypterad fjärrserver)",
+  "Self-hosted Ollama (remote)": "Egen Ollama-server (fjärr)",
+  "llama.cpp on this computer": "llama.cpp på den här datorn",
+  "Google Gemini (your Gemini API key)": "Google Gemini (din Gemini API-nyckel)"
 }

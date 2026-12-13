@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "A CLI do Antigravity não está instalada ou verificada",
   "Gemini model discovery failed": "Falha na descoberta de modelos Gemini",
   "Extra": "Extra",
-  "Locked": "Bloqueado"
+  "Locked": "Bloqueado",
+  "{0} via {1}": "{0} via {1}",
+  "{0} via {1} (unencrypted remote)": "{0} via {1} (servidor remoto sem criptografia)",
+  "Self-hosted Ollama (remote)": "Ollama auto-hospedado (remoto)",
+  "llama.cpp on this computer": "llama.cpp neste computador",
+  "Google Gemini (your Gemini API key)": "Google Gemini (sua chave de API do Gemini)",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "O OpenRouter conversa diretamente no Eve, sem ChatGPT nem extensão de navegador. O ChatGPT usa o Eve Browser e o Companion. O Microsoft Copilot entra por um perfil privado do Edge. O Gemini usa a CLI oficial do Antigravity.",
+  "Use OpenRouter": "Usar OpenRouter",
+  "First chat model": "Modelo do primeiro chat",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "Sua chave fica guardada no armazenamento seguro de credenciais deste computador. O modelo precisa estar no catálogo do OpenRouter. A gravação da sessão precisa estar ativada para o chat direto.",
+  "Verify key and start OpenRouter chat": "Verificar chave e iniciar chat no OpenRouter",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "O OpenRouter pode responder diretamente no Eve. Insira a chave de API e verifique o modelo.",
+  "Choose an OpenRouter model before continuing.": "Escolha um modelo do OpenRouter antes de continuar.",
+  "Saving your OpenRouter key securely…": "Salvando sua chave do OpenRouter com segurança…",
+  "Checking OpenRouter key and model…": "Verificando a chave e o modelo do OpenRouter…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "A configuração do OpenRouter não foi verificada. Sua seleção não mudou; confira o erro e tente de novo.",
+  "OpenRouter is ready for your first chat: {0}": "O OpenRouter está pronto para seu primeiro chat: {0}"
 }

@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "Antigravity CLI 未安装或尚未验证",
   "Gemini model discovery failed": "Gemini 模型发现失败",
   "Extra": "额外",
-  "Locked": "已锁定"
+  "Locked": "已锁定",
+  "{0} via {1}": "通过 {1} 的 {0}",
+  "{0} via {1} (unencrypted remote)": "通过 {1} 的 {0}（未加密的远程服务器）",
+  "Self-hosted Ollama (remote)": "自托管 Ollama（远程）",
+  "llama.cpp on this computer": "本机 llama.cpp",
+  "Google Gemini (your Gemini API key)": "Google Gemini（你的 Gemini API 密钥）",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "OpenRouter 直接在 Eve 中聊天，无需 ChatGPT 或浏览器扩展。ChatGPT 使用 Eve Browser 和 Companion。Microsoft Copilot 通过专用 Edge 配置文件登录。Gemini 使用官方 Antigravity CLI。",
+  "Use OpenRouter": "使用 OpenRouter",
+  "First chat model": "首次聊天模型",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "你的密钥保存在本机的安全凭据存储中。模型必须在 OpenRouter 目录中。直接聊天需要启用会话录制。",
+  "Verify key and start OpenRouter chat": "验证密钥并开始 OpenRouter 聊天",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter 可以直接在 Eve 中回答。输入其 API 密钥，然后验证模型。",
+  "Choose an OpenRouter model before continuing.": "请先选择一个 OpenRouter 模型再继续。",
+  "Saving your OpenRouter key securely…": "正在安全保存你的 OpenRouter 密钥…",
+  "Checking OpenRouter key and model…": "正在检查 OpenRouter 密钥和模型…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "OpenRouter 设置未通过验证。你的选择没有改变；请查看错误后重试。",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter 已准备好开始你的首次聊天：{0}"
 }

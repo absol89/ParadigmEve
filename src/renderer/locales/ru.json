@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "Antigravity CLI не установлен или не проверен",
   "Gemini model discovery failed": "Не удалось обнаружить модели Gemini",
   "Extra": "Максимум",
-  "Locked": "Заблокировано"
+  "Locked": "Заблокировано",
+  "{0} via {1}": "{0} через {1}",
+  "{0} via {1} (unencrypted remote)": "{0} через {1} (удалённый сервер без шифрования)",
+  "Self-hosted Ollama (remote)": "Собственный сервер Ollama (удалённый)",
+  "llama.cpp on this computer": "llama.cpp на этом компьютере",
+  "Google Gemini (your Gemini API key)": "Google Gemini (ваш ключ API Gemini)",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "OpenRouter общается прямо в Eve, без ChatGPT и расширения браузера. ChatGPT использует Eve Browser и Companion. Microsoft Copilot входит через отдельный профиль Edge. Gemini использует официальный CLI Antigravity.",
+  "Use OpenRouter": "Использовать OpenRouter",
+  "First chat model": "Модель для первого чата",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "Ключ хранится в защищённом хранилище учётных данных этого компьютера. Модель должна быть в каталоге OpenRouter. Для прямого чата нужно включить запись сессии.",
+  "Verify key and start OpenRouter chat": "Проверить ключ и начать чат OpenRouter",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter может отвечать прямо в Eve. Введите ключ API, затем проверьте модель.",
+  "Choose an OpenRouter model before continuing.": "Выберите модель OpenRouter, прежде чем продолжить.",
+  "Saving your OpenRouter key securely…": "Безопасно сохраняю ключ OpenRouter…",
+  "Checking OpenRouter key and model…": "Проверяю ключ и модель OpenRouter…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "Настройка OpenRouter не подтверждена. Ваш выбор не изменён; посмотрите ошибку и повторите попытку.",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter готов к первому чату: {0}"
 }

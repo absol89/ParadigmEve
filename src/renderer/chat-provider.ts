@@ -1097,15 +1097,18 @@ export async function confirmProviderSwitch(sessionId: string, provider: ChatPro
   markProviderSwitch(traceId, 'preview-ipc', previewStartedAt);
   if (!reply?.ok) return undefined;
   const preview = reply.data;
+  const target = () => preview.remote
+    ? t(preview.unencryptedRemote ? '{0} via {1} (unencrypted remote)' : '{0} via {1}', [t(preview.toName), preview.remote])
+    : t(preview.toLabel);
   if (preview.blockedByLocalOnly) {
-    toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", [t(preview.toLabel)]));
+    toast(t("This chat is local only. {0} cannot read it; pick a model on this computer or turn local only off.", [target()]));
     return false;
   }
   if (!preview.switching) return undefined;
   const dialog = $<HTMLDialogElement>('providerSwitchDialog');
   ui($('providerSwitchText'), 'textContent', () => t(
     "This chat last used {0}. Sending to {1} gives it {2} earlier message(s), {3} image(s) and {4} file(s) it has not seen, so it can follow the conversation.",
-    [t(preview.fromLabel ?? 'ChatGPT (OpenAI)'), t(preview.toLabel), String(preview.messages), String(preview.images), String(preview.files)]
+    [t(preview.fromLabel ?? 'ChatGPT (OpenAI)'), target(), String(preview.messages), String(preview.images), String(preview.files)]
   ));
   return new Promise((resolve) => {
     const consentStartedAt = performance.now();

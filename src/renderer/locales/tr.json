@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "Antigravity CLI yüklü değil veya doğrulanmadı",
   "Gemini model discovery failed": "Gemini modelleri keşfedilemedi",
   "Extra": "Ekstra",
-  "Locked": "Kilitli"
+  "Locked": "Kilitli",
+  "{0} via {1}": "{1} üzerinden {0}",
+  "{0} via {1} (unencrypted remote)": "{1} üzerinden {0} (şifrelenmemiş uzak sunucu)",
+  "Self-hosted Ollama (remote)": "Kendi barındırdığınız Ollama (uzak)",
+  "llama.cpp on this computer": "Bu bilgisayardaki llama.cpp",
+  "Google Gemini (your Gemini API key)": "Google Gemini (Gemini API anahtarınız)",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "OpenRouter, ChatGPT veya tarayıcı uzantısı olmadan doğrudan Eve içinde sohbet eder. ChatGPT, Eve Browser ve Companion kullanır. Microsoft Copilot özel bir Edge profiliyle oturum açar. Gemini resmi Antigravity CLI'ını kullanır.",
+  "Use OpenRouter": "OpenRouter kullan",
+  "First chat model": "İlk sohbet modeli",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "Anahtarınız bu bilgisayarın güvenli kimlik bilgisi deposunda saklanır. Model, OpenRouter kataloğunda olmalıdır. Doğrudan sohbet için oturum kaydı açık olmalıdır.",
+  "Verify key and start OpenRouter chat": "Anahtarı doğrula ve OpenRouter sohbetini başlat",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter doğrudan Eve içinde yanıt verebilir. API anahtarını girin, ardından modeli doğrulayın.",
+  "Choose an OpenRouter model before continuing.": "Devam etmeden önce bir OpenRouter modeli seçin.",
+  "Saving your OpenRouter key securely…": "OpenRouter anahtarınız güvenle kaydediliyor…",
+  "Checking OpenRouter key and model…": "OpenRouter anahtarı ve modeli denetleniyor…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "OpenRouter kurulumu doğrulanmadı. Seçiminiz değişmedi; hatayı kontrol edip yeniden deneyin.",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter ilk sohbetiniz için hazır: {0}"
 }

@@ -2245,5 +2245,21 @@
   "Antigravity CLI not installed or not verified": "Antigravity CLI가 설치되지 않았거나 확인되지 않았습니다",
   "Gemini model discovery failed": "Gemini 모델 검색에 실패했습니다",
   "Extra": "엑스트라",
-  "Locked": "잠김"
+  "Locked": "잠김",
+  "{0} via {1}": "{1}을(를) 통한 {0}",
+  "{0} via {1} (unencrypted remote)": "{1}을(를) 통한 {0} (암호화되지 않은 원격)",
+  "Self-hosted Ollama (remote)": "자체 호스팅 Ollama (원격)",
+  "llama.cpp on this computer": "이 컴퓨터의 llama.cpp",
+  "Google Gemini (your Gemini API key)": "Google Gemini (내 Gemini API 키)",
+  "OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.": "OpenRouter는 ChatGPT나 브라우저 확장 프로그램 없이 Eve에서 바로 채팅합니다. ChatGPT는 Eve Browser와 Companion을 사용합니다. Microsoft Copilot은 비공개 Edge 프로필로 로그인합니다. Gemini는 공식 Antigravity CLI를 사용합니다.",
+  "Use OpenRouter": "OpenRouter 사용",
+  "First chat model": "첫 채팅 모델",
+  "Your key is stored in this computer's secure credential store. The model must be in OpenRouter's catalog. Session recording must be enabled for direct chat.": "키는 이 컴퓨터의 보안 자격 증명 저장소에 저장됩니다. 모델은 OpenRouter 카탈로그에 있어야 합니다. 직접 채팅을 하려면 세션 기록이 켜져 있어야 합니다.",
+  "Verify key and start OpenRouter chat": "키 확인 후 OpenRouter 채팅 시작",
+  "OpenRouter can answer directly in Eve. Enter its API key, then verify the model.": "OpenRouter는 Eve에서 바로 답할 수 있습니다. API 키를 입력한 다음 모델을 확인하세요.",
+  "Choose an OpenRouter model before continuing.": "계속하기 전에 OpenRouter 모델을 선택하세요.",
+  "Saving your OpenRouter key securely…": "OpenRouter 키를 안전하게 저장하는 중…",
+  "Checking OpenRouter key and model…": "OpenRouter 키와 모델을 확인하는 중…",
+  "OpenRouter setup was not verified. Your selection is unchanged; check the error and retry.": "OpenRouter 설정을 확인하지 못했습니다. 선택 항목은 바뀌지 않았습니다. 오류를 확인하고 다시 시도하세요.",
+  "OpenRouter is ready for your first chat: {0}": "OpenRouter로 첫 채팅을 시작할 준비가 되었습니다: {0}"
 }
