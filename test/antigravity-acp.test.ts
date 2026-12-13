@@ -96,7 +96,7 @@ describe('one-shot Antigravity ACP v1 client', () => {
     expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/prompt', 'session/cancel']);
     expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'gemini-api-key' });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientInfo).toEqual({
-      name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.9'
+      name: 'paradigmeve', title: 'ParadigmEve', version: '2.5.0'
     });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientCapabilities).toEqual({
       fs: { readTextFile: false, writeTextFile: false }, terminal: false

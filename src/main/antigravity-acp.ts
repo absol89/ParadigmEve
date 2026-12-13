@@ -630,7 +630,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     const initialized = record(await request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: Boolean(input.readTextFile), writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.9' }
+      clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.5.0' }
     }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
     if (initialized?.protocolVersion !== 1) throw rpcError('ANTIGRAVITY_UNSUPPORTED_ACP_VERSION');
     if (!supportedAntigravityCliVersion(record(initialized.agentInfo)?.version)) {
@@ -886,7 +886,7 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
     const initialized = record(await request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.9' }
+      clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.5.0' }
     }, timeout));
     if (initialized?.protocolVersion !== 1) throw rpcError('ANTIGRAVITY_UNSUPPORTED_ACP_VERSION');
     const rawVersion = record(initialized.agentInfo)?.version;
