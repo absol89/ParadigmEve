@@ -687,7 +687,7 @@ describe('IPC input delivery and Goal control integration', () => {
     const proof = vi.spyOn(store, 'conversationWasSuperseded').mockResolvedValue(true);
     try {
       for (const channel of ['sessions:controls', 'sessions:automation', 'sessions:compact', 'sessions:cancelCompaction']) {
-        expect((await handlers.get(channel)!(rendererEvent, { id: session.id, automation: 'goal' })).error).toBe('conversation_superseded');
+        expect((await handlers.get(channel)!(rendererEvent, channel === 'sessions:automation' ? { id: session.id, automation: 'goal' } : { id: session.id })).error).toBe('conversation_superseded');
       }
       expect(goal.goalSwitchFor(session.conversationId!).own).toBe(false);
     } finally { proof.mockRestore(); }

@@ -195,6 +195,7 @@ describe('production Ollama worker executor', () => {
     const dropBrowser = onExecutorSpawnRequest('gpt-chat', browser);
     let completion = 0;
     const fetch = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      if (String(input) === 'https://openrouter.ai/api/v1/key') return Response.json({ data: { label: 'worker' } });
       if (String(input).endsWith('/models')) {
         return Response.json({ data: [{ id: 'stepfun/step-5-preview', name: 'Step 5', architecture: { input_modalities: ['text'], output_modalities: ['text'] },
           supported_parameters: ['tools'], pricing: { prompt: '0', completion: '0' } }] });
@@ -221,7 +222,12 @@ describe('production Ollama worker executor', () => {
       const chats = fetch.mock.calls.filter((call) => String(call[0]) === 'https://openrouter.ai/api/v1/chat/completions');
       expect(chats).toHaveLength(2);
       const init = chats[0]![1] as RequestInit;
-      expect((init.headers as Record<string, string>).authorization).toBe('Bearer or-worker-key');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer or-worker-key');
+      const keyChecks = fetch.mock.calls.filter((call) => String(call[0]) === 'https://openrouter.ai/api/v1/key');
+      expect(keyChecks).toHaveLength(1);
+      expect(((keyChecks[0]![1] as RequestInit).headers as Record<string, string>).Authorization).toBe('Bearer or-worker-key');
+      expect(fetch.mock.calls.findIndex((call) => String(call[0]).endsWith('/key')))
+        .toBeLessThan(fetch.mock.calls.findIndex((call) => String(call[0]).endsWith('/chat/completions')));
       expect(JSON.parse(String(init.body))).toMatchObject({ model: 'stepfun/step-5-preview', stream: false });
       const secondBody = JSON.parse(String((chats[1]![1] as RequestInit).body));
       expect(secondBody.messages).toEqual(expect.arrayContaining([
@@ -256,7 +262,9 @@ describe('production Ollama worker executor', () => {
     });
     const browser = vi.fn();
     const dropBrowser = onExecutorSpawnRequest('gpt-chat', browser);
-    const fetch = vi.fn(async (input: string | URL | Request) => String(input).endsWith('/models')
+    const fetch = vi.fn(async (input: string | URL | Request) => String(input) === 'https://openrouter.ai/api/v1/key'
+      ? Response.json({ data: { label: 'worker' } })
+      : String(input).endsWith('/models')
       ? Response.json({ data: [{ id: 'fixture/tool-model', name: 'Fixture tool model', architecture: { input_modalities: ['text'], output_modalities: ['text'] },
         supported_parameters: ['tools'], pricing: { prompt: '0', completion: '0' } }] })
       : new Response('provider down', { status: 503 }));
@@ -274,6 +282,7 @@ describe('production Ollama worker executor', () => {
       const report = offerMessages('prime').map((message) => message.text).join('\n');
       expect(report).toContain('OpenRouter worker execution failed');
       expect(report).toContain('No fallback backend was used');
+      expect(fetch.mock.calls.every((call) => String(call[0]).startsWith('https://openrouter.ai/api/v1/'))).toBe(true);
     } finally {
       stop();
       dropBrowser();
