@@ -33,6 +33,23 @@ ChatGPT already offers memory, projects, apps, and other useful features. Paradi
 
 **What “unmetered local work” means:** reading files, running a local test, or doing local processing does not *itself* consume a separately metered OpenAI API inference call. Asking ChatGPT to plan, invoke tools, analyze results, or continue a conversation **still uses your actual ChatGPT account access and limits**. API-based services may charge separately, and local models consume your own hardware resources. Eve does not unlock unlimited ChatGPT messages, reasoning, context windows, models, or rate-limit exemptions.
 
+### Eve's names, in everyday language
+
+Eve uses short feature names in the app, but each one solves a familiar problem: saving information, organizing context, tracking tasks, or continuing an AI conversation without losing the work around it.
+
+| Eve feature | What it means in practice |
+| --- | --- |
+| **Pins** | Bookmarks for useful prompts, AI answers, Plans, and local tool results, saved with their source instead of buried in chat history. |
+| **Threads** | Topic-based collections of Pins and reusable context, like folders for a project or a set of instructions. |
+| **Quilts** | A named layer *above Threads*: thematic groups of related Threads that connect separate areas of your saved knowledge. The name **Quilts** is intentional. |
+| **Plans** | Persistent task checklists for AI-assisted work, with status you can revisit outside the original conversation. |
+| **Archive** | A local browser for reviewing saved conversations, messages, and tool evidence; recording and retention remain under your control. |
+| **Compact & Resume** | A long-chat handoff that links a fresh ChatGPT conversation to the existing durable work session rather than treating it as unrelated work. |
+| **Workers** | Delegated AI helper chats or separately configured model runtimes that take bounded tasks and report results to the coordinating conversation. |
+| **Schedule** | Local reminders and routines for recurring work, with recorded outcomes and missed-run handling. |
+
+These are existing product concepts, not promises of universal search, automatic decision extraction, selective file rollback, or other proposed 2.5.0 features. See [Pins, Threads, Quilts and Plans](docs/vault/06-pins-quilts-and-plans.md) for the precise current behavior.
+
 ### Does it feel more reliable?
 
 In our hands-on use, **GPT-5.6 Sol Medium and GPT-6 High workflows have seemed more reliable through Eve than the basic ChatGPT Plus browser experience**. This is a subjective, end-to-end observation, **not** a controlled model benchmark. The likely advantage is Eve's recoverable work state, exact tool evidence, Plans, workers, and handoffs—not a claim that Eve makes the underlying models smarter or increases their quotas. Available models and reasoning levels remain controlled by your ChatGPT account and your own model-picker choice.
