@@ -10,7 +10,7 @@ Eve connects AI conversations to approved local files, tools, durable Plans and 
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.4.9.md">2.4.9 release notes</a>
+  <a href="docs/release-notes/v2.5.0.md">2.5.0 release notes</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -75,7 +75,7 @@ None of these capabilities require you to enable *every* permission.
 
 1. Choose an available package on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) and open ParadigmEve.
 2. In **Settings → Workspace → Folders → Add**, approve a folder for Eve to work in; review **Permissions**, especially **Run commands**.
-3. In **Settings → Setup**, select your provider: **ChatGPT** pairs the browser Companion; **Microsoft Copilot** uses separate human sign-in through the Windows gateway's Edge profile; **Google Gemini (Antigravity)** checks for the separately installed official `agy` CLI and guides user-owned Google sign-in. An **OpenRouter first-chat setup** is under local validation after the 2.4.9 source tag; it saves and verifies the API key without a ChatGPT account. It is **not part of the published 2.4.8 DMG or an installed 2.4.9 release**. Gemini API-key workers require a separately configured key and eligible project quota.
+3. In **Settings → Setup**, select your provider: **ChatGPT** pairs the browser Companion; **Microsoft Copilot** uses separate human sign-in through the Windows gateway's Edge profile; **Google Gemini (Antigravity)** checks for the separately installed official `agy` CLI and guides user-owned Google sign-in. An **OpenRouter first-chat setup** is in the 2.5.0 source; it saves and verifies the API key without a ChatGPT account. It is **not part of the published 2.4.8 DMG or any installed release yet**. Gemini API-key workers require a separately configured key and eligible project quota.
 4. For **ChatGPT tool calling**, at [chatgpt.com/plugins](https://chatgpt.com/plugins), choose **Add → Add custom MCP server** and connect Eve; review action permissions. Your account must support custom MCP apps. Copilot's guarded tool path and Gemini's ACP path use their own authorization, not the ChatGPT connection.
 5. Give Eve a concrete job within your chosen provider's capabilities. Select your preferred model explicitly; Eve must not silently switch it.
 
@@ -83,7 +83,7 @@ None of these capabilities require you to enable *every* permission.
 
 **OpenRouter in the currently published 2.4.8 build:** Enter the API key under **Settings → Agents & automation → Other providers for Goal and Loop → OpenRouter API key** and leave that field to save, then choose **OpenRouter** and an exact model in the regular chat's composer picker. Model catalog discovery is public and does not verify the key. If OpenRouter reports HTTP 401, check the saved key and whether a network proxy or VPN is altering the authorization header; do not assume selecting a free model removes the key requirement. OpenRouter inference runs in Eve, independent of Opera or a ChatGPT browser, but 2.4.8's first-run wizard does not yet offer an OpenRouter-only completion path. Generic **Custom endpoint** in Goal/Loop is not a primary-chat provider.
 
-See the [setup reference](docs/setup.md) for connection instructions and [2.4.9 release notes](docs/release-notes/v2.4.9.md) for platform limitations and validation.
+See the [setup reference](docs/setup.md) for connection instructions and [2.5.0 release notes](docs/release-notes/v2.5.0.md) for platform limitations and validation.
 
 ## Privacy, permissions, and limits
 
@@ -95,7 +95,7 @@ The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supp
 
 ## Release status
 
-**2.5.0 in development (`release/2.5.0`, not tagged):** Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, the product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. App and Companion remain 2.4.9 until the release bump. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
+**2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
 
 **2.4.9 release source (December 12, 2026):** includes composer voice dictation, remote self-hosted Ollama/Tailscale chat discovery and Antigravity ACP lifecycle cleanup. Voice dictation uses the currently selected chat provider but **never auto-sends**. 2.4.8 was publicly released after the 2.4.6–2.4.8 development cycle. A 2.4.9 source tag is distinct from successful cross-platform packages, installed hardware acceptance or a GitHub release. See [the 2.4.9 notes](docs/release-notes/v2.4.9.md) for the separate evidence and remaining limits.
 

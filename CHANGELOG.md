@@ -13,11 +13,17 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
-## [Unreleased] — 2.5.0 in development: Gemini file reads, VPN Ollama and the product site
+## [2.5.0] — Gemini file reads, VPN Ollama, scoped search and upstream fixes (2026-12-14)
 
-Source on `release/2.5.0`, not yet tagged or packaged. App and Companion stay at `2.4.9` until
-the release bump; nothing below changes the Companion. See
-[the 2.5.0 notes](docs/release-notes/v2.5.0.md).
+App and Companion **2.5.0** (bridge protocol 15, unchanged). The Companion changed, so reload the
+matching 2.5.0 Companion after a manual update. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
+
+- **Search:** Find on page in Plans and checklists, optional source-chat search, and Ctrl/Cmd+K
+  chat search across pages.
+- **Upstream fixes (C1–C6):** Image signature checks, Sharp update, Linux tray recovery and
+  `--no-sandbox` refusal, macOS menu bar icon preference, LAN adapter refresh, serialized
+  continuation with receipt checks, bounded briefs, `/compact` focus, ChatGPT shell and
+  length-notice recognition in the Companion, diagnostics and bounded MCP shutdown.
 
 - **Gemini (Antigravity) file reads:** Project workers read files through ACP
   `fs/read_text_file` instead of PowerShell. One open handle is checked twice against the
@@ -26,7 +32,7 @@ the release bump; nothing below changes the Companion. See
   worker report, and a turn ending mid-read fails with its own code.
 - **Ollama over a VPN:** Remote Ollama tool chats get the local schema conversion they were
   missing. HTTP is accepted on Tailscale, MagicDNS and private VPN/LAN addresses. Consent labels
-  plain HTTP and 100.64.x.x servers as unencrypted remote. Long HTTPS prompts no longer time out
+  plain HTTP and 100.64.x.x servers as unencrypted remote, in every language. Long HTTPS prompts no longer time out
   after five minutes, and remote servers get their own worker capacity. Bearer-auth proxies are
   not supported, and the Ollama key is sent only to `https://ollama.com`.
 - **Prime handover:** Hand over from an ended session that still has stale turns.
@@ -34,7 +40,10 @@ the release bump; nothing below changes the Companion. See
   stubs at its former addresses.
 - **Feature names:** Everyday explanations of Pins, Threads, Quilts, Plans and other names in the
   README and in localized hover text.
-- **macOS icon:** Inset on Apple's 824/1024 grid. Windows, Linux and the Companion are unchanged.
+- **macOS icon:** Inset on Apple's 824/1024 grid. Windows, Linux and the Companion icons are
+  unchanged.
+- **Translations:** Every language has every app string, including the OpenRouter first-chat
+  setup.
 
 ## [2.4.9] — Local voice dictation, self-hosted Ollama and ACP cleanup (2026-12-12)
 
