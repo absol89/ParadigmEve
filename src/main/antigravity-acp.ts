@@ -102,6 +102,7 @@ export interface AntigravityAcpRunInput {
   reasoningEffort?: ReasoningEffort | null;
   signal?: AbortSignal;
   decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
+  readTextFile?: (path: string, line?: number, limit?: number) => Promise<string>;
   requireMode?: 'default';
   mcpServers?: readonly unknown[];
   onText?: (chunk: string) => void;
@@ -269,6 +270,8 @@ export function parseAntigravityModelCatalog(
 }
 
 const MAX_TOOL_CALLS = 512;
+const MAX_CLIENT_FILE_READS = 256;
+const MAX_PENDING_CLIENT_FILE_READS = 8;
 
 export function providerErrorInText(text: string): string | null {
   if (/\bAPI_KEY_INVALID\b|API key not valid/i.test(text)) return 'ANTIGRAVITY_PROVIDER_API_KEY_INVALID';
@@ -337,9 +340,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let rejectedPermissions = 0;
   let approvedPermissions = 0;
   let peerViolation = false;
-  const seenPermissionIds = new Set<string | number>();
+  const seenClientRequestIds = new Set<string | number>();
   const toolCalls = new Map<string, AcpObservedToolCall>();
   let pendingDecisions = 0;
+  let clientFileReads = 0;
+  let pendingClientFileReads = 0;
   let closed = false;
   let fatal: Error | null = null;
   let diagnosticBytes = 0;
@@ -395,6 +400,8 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       if (retiring) return;
       if (message.method === 'session/request_permission') {
         handlePermission(id, record(message.params));
+      } else if (message.method === 'fs/read_text_file' && input.readTextFile) {
+        handleFileRead(id, record(message.params));
       } else {
         peerViolation = true;
         try { send({ id, error: { code: -32601, message: 'Method not available in this Eve worker' } }); }
@@ -482,12 +489,12 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       try { send({ id, result: { outcome: { outcome: 'cancelled' } } }); }
       catch { fail(rpcError('ANTIGRAVITY_PERMISSION_DENIAL_FAILED')); }
     };
-    if (seenPermissionIds.has(id)) {
+    if (seenClientRequestIds.has(id)) {
       peerViolation = true;
       decline();
       return;
     }
-    seenPermissionIds.add(id);
+    seenClientRequestIds.add(id);
     if (!sessionId || params?.sessionId !== sessionId || !input.decidePermission) {
       if (sessionId && params?.sessionId !== sessionId) peerViolation = true;
       decline();
@@ -508,6 +515,51 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       countUpdate(outcome.outcome === 'selected' ? 'permission-allowed' : 'permission-declined');
       try { send({ id, result: { outcome } }); }
       catch { fail(rpcError('ANTIGRAVITY_PERMISSION_REPLY_FAILED')); }
+    })();
+  }
+
+  function handleFileRead(id: string | number, params: RpcObject | null): void {
+    const invalid = (code: number, message: string) => {
+      try { send({ id, error: { code, message } }); }
+      catch { fail(rpcError('ANTIGRAVITY_FILE_READ_REPLY_FAILED')); }
+    };
+    if (seenClientRequestIds.has(id) || !sessionId || params?.sessionId !== sessionId) {
+      peerViolation = true;
+      invalid(-32602, 'Invalid or duplicate ACP file request');
+      return;
+    }
+    seenClientRequestIds.add(id);
+    clientFileReads++;
+    if (clientFileReads > MAX_CLIENT_FILE_READS || pendingClientFileReads >= MAX_PENDING_CLIENT_FILE_READS) {
+      invalid(-32003, 'ACP file read limit reached');
+      return;
+    }
+    const file = params?.path;
+    const line = params?.line;
+    const limit = params?.limit;
+    if (typeof file !== 'string' || !file.trim() ||
+        (line != null && (!Number.isSafeInteger(line) || Number(line) < 1)) ||
+        (limit != null && (!Number.isSafeInteger(limit) || Number(limit) < 1))) {
+      invalid(-32602, 'Invalid ACP file range or path');
+      return;
+    }
+    pendingDecisions++;
+    pendingClientFileReads++;
+    void (async () => {
+      try {
+        const content = await input.readTextFile!(file, line == null ? undefined : Number(line), limit == null ? undefined : Number(limit));
+        if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > MAX_TEXT_BYTES) {
+          if (!fatal && !closed) invalid(-32003, 'ACP file read exceeds response limits');
+          return;
+        }
+        if (!fatal && !closed) send({ id, result: { content } });
+      } catch (error) {
+        if (!fatal && !closed) invalid(-32003, error instanceof Error && error.message === 'ACP_FILE_NOT_FOUND'
+          ? 'File not found in approved project' : 'File read refused by Eve');
+      } finally {
+        pendingDecisions--;
+        pendingClientFileReads--;
+      }
     })();
   }
 
@@ -571,7 +623,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     input.signal?.throwIfAborted();
     const initialized = record(await request('initialize', {
       protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientCapabilities: { fs: { readTextFile: Boolean(input.readTextFile), writeTextFile: false }, terminal: false },
       clientInfo: { name: 'paradigmeve', title: 'ParadigmEve', version: '2.4.9' }
     }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
     if (initialized?.protocolVersion !== 1) throw rpcError('ANTIGRAVITY_UNSUPPORTED_ACP_VERSION');

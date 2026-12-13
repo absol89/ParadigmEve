@@ -18,7 +18,7 @@ import {
   type WorkerSpawn
 } from './agents.js';
 import { runAntigravityAcp, type AcpPermissionOutcome, type AntigravityAcpRunInput } from './antigravity-acp.js';
-import { decideAcpPermission, type AcpLiveLimits, type AcpProjectGrant } from './antigravity-acp-permissions.js';
+import { decideAcpPermission, readAcpProjectTextFile, type AcpLiveLimits, type AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { compareInventories, takeInventory, unapprovedChanges, type InventoryChange } from './antigravity-change-inventory.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { prepareContainment, type ContainmentPlan } from './antigravity-containment.js';
@@ -97,8 +97,13 @@ function workerPrompt(task: string, grant: AcpProjectGrant | null, shell: string
     ? 'You may edit files inside this project folder. Every edit asks ParadigmEve for permission; edits outside it are refused.'
     : 'You may read and search this project folder only. Edits are refused.';
   return `You are a ParadigmEve coding worker. Your working directory is the project ${grant.projectVirtual}. ${access} ` +
-    `${shell} Network access, package installs, publishing and files outside the project are refused. ` +
-    'If a refused action is needed, stop and state exactly what you need and why, so a human can decide. ' +
+    `${shell} To inspect files or check existence, use ACP fs/read_text_file with a native absolute path under the ACP session's cwd ` +
+    '(not Eve\'s virtual /root name), ' +
+    'or your native read/search tools; a missing-file error means the file does not exist. ' +
+    'Do not use PowerShell Test-Path, shell, terminal, scripts, or commands for file discovery when commands are refused. ' +
+    'If a shell request is refused, continue using file-reading and editing tools without retrying that command. ' +
+    'Network access, package installs, publishing and files outside the project are refused. ' +
+    'If a necessary action is refused and no permitted method can complete it, state exactly what you need and why. ' +
     'Do not edit .git internals. Finish with a short report of what you changed and what you verified.\n\n' + task;
 }
 
@@ -220,6 +225,18 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       decidePermission,
       ...(grant ? {
         requireMode: 'default' as const,
+        readTextFile: async (file: string, line?: number, limit?: number) => {
+          try {
+            if (controller.signal.aborted) throw new Error('ACP_FILE_ACCESS_REFUSED');
+            await revalidateGrant(grant);
+            const content = await readAcpProjectTextFile(grant, file, line, limit);
+            logDecision('read', 'allowed client-fs');
+            return content;
+          } catch (error) {
+            logDecision('read', 'denied client-fs');
+            throw error;
+          }
+        },
         onToolCall: call => {
           if (call.status === 'completed') settle(call.toolCallId, 'completed');
           else if (call.status === 'failed') settle(call.toolCallId, 'unknown');
@@ -271,7 +288,8 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     if (typeof diagnostic === 'string') logWarn(`multi-agent: ${worker.id} Antigravity ${reason} ${diagnostic}`);
     const changed = changedSoFar ? await changedSoFar().catch(() => ' Project changes could not be checked.') : '';
     const refused = blocked.length ? ` Eve refused (${blocked.length}): ${blocked.slice(0, MAX_REPORTED_ITEMS).join('; ')}.` : '';
-    const silent = reason === 'ANTIGRAVITY_EMPTY_ANSWER' ? ' Gemini gave no final response.' : '';
+    const silent = reason === 'ANTIGRAVITY_EMPTY_ANSWER'
+      ? ' Gemini gave no final response. No prompt was replayed; a new assignment may use the approved ACP file reader or native read/search tools without shell commands.' : '';
     const failed = failAgent(worker.id, reason, failureNote(worker, reason, changed + refused + silent), { revivable: false }, worker.runId);
     if (failed) logWarn(`multi-agent: ${worker.id} Antigravity ACP worker failed: ${reason}`);
   } finally {

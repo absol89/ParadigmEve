@@ -207,6 +207,132 @@ describe('one-shot Antigravity ACP v1 client', () => {
       .rejects.toThrow('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
   });
 
+  it('advertises only a bounded client file reader when supplied and sends its content without a terminal', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    const read = vi.fn(async (_file: string, line?: number, limit?: number) => {
+      expect(line).toBe(2);
+      expect(limit).toBe(1);
+      return 'second line';
+    });
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/read_text_file', { sessionId: 'session-1', path: '/project/README.md', line: 2, limit: 1 });
+        return;
+      }
+      if (message.id === 99) {
+        expect(message.result).toEqual({ content: 'second line' });
+        fake.update('Read using Eve without a shell.');
+        fake.reply(4, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    const result = await runAntigravityAcp({ launch, task: 'Read the project', readTextFile: read, spawnProcess: fake.spawnProcess });
+    expect(result.final).toBe('Read using Eve without a shell.');
+    expect(read).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledWith('/project/README.md', 2, 1);
+    expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientCapabilities).toEqual({
+      fs: { readTextFile: true, writeTextFile: false }, terminal: false
+    });
+    expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+  });
+
+  it('rejects a foreign-session file request without invoking the reader', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    const read = vi.fn(async () => 'private');
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/read_text_file', { sessionId: 'another-session', path: '/project/README.md' });
+        return;
+      }
+      if (message.id === 99) {
+        expect(message.error.code).toBe(-32602);
+        fake.update('No access.');
+        fake.reply(4, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({ launch, task: 'Read', readTextFile: read, spawnProcess: fake.spawnProcess }))
+      .rejects.toThrow('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('does not expose client-side writing or terminal access when the project reader is enabled', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    const read = vi.fn(async () => 'allowed text');
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/write_text_file', { sessionId: 'session-1', path: '/project/file', content: 'unsafe' });
+        return;
+      }
+      if (message.id === 99) {
+        expect(message.error.code).toBe(-32601);
+        fake.update('Could not write.');
+        fake.reply(4, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({ launch, task: 'Write', readTextFile: read, spawnProcess: fake.spawnProcess }))
+      .rejects.toThrow('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('bounds simultaneous client reads without requesting more model turns', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    const resolvers: Array<(value: string) => void> = [];
+    const read = vi.fn(() => new Promise<string>(resolve => { resolvers.push(resolve); }));
+    let responses = 0;
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        for (let id = 100; id < 109; id++) {
+          fake.request(id, 'fs/read_text_file', { sessionId: 'session-1', path: `/project/file-${id}` });
+        }
+        return;
+      }
+      if (message.id >= 100 && message.id < 109) {
+        responses++;
+        if (message.id === 108) expect(message.error.message).toBe('ACP file read limit reached');
+        if (responses === 9) { fake.update('Read limit enforced.'); fake.reply(4, { stopReason: 'end_turn' }); }
+        return;
+      }
+      original(message);
+    };
+    const run = runAntigravityAcp({ launch, task: 'Read', readTextFile: read, spawnProcess: fake.spawnProcess });
+    await vi.waitFor(() => expect(resolvers).toHaveLength(8));
+    resolvers.forEach(resolve => resolve('ok'));
+    await expect(run).resolves.toMatchObject({ final: 'Read limit enforced.' });
+    expect(read).toHaveBeenCalledTimes(8);
+    expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+  });
+
+  it('lets an ordinary missing-file denial return to the same turn without a prompt replay', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/read_text_file', { sessionId: 'session-1', path: '/project/missing.md' });
+        return;
+      }
+      if (message.id === 99) {
+        expect(message.error.message).toBe('File not found in approved project');
+        fake.update('The file is missing; continuing with the other files.');
+        fake.reply(4, { stopReason: 'end_turn' });
+        return;
+      }
+      original(message);
+    };
+    const result = await runAntigravityAcp({ launch, task: 'Check the file', spawnProcess: fake.spawnProcess,
+      readTextFile: async () => { throw new Error('ACP_FILE_NOT_FOUND'); } });
+    expect(result.final).toContain('continuing with the other files');
+    expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+  });
+
   it('fails on an authentication mode that exposes only consumer OAuth', async () => {
     const fake = new FakeAcp();
     fake.onRequest = m => {

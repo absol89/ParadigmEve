@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { isContained, resolvePath, SandboxError } from './sandbox.js';
 import type { Root } from '../shared/types.js';
 
@@ -121,6 +122,29 @@ export async function resolveGrantPath(grant: AcpProjectGrant, candidate: string
     if (error instanceof SandboxError && /link/i.test(error.message)) return { refused: 'ACP_PATH_ESCAPES_VIA_LINK' };
     return { refused: 'ACP_PATH_REFUSED' };
   }
+}
+
+export async function readAcpProjectTextFile(
+  grant: AcpProjectGrant, candidate: string, line = 1, limit = 1000
+): Promise<string> {
+  if (!Number.isSafeInteger(line) || line < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 10000) {
+    throw new Error('ACP_FILE_RANGE_REFUSED');
+  }
+  const resolved = await resolveGrantPath(grant, candidate);
+  if ('refused' in resolved) throw new Error('ACP_FILE_ACCESS_REFUSED');
+  const stat = await fs.stat(resolved.real).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('ACP_FILE_NOT_FOUND');
+    throw new Error('ACP_FILE_ACCESS_REFUSED');
+  });
+  if (!stat.isFile() || stat.size > 1_048_576) throw new Error('ACP_FILE_ACCESS_REFUSED');
+  const text = await fs.readFile(resolved.real, 'utf8').catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('ACP_FILE_NOT_FOUND');
+    throw new Error('ACP_FILE_ACCESS_REFUSED');
+  });
+  if (text.includes('\0')) throw new Error('ACP_FILE_ACCESS_REFUSED');
+  const selected = text.split(/\r?\n/).slice(line - 1, line - 1 + limit).join('\n');
+  if (Buffer.byteLength(selected, 'utf8') > 65536) throw new Error('ACP_FILE_ACCESS_REFUSED');
+  return selected;
 }
 
 function protectedProjectPath(grant: AcpProjectGrant, real: string): boolean {

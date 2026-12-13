@@ -172,6 +172,23 @@ marked **source** is in the branch after C7, covered by offline tests
   `git push`, chained or substituted shell and interpreters are still
   refused, because a folder sandbox is not a network policy. Refused
   commands are reported to Prime with credentials redacted.
+- **ACP client text reads (source).** Project-scoped workers now advertise
+  `fs.readTextFile: true` and implement ACP `fs/read_text_file` through Eve's
+  existing approved-root and canonical project validation, independent of
+  native terminal permission. The request must identify the active ACP session
+  and a **native absolute path** under that project; `line` and `limit` are
+  optional and bounded, as are response size, file size, and concurrent/total
+  requests. Missing files produce a not-found response, so checking existence
+  needs no `Test-Path` command. Read decisions revalidate the live project
+  grant, and rejected paths return a generic error without leaking contents.
+  Text-only workers advertise no file access; every worker still advertises
+  `fs.writeTextFile: false` and `terminal: false`. Native edits remain gated
+  through `session/request_permission`; nothing adds a Windows shell adapter.
+  Worker instructions direct file discovery to this approved reader or
+  native file tools, not PowerShell. A rejected shell request can be followed
+  by another permitted read in the **same** turn. An ACP `end_turn` with no
+  assistant text still fails with an actionable diagnostic and is **never**
+  automatically retried or replayed, avoiding unapproved extra API use.
 - **Gemini in Eve's chat (source).** The composer's **Gemini** choice
   answers each turn with one ACP session in the chat's project
   (read-only for Gemini itself) using either the user's explicit
@@ -249,7 +266,7 @@ marked **source** is in the branch after C7, covered by offline tests
 | `ANTIGRAVITY_PROJECT_GRANT_REVOKED` | The approved folder was removed or moved after spawn. Re-approve it and create a new assignment. |
 | `ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED` | The CLI changed project files Eve did not approve. Review the listed files; nothing was reverted. |
 | `ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE` | This CLI version does not offer the asking `default` mode. Use a CLI that does; Eve never runs coding sessions in `accept-edits`. |
-| Commands always refused with `ACP_SHELL_NOT_CONTAINED` | Expected on Windows. On Linux install `bubblewrap`; on macOS check `/usr/bin/sandbox-exec`; then choose Contained under Gemini shell commands. |
+| Commands always refused with `ACP_SHELL_NOT_CONTAINED` | Expected on Windows. Use the project-scoped ACP file reader or native read/search for file discovery, not PowerShell `Test-Path`. On Linux install `bubblewrap`; on macOS check `/usr/bin/sandbox-exec`; then choose Contained under Gemini shell commands. |
 | `agy` not recognized in PowerShell | Check `%LOCALAPPDATA%\agy\bin\agy.exe` by full path; fix PATH only if desired. |
 | `ANTIGRAVITY_OFFICIAL_CLI_PATH_REQUIRED` | Verify that the saved path ends in `agy.exe`, not the `bin` directory; C7 migration can repair the old default. |
 | `ANTIGRAVITY_CLI_NOT_INSTALLED`, trust or version error | Confirm real file, non-reparse path, Google LLC signature and CLI version; never disable signature checks to get a green test. |

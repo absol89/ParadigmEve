@@ -18,7 +18,7 @@ const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('.
 const { acpGrantForWorker, clearAgent, offerMessages, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
-  classifyProjectCommand, decideAcpPermission, redactCommand
+  classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand
 } = await import('../src/main/antigravity-acp-permissions.js');
 const { compareInventories, takeInventory, unapprovedChanges } = await import('../src/main/antigravity-change-inventory.js');
 const { bubblewrapArgs, prepareContainment, sandboxExecProfile } = await import('../src/main/antigravity-containment.js');
@@ -204,6 +204,32 @@ describe('native shell gate (P-04, gate 4)', () => {
     expect(redactCommand('deploy --token=abc123 AIzaSyA1234567890123456789012345 sk-abcdefghijklmnopqrstu'))
       .toBe('deploy --token=[redacted] [redacted-key] [redacted-token]');
     expect(classifyProjectCommand('git status')).toEqual({ eligible: true });
+  });
+});
+
+describe('ACP client-side file reading without shell containment', () => {
+  it('reads bounded project text and returns a missing-file signal for existence checks', async () => {
+    expect(await readAcpProjectTextFile(grant('read-only'), path.join(project, 'src', 'a.ts')))
+      .toBe('export const a = 1;\n');
+    await expect(readAcpProjectTextFile(grant(), path.join(project, 'absent.md')))
+      .rejects.toThrow('ACP_FILE_NOT_FOUND');
+    await expect(readAcpProjectTextFile(grant(), path.join(project, 'src', 'a.ts'), 0))
+      .rejects.toThrow('ACP_FILE_RANGE_REFUSED');
+  });
+
+  it('refuses outside paths, symlink escapes, traversal, and oversized file reads', async () => {
+    for (const candidate of [
+      path.join(outside, 'secret.txt'),
+      path.join(project, 'escape', 'secret.txt'),
+      path.join(project, 'src', '..', '..', 'repo2', 'b.ts'),
+      'src/a.ts'
+    ]) {
+      await expect(readAcpProjectTextFile(grant(), candidate)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+    }
+    const large = path.join(project, 'large.txt');
+    await fs.writeFile(large, 'x'.repeat(1_048_577));
+    try { await expect(readAcpProjectTextFile(grant(), large)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED'); }
+    finally { await fs.unlink(large); }
   });
 });
 
@@ -405,6 +431,41 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     expect(offerMessages('prime').map(message => message.text).join('\n')).toContain('[Eve verification · project /work/repo · read-write]');
   });
 
+  it('lets a Windows-style worker inspect file existence without executing a shell command', async () => {
+    const { spawnInfo, runId } = spawnWorker('prime-acp-file-reader');
+    const seen: { input?: AntigravityAcpRunInput } = {};
+    await executeAntigravityWorkerForTests(spawnInfo, deps(async input => {
+      seen.input = input;
+      expect(await input.readTextFile!(path.join(project, 'src', 'a.ts'))).toContain('export const a = 1');
+      await expect(input.readTextFile!(path.join(project, 'missing.md'))).rejects.toThrow('ACP_FILE_NOT_FOUND');
+      await expect(input.readTextFile!(path.join(outside, 'secret.txt'))).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+      const shell = await input.decidePermission!({ requestId: 99,
+        toolCall: { kind: 'execute', rawInput: { command: 'Test-Path docs/product/feature-glossary.md', cwd: project } }, options: OPTIONS });
+      expect(shell).toEqual({ outcome: 'selected', optionId: 'no' });
+      expect(await input.readTextFile!(path.join(project, 'src', 'a.ts'))).toContain('export const a = 1');
+      return { final: 'Read project files and checked existence without executing a command.', sessionId: 's', rejectedPermissions: 1,
+        approvedPermissions: 0, toolCalls: [] };
+    }));
+    expect(seen.input?.task).toContain('fs/read_text_file');
+    expect(seen.input?.task).toContain('Do not use PowerShell Test-Path');
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'finished' });
+    expect(workerInfo('worker-1', runId)?.result).toContain('ACP_SHELL_NOT_CONTAINED');
+    expect(await fs.readFile(path.join(outside, 'secret.txt'), 'utf8')).toBe('outside sentinel\n');
+  });
+
+  it('refuses further ACP file reads when the approved project root is revoked during a worker run', async () => {
+    const { spawnInfo, runId } = spawnWorker('prime-acp-read-revocation');
+    await executeAntigravityWorkerForTests(spawnInfo, deps(async input => {
+      expect(await input.readTextFile!(path.join(project, 'src', 'a.ts'))).toContain('export const a = 1');
+      await saveConfig({ ...getConfig(), roots: [] });
+      await expect(input.readTextFile!(path.join(project, 'src', 'a.ts')))
+        .rejects.toThrow('ANTIGRAVITY_PROJECT_GRANT_REVOKED');
+      return { final: 'Read was revoked; no more reads were allowed.', sessionId: 's', rejectedPermissions: 0,
+        approvedPermissions: 0, toolCalls: [] };
+    }));
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'finished' });
+  });
+
   it('fails the task when the provider changes a project file without asking, and reverts nothing (T-10, T-19)', async () => {
     const { spawnInfo, runId } = spawnWorker('prime-acp-unasked');
     await executeAntigravityWorkerForTests(spawnInfo, deps(fakeProvider([
@@ -506,6 +567,7 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     const note = offerMessages('prime').map(message => message.text).join(' | ');
     expect(note).toContain('Eve refused (1): native edit requested (edit: src/a.ts) → denied: ACP_WORKER_READ_ONLY');
     expect(note).toContain('Gemini gave no final response.');
+    expect(note).toContain('No prompt was replayed');
   });
 
   it('refuses a project outside every approved root even when the chat has learned it', () => {
