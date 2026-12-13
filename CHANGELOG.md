@@ -13,6 +13,29 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [Unreleased] — 2.5.0 in development: Gemini file reads, VPN Ollama and the product site
+
+Source on `release/2.5.0`, not yet tagged or packaged. App and Companion stay at `2.4.9` until
+the release bump; nothing below changes the Companion. See
+[the 2.5.0 notes](docs/release-notes/v2.5.0.md).
+
+- **Gemini (Antigravity) file reads:** Project workers read files through ACP
+  `fs/read_text_file` instead of PowerShell. One open handle is checked twice against the
+  approved project, so link swaps, dangling links, hard links and git credential files are
+  refused. Reads are capped at 1 MiB, missing files answer `-32002`, refusals are listed in the
+  worker report, and a turn ending mid-read fails with its own code.
+- **Ollama over a VPN:** Remote Ollama tool chats get the local schema conversion they were
+  missing. HTTP is accepted on Tailscale, MagicDNS and private VPN/LAN addresses. Consent labels
+  plain HTTP and 100.64.x.x servers as unencrypted remote. Long HTTPS prompts no longer time out
+  after five minutes, and remote servers get their own worker capacity. Bearer-auth proxies are
+  not supported, and the Ollama key is sent only to `https://ollama.com`.
+- **Prime handover:** Hand over from an ended session that still has stale turns.
+- **Website:** A product landing page at the Pages root. EVE-Al moved to `/agent-arena/`, with
+  stubs at its former addresses.
+- **Feature names:** Everyday explanations of Pins, Threads, Quilts, Plans and other names in the
+  README and in localized hover text.
+- **macOS icon:** Inset on Apple's 824/1024 grid. Windows, Linux and the Companion are unchanged.
+
 ## [2.4.9] — Local voice dictation, self-hosted Ollama and ACP cleanup (2026-12-12)
 
 - **Speak to any selected Eve chat provider:** Hold or toggle the composer
