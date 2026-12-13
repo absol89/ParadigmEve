@@ -46,12 +46,15 @@ jobs:
         env:
           EVEAL_V02: ${{ github.workspace }}/agent-arena/v0.2
         run: node --test agent-arena/v0.3/tools/v03.test.mjs
-      - name: Assemble the site without reviewer material
+      - name: Assemble the product site and EVE-Al without reviewer material
         run: |
-          mkdir _site
-          cp -R agent-arena/. _site/
-          rm -rf _site/v0.2/reviewer
-          test ! -e _site/v0.2/reviewer
+          mkdir -p _site/agent-arena
+          cp -R website/. _site/
+          cp -R agent-arena/. _site/agent-arena/
+          rm -rf _site/agent-arena/v0.2/reviewer
+          test ! -e _site/agent-arena/v0.2/reviewer
+          test -f _site/index.html
+          test -f _site/agent-arena/v0.2/EVEAL.md
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ./_site
