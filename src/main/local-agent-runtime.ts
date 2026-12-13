@@ -126,27 +126,62 @@ export type LocalAgentRuntimePrerequisites =
   | { ready: true; endpoint: string; model: string }
   | { ready: false; reason: LocalAgentRuntimePrerequisiteReason; detail: string };
 
+function ipv4(host: string): number[] | null {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return null;
+  const parts = host.split('.').map(Number);
+  return parts.every(part => part <= 255) ? parts : null;
+}
+
+function loopbackHost(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+function sharedAddressSpace(host: string): boolean {
+  const ip = ipv4(host);
+  return !!ip && ip[0] === 100 && ip[1]! >= 64 && ip[1]! <= 127;
+}
+
+function privateNetworkHost(host: string): boolean {
+  const ip = ipv4(host);
+  if (ip) {
+    const [a, b] = ip as [number, number];
+    if (host === '100.100.100.100') return false;
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || sharedAddressSpace(host);
+  }
+  if (host.startsWith('[') && host.endsWith(']')) {
+    if (host === '[fd7a:115c:a1e0::53]') return false;
+    return /^\[f[cd][0-9a-f]{0,2}:/.test(host);
+  }
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}ts\.net$/.test(host);
+}
+
+export const LOCAL_AGENT_ENDPOINT_RULE =
+  'Use HTTPS, or HTTP on this computer (localhost). Ollama also accepts HTTP on a Tailscale address or MagicDNS name (machine.tailnet.ts.net) ' +
+  'and on private VPN/LAN addresses (10.x, 172.16-31.x, 192.168.x, IPv6 fc00::/7). No credentials, query or fragment.';
+
 export function normalizeLocalAgentEndpoint(raw: string, backend?: LocalAgentBackendId): string | null {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return null;
+  if (/[?#@\\]/.test(trimmed)) return null;
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
     return null;
   }
-  const host = url.hostname.toLowerCase();
-  const loopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-  const [first, second = -1] = host.split('.').map(Number);
-  const tailnet = backend === 'ollama' && (
-    (first === 100 && second >= 64 && second <= 127 && /^\d+\.\d+\.\d+\.\d+$/.test(host)
-      && host !== '100.100.100.100' && trimmed.startsWith('http://' + host))
-    || host.startsWith('[fd7a:115c:a1e0:') && host !== '[fd7a:115c:a1e0::53]'
-  );
-  if (/[?#@\\]/.test(trimmed)) return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && (loopback || tailnet))) return null;
+  const host = url.hostname.toLowerCase();
+  const plainHttpAllowed = loopbackHost(host) || (backend === 'ollama' && privateNetworkHost(host));
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && plainHttpAllowed)) return null;
   return url.toString().replace(/\/+$/, '');
+}
+
+export function unencryptedRemoteEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try { url = new URL(endpoint); } catch { return false; }
+  const host = url.hostname.toLowerCase();
+  if (loopbackHost(host)) return false;
+  return url.protocol === 'http:' || sharedAddressSpace(host);
 }
 
 export function localAgentRuntimePrerequisites(input: {
@@ -180,7 +215,7 @@ export function localAgentRuntimePrerequisites(input: {
     return {
       ready: false,
       reason: 'endpoint-invalid',
-      detail: 'Use HTTPS or loopback HTTP; Ollama also accepts HTTP on Tailscale IPs. No credentials, query or fragment.'
+      detail: LOCAL_AGENT_ENDPOINT_RULE
     };
   }
   const model = input.model?.trim() ?? '';

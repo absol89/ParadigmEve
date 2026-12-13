@@ -22,6 +22,7 @@ import type { InputAttachment, InputImage } from '../../shared/input.js';
 import { authorizeSessionProviderRoutes, readAsset, readCanonicalTranscriptEvents, readOverflowText } from './store.js';
 import { readStagedAttachment } from './input-attachments.js';
 import { archivableAttachment } from './input-history.js';
+import { unencryptedRemoteEndpoint } from '../local-agent-runtime.js';
 import { remoteOllamaEndpoint, ollamaHost, knownCloudModel, resolveOllamaEndpoint, type OllamaChatContent, type OllamaChatMessage } from '../ollama-client.js';
 
 export type ProviderRoute = ChatProviderRoute;
@@ -167,6 +168,7 @@ export interface ProviderSwitchPreview {
   files: number;
   /** The chat is locked to this computer; this target is refused. */
   blockedByLocalOnly: boolean;
+  unencryptedRemote: boolean;
 }
 
 export async function providerSwitchPreview(
@@ -190,17 +192,19 @@ export async function providerSwitchPreview(
     throw new Error('Ollama endpoint changed. Refresh and reselect the model.');
   }
   const newServer = !!remote && !users.some(turn => turn.ollamaEndpoint === remote && turn.route === to);
+  const unencryptedRemote = !!remote && unencryptedRemoteEndpoint(remote);
   const unseen = newServer ? turns : unseenBy(turns, to);
   return {
     switching: from !== null && unseen.length > 0 && (newServer || (from !== to && !authorizedRoutes.includes(to) && !previouslyUsed)),
     from,
     to,
     fromLabel: from ? PROVIDER_ROUTE_LABELS[from] : null,
-    toLabel: remote ? PROVIDER_ROUTE_LABELS[to] + ' via ' + remote : PROVIDER_ROUTE_LABELS[to],
+    toLabel: remote ? PROVIDER_ROUTE_LABELS[to] + ' via ' + remote + (unencryptedRemote ? ' (unencrypted remote)' : '') : PROVIDER_ROUTE_LABELS[to],
     messages: unseen.length,
     images: unseen.reduce((sum, turn) => sum + turn.images.length, 0),
     files: unseen.reduce((sum, turn) => sum + turn.files.length, 0),
-    blockedByLocalOnly: localOnly && to !== 'ollama-local' && to !== 'llamacpp-local'
+    blockedByLocalOnly: localOnly && to !== 'ollama-local' && to !== 'llamacpp-local',
+    unencryptedRemote
   };
 }
 

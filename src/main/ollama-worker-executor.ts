@@ -118,7 +118,7 @@ async function execute(worker: WorkerSpawn, backend: LocalWorkerBackend = 'ollam
       task: worker.task,
       tools,
       runtime: routerKey ? createOpenRouterAgentModelRuntime(routerKey)
-        : backend === 'llamacpp' ? createLlamaCppAgentModelRuntime(localModelFetch) : createOllamaAgentModelRuntime(),
+        : backend === 'llamacpp' ? createLlamaCppAgentModelRuntime(localModelFetch) : createOllamaAgentModelRuntime(localModelFetch),
       signal: controller.signal,
       ...(toolsSupported ? {} : { allowNoTools: true })
     });

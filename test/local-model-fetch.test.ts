@@ -59,14 +59,51 @@ it('ends a request that never answers when the turn is stopped', async () => {
   await expect(localModelFetch(`${base}/hang`, { signal: AbortSignal.abort(new Error('already stopped')) })).rejects.toThrow('already stopped');
 });
 
-it('leaves https and non-string bodies to the global fetch', async () => {
+it('leaves non-string bodies and other schemes to the global fetch', async () => {
   const stub = vi.fn(async () => new Response('remote'));
   vi.stubGlobal('fetch', stub);
   try {
-    await localModelFetch('https://openrouter.example/api/v1/chat/completions', { method: 'POST', body: '{}' });
+    await localModelFetch('https://ollama.example.ts.net/v1/chat/completions', { method: 'POST', body: new Uint8Array([1]) });
     await localModelFetch(`${base}/api/chat`, { method: 'POST', body: new Uint8Array([1]) });
-    expect(stub).toHaveBeenCalledTimes(2);
+    await localModelFetch('data:text/plain,hello');
+    expect(stub).toHaveBeenCalledTimes(3);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('sends HTTPS model requests through node:https with the same redirect and abort handling', async () => {
+  const https = (await import('node:https')).default;
+  const { EventEmitter } = await import('node:events');
+  const { Readable } = await import('node:stream');
+  const seen: Array<{ url: string; signal?: AbortSignal }> = [];
+  const spy = vi.spyOn(https, 'request').mockImplementation(((url: URL, options: { signal?: AbortSignal }, callback: (response: unknown) => void) => {
+    seen.push({ url: String(url), signal: options.signal });
+    const request = Object.assign(new EventEmitter(), {
+      end: () => {
+        const redirect = url.pathname === '/redirect';
+        const response = Object.assign(Readable.from(redirect ? [] : [Buffer.from('{"ok":true}')]), {
+          statusCode: redirect ? 302 : 200, statusMessage: '', headers: { 'content-type': 'application/json' }
+        });
+        queueMicrotask(() => callback(response));
+      }
+    });
+    return request;
+  }) as unknown as typeof https.request);
+  const globalFetch = vi.spyOn(globalThis, 'fetch');
+  try {
+    const controller = new AbortController();
+    const response = await localModelFetch('https://ollama.example.ts.net/v1/chat/completions', {
+      method: 'POST', body: '{}', signal: controller.signal
+    });
+    expect(await response.json()).toEqual({ ok: true });
+    expect(seen[0]).toMatchObject({ url: 'https://ollama.example.ts.net/v1/chat/completions', signal: controller.signal });
+    await expect(localModelFetch('https://ollama.example.ts.net/redirect', { redirect: 'error' })).rejects.toThrow('fetch failed');
+    await expect(localModelFetch('https://ollama.example.ts.net/v1/models', { signal: AbortSignal.abort(new Error('already stopped')) }))
+      .rejects.toThrow('already stopped');
+    expect(globalFetch).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+    globalFetch.mockRestore();
   }
 });

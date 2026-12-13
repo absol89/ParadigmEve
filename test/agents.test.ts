@@ -641,7 +641,7 @@ describe('spawning a run', () => {
 
   it.each([
     ['not a url', 'fixture-model:cloud', /endpoint is missing or invalid/],
-    ['http://192.168.1.20:11434/v1', 'fixture-model:cloud', /endpoint is missing or invalid/],
+    ['http://203.0.113.9:11434/v1', 'fixture-model:cloud', /endpoint is missing or invalid/],
     ['http://127.0.0.1:11434/v1', '  ', /no Ollama model is configured/]
   ] as const)('refuses Ollama workers with endpoint %j and model %j before any run', async (endpoint, model, message) => {
     const base = defaultConfig();

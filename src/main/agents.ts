@@ -1245,13 +1245,18 @@ function workingWorkers(run: Run | null): Agent[] {
   );
 }
 
-type WorkerCapacityClass = 'gpt' | 'ollama-local' | 'ollama-cloud' | 'openrouter' | 'antigravity' | 'custom' | 'llamacpp-local';
+type WorkerCapacityClass = 'gpt' | 'ollama-local' | 'ollama-remote' | 'ollama-cloud' | 'openrouter' | 'antigravity' | 'custom' | 'llamacpp-local';
 
 function ollamaCapacityClass(model: string | null | undefined): WorkerCapacityClass {
   const configured = model?.trim() || getConfig().agentRuntime.ollama.model.trim();
   const endpoint = resolveOllamaEndpoint(getConfig().agentRuntime.ollama.endpoint);
   const cloud = /(?:^|[:-])cloud$/i.test(configured) || knownCloudModel(configured) || (!!endpoint && ollamaHost(endpoint) === 'cloud');
-  return cloud ? 'ollama-cloud' : 'ollama-local';
+  if (cloud) return 'ollama-cloud';
+  return endpoint && ollamaHost(endpoint) === 'remote' ? 'ollama-remote' : 'ollama-local';
+}
+
+export function ollamaWorkerCapacityClassForTests(model?: string | null): string {
+  return ollamaCapacityClass(model);
 }
 
 function workerCapacityClass(backend: AgentBackendId | null, model?: string | null): WorkerCapacityClass {

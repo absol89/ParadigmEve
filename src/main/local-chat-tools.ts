@@ -182,7 +182,7 @@ export async function localChatCoreTools(input: {
     definitions.push({
       name,
       description: config.description,
-      inputSchema: input.route === 'ollama-local' || input.route === 'llamacpp-local'
+      inputSchema: input.route === 'ollama-local' || input.route === 'ollama-remote' || input.route === 'llamacpp-local'
         ? llamaCompatibleSchema({ type: 'object', ...toolSchemaJson(config.inputSchema) })
         : { type: 'object', ...toolSchemaJson(config.inputSchema) }
     });

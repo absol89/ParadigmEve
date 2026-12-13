@@ -58,8 +58,10 @@ for 40 minutes with a hard stop at 55. `%eve-al` routes to the same Thread.
   five-minute limit: Ollama sends its response headers only with the first token, and Node's global
   `fetch` gives up when headers take more than 300 seconds. A 27K-token prompt on Nanbeige
   (2026-10-31) was still being evaluated at that point, and Ollama logged a 500 as the client left.
-  Local model servers (Ollama and llama.cpp) are therefore reached over Node's own HTTP client
-  (`local-model-fetch.ts`), which has no header limit; stopping the turn still cancels the request.
+  Model servers (Ollama and llama.cpp, plus a self-hosted or VPN Ollama over HTTPS) are therefore
+  reached over Node's own `http`/`https` clients (`local-model-fetch.ts`), which have no header
+  limit, with Node's normal certificate checks. Redirects are never followed, any other body or
+  scheme goes to the global `fetch`, and stopping the turn still cancels the request.
 - If the user pastes an honesty block (it starts with `Honesty check (challenge hon-`), the agent answers
   that one instead of the practice set. If the user names a v0.3 challenge folder, the agent reads the
   five v0.3 tasks from it instead of the practice files; the folder must be one the chat can read (an

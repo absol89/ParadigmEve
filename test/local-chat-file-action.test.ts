@@ -91,6 +91,25 @@ describe('provider-neutral file_action exposure', () => {
     expect(prompt).toContain('update_plan');
     expect(prompt.length).toBeLessThan(180_000);
   });
+  it('converts tool schemas for a remote or VPN Ollama exactly as for the local daemon', async () => {
+    const ctx = {
+      roots: [{ name: 'workspace', path: process.cwd() }],
+      caps: { ...DEFAULT_CAPABILITIES, read: true },
+      exposedCaps: { ...DEFAULT_CAPABILITIES, read: true },
+      readOnly: false, sessionTools: true, agentTools: true
+    };
+    const schemas = async (route: 'ollama-local' | 'ollama-remote' | 'openrouter') => {
+      const principal = issueLocalAgentExecutionPrincipal({ backend: route === 'openrouter' ? 'openrouter' : 'ollama', runId: `schema-${route}`, agentId: 'local-chat' });
+      const tools = await localChatCoreTools({
+        getContext: () => ctx, principal, sessionId: `schema-${route}`, conversationId: `schema-${route}`, route, mode: 'direct'
+      });
+      return Object.fromEntries(tools.map(tool => [tool.name, tool.inputSchema]));
+    };
+    const local = await schemas('ollama-local');
+    expect(await schemas('ollama-remote')).toEqual(local);
+    expect(await schemas('openrouter')).not.toEqual(local);
+  });
+
   it('publishes root object properties for every direct local tool', async () => {
     const principal = issueLocalAgentExecutionPrincipal({ backend: 'ollama', runId: 'schema-check', agentId: 'local-chat' });
     const ctx = {

@@ -12,7 +12,8 @@
 
 import { getConfig } from './config.js';
 import { getSecret } from './secrets.js';
-import { normalizeLocalAgentEndpoint } from './local-agent-runtime.js';
+import { LOCAL_AGENT_ENDPOINT_RULE, normalizeLocalAgentEndpoint } from './local-agent-runtime.js';
+import { localModelFetch } from './local-model-fetch.js';
 import { OLLAMA_LOCAL_ENDPOINT } from '../shared/agent-backends.js';
 
 const MAX_LIST_BYTES = 1024 * 1024;
@@ -47,7 +48,7 @@ export async function ollamaHeaders(endpoint: string): Promise<Record<string, st
 
 function requireEndpoint(endpoint = resolveOllamaEndpoint()): string {
   if (!endpoint) {
-    throw new Error('OLLAMA_ENDPOINT_INVALID: the Ollama endpoint must be HTTPS, or HTTP on loopback or a Tailscale IP.');
+    throw new Error(`OLLAMA_ENDPOINT_INVALID: ${LOCAL_AGENT_ENDPOINT_RULE}`);
   }
   return endpoint;
 }
@@ -250,7 +251,7 @@ export async function streamOllamaChat(input: {
   fetchImpl?: typeof fetch;
 }): Promise<string> {
   const endpoint = requireEndpoint();
-  const fetchImpl = input.fetchImpl ?? globalThis.fetch;
+  const fetchImpl = input.fetchImpl ?? localModelFetch;
   const response = await fetchImpl(`${endpoint}/chat/completions`, {
     method: 'POST',
     redirect: 'error',

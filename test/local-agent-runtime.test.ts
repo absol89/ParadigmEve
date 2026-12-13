@@ -5,6 +5,8 @@ import {
   localAgentExecutionPrincipalIssued,
   localAgentRuntimePrerequisites,
   normalizeLocalAgentEndpoint,
+  unencryptedRemoteEndpoint,
+  LOCAL_AGENT_ENDPOINT_RULE,
   resetLocalAgentRuntimeForTests,
   revokeLocalAgentExecutionPrincipal,
   LocalAgentAuthorizationRequired,
@@ -62,6 +64,42 @@ describe('local agent execution principal', () => {
       '', 'not-a-url', 'http://gpu.example/v1', 'https://user:pass@gpu.example/v1',
       'https://gpu.example/v1?route=x', 'https://gpu.example/v1#frag'
     ]) expect(normalizeLocalAgentEndpoint(bad), bad).toBeNull();
+  });
+
+  it('lets a self-hosted Ollama use HTTP only on Tailscale, MagicDNS and private VPN/LAN addresses', () => {
+    for (const host of [
+      '100.64.0.1', '100.127.255.254', '[fd7a:115c:a1e0::12]', 'gpu.tail1234.ts.net', '10.8.0.2', '172.16.0.5',
+      '172.31.255.254', '192.168.1.20', '[fd12:3456::1]', '[fc00::5]'
+    ]) {
+      const url = `http://${host}:11434/v1`;
+      expect(normalizeLocalAgentEndpoint(url, 'ollama'), host).toBe(url);
+      expect(normalizeLocalAgentEndpoint(url, 'llamacpp'), host).toBeNull();
+      expect(normalizeLocalAgentEndpoint(url), host).toBeNull();
+    }
+    for (const host of [
+      '100.63.255.255', '100.128.0.1', '100.100.100.100', '[fd7a:115c:a1e0::53]', 'gpu.ts.net', 'gpu.ts.net.example.org',
+      '100.64.0.1.example.org', '172.15.0.1', '172.32.0.1', '192.169.0.1', '11.0.0.1', '[fe80::1]', '[2001:db8::1]', 'gpu', 'gpu.local'
+    ]) expect(normalizeLocalAgentEndpoint(`http://${host}:11434/v1`, 'ollama'), host).toBeNull();
+    for (const bad of ['http://user@10.0.0.2/v1', 'http://10.0.0.2/v1?x', 'http://10.0.0.2/v1#x', 'ftp://10.0.0.2/v1']) {
+      expect(normalizeLocalAgentEndpoint(bad, 'ollama'), bad).toBeNull();
+    }
+    expect(normalizeLocalAgentEndpoint('https://ollama.example.org/v1', 'ollama')).toBe('https://ollama.example.org/v1');
+  });
+
+  it('labels plain HTTP to another computer and every 100.64/10 address as unencrypted remote', () => {
+    expect(unencryptedRemoteEndpoint('http://127.0.0.1:11434/v1')).toBe(false);
+    expect(unencryptedRemoteEndpoint('http://localhost:11434/v1')).toBe(false);
+    expect(unencryptedRemoteEndpoint('https://ollama.example.org/v1')).toBe(false);
+    expect(unencryptedRemoteEndpoint('http://192.168.1.20:11434/v1')).toBe(true);
+    expect(unencryptedRemoteEndpoint('http://gpu.tail1234.ts.net:11434/v1')).toBe(true);
+    expect(unencryptedRemoteEndpoint('https://100.80.1.2/v1')).toBe(true);
+  });
+
+  it('names what is accepted when an endpoint is refused', () => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'ollama', runId: 'rule', agentId: 'worker' });
+    const refused = localAgentRuntimePrerequisites({ backend: 'ollama', principal, endpoint: 'http://203.0.113.9/v1', model: 'm', tools: [tool()] });
+    expect(refused).toMatchObject({ ready: false, reason: 'endpoint-invalid', detail: LOCAL_AGENT_ENDPOINT_RULE });
+    expect(LOCAL_AGENT_ENDPOINT_RULE).toMatch(/Tailscale.*192\.168/);
   });
 });
 
