@@ -80,7 +80,8 @@ candidate and must not be used as immutable provenance.
 For each target it:
 
 1. regenerates third-party notices;
-2. generates app/extension icons;
+2. generates app/extension icons from `artwork/icon.png` (`build/icon-macos.png` is inset on Apple's
+   824/1024 grid with a transparent margin; Windows, Linux and the Companion use the unscaled artwork);
 3. generates Windows installer artwork when applicable;
 4. builds Electron main/preload/renderer with electron-vite;
 5. fetches and checksum-verifies pinned tunnel client;
