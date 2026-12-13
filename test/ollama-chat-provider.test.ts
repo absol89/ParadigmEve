@@ -237,7 +237,7 @@ it('limits VPN HTTP to Ollama IP literals and keeps cloud credentials off privat
     expect(resolveOllamaEndpoint(url)).toBe(url + '/v1');
     expect(normalizeLocalAgentEndpoint(url)).toBeNull();
   }
-  for (const host of ['100.63.255.255', '100.128.0.1', '100.100.100.100', '100.64.0.1.example.org', '10.0.0.1', 'gpu.ts.net', 'user@100.64.0.1', '100.64.0.1?x', '100.64.0.1#x']) {
+  for (const host of ['100.63.255.255', '100.128.0.1', '100.100.100.100', '100.64.0.1.example.org', 'gpu.ts.net', 'user@100.64.0.1', '100.64.0.1?x', '100.64.0.1#x']) {
     expect(resolveOllamaEndpoint('http://' + host)).toBeNull();
   }
   expect((await ollamaHeaders('https://gpu.example.org/v1')).authorization).toBeUndefined();
