@@ -272,6 +272,12 @@ export function parseAntigravityModelCatalog(
 const MAX_TOOL_CALLS = 512;
 const MAX_CLIENT_FILE_READS = 256;
 const MAX_PENDING_CLIENT_FILE_READS = 8;
+const FILE_READ_REPLIES: Record<string, { code: number; message: string }> = {
+  ACP_FILE_NOT_FOUND: { code: -32002, message: 'File not found in approved project' },
+  ACP_FILE_TOO_LARGE: { code: -32003, message: 'File too large for this reader (limit 1 MiB)' },
+  ACP_FILE_RANGE_TOO_LARGE: { code: -32003, message: 'Requested lines exceed 64 KiB; read fewer lines' },
+  ACP_FILE_ACCESS_REFUSED: { code: -32003, message: 'File read refused by Eve' }
+};
 
 export function providerErrorInText(text: string): string | null {
   if (/\bAPI_KEY_INVALID\b|API key not valid/i.test(text)) return 'ANTIGRAVITY_PROVIDER_API_KEY_INVALID';
@@ -543,7 +549,6 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       invalid(-32602, 'Invalid ACP file range or path');
       return;
     }
-    pendingDecisions++;
     pendingClientFileReads++;
     void (async () => {
       try {
@@ -554,10 +559,11 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
         }
         if (!fatal && !closed) send({ id, result: { content } });
       } catch (error) {
-        if (!fatal && !closed) invalid(-32003, error instanceof Error && error.message === 'ACP_FILE_NOT_FOUND'
-          ? 'File not found in approved project' : 'File read refused by Eve');
+        if (fatal || closed) return;
+        const code = error instanceof Error ? error.message : '';
+        const reply = FILE_READ_REPLIES[code] ?? FILE_READ_REPLIES.ACP_FILE_ACCESS_REFUSED!;
+        invalid(reply.code, reply.message);
       } finally {
-        pendingDecisions--;
         pendingClientFileReads--;
       }
     })();
@@ -702,6 +708,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }, input.turnTimeoutMs ?? TURN_TIMEOUT_MS));
     if (completed?.stopReason !== 'end_turn') throw rpcError('ANTIGRAVITY_PROMPT_NOT_COMPLETED');
     if (pendingDecisions) throw rpcError('ANTIGRAVITY_PERMISSION_STILL_PENDING');
+    if (pendingClientFileReads) throw rpcError('ANTIGRAVITY_FILE_READ_STILL_PENDING');
     if (peerViolation) throw rpcError('ANTIGRAVITY_UNSUPPORTED_TOOL_REQUEST');
     if (rejectedPermissions && !input.decidePermission) throw rpcError('ANTIGRAVITY_PERMISSION_REQUIRES_HUMAN');
     const final = messageText.trim();

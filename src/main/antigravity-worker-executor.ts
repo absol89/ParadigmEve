@@ -104,7 +104,7 @@ function workerPrompt(task: string, grant: AcpProjectGrant | null, shell: string
     'If a shell request is refused, continue using file-reading and editing tools without retrying that command. ' +
     'Network access, package installs, publishing and files outside the project are refused. ' +
     'If a necessary action is refused and no permitted method can complete it, state exactly what you need and why. ' +
-    'Do not edit .git internals. Finish with a short report of what you changed and what you verified.\n\n' + task;
+    'Do not edit .git internals; .git/config and credential files cannot be read. Files over 1 MiB need a narrower method. Finish with a short report of what you changed and what you verified.\n\n' + task;
 }
 
 function relativeList(root: string, paths: readonly string[]): string {
@@ -233,7 +233,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
             logDecision('read', 'allowed client-fs');
             return content;
           } catch (error) {
-            logDecision('read', 'denied client-fs');
+            const code = error instanceof Error && /^ACP_[A-Z_]+$/.test(error.message) ? error.message : 'ACP_FILE_ACCESS_REFUSED';
+            logDecision('read', `denied client-fs code=${code}`);
+            if (code !== 'ACP_FILE_NOT_FOUND') blocked.push(`client file read → denied: ${code}`);
             throw error;
           }
         },

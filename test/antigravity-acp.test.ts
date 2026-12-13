@@ -320,7 +320,7 @@ describe('one-shot Antigravity ACP v1 client', () => {
         return;
       }
       if (message.id === 99) {
-        expect(message.error.message).toBe('File not found in approved project');
+        expect(message.error).toEqual({ code: -32002, message: 'File not found in approved project' });
         fake.update('The file is missing; continuing with the other files.');
         fake.reply(4, { stopReason: 'end_turn' });
         return;
@@ -331,6 +331,76 @@ describe('one-shot Antigravity ACP v1 client', () => {
       readTextFile: async () => { throw new Error('ACP_FILE_NOT_FOUND'); } });
     expect(result.final).toContain('continuing with the other files');
     expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+  });
+
+  it('answers an oversized file with its own refusal and other refusals generically', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    const errors: WireMessage[] = [];
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/read_text_file', { sessionId: 'session-1', path: '/project/big.log' });
+        fake.request(100, 'fs/read_text_file', { sessionId: 'session-1', path: '/project/.git/config' });
+        return;
+      }
+      if (message.id === 99 || message.id === 100) {
+        errors.push(message);
+        if (errors.length === 2) { fake.update('Handled.'); fake.reply(4, { stopReason: 'end_turn' }); }
+        return;
+      }
+      original(message);
+    };
+    await runAntigravityAcp({ launch, task: 'Read', spawnProcess: fake.spawnProcess,
+      readTextFile: async file => { throw new Error(file.endsWith('big.log') ? 'ACP_FILE_TOO_LARGE' : 'ACP_PATH_OUTSIDE_PROJECT /secret'); } });
+    expect(errors.find(m => m.id === 99)?.error).toEqual({ code: -32003, message: 'File too large for this reader (limit 1 MiB)' });
+    expect(errors.find(m => m.id === 100)?.error).toEqual({ code: -32003, message: 'File read refused by Eve' });
+  });
+
+  for (const order of [['session/request_permission', 'fs/read_text_file'], ['fs/read_text_file', 'session/request_permission']] as const) {
+    it(`refuses a request id reused from ${order[0]} by ${order[1]}`, async () => {
+      const fake = happyServer();
+      const original = fake.onRequest;
+      const read = vi.fn(async () => 'text');
+      const decide = vi.fn(async () => ({ outcome: 'cancelled' as const }));
+      const replies: WireMessage[] = [];
+      const params = (method: string) => method === 'fs/read_text_file'
+        ? { sessionId: 'session-1', path: '/project/a.ts' }
+        : { sessionId: 'session-1', toolCall: { toolCallId: 't1', kind: 'read' }, options: [] };
+      fake.onRequest = message => {
+        if (message.method === 'session/prompt') {
+          fake.request(77, order[0], params(order[0]));
+          return;
+        }
+        if (message.id === 77) {
+          replies.push(message);
+          if (replies.length === 1) { fake.request(77, order[1], params(order[1])); return; }
+          fake.update('Done.');
+          fake.reply(4, { stopReason: 'end_turn' });
+          return;
+        }
+        original(message);
+      };
+      await expect(runAntigravityAcp({ launch, task: 'Read', readTextFile: read, decidePermission: decide,
+        spawnProcess: fake.spawnProcess })).rejects.toThrow(/ANTIGRAVITY_/);
+      expect(read.mock.calls.length + decide.mock.calls.length).toBe(1);
+      expect(replies).toHaveLength(2);
+    });
+  }
+
+  it('fails a turn that ends while a client file read is still pending with its own code', async () => {
+    const fake = happyServer();
+    const original = fake.onRequest;
+    fake.onRequest = message => {
+      if (message.method === 'session/prompt') {
+        fake.request(99, 'fs/read_text_file', { sessionId: 'session-1', path: '/project/slow.md' });
+        fake.update('Ended early.');
+        setTimeout(() => fake.reply(message.id, { stopReason: 'end_turn' }), 10);
+        return;
+      }
+      original(message);
+    };
+    await expect(runAntigravityAcp({ launch, task: 'Read', spawnProcess: fake.spawnProcess,
+      readTextFile: () => new Promise<string>(() => undefined) })).rejects.toThrow('ANTIGRAVITY_FILE_READ_STILL_PENDING');
   });
 
   it('fails on an authentication mode that exposes only consumer OAuth', async () => {

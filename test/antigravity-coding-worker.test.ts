@@ -18,7 +18,7 @@ const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('.
 const { acpGrantForWorker, clearAgent, offerMessages, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
-  classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand
+  classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand, setAcpReadRaceHookForTests
 } = await import('../src/main/antigravity-acp-permissions.js');
 const { compareInventories, takeInventory, unapprovedChanges } = await import('../src/main/antigravity-change-inventory.js');
 const { bubblewrapArgs, prepareContainment, sandboxExecProfile } = await import('../src/main/antigravity-containment.js');
@@ -228,8 +228,90 @@ describe('ACP client-side file reading without shell containment', () => {
     }
     const large = path.join(project, 'large.txt');
     await fs.writeFile(large, 'x'.repeat(1_048_577));
-    try { await expect(readAcpProjectTextFile(grant(), large)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED'); }
+    try { await expect(readAcpProjectTextFile(grant(), large)).rejects.toThrow('ACP_FILE_TOO_LARGE'); }
     finally { await fs.unlink(large); }
+    const exact = path.join(project, 'exact.txt');
+    await fs.writeFile(exact, 'y'.repeat(1_048_576));
+    try { await expect(readAcpProjectTextFile(grant(), exact, 1, 1)).rejects.toThrow('ACP_FILE_RANGE_TOO_LARGE'); }
+    finally { await fs.unlink(exact); }
+  });
+
+  it('refuses a directory swapped for a link between the path decision and the open', async () => {
+    const swap = path.join(project, 'swap');
+    const parked = path.join(project, 'swap-parked');
+    await fs.mkdir(swap, { recursive: true });
+    await fs.writeFile(path.join(swap, 'secret.txt'), 'inside\n');
+    setAcpReadRaceHookForTests(async () => {
+      await fs.rename(swap, parked);
+      await fs.symlink(outside, swap, DIR_LINK);
+    });
+    try {
+      await expect(readAcpProjectTextFile(grant(), path.join(swap, 'secret.txt'))).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+    } finally {
+      setAcpReadRaceHookForTests(null);
+      await fs.rm(swap, { recursive: true, force: true });
+      await fs.rm(parked, { recursive: true, force: true });
+    }
+    let swappedBack = false;
+    setAcpReadRaceHookForTests(async () => {
+      await fs.writeFile(path.join(outside, 'decoy.txt'), 'outside sentinel\n');
+      swappedBack = true;
+    });
+    try {
+      expect(await readAcpProjectTextFile(grant(), path.join(project, 'src', 'a.ts'))).toBe('export const a = 1;\n');
+      expect(swappedBack).toBe(true);
+    } finally {
+      setAcpReadRaceHookForTests(null);
+      await fs.rm(path.join(outside, 'decoy.txt'), { force: true });
+    }
+  });
+
+  it('refuses dangling links instead of reporting whether their outside target exists', async () => {
+    const danglingDir = path.join(project, 'dangling-dir');
+    await fs.symlink(path.join(outside, 'not-there'), danglingDir, DIR_LINK);
+    try {
+      await expect(readAcpProjectTextFile(grant(), path.join(danglingDir, 'x.txt'))).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+    } finally { await fs.rm(danglingDir, { force: true, recursive: true }); }
+    const danglingFile = path.join(project, 'dangling.txt');
+    try { await fs.symlink(path.join(outside, 'missing.txt'), danglingFile, 'file'); }
+    catch (error) {
+      if (IS_WINDOWS && (error as NodeJS.ErrnoException).code === 'EPERM') return;
+      throw error;
+    }
+    try {
+      await expect(readAcpProjectTextFile(grant(), danglingFile)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+    } finally { await fs.rm(danglingFile, { force: true }); }
+  });
+
+  it('refuses hard-linked files, which may have a second name outside the project', async () => {
+    const linked = path.join(project, 'hard-linked.txt');
+    try { await fs.link(path.join(outside, 'secret.txt'), linked); }
+    catch (error) {
+      if (['EPERM', 'EXDEV', 'ENOTSUP'].includes((error as NodeJS.ErrnoException).code ?? '')) return;
+      throw error;
+    }
+    try {
+      await expect(readAcpProjectTextFile(grant(), linked)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+    } finally { await fs.rm(linked, { force: true }); }
+  });
+
+  it('keeps git credentials unreadable for both the client reader and native read requests', async () => {
+    const config = path.join(project, '.git', 'config');
+    const hook = path.join(project, '.git', 'hooks', 'readable.sample');
+    await fs.writeFile(config, '[remote "origin"]\n\turl = https://token@example.invalid/repo\n');
+    await fs.writeFile(hook, '#!/bin/sh\n');
+    try {
+      await expect(readAcpProjectTextFile(grant(), config)).rejects.toThrow('ACP_FILE_ACCESS_REFUSED');
+      await expect(readAcpProjectTextFile(grant(), path.join(project, '.GIT', 'CONFIG'))).rejects.toThrow(/ACP_FILE_(ACCESS_REFUSED|NOT_FOUND)/);
+      expect(await decideAcpPermission({ kind: 'read', locations: [{ path: config }] }, OPTIONS, grant('read-only'), OPEN))
+        .toMatchObject({ allow: false, reason: 'ACP_PROTECTED_PROJECT_PATH' });
+      expect(await decideAcpPermission({ kind: 'read', locations: [{ path: hook }] }, OPTIONS, grant('read-only'), OPEN))
+        .toMatchObject({ allow: true });
+      expect(await readAcpProjectTextFile(grant(), hook)).toBe('#!/bin/sh\n');
+    } finally {
+      await fs.rm(config, { force: true });
+      await fs.rm(hook, { force: true });
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants } from 'node:fs';
+import { rawPromises as fs } from './rawfs.js';
 import { isContained, resolvePath, SandboxError } from './sandbox.js';
 import type { Root } from '../shared/types.js';
 
@@ -124,27 +125,87 @@ export async function resolveGrantPath(grant: AcpProjectGrant, candidate: string
   }
 }
 
+export const ACP_READ_MAX_FILE_BYTES = 1_048_576;
+const ACP_READ_MAX_RESPONSE_BYTES = 65_536;
+
+let beforeOpenForTests: ((real: string) => Promise<void>) | null = null;
+export function setAcpReadRaceHookForTests(hook: ((real: string) => Promise<void>) | null): void {
+  beforeOpenForTests = hook;
+}
+
+function errno(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | null)?.code;
+}
+
+async function unresolvedLink(real: string): Promise<boolean> {
+  for (let probe = real; ; ) {
+    try {
+      return (await fs.lstat(probe)).isSymbolicLink();
+    } catch (error) {
+      const code = errno(error);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') return true;
+      const parent = path.dirname(probe);
+      if (parent === probe) return false;
+      probe = parent;
+    }
+  }
+}
+
+const GIT_CREDENTIAL_NAMES = new Set(['config', 'config.worktree', 'credentials', '.git-credentials']);
+
+export function protectedReadPath(grant: AcpProjectGrant, real: string): boolean {
+  const parts = path.relative(grant.projectReal, real).split(/[\\/]+/).map(part => part.toLowerCase());
+  const name = parts[parts.length - 1] ?? '';
+  if (name === '.git-credentials') return true;
+  return parts[0] === '.git' && GIT_CREDENTIAL_NAMES.has(name);
+}
+
 export async function readAcpProjectTextFile(
   grant: AcpProjectGrant, candidate: string, line = 1, limit = 1000
 ): Promise<string> {
   if (!Number.isSafeInteger(line) || line < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 10000) {
     throw new Error('ACP_FILE_RANGE_REFUSED');
   }
+  const refused = () => new Error('ACP_FILE_ACCESS_REFUSED');
   const resolved = await resolveGrantPath(grant, candidate);
-  if ('refused' in resolved) throw new Error('ACP_FILE_ACCESS_REFUSED');
-  const stat = await fs.stat(resolved.real).catch(error => {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('ACP_FILE_NOT_FOUND');
-    throw new Error('ACP_FILE_ACCESS_REFUSED');
-  });
-  if (!stat.isFile() || stat.size > 1_048_576) throw new Error('ACP_FILE_ACCESS_REFUSED');
-  const text = await fs.readFile(resolved.real, 'utf8').catch(error => {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('ACP_FILE_NOT_FOUND');
-    throw new Error('ACP_FILE_ACCESS_REFUSED');
-  });
-  if (text.includes('\0')) throw new Error('ACP_FILE_ACCESS_REFUSED');
-  const selected = text.split(/\r?\n/).slice(line - 1, line - 1 + limit).join('\n');
-  if (Buffer.byteLength(selected, 'utf8') > 65536) throw new Error('ACP_FILE_ACCESS_REFUSED');
-  return selected;
+  if ('refused' in resolved || protectedReadPath(grant, resolved.real)) throw refused();
+  if (await unresolvedLink(resolved.real)) throw refused();
+  await beforeOpenForTests?.(resolved.real);
+  const noFollow = process.platform !== 'win32' && typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0;
+  let handle: Awaited<ReturnType<typeof fs.open>>;
+  try {
+    handle = await fs.open(resolved.real, fsConstants.O_RDONLY | noFollow);
+  } catch (error) {
+    if (errno(error) === 'ENOENT') throw new Error('ACP_FILE_NOT_FOUND');
+    throw refused();
+  }
+  try {
+    const held = await handle.stat({ bigint: true });
+    if (!held.isFile() || held.nlink > 1n) throw refused();
+    if (held.size > BigInt(ACP_READ_MAX_FILE_BYTES)) throw new Error('ACP_FILE_TOO_LARGE');
+    const again = await resolveGrantPath(grant, candidate);
+    if ('refused' in again || again.real !== resolved.real || protectedReadPath(grant, again.real)) throw refused();
+    const named = await fs.stat(again.real, { bigint: true }).catch(() => null);
+    if (!named || named.dev !== held.dev || named.ino !== held.ino) throw refused();
+    const bytes = Buffer.alloc(ACP_READ_MAX_FILE_BYTES + 1);
+    let filled = 0;
+    while (filled < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, filled, bytes.length - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    if (filled > ACP_READ_MAX_FILE_BYTES) throw new Error('ACP_FILE_TOO_LARGE');
+    const text = bytes.subarray(0, filled).toString('utf8');
+    if (text.includes('\0')) throw refused();
+    const selected = text.split(/\r?\n/).slice(line - 1, line - 1 + limit).join('\n');
+    if (Buffer.byteLength(selected, 'utf8') > ACP_READ_MAX_RESPONSE_BYTES) throw new Error('ACP_FILE_RANGE_TOO_LARGE');
+    return selected;
+  } catch (error) {
+    if (error instanceof Error && /^ACP_FILE_[A-Z_]+$/.test(error.message)) throw error;
+    throw refused();
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }
 
 function protectedProjectPath(grant: AcpProjectGrant, real: string): boolean {
@@ -250,7 +311,10 @@ export async function decideAcpPermission(
     approved.push(resolved.real);
   }
   const shown = `${kind}: ${approved.map(real => path.relative(grant.projectReal, real).split(path.sep).join('/') || '.').join(', ')}`;
-  if (kind === 'read' || kind === 'search') return allowWith(approved, shown);
+  if (kind === 'read' || kind === 'search') {
+    if (approved.some(real => protectedReadPath(grant, real))) return deny('ACP_PROTECTED_PROJECT_PATH', shown);
+    return allowWith(approved, shown);
+  }
   if (!writable) return deny('ACP_WORKER_READ_ONLY', shown);
   if (approved.some(real => protectedProjectPath(grant, real))) return deny('ACP_PROTECTED_PROJECT_PATH', shown);
   if (approved.some(real => isContained(real, grant.projectReal))) return deny('ACP_TARGET_TOO_BROAD', shown);

@@ -177,10 +177,25 @@ marked **source** is in the branch after C7, covered by offline tests
   existing approved-root and canonical project validation, independent of
   native terminal permission. The request must identify the active ACP session
   and a **native absolute path** under that project; `line` and `limit` are
-  optional and bounded, as are response size, file size, and concurrent/total
-  requests. Missing files produce a not-found response, so checking existence
-  needs no `Test-Path` command. Read decisions revalidate the live project
-  grant, and rejected paths return a generic error without leaking contents.
+  optional and bounded, as are response size (64 KiB of selected lines),
+  file size (1 MiB) and concurrent/total requests. The reader decides the
+  path, opens one handle (`O_NOFOLLOW` on macOS/Linux), decides the path
+  again and reads only when the second decision names the same device and
+  inode as the handle, never more than 1 MiB + 1 bytes. A directory swapped
+  for a link between the checks, a dangling or looping link, a hard-linked
+  file (`nlink > 1`, also on Windows) and `.git/config`, `config.worktree`,
+  `credentials` and any `.git-credentials` are refused; native read/search
+  requests naming those credential files are refused too, while the rest of
+  `.git` stays readable natively. A missing file answers JSON-RPC `-32002`
+  (ACP resource not found), so checking existence needs no `Test-Path`
+  command; a file over 1 MiB answers `-32003` "File too large for this
+  reader"; every other refusal answers `-32003` with one generic message
+  that leaks no path or content. Refusals other than not-found are listed
+  by code in the worker's refused-actions report. Read decisions revalidate
+  the live project grant. A turn that ends while a read is outstanding fails
+  `ANTIGRAVITY_FILE_READ_STILL_PENDING` (permissions keep
+  `ANTIGRAVITY_PERMISSION_STILL_PENDING`), and a JSON-RPC id may be used by
+  only one client request of either method.
   Text-only workers advertise no file access; every worker still advertises
   `fs.writeTextFile: false` and `terminal: false`. Native edits remain gated
   through `session/request_permission`; nothing adds a Windows shell adapter.
