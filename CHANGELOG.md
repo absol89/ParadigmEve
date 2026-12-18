@@ -13,6 +13,11 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.5.1] — Vite dev-server security maintenance (2026-12-18)
+
+- Pin patched Vite 7.3.8 for CVE-2026-140097, require local-only development-server binding, and record bounded, redacted debug events for recognized exploit-request signatures.
+- No changes to cloud provider accounts, the ChatGPT send path, or bridge protocol 15. See [the 2.5.1 notes](docs/release-notes/v2.5.1.md).
+
 ## [2.5.0] — Gemini file reads, VPN Ollama, scoped search and upstream fixes (2026-12-14)
 
 App and Companion **2.5.0** (bridge protocol 15, unchanged). The Companion changed, so reload the

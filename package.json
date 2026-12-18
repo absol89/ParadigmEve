@@ -1,6 +1,6 @@
 {
   "name": "paradigmeve",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Local coding bridge for ChatGPT over MCP, with native desktop control and approved-folder capability limits.",
   "license": "MIT",
   "author": "ParadigmEve private build",
@@ -86,7 +86,7 @@
     "electron-vite": "^5.0.0",
     "jsdom": "^30.0.1",
     "typescript": "^7.0.2",
-    "vite": "^7.3.6",
+    "vite": "7.3.8",
     "vitest": "^4.1.10"
   },
   "overrides": {

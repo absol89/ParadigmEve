@@ -1,5 +1,6 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import { resolve } from 'node:path';
+import { viteDevelopmentSecurityPlugin } from './src/shared/vite-dev-security';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
 import { viteFlavorFromEnvironment } from './scripts/build-flavor.mjs';
 
@@ -31,6 +32,8 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
+    plugins: [viteDevelopmentSecurityPlugin()],
+    server: { host: '127.0.0.1' },
     define: compileTimeFlavor,
     build: {
       rollupOptions: {
