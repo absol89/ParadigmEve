@@ -1,14 +1,14 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { rawPromises as fs } from '../rawfs.js';
-import { executeVideoAction, findVideoExecutable, sceneAssets, type VideoAction } from '../andrewframes.js';
+import { executeVideoAction, findVideoExecutable, sceneAssets, videoRouteAdvice, type VideoAction } from '../andrewframes.js';
 import { currentAndrewFramesGuide, currentAndrewFramesRevision, fetchLatestAndrewFramesSource } from '../andrewframes-upstream.js';
 import { resolvePath } from '../sandbox.js';
 import { fail, guard, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
 
 const schema = z.object({
-  action: z.enum(['status', 'upstream', 'fetch_source', 'create', 'check', 'info', 'still', 'sheet', 'render']),
+  action: z.enum(['routes', 'status', 'upstream', 'fetch_source', 'create', 'check', 'info', 'still', 'sheet', 'render']),
   path: z.string().min(1).max(4096).optional().describe('Approved local .af scene path; required except status.'),
   scene: z.string().min(1).max(131072).optional().describe('create only: full AndrewFrames scene text, starting with video WxH fps=30 duration=4.'),
   output_path: z.string().min(1).max(4096).optional().describe('still/sheet: new .png path; render: new .mp4 path. Must be in an approved local folder.'),
@@ -27,10 +27,11 @@ async function assertSceneAssets(roots: SurfaceRegistrar['ctx']['roots'], sceneF
 }
 
 export function registerVideoTool(reg: SurfaceRegistrar): void {
-  if (!reg.exposedCaps.read || !reg.exposedCaps.command) return;
+  if (!reg.exposedCaps.read) return;
   reg.register('video', toolDeclaration('video', () => ({
     title: 'Create local motion graphics and videos',
     description:
+      'Platform-aware video choices: call routes FIRST (offline read-only, no execution) to check local readiness and discover external video alternatives; never attempt unavailable native commands. ' +
       'Provider-neutral local AndrewFrames video tool, no HeyGen/GPT plugin or cloud video service. ' +
       'status checks optional af/FFmpeg binaries; upstream reads the LATEST GitHub main revision, scene guide and exact license text when one exists; ' +
       'fetch_source downloads LATEST upstream source to a NEW approved external folder using Git, without installing/executing it. ' +
@@ -43,8 +44,22 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
     inputSchema: schema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   })), async (args) => guard('video', async (): Promise<ToolResult> => {
-    if (!reg.caps.read || !reg.caps.command) return fail('TOOL_DISABLED: video requires Read and Command permissions in Eve.');
+    if (!reg.caps.read) return fail('TOOL_DISABLED: video route discovery requires Read permission in Eve.');
     try {
+      if (args.action === 'routes') {
+        if (args.path || args.scene || args.output_path || args.source_directory) {
+          return fail('INVALID_ARGUMENTS: routes accepts optional af_path/ffmpeg_path only and never executes local binaries.');
+        }
+        if (!reg.caps.command && (args.af_path || args.ffmpeg_path)) {
+          return fail('TOOL_DISABLED: probing a custom executable path needs Command permission. routes without paths is available read-only.');
+        }
+        return ok(JSON.stringify(videoRouteAdvice({
+          platform: process.platform, arch: process.arch,
+          af: findVideoExecutable('af', args.af_path), ffmpeg: findVideoExecutable('ffmpeg', args.ffmpeg_path),
+          command: reg.caps.command, create: reg.caps.create, readOnly: reg.ctx.readOnly
+        })));
+      }
+      if (!reg.caps.command) return fail('TOOL_DISABLED: this video action requires Command permission. Use routes for read-only alternatives.');
       if (args.action === 'upstream') {
         if (args.path || args.scene || args.output_path || args.source_directory) return fail('INVALID_ARGUMENTS: upstream takes no file paths.');
         return ok(JSON.stringify(await currentAndrewFramesGuide()));

@@ -3,10 +3,12 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  executeVideoAction,
   findVideoExecutable,
   parseVideoInfo,
   publishVideoOutput,
   sceneAssets,
+  videoRouteAdvice,
   validateScene
 } from '../src/main/andrewframes.js';
 import { surfaceDefinition } from '../src/main/mcp/surfaces.js';
@@ -41,10 +43,77 @@ function toolText(result: ToolResult) {
 }
 
 describe('AndrewFrames Core video adapter', () => {
+  it.skipIf(process.env.EVE_LOCAL_VIDEO_SMOKE !== '1')('smokes an explicitly supplied Windows af-compatible renderer through the real Core pipe', async () => {
+    const af = process.env.EVE_LOCAL_VIDEO_AF;
+    const ffmpeg = process.env.EVE_LOCAL_VIDEO_FFMPEG;
+    if (!af || !ffmpeg) throw new Error('EVE_LOCAL_VIDEO_AF and EVE_LOCAL_VIDEO_FFMPEG must point to test executables');
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-native-'));
+    testFolders.push(workspace);
+    const scene = path.join(workspace, 'hello.af');
+    const still = path.join(workspace, 'still.png');
+    const mp4 = path.join(workspace, 'hello.mp4');
+    await fs.writeFile(scene, 'video 640x360 fps=24 duration=3 bg=#101327\n' +
+      'circle x=320 y=180 r=44 fill=#f49dff from=0 to=3\n' +
+      '  x 0:90 1.2:320 3:540 inout\n' +
+      'ring x=320 y=180 r=90 width=6 fill=#77e5ec from=0 to=3\n' +
+      '  sweep 0:0 1.8:360 outcubic\n');
+    const info = await executeVideoAction({ action: 'info', scene, af });
+    expect(JSON.parse(info.details)).toMatchObject({ width: 640, height: 360, fps: 24, frames: 72, pix_fmt: 'rgb24' });
+    const preview = await executeVideoAction({ action: 'still', scene, af, output: still, seconds: 1.5 });
+    expect(preview.bytes).toBeGreaterThan(100);
+    const rendered = await executeVideoAction({ action: 'render', scene, af, ffmpeg, output: mp4 });
+    expect(rendered.bytes).toBeGreaterThan(1000);
+    expect((await fs.stat(mp4)).size).toBe(rendered.bytes);
+  });
   it('advertises one Core tool, shared by browser and in-app direct model routes', () => {
     expect(surfaceDefinition('core').tools).toContain('video');
     expect(surfaceDefinition('desktop').tools).not.toContain('video');
     expect(surfaceDefinition('plugins').tools).not.toContain('video');
+  });
+  it('chooses a real route without assuming upstream Rattle builds work on Windows or macOS', () => {
+    const windows = videoRouteAdvice({ platform: 'win32', arch: 'x64', af: null, ffmpeg: null, command: true, create: true, readOnly: false });
+    expect(windows.local.andrewframes.graphics_mp4_ready).toBe(false);
+    expect(windows.local.andrewframes.upstream_build_target_documented).toBe(false);
+    expect(windows.selection.motion_graphics).toBe('verify-external-service-or-create-storyboard');
+    expect(windows.selection.generative_footage).toBe('verify-authorized-video-service-first');
+    const mac = videoRouteAdvice({ platform: 'darwin', arch: 'arm64', af: null, ffmpeg: '/usr/bin/ffmpeg', command: true, create: true, readOnly: false });
+    expect(mac.selection.motion_graphics).toBe('local-ffmpeg-with-approved-assets');
+    expect(mac.local.andrewframes.upstream_build_target_documented).toBe(false);
+    const linux = videoRouteAdvice({ platform: 'linux', arch: 'x64', af: '/usr/local/bin/af', ffmpeg: '/usr/bin/ffmpeg', command: true, create: true, readOnly: false });
+    expect(linux.local.andrewframes.graphics_mp4_ready).toBe(true);
+    expect(linux.local.andrewframes.upstream_build_target_documented).toBe(true);
+    const denied = videoRouteAdvice({ platform: 'linux', arch: 'x64', af: '/bin/af', ffmpeg: '/bin/ffmpeg', command: false, create: true, readOnly: false });
+    expect(denied.local.andrewframes.graphics_mp4_ready).toBe(false);
+    expect(denied.local.ffmpeg.local_encoding_ready).toBe(false);
+  });
+  it('allows route discovery without granting Command or Create; never launches an executable', async () => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
+    testFolders.push(workspace);
+    const run = videoHandler(workspace, { command: false, create: false });
+    expect(run).toBeTypeOf('function');
+    const result = await run!({ action: 'routes' });
+    expect(result.isError).not.toBe(true);
+    const routes = JSON.parse(toolText(result));
+    expect(routes.selection.generative_footage).toBe('verify-authorized-video-service-first');
+    expect(routes.local.andrewframes.graphics_mp4_ready).toBe(false);
+    expect((await run!({ action: 'status' })).isError).toBe(true);
+    expect((await run!({ action: 'routes', path: '/workspace/hello.af' })).isError).toBe(true);
+  });
+  it('lets routes inspect only explicitly supplied af/FFmpeg executable paths without running them', async () => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
+    testFolders.push(workspace);
+    const af = path.join(workspace, 'af' + (process.platform === 'win32' ? '.exe' : ''));
+    const ffmpeg = path.join(workspace, 'ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
+    await fs.writeFile(af, 'not a real executable');
+    await fs.writeFile(ffmpeg, 'not a real executable');
+    const run = videoHandler(workspace)!;
+    const response = await run({ action: 'routes', af_path: af, ffmpeg_path: ffmpeg });
+    expect(response.isError).not.toBe(true);
+    const routes = JSON.parse(toolText(response));
+    expect(routes.local.andrewframes.renderer_found).toBe(true);
+    expect(routes.local.andrewframes.executable_verification).toContain('not attempted');
+    expect(routes.local.ffmpeg.executable_found).toBe(true);
+    expect((await run({ action: 'routes', af_path: 'powershell.exe' })).isError).toBe(true);
   });
 
   it('accepts a bounded flat scene and simple relative fonts', () => {
