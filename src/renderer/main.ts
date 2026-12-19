@@ -43,7 +43,6 @@ import {
   DEFAULT_CORE_CONNECTOR_NAME,
   CAPABILITY_DETAILS,
   CAPABILITY_LABELS,
-  CONTAINED_PROGRAMS_AVAILABLE,
   capabilityTools,
   DESKTOP_CAPABILITIES,
   WRITE_CAPABILITIES
@@ -320,6 +319,7 @@ let guidedSetupNotice: string | null = null;
 let promotingOnboarding = false;
 /** Guards against saving while we are writing values into the controls. */
 let applying = false;
+let containedProgramsPending: boolean | null = null;
 
 /**
  * Applies persisted form state without erasing a value the user is currently editing.
@@ -631,6 +631,7 @@ function buildGroups(): void {
     box.className = 'group-box';
     ui(box, 'title', () => t("Turn everything in \"{0}\" on or off", [t(group.title)]));
     box.addEventListener('change', () => {
+      if (group.id === 'run') { void saveContainedPrograms(box.checked); return; }
       for (const cap of group.caps) {
         const input = capInput(cap);
         if (!input.disabled) input.checked = box.checked;
@@ -645,9 +646,13 @@ function buildGroups(): void {
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.dataset.cap = cap;
-      input.addEventListener('change', () => void save());
+      input.addEventListener('change', () => {
+        if (cap === 'command') { void saveContainedPrograms(input.checked); return; }
+        void save();
+      });
       const body = el('span');
-      body.append(el('strong', '', () => t(CAPABILITY_LABELS[cap])), el('em', '', () => t(CAPABILITY_DETAILS[cap])));
+      body.append(el('strong', '', () => t(CAPABILITY_LABELS[cap])),
+        el('em', cap === 'command' ? 'contained-programs-detail' : '', () => t(CAPABILITY_DETAILS[cap])));
       label.append(input, body);
       tools.append(label);
     }
@@ -746,6 +751,20 @@ function capInput(cap: Capability): HTMLInputElement {
 }
 
 /** Refreshes counts, the tri-state switches, and what read-only mode has locked. */
+async function saveContainedPrograms(enabled: boolean): Promise<void> {
+  if (!state || containedProgramsPending !== null) return;
+  containedProgramsPending = enabled;
+  paintGroups();
+  try {
+    const reply = await window.api.setContainedProgramsEnabled(enabled);
+    if (reply.ok) apply(reply.data);
+    else toast(t('Unavailable until Eve can confine programs to approved folders.'));
+  } finally {
+    containedProgramsPending = null;
+    paintGroups();
+  }
+}
+
 function paintGroups(): void {
   if (!state) return;
   const { readOnly } = state.config;
@@ -761,6 +780,27 @@ function paintGroups(): void {
     }
     root.classList.toggle('is-open', openGroup === group.id);
 
+    if (group.id === 'run') {
+      const ready = state.containedProgramsAvailable === true;
+      const saved = state.config.containedProgramsEnabled === true;
+      const checked = containedProgramsPending ?? saved;
+      const mayEnable = ready && !readOnly && state.config.roots.length > 0;
+      const locked = containedProgramsPending !== null || (!mayEnable && !saved);
+      for (const input of [root.querySelector<HTMLInputElement>('.group-box')!, capInput('command')]) {
+        input.checked = checked;
+        input.disabled = locked;
+      }
+      ui(root.querySelector<HTMLElement>('.contained-programs-detail')!, 'textContent', () => ready
+        ? t('Run verified Node programs in a temporary copy of the selected approved folder. Original files stay unchanged.')
+        : t(CAPABILITY_DETAILS.command));
+      ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => !ready || !mayEnable
+        ? t('Unavailable')
+        : checked ? t('On') : t('Off'));
+      root.classList.toggle('is-on', mayEnable && checked);
+      root.classList.toggle('is-locked', locked);
+      continue;
+    }
+
     const names = [...new Set(group.caps.flatMap((cap) => capabilityTools(cap, state!.platform?.family)))];
     if (group.id === 'desktop' && names.length > 0) names.push('exec');
     const namesRow = root.querySelector<HTMLElement>('.tool-names')!;
@@ -768,8 +808,7 @@ function paintGroups(): void {
       namesRow.replaceChildren(...names.map(name => el('code', '', name)));
     }
 
-    const programsUnavailable = group.id === 'run' && !CONTAINED_PROGRAMS_AVAILABLE;
-    const usable = programsUnavailable ? [] : group.caps.filter((cap) => !(readOnly && WRITE_CAPABILITIES.includes(cap)));
+    const usable = group.caps.filter((cap) => !(readOnly && WRITE_CAPABILITIES.includes(cap)));
     const on = group.caps.filter((cap) => capInput(cap).checked);
 
     const box = root.querySelector<HTMLInputElement>('.group-box')!;
@@ -777,9 +816,8 @@ function paintGroups(): void {
     box.indeterminate = !box.checked && on.length > 0;
     box.disabled = usable.length === 0;
 
-    ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => programsUnavailable
-        ? t('Unavailable')
-        : usable.length === 0 ? t("off in read-only mode")
+    ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => usable.length === 0
+        ? t("off in read-only mode")
         : on.length === 0
           ? 'off'
           : on.length === group.caps.length
@@ -790,9 +828,7 @@ function paintGroups(): void {
     root.classList.toggle('is-locked', usable.length === 0);
   }
 
-  for (const cap of WRITE_CAPABILITIES) {
-    capInput(cap).disabled = readOnly || (cap === 'command' && !CONTAINED_PROGRAMS_AVAILABLE);
-  }
+  for (const cap of WRITE_CAPABILITIES) if (cap !== 'command') capInput(cap).disabled = readOnly;
 
   // The two feature groups. apply() already passed both switches through the
   // focused/dirty-field guard. Recopying state here undid that protection and visibly
@@ -901,6 +937,7 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
   const capabilities = { ...previous.capabilities };
   for (const input of document.querySelectorAll<HTMLInputElement>('[data-cap]')) {
     const capability = input.dataset.cap as Capability;
+    if (capability === 'command') continue;
     // Unsupported hosts hide Desktop automation while preserving any choices stored in this
     // config. A hidden disabled checkbox is presentation,
     // not a user edit: copying its forced-false value into every unrelated settings save
@@ -1515,8 +1552,8 @@ function apply(next: AppState): void {
   $('readOnlyBtn').classList.toggle('is-on', config.readOnly);
   for (const input of document.querySelectorAll<HTMLInputElement>('[data-cap]')) {
     const cap = input.dataset.cap as Capability;
-    const supported = ((next.platform?.desktopAutomation ?? true) || !DESKTOP_CAPABILITIES.includes(cap)) &&
-      (cap !== 'command' || CONTAINED_PROGRAMS_AVAILABLE);
+    if (cap === 'command') continue;
+    const supported = (next.platform?.desktopAutomation ?? true) || !DESKTOP_CAPABILITIES.includes(cap);
     applyChecked(input, supported && config.capabilities[cap], previousState?.config.capabilities[cap]);
   }
   const setupComputerUse = $<HTMLInputElement>('setupComputerUse');

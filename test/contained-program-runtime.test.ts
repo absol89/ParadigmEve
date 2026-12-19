@@ -1,0 +1,107 @@
+import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createContainedProgramRuntime, type QualifiedSnapshotBackend } from '../src/main/codex/contained-program-runtime.js';
+import { runContainedProgramTool, type ContainedProgramAuthority } from '../src/main/mcp/contained-program-tool.js';
+
+const temp: string[] = [];
+afterEach(async () => {
+  for (const dir of temp.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+const args = { workdir: '/project/child', script: 'probe.mjs', inputs: ['probe.mjs'], args: ['two words'] };
+
+async function fixture() {
+  const base = await mkdtemp(path.join(tmpdir(), 'eve-contained-program-runtime-'));
+  temp.push(base);
+  const approved = path.join(base, 'approved');
+  const child = path.join(approved, 'child');
+  await mkdir(child, { recursive: true });
+  await writeFile(path.join(child, 'probe.mjs'), 'console.log("contained")');
+  let state: ContainedProgramAuthority | null = {
+    generation: {},
+    roots: [{ name: 'project', path: approved }],
+    owner: { sessionId: 'live-owner', runId: null, workerId: null }
+  };
+  const reachedProgram = vi.fn();
+  const nativeDecision = vi.fn<Parameters<typeof createContainedProgramRuntime>[0]['decideNative']>();
+  nativeDecision.mockResolvedValue('allow_once');
+  const afterProbe = vi.fn<() => Promise<void>>().mockResolvedValue();
+  const backend = {
+    executable: 'C:/Trusted/node.exe', executableIdentity: 'test-node-pin', policyFingerprint: 'test-offline-identity',
+    prepare: vi.fn<QualifiedSnapshotBackend['prepare']>(async command => ({
+      binding: {},
+      preview: {
+        program: 'node', argv: [...command.argv], approvedRoot: command.approvedRoot, cwd: command.cwd,
+        stagedInputDigests: command.files.map(relativePath => ({ relativePath, sha256: 'a'.repeat(64) })),
+        originalWrites: false
+      }
+    })),
+    dispatch: vi.fn<QualifiedSnapshotBackend['dispatch']>(async (_binding, options) => {
+      await afterProbe();
+      if (!await options.beforeLaunch()) throw new Error('Current grant refused final dispatch');
+      reachedProgram();
+      return { staging: 'copy', exitCode: 0, stdout: 'contained', stderr: '', originalWrites: false };
+    }),
+    discard: vi.fn<QualifiedSnapshotBackend['discard']>(async () => {})
+  } satisfies QualifiedSnapshotBackend;
+  const runtime = createContainedProgramRuntime({ authority: () => state, backend: () => backend, decideNative: nativeDecision });
+  return { runtime, backend, nativeDecision, afterProbe, reachedProgram, child,
+    getState: () => state!, setState: (value: ContainedProgramAuthority | null) => { state = value; } };
+}
+
+describe('Eve approval-to-runner broker', () => {
+  it('uses the exact reviewed script and file list once after a trusted positive decision', async () => {
+    const f = await fixture();
+    expect((await runContainedProgramTool(f.runtime, args)).isError).not.toBe(true);
+    expect(f.nativeDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ network: 'denied', binding: expect.objectContaining({ argv: ['C:/Trusted/node.exe','probe.mjs','two words'] }) }),
+      expect.any(AbortSignal), ['probe.mjs']
+    );
+    expect(f.reachedProgram).toHaveBeenCalledOnce();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+
+  it('discards the snapshot without dispatching when native approval denies it', async () => {
+    const f = await fixture();
+    f.nativeDecision.mockResolvedValue('deny');
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+
+  it('refuses launch if the setting is revoked after approval while the native policy probe is running', async () => {
+    const f = await fixture();
+    f.afterProbe.mockImplementation(async () => { f.setState(null); });
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.backend.dispatch).toHaveBeenCalledOnce();
+    expect(f.reachedProgram).not.toHaveBeenCalled();
+  });
+
+  it('refuses if an identically named child directory replaces the approved working directory during approval', async () => {
+    const f = await fixture();
+    f.nativeDecision.mockImplementation(async () => {
+      await rename(f.child, f.child + '-original');
+      await mkdir(f.child);
+      return 'allow_once';
+    });
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+
+  it('does not present a native approval if the backend prepared a different script or input', async () => {
+    const f = await fixture();
+    f.backend.prepare.mockImplementationOnce(async command => ({
+      binding: {}, preview: {
+        program: 'node', argv: ['different.mjs'], cwd: command.cwd, approvedRoot: command.approvedRoot,
+        stagedInputDigests: [], originalWrites: false
+      }
+    }));
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.nativeDecision).not.toHaveBeenCalled();
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+});

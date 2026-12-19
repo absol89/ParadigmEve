@@ -104,7 +104,10 @@ import { conversationAttachment, findSessionByConversation, readOverflowText } f
 import type { StoredText, ToolOutcome } from '../../shared/session.js';
 import { archiveWorkerPlansForDeliveredReport } from '../plans.js';
 
+import type { ContainedProgramToolRuntime } from './contained-program-tool.js';
+
 export interface ToolContext {
+  containedProgramRuntime?: ContainedProgramToolRuntime;
   exposedFinishTool?: boolean;
   roots: Root[];
   /** Capabilities currently allowed by the live settings. */

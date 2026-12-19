@@ -95,6 +95,7 @@ let currentWindow: {
 } | null = null;
 /** How many times the IPC layer asked the app to quit so a staged update can be applied. */
 let quitToInstallCalls = 0;
+let containedProgramsReady = false;
 
 function makeWindow() {
   return {
@@ -111,10 +112,35 @@ function trustedEvent(): { sender: unknown } {
 
 const save = (patch: unknown, base: unknown = getConfig()): Promise<any> =>
   handlers.get('settings:save')!(trustedEvent(), { patch, base }) as Promise<any>;
+const setContainedPrograms = (enabled: unknown, event = trustedEvent()): Promise<any> =>
+  handlers.get('settings:setContainedProgramsEnabled')!(event, enabled) as Promise<any>;
 const renameRoot = (payload: unknown): Promise<any> => handlers.get('roots:rename')!(trustedEvent(), payload) as Promise<any>;
 const removeRoot = (payload: unknown): Promise<any> => handlers.get('roots:remove')!(trustedEvent(), payload) as Promise<any>;
 const sessionEvents = (payload: unknown): Promise<any> => handlers.get('sessions:events')!(trustedEvent(), payload) as Promise<any>;
 const sessionList = (): Promise<any> => handlers.get('sessions:list')!(trustedEvent(), undefined) as Promise<any>;
+it('requires proven main readiness and renderer opt-in without reviving raw commands', async () => {
+  expect(getConfig().containedProgramsEnabled).toBe(false);
+  await save({ containedProgramsEnabled: true });
+  expect(getConfig().containedProgramsEnabled).toBe(false);
+  expect(await setContainedPrograms(true)).toMatchObject({ ok: false, error: 'CONTAINED_PROGRAMS_UNAVAILABLE' });
+  containedProgramsReady = true;
+  expect(await setContainedPrograms(true)).toMatchObject({ ok: false, error: 'CONTAINED_PROGRAMS_UNAVAILABLE' });
+  await saveConfig({ ...getConfig(), roots: [{ name: 'work', path: dir }], readOnly: true });
+  expect(await setContainedPrograms(true)).toMatchObject({ ok: false, error: 'CONTAINED_PROGRAMS_UNAVAILABLE' });
+  await saveConfig({ ...getConfig(), readOnly: false });
+  expect(await setContainedPrograms(true, { sender: {} })).toMatchObject({ ok: false });
+  expect(await setContainedPrograms('true')).toMatchObject({ ok: false });
+  expect(await setContainedPrograms(true)).toMatchObject({
+    ok: true, data: { containedProgramsAvailable: true, config: { containedProgramsEnabled: true, capabilities: { command: false } } }
+  });
+  const loaded = JSON.parse(await fs.readFile(path.join(dir, 'config.json'), 'utf8'));
+  expect(loaded).toMatchObject({ containedProgramsEnabled: true, capabilities: { command: false } });
+  containedProgramsReady = false;
+  expect(await setContainedPrograms(false)).toMatchObject({
+    ok: true, data: { containedProgramsAvailable: false, config: { containedProgramsEnabled: false, capabilities: { command: false } } }
+  });
+});
+
 it('persists the composer preference through IPC without changing worker defaults', async () => {
   const worker = structuredClone(getConfig().multiAgent);
   const prefer = (model: string | null, reasoningEffort: string | null): Promise<any> =>
@@ -400,7 +426,10 @@ beforeAll(async () => {
     () => currentWindow as any,
     () => {
       quitToInstallCalls += 1;
-    }
+    },
+    null,
+    undefined,
+    () => containedProgramsReady
   );
 });
 
@@ -416,6 +445,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  containedProgramsReady = false;
   currentWindow = makeWindow();
   setupAssistantMocks.openParadigmEveChromeProfile.mockClear();
   setupAssistantMocks.restoreParadigmEveBrowser.mockClear();

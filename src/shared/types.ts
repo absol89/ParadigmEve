@@ -449,6 +449,7 @@ export interface Config {
   onboarding?: OnboardingState;
   roots: Root[];
   capabilities: Capabilities;
+  containedProgramsEnabled?: boolean;
   readOnly: boolean;
   tunnel: TunnelSettings;
   ui: UiPrefs;
@@ -738,6 +739,7 @@ export interface AppState {
   config: Config;
   status: ConnectionStatus;
   readiness: EveReadiness;
+  containedProgramsAvailable?: boolean;
   platform: PlatformInfo;
   /** Only packaged Windows builds may change the login item. */
   loginStartupAvailable?: boolean;

@@ -18,6 +18,7 @@ import { toolSchemaJson } from './tool-declarations.js';
 import type { PluginToolSchema } from '../../shared/plugin-refresh.js';
 import { createRegistrar, type ToolContext } from './kernel.js';
 import { registerCoreTools } from './tools-core.js';
+import { registerContainedProgramTool } from './contained-program-tool.js';
 import { registerDesktopTools } from './tools-desktop.js';
 import { registerPluginTools } from './tools-plugins.js';
 import { registerCodeMode } from './code-mode-tool.js';
@@ -60,6 +61,7 @@ export function buildServer(ctx: ToolContext, surface: SurfaceId, observe?: (con
   } : undefined);
   if (surface === 'core') {
     registerCoreTools(registrar);
+    if (ctx.containedProgramRuntime) registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
     registerExpensesTool(registrar);
     registerSkillTools(registrar);
     // One ChatGPT app / tunnel owns the normal ParadigmEve experience. Computer use is a

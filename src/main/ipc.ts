@@ -696,6 +696,13 @@ function transcriptionEngineRoot(): string {
     : resolve(app.getAppPath(), 'resources', 'packaging', 'transcription', `${process.platform}`, `${process.arch}`, 'transcription-engine');
 }
 
+let readContainedProgramsReadiness = () => false;
+
+function containedProgramsReady(): boolean {
+  try { return readContainedProgramsReadiness() === true; }
+  catch { return false; }
+}
+
 async function buildState(): Promise<AppState> {
   const config = getConfig();
   const status = getStatus();
@@ -726,6 +733,7 @@ async function buildState(): Promise<AppState> {
     config,
     status,
     readiness,
+    containedProgramsAvailable: containedProgramsReady(),
     platform: hostPlatformInfo(),
     loginStartupAvailable: supportsLoginStartup(process.platform, app.isPackaged),
     secureStorage,
@@ -775,8 +783,10 @@ export function registerIpc(
   getWindow: () => BrowserWindow | null,
   quitToInstall: () => void,
   archiveRuntime: ArchiveRuntime | null = null,
-  syncTray?: () => void
+  syncTray?: () => void,
+  getContainedProgramsReadiness: () => boolean = () => false
 ): void {
+  readContainedProgramsReadiness = getContainedProgramsReadiness;
   const handle = rendererHandle(getWindow);
   handle('voice:transcribe', payload => voiceTranscribe(payload, transcriptionEngineRoot()));
   handle('voice:armMicrophone', async () => { armLocalVoiceMicrophone(); return true; });
@@ -937,6 +947,18 @@ export function registerIpc(
     } else {
       return before;
     }
+    return buildState();
+  });
+
+  handle('settings:setContainedProgramsEnabled', async payload => {
+    const enabled = z.boolean().parse(payload);
+    await updateConfig(config => {
+      if (enabled && (!containedProgramsReady() || config.readOnly || config.roots.length === 0)) {
+        throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
+      }
+      return { ...config, containedProgramsEnabled: enabled };
+    });
+    await applySettings();
     return buildState();
   });
 
