@@ -55,8 +55,9 @@ if (unmatchedSetupStatuses.length) {
   console.log(`OK   [locales] ${setupStatusLiterals.size} guided-setup status strings/templates match translation keys`);
 }
 if (strict) {
+  await import('./audit-parakeet-ui-locales.mjs');
   if (strictFailures) {
     console.error(`[locales] Strict preflight failed: ${strictFailures} translation issue(s).`);
     process.exitCode = 1;
-  } else console.log('[locales] Strict preflight passed. Identical translated terms are advisory.');
+  } else if (!process.exitCode) console.log('[locales] Strict preflight passed. Identical translated terms are advisory.');
 } else console.log('[locales] Advisory only; this audit never fails a build for fallback text.');

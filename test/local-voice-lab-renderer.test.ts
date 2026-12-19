@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
+import { UI_LANGUAGES } from '../src/shared/ui-language.js';
 
 describe('FreeFall setup and retained legacy voice diagnostics', () => {
   it('opens FreeFall first without starting the old voice stack or microphone; legacy checks remain explicit', async () => {
@@ -50,12 +52,40 @@ describe('FreeFall setup and retained legacy voice diagnostics', () => {
       expect(closeLabel.textContent).toBe('Stäng');
       setLanguage('en');
       expect(closeLabel.textContent).toBe('Close');
+      const disclosure = dom.window.document.querySelector('.local-voice-external p.muted')!;
+      const disclosureKey = disclosure.textContent!.trim();
+      expect(disclosureKey).toContain('never installs or launches');
+      for (const locale of UI_LANGUAGES) {
+        if (locale === 'en') continue;
+        const catalog = JSON.parse(readFileSync('src/renderer/locales/' + locale + '.json', 'utf8'));
+        setLanguage(locale);
+        expect(closeLabel.getAttribute('aria-label'), locale).toBe(catalog['Close FreeFall setup']);
+        expect(disclosure.textContent, locale).toBe(catalog[disclosureKey]);
+        expect(disclosure.textContent, locale).not.toBe(disclosureKey);
+      }
+      setLanguage('en');
       const external = dom.window.document.querySelector('.plugin-dialog-body > .local-voice-external');
       const legacy = dom.window.document.querySelector<HTMLDetailsElement>('.local-voice-legacy')!;
       expect(external).not.toBeNull();
       expect(legacy.open).toBe(false);
       await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="freefallStatus"]')?.textContent)
         .toContain('Parakeet cache'));
+      const freefallState = dom.window.document.querySelector('[data-voice="freefallStatus"]')!;
+      const englishStatus = freefallState.textContent;
+      setLanguage('sv-SE');
+      expect(closeLabel.getAttribute('aria-label')).toBe('Stäng konfigurationen av FreeFall');
+      expect(freefallState.textContent).toContain('Du väljer själv om du vill hämta filer.');
+      expect(freefallState.textContent).toContain('X:/test-model-cache/parakeet-tdt-0.6b-v3-int8');
+      setLanguage('en');
+      expect(freefallState.textContent).toBe(englishStatus);
+      const silence = dom.window.document.querySelector<HTMLInputElement>('[data-voice="silence"]')!;
+      const silenceValue = dom.window.document.querySelector('[data-voice="silence-value"]')!;
+      silence.value = '2500';
+      silence.dispatchEvent(new dom.window.Event('input'));
+      expect(silenceValue.textContent).toBe('2.5 s');
+      setLanguage('sv-SE');
+      expect(silenceValue.textContent).toBe('2,5 s');
+      setLanguage('en');
       expect(setup).not.toHaveBeenCalled();
       expect(models).not.toHaveBeenCalled();
       expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="stopMic"]')!.disabled).toBe(true);

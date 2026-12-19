@@ -6,7 +6,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   opener.className = 'btn';
   opener.type = 'button';
   opener.textContent = 'FreeFall';
-  opener.title = 'Set up the independent Freefall voice-control app';
+  ui(opener, 'title', () => t('Set up the independent Freefall voice-control app'));
   document.querySelector('.app-topbar')?.append(opener);
 
   const dialog = document.createElement('dialog');
@@ -76,13 +76,18 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       </details>
     </div>`;
   document.body.append(dialog);
+  const setMessage = (element: HTMLElement, render: () => string): void => {
+    const node = Array.from(element.childNodes).find(child => child.nodeType === 3)
+      ?? element.insertBefore(document.createTextNode(''), element.firstChild);
+    ui(node, 'textContent', render);
+  };
   const walker = document.createTreeWalker(dialog, 4);
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest('script,style,svg,code,kbd,textarea,[translate="no"]')) continue;
+    if (node.parentElement?.closest('script,style,svg,code,kbd,textarea,output,[data-voice="voice"],[translate="no"]')) continue;
     const original = node.data;
     const key = original.replace(/\s+/g, ' ').trim();
-    if (key) ui(node, 'textContent', () => original.replace(/\S[\s\S]*\S|\S/, t(key)));
+    if (key && key !== 'FreeFall') ui(node, 'textContent', () => original.replace(/\S[\s\S]*\S|\S/, () => t(key)));
   }
   for (const element of dialog.querySelectorAll<HTMLElement>('[title],[placeholder],[aria-label]')) {
     for (const attribute of ['title', 'placeholder', 'aria-label'] as const) {
@@ -136,11 +141,17 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   let freefallDownloading = false;
   let externalPath = '';
 
-  const note = (value: string): void => { status.textContent = value; };
+  const decimal = (value: number, digits: number): string => value.toLocaleString(document.documentElement.lang || undefined,
+    { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const silenceValue = () => t('{0} s', [decimal(Number(silence.value) / 1000, 1)]);
+  const levelValue = () => decimal(Number(level.value), 3);
+  ui(field<HTMLOutputElement>('silence-value'), 'textContent', silenceValue);
+  ui(field<HTMLOutputElement>('level-value'), 'textContent', levelValue);
+  const note = (render: () => string): void => { setMessage(status, render); };
   const configGate = (): LocalVoiceTurnGate => new LocalVoiceTurnGate({ ...DEFAULT_VOICE_GATE,
     silenceMs: Number(silence.value), threshold: Number(level.value) });
   const updateControls = (): void => {
-    microphone.textContent = stream ? 'Listening · click to stop' : 'Start listening';
+    setMessage(microphone, () => stream ? t('Listening · click to stop') : t('Start listening'));
     microphone.disabled = micOpening;
     stopMic.disabled = !stream;
     ptt.disabled = !stream || busy;
@@ -160,7 +171,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     updateControls();
     const response = await window.api.voiceModels(endpoint);
     if (seq !== modelRefresh || endpoint !== provider.value || !dialog.open) return;
-    if (!response.ok) { note(`Model discovery failed: ${response.error}. Check the local endpoint in Settings.`); return; }
+    if (!response.ok) { note(() => t('Model discovery failed: {0}. Check the local endpoint in Settings.', [response.error])); return; }
     for (const item of response.data) {
       const option = document.createElement('option'); option.value = item; option.textContent = item;
       model.append(option);
@@ -171,35 +182,41 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       if (preferred) model.value = preferred.value;
       else if (lfm) model.value = lfm.value;
     }
-    if (!model.value) note('No local models found. Start Ollama or llama.cpp and refresh.');
+    if (!model.value) note(() => t('No local models found. Start Ollama or llama.cpp and refresh.'));
     updateControls();
   };
 
   const checkSetup = async (): Promise<void> => {
-    setupStatus.textContent = 'Checking the local transcription engine, Ollama settings, Supertonic and Plato bridge…';
+    setMessage(setupStatus, () => t('Checking the local transcription engine, Ollama settings, Supertonic and Plato bridge…'));
     const result = await window.api.voiceSetup();
     if (!dialog.open) return;
-    if (!result.ok) { setupStatus.textContent = `Local setup check failed: ${result.error}`; return; }
+    if (!result.ok) { setMessage(setupStatus, () => t('Local setup check failed: {0}', [result.error])); return; }
     configuredModel = result.data.configuredModel;
-    const asr = result.data.transcription === 'ready' ? 'Whisper models ready'
-      : result.data.transcription === 'assets-missing' ? 'Whisper models missing — use Transcription setup'
-      : 'Whisper runtime missing';
-    const tts = result.data.speech === 'ready' ? `Supertonic ready (${result.data.speechModel})`
-      : 'Supertonic is OFF — start the local speech server before the voice test';
-    const bridge = result.data.plato === 'ready'
-      ? `Plato bridge ready (${result.data.platoModel})`
-      : 'Plato bridge unavailable/not calibrated';
-    setupStatus.textContent = `Ollama: ${result.data.endpoint} · ${asr} · ${tts} · ${bridge}.`;
+    setMessage(setupStatus, () => {
+      const asr = result.data.transcription === 'ready' ? t('Whisper models ready')
+        : result.data.transcription === 'assets-missing' ? t('Whisper models missing — use Transcription setup')
+        : t('Whisper runtime missing');
+      const tts = result.data.speech === 'ready' ? t('Supertonic ready ({0})', [result.data.speechModel])
+        : t('Supertonic is OFF — start the local speech server before the voice test');
+      const bridge = result.data.plato === 'ready'
+        ? t('Plato bridge ready ({0})', [result.data.platoModel])
+        : t('Plato bridge unavailable/not calibrated');
+      return t('Ollama: {0} · {1} · {2} · {3}.', [result.data.endpoint, asr, tts, bridge]);
+    });
   };
 
   const checkFreefall = async (): Promise<void> => {
     const response = await window.api.freefallStatus();
     if (!dialog.open) return;
-    if (!response.ok) { freefallStatus.textContent = `Freefall setup check failed: ${response.error}`; return; }
+    if (!response.ok) { setMessage(freefallStatus, () => t('Freefall setup check failed: {0}', [response.error])); return; }
     const s = response.data;
-    freefallStatus.textContent = !s.supported
-      ? s.message
-      : `Freefall CLI: ${s.executable ? 'detected on PATH' : 'not detected on PATH (may be installed elsewhere)'}. Parakeet cache: ${s.model}. Model location: ${s.modelPath}. Downloads are opt-in.`;
+    const modelState = () => s.model === 'ready' ? t('Ready') : s.model === 'incomplete' ? t('Incomplete') : t('Missing');
+    setMessage(freefallStatus, () => !s.supported
+      ? (s.message === 'External Freefall setup is currently offered only on Windows x64 and Linux x64.'
+        ? t('External Freefall setup is currently offered only on Windows x64 and Linux x64.') : s.message)
+      : s.executable
+        ? t('Freefall CLI: detected on PATH. Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath])
+        : t('Freefall CLI: not detected on PATH (may be installed elsewhere). Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath]));
   };
   const downloadExternal = async (kind: 'freefall' | 'parakeet'): Promise<void> => {
     if (freefallDownloading) return;
@@ -207,22 +224,22 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     freefallDownloadButton.disabled = true;
     parakeetDownloadButton.disabled = true;
     freefallCancelButton.disabled = false;
-    freefallStatus.textContent = kind === 'freefall'
-      ? 'Downloading the latest verified Freefall release package. It will NOT be installed or executed.'
-      : 'Downloading Parakeet v3 model files into Freefall’s user cache, verifying every SHA-256. No microphone or desktop access is activated.';
+    setMessage(freefallStatus, () => kind === 'freefall'
+      ? t('Downloading the latest verified Freefall release package. It will NOT be installed or executed.')
+      : t('Downloading Parakeet v3 model files into Freefall’s user cache, verifying every SHA-256. No microphone or desktop access is activated.'));
     try {
       const result = kind === 'freefall'
         ? await window.api.freefallDownload()
         : await window.api.freefallDownloadParakeet();
       if (!dialog.open) return;
-      if (!result.ok) { freefallStatus.textContent = `External download stopped: ${result.error}`; return; }
+      if (!result.ok) { setMessage(freefallStatus, () => t('External download stopped: {0}', [result.error])); return; }
       externalPath = result.data.path;
       freefallCopyButton.disabled = false;
-      freefallStatus.textContent = kind === 'freefall'
-        ? `Freefall ${'version' in result.data ? result.data.version : ''} downloaded with SHA-256 verification to ${externalPath}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.`
-        : `Parakeet v3 files verified in ${externalPath}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.`;
+      setMessage(freefallStatus, () => kind === 'freefall'
+        ? t("Freefall {0} downloaded with SHA-256 verification to {1}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.", ['version' in result.data ? result.data.version : '', result.data.path])
+        : t('Parakeet v3 files verified in {0}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.', [result.data.path]));
     } catch (error) {
-      if (dialog.open) freefallStatus.textContent = `External setup failed: ${(error as Error).message}`;
+      if (dialog.open) setMessage(freefallStatus, () => t('External setup failed: {0}', [(error as Error).message]));
     } finally {
       freefallDownloading = false;
       freefallDownloadButton.disabled = false;
@@ -241,7 +258,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     playerUrl = src;
     const audio = new Audio(src);
     player = audio;
-    note('Playing local speech…');
+    note(() => t('Playing local speech…'));
     try {
       await new Promise<void>((resolve, reject) => {
         audio.onended = () => resolve();
@@ -272,7 +289,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     history = [];
     stopPlayback();
     stopMicrophone();
-    note('Stopped. Local audio capture and playback are off.');
+    note(() => t('Stopped. Local audio capture and playback are off.'));
     updateControls();
   };
 
@@ -286,30 +303,34 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     return result.data;
   };
 
-  const paintTiming = (reply: { elapsedMs: number; loadMs: number | null; generationMs: number | null; tokens: number | null }): void => {
-    const parts = [`Request ${(reply.elapsedMs / 1000).toFixed(1)}s`];
-    if (reply.loadMs !== null) parts.push(`model loading ${(reply.loadMs / 1000).toFixed(1)}s`);
-    if (reply.generationMs !== null) parts.push(`generation ${(reply.generationMs / 1000).toFixed(1)}s`);
-    if (reply.tokens !== null) parts.push(`${reply.tokens} tokens`);
-    timingStatus.textContent = parts.join(' · ') + '. Compare with the next warm turn.';
+  const paintTiming = ({ elapsedMs, loadMs, generationMs, tokens }: {
+    elapsedMs: number; loadMs: number | null; generationMs: number | null; tokens: number | null;
+  }): void => {
+    setMessage(timingStatus, () => {
+      const parts = [t('Request {0}s', [decimal(elapsedMs / 1000, 1)])];
+      if (loadMs !== null) parts.push(t('model loading {0}s', [decimal(loadMs / 1000, 1)]));
+      if (generationMs !== null) parts.push(t('generation {0}s', [decimal(generationMs / 1000, 1)]));
+      if (tokens !== null) parts.push(t('{0} tokens', [decimal(tokens, 0)]));
+      return t('{0}. Compare with the next warm turn.', [parts.join(' · ')]);
+    });
   };
 
   const localConversation = async (words: string, epoch: number): Promise<void> => {
-    if (!words.trim()) { note('No intelligible speech was detected.'); return; }
+    if (!words.trim()) { note(() => t('No intelligible speech was detected.')); return; }
     heard.textContent = words;
-    note('Generating a short local reply…');
+    note(() => t('Generating a short local reply…'));
     const reply = await request(id => window.api.voiceReply(id, provider.value as 'ollama' | 'llamacpp', model.value, words, history), epoch);
     answer.textContent = reply.text;
     paintTiming(reply);
     history.push({ role: 'user', content: words.slice(0, 600) }, { role: 'assistant', content: reply.text.slice(0, 600) });
     history = history.slice(-8);
-    note('Synthesizing speech on CPU with Supertonic…');
+    note(() => t('Synthesizing speech on CPU with Supertonic…'));
     const wav = await request(id => window.api.voiceSynthesize(id, reply.text, language.value as 'en' | 'sv' | 'na', voice.value), epoch);
     await playWav(wav, epoch);
   };
 
   const platoConversation = async (audio: Uint8Array, epoch: number): Promise<void> => {
-    note("Running Plato's Key beta locally…");
+    note(() => t("Running Plato's Key beta locally…"));
     const result = await request(id => window.api.voicePlatoTurn(
       id,
       audio,
@@ -326,12 +347,13 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       { role: 'assistant', content: result.reply.slice(0, 600) }
     );
     history = history.slice(-8);
-    timingStatus.textContent = `Plato beta ${(result.elapsedMs / 1000).toFixed(1)}s · ${result.bridge}.`;
+    const { elapsedMs, bridge } = result;
+    setMessage(timingStatus, () => t('Plato beta {0}s · {1}.', [decimal(elapsedMs / 1000, 1), bridge]));
     await playWav(result.audio, epoch);
   };
 
   const runTurn = async (audio?: Uint8Array, typed?: string): Promise<void> => {
-    if (busy || !model.value) { note('Select an available local model before starting.'); return; }
+    if (busy || !model.value) { note(() => t('Select an available local model before starting.')); return; }
     busy = true; updateControls();
     const epoch = generation;
     try {
@@ -339,19 +361,19 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       if (audio) {
         if (platoEnabled) {
           await platoConversation(audio, epoch);
-          if (epoch === generation) note(stream ? 'Listening for your next turn…' : 'Ready for another local test.');
+          if (epoch === generation) note(stream ? () => t('Listening for your next turn…') : () => t('Ready for another local test.'));
           return;
         }
-        note('Transcribing locally with Whisper…');
+        note(() => t('Transcribing locally with Whisper…'));
         const result = await request(id => window.api.voiceTranscribe(id, audio), epoch);
         words = result.text;
-        note(`Transcribed locally (${result.backend}).`);
+        note(() => t('Transcribed locally ({0}).', [result.backend]));
       }
-      if (typed && platoEnabled) note("Typed tests use the classic path because Plato's Key beta needs an audio latent source.");
+      if (typed && platoEnabled) note(() => t("Typed tests use the classic path because Plato's Key beta needs an audio latent source."));
       await localConversation(words, epoch);
-      if (epoch === generation) note(stream ? 'Listening for your next turn…' : 'Ready for another local test.');
+      if (epoch === generation) note(stream ? () => t('Listening for your next turn…') : () => t('Ready for another local test.'));
     } catch (error) {
-      if (epoch === generation) note(`Local voice unavailable: ${(error as Error).message}`);
+      if (epoch === generation) note(() => t('Local voice unavailable: {0}', [(error as Error).message]));
     } finally {
       if (epoch === generation) { busy = false; updateControls(); }
     }
@@ -362,26 +384,26 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     if (recorder?.state !== 'recording') return;
     finalizing = true;
     recorder.stop();
-    note('Processing microphone turn…');
+    note(() => t('Processing microphone turn…'));
   };
   const startRecording = (): void => {
     if (!mediaRecorder || busy || mediaRecorder.state !== 'inactive') return;
     recording = [];
     mediaRecorder.start(200);
-    note('Speaking… pause to send your turn.');
+    note(() => t('Speaking… pause to send your turn.'));
   };
 
   microphone.addEventListener('click', async () => {
-    if (stream) { stopMicrophone(); note('Microphone disabled.'); return; }
+    if (stream) { stopMicrophone(); note(() => t('Microphone disabled.')); return; }
     if (micOpening) return;
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { note('Microphone capture is not supported here.'); return; }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { note(() => t('Microphone capture is not supported here.')); return; }
     const epoch = generation;
     micOpening = true; updateControls();
     try {
       const selected = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
-      if (!selected) { note('WebM/Opus microphone capture is unavailable on this system.'); return; }
+      if (!selected) { note(() => t('WebM/Opus microphone capture is unavailable on this system.')); return; }
       const grant = await window.api.voiceArmMicrophone();
-      if (!grant.ok || !grant.data) { note('Microphone permission could not be granted.'); return; }
+      if (!grant.ok || !grant.data) { note(() => t('Microphone permission could not be granted.')); return; }
       if (!dialog.open || epoch !== generation) return;
       const opened = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       if (!dialog.open || epoch !== generation) {
@@ -415,9 +437,9 @@ export function initLocalVoiceLab(openSettings: () => void): void {
         else if (event === 'finish') finishRecording();
         else if (event === 'discard') { if (mediaRecorder?.state === 'recording') mediaRecorder.stop(); recording = []; }
       }, 100);
-      note('Listening locally. Speak, then pause to send.');
+      note(() => t('Listening locally. Speak, then pause to send.'));
       updateControls();
-    } catch (error) { stopMicrophone(); note(`Microphone permission or initialization failed: ${(error as Error).message}`); }
+    } catch (error) { stopMicrophone(); note(() => t('Microphone permission or initialization failed: {0}', [(error as Error).message])); }
     finally { micOpening = false; updateControls(); }
   });
 
@@ -438,21 +460,21 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   ptt.addEventListener('keyup', event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); release(); } });
 
   const resetIdleGate = (): void => { if (!stream || (mediaRecorder?.state === 'inactive' && !busy)) gate = configGate(); };
-  silence.addEventListener('input', () => { field<HTMLOutputElement>('silence-value').textContent = `${(Number(silence.value) / 1000).toFixed(1)} s`; resetIdleGate(); });
-  level.addEventListener('input', () => { field<HTMLOutputElement>('level-value').textContent = Number(level.value).toFixed(3); resetIdleGate(); });
+  silence.addEventListener('input', () => { ui(field<HTMLOutputElement>('silence-value'), 'textContent', silenceValue); resetIdleGate(); });
+  level.addEventListener('input', () => { ui(field<HTMLOutputElement>('level-value'), 'textContent', levelValue); resetIdleGate(); });
   ask.addEventListener('click', () => { const value = field<HTMLInputElement>('typed').value.trim(); if (value) void runTurn(undefined, value); });
   warm.addEventListener('click', async () => {
     if (busy || !model.value) return;
     const epoch = generation;
     busy = true; updateControls();
     try {
-      note('Warming the selected local model… first loading may take a minute. Stop everything cancels it.');
+      note(() => t('Warming the selected local model… first loading may take a minute. Stop everything cancels it.'));
       const reply = await request(id => window.api.voiceReply(id, provider.value as 'ollama' | 'llamacpp',
         model.value, 'Respond with a single word: ready.'), epoch);
       paintTiming(reply);
-      if (epoch === generation) note('Local model replied. It stays available for subsequent turns when supported by its server.');
+      if (epoch === generation) note(() => t('Local model replied. It stays available for subsequent turns when supported by its server.'));
     } catch (error) {
-      if (epoch === generation) note(`Could not warm the local model: ${(error as Error).message}`);
+      if (epoch === generation) note(() => t('Could not warm the local model: {0}', [(error as Error).message]));
     } finally { if (epoch === generation) { busy = false; updateControls(); } }
   });
   speaker.addEventListener('click', async () => {
@@ -460,31 +482,34 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     const epoch = generation;
     busy = true; updateControls();
     try {
-      note('Testing local speech only. The conversational model will not run…');
+      note(() => t('Testing local speech only. The conversational model will not run…'));
       const sample = language.value === 'sv' ? 'Hej! Det här är ett test av den lokala rösten.' : 'Hello! This is a local speech test.';
       const wav = await request(id => window.api.voiceSynthesize(id, sample,
         language.value as 'en' | 'sv' | 'na', voice.value), epoch);
       await playWav(wav, epoch);
-      if (epoch === generation) note('Speaker test passed. The microphone is still off unless you enabled it.');
+      if (epoch === generation) note(() => t('Speaker test passed. The microphone is still off unless you enabled it.'));
     } catch (error) {
-      if (epoch === generation) note(`Speaker test failed: ${(error as Error).message}. Start local Supertonic on port 7788.`);
+      if (epoch === generation) note(() => t('Speaker test failed: {0}. Start local Supertonic on port 7788.', [(error as Error).message]));
     } finally { if (epoch === generation) { busy = false; updateControls(); } }
   });
   field<HTMLButtonElement>('copy').addEventListener('click', async () => {
     const text = heard.textContent?.trim();
-    if (!text) { note('No spoken request to copy yet.'); return; }
+    if (!text) { note(() => t('No spoken request to copy yet.')); return; }
     const copied = await window.api.writeClipboard(text);
-    note(copied.ok && copied.data ? 'Copied. Paste into the Eve chat you choose; nothing was sent.' : 'Could not copy the request.');
+    note(() => copied.ok && copied.data ? t('Copied. Paste into the Eve chat you choose; nothing was sent.') : t('Could not copy the request.'));
   });
   field<HTMLButtonElement>('freefallCheck').addEventListener('click', () => { void checkFreefall(); });
   freefallDownloadButton.addEventListener('click', () => { void downloadExternal('freefall'); });
   parakeetDownloadButton.addEventListener('click', () => { void downloadExternal('parakeet'); });
   freefallCancelButton.addEventListener('click', () => { void window.api.freefallCancelDownload(); });
   freefallCopyButton.addEventListener('click', async () => {
-    if (!externalPath) return;
-    const result = await window.api.writeClipboard(externalPath);
-    if (dialog.open) freefallStatus.textContent = result.ok && result.data
-      ? `Copied path: ${externalPath}` : 'Could not copy the path.';
+    const path = externalPath;
+    if (!path) return;
+    const result = await window.api.writeClipboard(path);
+    if (dialog.open) {
+      setMessage(freefallStatus, () => result.ok && result.data
+        ? t('Copied path: {0}', [path]) : t('Could not copy the path.'));
+    }
   });
   provider.addEventListener('change', () => { history = []; void refreshModels(); });
   model.addEventListener('change', () => { history = []; updateControls(); });
@@ -492,12 +517,12 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     if (busy) return;
     platoEnabled = !platoEnabled;
     plato.setAttribute('aria-checked', String(platoEnabled));
-    plato.textContent = "Plato's Key (beta) · " + (platoEnabled ? 'On' : 'Off');
+    setMessage(plato, () => platoEnabled ? t("Plato's Key (beta) · On") : t("Plato's Key (beta) · Off"));
     plato.classList.toggle('is-on', platoEnabled);
     history = [];
     note(platoEnabled
-      ? "Plato's Key beta enabled. Voice turns require the calibrated local bridge; failures stay visible and there is no silent fallback."
-      : 'Classic local voice path selected.');
+      ? () => t("Plato's Key beta enabled. Voice turns require the calibrated local bridge; failures stay visible and there is no silent fallback.")
+      : () => t('Classic local voice path selected.'));
   });
   const refreshLocalSetup = async (): Promise<void> => { await checkSetup(); await refreshModels(); };
   check.addEventListener('click', () => { void refreshLocalSetup(); });
@@ -507,7 +532,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     openSettings();
     document.getElementById('ollamaWorkerEndpoint')?.scrollIntoView({ block: 'center' });
   });
-  stopMic.addEventListener('click', () => { stopMicrophone(); note('Microphone stopped. Use Stop everything to cancel a running reply.'); });
+  stopMic.addEventListener('click', () => { stopMicrophone(); note(() => t('Microphone stopped. Use Stop everything to cancel a running reply.')); });
   field<HTMLButtonElement>('stop').addEventListener('click', cancel);
   field<HTMLButtonElement>('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {

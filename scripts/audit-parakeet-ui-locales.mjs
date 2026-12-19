@@ -1,75 +1,97 @@
 #!/usr/bin/env node
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const target = JSON.parse(readFileSync(path.join(root, 'src/shared/parakeet-ui-locales.json'), 'utf8'));
-const languageSource = readFileSync(path.join(root, 'src/shared/ui-language.ts'), 'utf8');
-const catalogSource = readFileSync(path.join(root, 'src/renderer/i18n.ts'), 'utf8');
-const index = readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
-const source = JSON.parse(readFileSync(path.join(root, 'src/renderer/locales/sv-SE.json'), 'utf8'));
+const read = file => readFileSync(path.join(root, file), 'utf8');
+const inventory = JSON.parse(read('src/shared/parakeet-ui-locales.json'));
+const languageSource = read('src/shared/ui-language.ts');
+const registration = languageSource.match(/UI_LANGUAGES\s*=\s*\[([\s\S]*?)\]\s*as const/);
+if (!registration) throw new Error('Cannot inventory registered UI languages');
+const languages = [...registration[1].matchAll(/'([^']+)'/g)].map(entry => entry[1]);
+const catalogSource = read('src/renderer/i18n.ts');
+const source = JSON.parse(read('src/renderer/locales/sv-SE.json'));
 const keys = Object.keys(source);
-const assertComplete = process.argv.includes('--require-all');
+const strict = process.argv.includes('--require-all') || process.argv.includes('--strict');
 const placeholders = text => [...text.matchAll(/\{\d+\}/g)].map(match => match[0]).sort().join(',');
-const voiceSource = readFileSync(path.join(root, 'src/renderer/local-voice-lab.ts'), 'utf8');
-const markup = voiceSource.match(/dialog\.innerHTML\s*=\s*`([\s\S]*?)`;/);
-if (!markup) throw new Error('FreeFall dialog HTML cannot be inventoried');
-const voiceDom = new JSDOM(markup[1]).window.document;
-const missingVoice = new Set();
-const knownBrand = new Set(['FreeFall', 'Ollama', 'llama.cpp', "Plato's Key (beta) · Off"]);
-const verifySource = raw => {
-  const key = raw?.replace(/\s+/g, ' ').trim();
-  if (key && /\p{L}/u.test(key) && !knownBrand.has(key) && !Object.hasOwn(source, key)) {
-    missingVoice.add(key);
-  }
-};
-const textWalker = voiceDom.createTreeWalker(voiceDom.body, 4);
-while (textWalker.nextNode()) {
-  const node = textWalker.currentNode;
-  if (!node.parentElement?.closest('script,style,svg,code,kbd,textarea,[translate="no"]')) verifySource(node.textContent);
-}
-for (const node of voiceDom.querySelectorAll('[title],[placeholder],[aria-label]')) {
-  for (const attr of ['title', 'placeholder', 'aria-label']) verifySource(node.getAttribute(attr));
-}
-const listed = new Set();
-const speech = new Set();
-const missing = [];
-let failures = 0;
 
-for (const { speech: code, ui, name } of target) {
-  if (!/^[a-z]{2}$/.test(code) || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(ui) || typeof name !== 'string' || !name.trim()
-    || listed.has(ui) || speech.has(code)) {
-    throw new Error(`Invalid/duplicate Parakeet localization entry: ${code}/${ui}`);
+const voice = read('src/renderer/local-voice-lab.ts');
+const brokenVoiceEncoding = /[\u2500-\u257F\uFFFD]/u;
+if (brokenVoiceEncoding.test(voice)) throw new Error('Invalid character encoding in the FreeFall renderer');
+const markup = voice.match(/dialog\.innerHTML\s*=\s*\x60([\s\S]*?)\x60;/);
+if (!markup) throw new Error('Cannot inventory FreeFall dialog markup');
+const { document } = new JSDOM(markup[1]).window;
+const voiceKeys = new Set();
+const addVoiceKey = raw => {
+  const key = raw?.replace(/\s+/g, ' ').trim();
+  if (key && key !== 'FreeFall') voiceKeys.add(key);
+};
+const walker = document.createTreeWalker(document.body, 4);
+while (walker.nextNode()) {
+  const node = walker.currentNode;
+  if (!node.parentElement?.closest('script,style,svg,code,kbd,textarea,output,[data-voice="voice"],[translate="no"]')) {
+    addVoiceKey(node.textContent);
   }
-  listed.add(ui);
-  speech.add(code);
-  const file = path.join(root, 'src/renderer/locales', ui + '.json');
+}
+for (const node of document.querySelectorAll('[title],[placeholder],[aria-label]')) {
+  for (const attr of ['title', 'placeholder', 'aria-label']) addVoiceKey(node.getAttribute(attr));
+}
+for (const match of voice.matchAll(/\bt\(\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g)) {
+  addVoiceKey(match[1].slice(1, -1).replace(/\\(['"\\])/g, '$1'));
+}
+const untabulated = [...voiceKeys].filter(key => !Object.hasOwn(source, key));
+if (untabulated.length) console.error('Uncatalogued FreeFall messages:', untabulated);
+if (!languages.includes('en') || new Set(languages).size !== languages.length) throw new Error('Invalid or duplicate UI languages');
+if (inventory.length !== 25 || new Set(inventory.map(row => row.speech)).size !== 25 ||
+    new Set(inventory.map(row => row.ui)).size !== 25) throw new Error('Expected 25 distinct Parakeet targets');
+for (const { speech, ui, name } of inventory) {
+  if (!/^[a-z]{2}$/.test(speech) || !languages.includes(ui) || typeof name !== 'string' || !name.trim()) {
+    throw new Error('Invalid or unregistered Parakeet language: ' + ui);
+  }
+}
+
+const appDom = new JSDOM(read('src/renderer/index.html')).window.document;
+const selectors = [...appDom.querySelectorAll('select[data-language-select]')];
+const flags = [...appDom.querySelectorAll('[data-language-picker]')];
+if (selectors.length !== 2 || flags.length !== 2) throw new Error('Missing Setup or Settings language picker');
+const sharedVoiceTerms = new Set([
+  'Ollama: {0} · {1} · {2} · {3}.', '{0} s', '{0} tokens', 'Ollama · local', 'llama.cpp · local'
+]);
+let failures = untabulated.length;
+for (const ui of languages) {
+  const registered = selectors.every(select => [...select.options].some(option => option.value === ui)) &&
+    flags.every(picker => picker.querySelector('[data-language-flag-art="' + ui + '"]'));
+  if (!registered) {
+    failures++;
+    console.error('Missing language picker option or flag: ' + ui);
+  }
   if (ui === 'en') continue;
-  if (!existsSync(file)) {
-    missing.push(ui);
+  const file = 'src/renderer/locales/' + ui + '.json';
+  if (!existsSync(path.join(root, file)) || !catalogSource.includes('./locales/' + ui + '.json')) {
+    failures++;
+    console.error('Missing or unwired translation catalog: ' + ui);
     continue;
   }
-  const catalog = JSON.parse(readFileSync(file, 'utf8'));
-  const bad = keys.filter(key => !Object.hasOwn(catalog, key) ||
-    typeof catalog[key] !== 'string' || !catalog[key].trim() ||
+  const catalog = JSON.parse(read(file));
+  const bad = keys.filter(key => typeof catalog[key] !== 'string' || !catalog[key].trim() ||
     placeholders(catalog[key]) !== placeholders(key));
   const unknown = Object.keys(catalog).filter(key => !Object.hasOwn(source, key));
   const copied = keys.filter(key => catalog[key] === key);
   const copiedTooMany = copied.length > Math.floor(keys.length * 0.25);
-  const registered = languageSource.includes(`'${ui}'`) &&
-    (catalogSource.includes(`'${ui}'`) || catalogSource.includes(`  ${ui},`)) &&
-    index.includes(`value="${ui}"`) && index.includes(`data-language-flag-art="${ui}"`);
-  if (bad.length || unknown.length || !registered || copiedTooMany) {
-    failures += bad.length + unknown.length + (registered ? 0 : 1) + (copiedTooMany ? 1 : 0);
-    console.error(`INCOMPLETE ${ui}: ${bad.length} missing/invalid values, ${unknown.length} unknown keys, English copies=${copied.length}, registered=${registered}`);
+  const untranslatedVoice = [...voiceKeys].filter(key => catalog[key] === key && !sharedVoiceTerms.has(key));
+  const brokenVoice = [...voiceKeys].filter(key => brokenVoiceEncoding.test(catalog[key] ?? ''));
+  if (bad.length || unknown.length || copiedTooMany || untranslatedVoice.length || brokenVoice.length) {
+    failures += bad.length + unknown.length + untranslatedVoice.length + brokenVoice.length + Number(copiedTooMany);
+    console.error(ui + ': invalid keys=' + bad.length + ', unknown=' + unknown.length +
+      ', English-identical FreeFall messages=' + untranslatedVoice.length + ', damaged encoding=' + brokenVoice.length);
+    for (const key of [...bad, ...unknown, ...untranslatedVoice, ...brokenVoice].slice(0, 5)) console.error('  ' + key);
   }
 }
-if (target.length !== 25 || new Set(target.map(row => row.speech)).size !== 25) throw new Error('Expected exactly 25 distinct Parakeet v3 speech languages');
-console.log(`Parakeet v3 UI locales: ${target.length - missing.length}/25 catalogs exist; ${keys.length} canonical strings; missing: ${missing.join(', ') || 'none'}`);
-console.log(`FreeFall static dialog strings not yet in canonical catalog: ${missingVoice.size}` + (missingVoice.size ? `; examples: ${[...missingVoice].slice(0, 5).join(' | ')}` : ''));
-if (assertComplete && (missing.length || failures || missingVoice.size)) {
-  console.error(`Parakeet UI localization is NOT ready: ${missing.length} missing catalogs, ${failures} validation failures and ${missingVoice.size} uncatalogued FreeFall labels. Do not ship English-copy placeholders as completed translations.`);
+console.log(languages.length + ' selectable app languages, ' + inventory.length + ' Parakeet targets, ' +
+  keys.length + ' catalog keys, ' + voiceKeys.size + ' FreeFall messages (including runtime and accessibility).');
+if (strict && failures) {
+  console.error('Full language preflight failed: ' + failures + ' issue(s).');
   process.exitCode = 1;
 }
