@@ -6,9 +6,15 @@ import path from 'node:path';
 // @ts-expect-error JavaScript staging CLI intentionally has no generated declaration file.
 import { stageTranscriptionRuntime, validatePortablePython } from '../scripts/stage-transcription-runtime.mjs';
 // @ts-expect-error Build scripts are intentionally plain ESM JavaScript.
-import { PYTHON_ASSET, PYTHON_SHA256, PYTHON_URL, PYTHON_VERSION, configureEmbeddedPython } from '../scripts/prepare-transcription-runtime.mjs';
+import { PYTHON_ASSET, PYTHON_SHA256, PYTHON_URL, PYTHON_VERSION, configureEmbeddedPython, transcriptionRuntimeCacheDirectory } from '../scripts/prepare-transcription-runtime.mjs';
 
 describe('portable transcription runtime staging', () => {
+  it('can isolate a candidate cache without deleting a locked existing Python cache', () => {
+    const root = path.join(os.tmpdir(), 'test-candidate');
+    expect(transcriptionRuntimeCacheDirectory(root)).toBe(path.join(root, 'node_modules', '.cache', 'transcription-runtime'));
+    expect(transcriptionRuntimeCacheDirectory(root, 'c8')).toBe(path.join(root, 'node_modules', '.cache', 'transcription-runtime-c8'));
+    expect(() => transcriptionRuntimeCacheDirectory(root, '../elsewhere')).toThrow('Invalid EVE_TRANSCRIPTION_CACHE_NAMESPACE');
+  });
   it('pins an official CPython embeddable runtime rather than the host installation', () => {
     expect(PYTHON_VERSION).toBe('3.14.7');
     expect(PYTHON_ASSET).toBe('python-3.14.7-embed-amd64.zip');

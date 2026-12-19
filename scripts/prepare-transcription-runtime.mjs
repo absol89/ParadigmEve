@@ -18,7 +18,12 @@ import { buildWhisperVulkan } from './build-whisper-vulkan.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'transcription-engine');
-const cache = path.join(root, 'node_modules', '.cache', 'transcription-runtime');
+export function transcriptionRuntimeCacheDirectory(projectRoot, namespace = process.env.EVE_TRANSCRIPTION_CACHE_NAMESPACE ?? '') {
+  if (namespace && !/^[a-z0-9][a-z0-9-]{0,30}$/.test(namespace))
+    throw new Error('Invalid EVE_TRANSCRIPTION_CACHE_NAMESPACE: use a short lowercase directory suffix.');
+  return path.join(projectRoot, 'node_modules', '.cache', 'transcription-runtime' + (namespace ? '-' + namespace : ''));
+}
+const cache = transcriptionRuntimeCacheDirectory(root);
 const stagingRoot = path.join(root, 'resources', 'packaging', 'transcription');
 const PYTHON_VERSION = '3.14.7';
 const PYTHON_ASSET = `python-${PYTHON_VERSION}-embed-amd64.zip`;
@@ -71,7 +76,7 @@ async function prepareX64(outDir) {
   await verifySha256(archive, PYTHON_SHA256);
 
   const runtime = path.join(cache, `python-${PYTHON_VERSION}-x64`);
-  await rm(runtime, { recursive: true, force: true });
+  await rm(runtime, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
   await mkdir(runtime, { recursive: true });
   run('tar.exe', ['-xf', archive, '-C', runtime]);
   await configureEmbeddedPython(runtime);

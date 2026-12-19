@@ -230,6 +230,14 @@ Copyright (c) 2023-2025 The Ratatui Developers
 
 
 ================================================================================
+AndrewFrames — optional external video renderer
+Source: https://github.com/Bndrwe/andrewframes
+Copyright and licensing belong to the upstream author. AndrewFrames source and binary are not bundled with ParadigmEve.
+Upstream main had no project LICENSE file or declared GitHub license when inspected on 19 December 2026.
+No license terms are inferred. If a later revision publishes a LICENSE, Eve fetches the exact upstream file at that revision on demand via video upstream.
+Users fetch source from the upstream GitHub repository into their own approved external folders; this notice is attribution, not an upstream license grant.
+
+================================================================================
 @anthropic-ai/mcpb@2.1.2
 Declared license: MIT
 Package: https://www.npmjs.com/package/@anthropic-ai/mcpb/v/2.1.2
