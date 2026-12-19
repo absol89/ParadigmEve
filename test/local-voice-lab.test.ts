@@ -6,7 +6,7 @@ vi.mock('../src/main/config.js', () => ({ getConfig: () => ({
   agentRuntime: { ollama: { endpoint: '', model: 'eveal-lfm3:latest' } }
 }) }));
 
-const { voiceModels, voiceReply, voiceSynthesize, voiceTranscribe, voiceOllamaBase, voiceSetup, cancelLocalVoiceRequest,
+const { voiceModels, voiceReply, voicePlatoTurn, voiceSynthesize, voiceTranscribe, voiceOllamaBase, voiceSetup, cancelLocalVoiceRequest,
   textFromTranscript } = await import('../src/main/local-voice-lab.js');
 
 const reply = (data: unknown, status = 200): Response => new Response(JSON.stringify(data), {
@@ -25,12 +25,46 @@ describe('local voice lab loopback boundary', () => {
     const calls: string[] = [];
     const fake = vi.fn(async (url: RequestInfo | URL) => {
       calls.push(String(url));
-      return reply({ status: 'ok', model: 'supertonic-3' });
+      return String(url).endsWith(':7788/v1/health')
+        ? reply({ status: 'ok', model: 'supertonic-3' })
+        : reply({ status: 'ok', calibrated: false, model: 'plato-voice-dev' });
     }) as unknown as typeof fetch;
     const setup = await voiceSetup('no-transcription-engine-in-this-test', fake);
     expect(setup).toMatchObject({ configuredModel: 'eveal-lfm3:latest',
-      endpoint: 'http://127.0.0.1:11434', transcription: 'missing', speech: 'ready', speechModel: 'supertonic-3' });
-    expect(calls).toEqual(['http://127.0.0.1:7788/v1/health']);
+      endpoint: 'http://127.0.0.1:11434', transcription: 'missing', speech: 'ready', speechModel: 'supertonic-3',
+      plato: 'unavailable', platoModel: null });
+    expect(calls).toEqual(['http://127.0.0.1:7788/v1/health', 'http://127.0.0.1:7791/v1/health']);
+  });
+
+  it('reports a calibrated local Plato bridge and uses it only for the explicit beta turn', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const wav = Buffer.from([82, 73, 70, 70, 0, 0, 0, 0]);
+    const fake = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const target = String(url);
+      calls.push({ url: target, init });
+      if (target.endsWith(':7788/v1/health')) return reply({ status: 'ok', model: 'supertonic-3' });
+      if (target.endsWith(':7791/v1/health')) return reply({ status: 'ok', calibrated: true, model: 'whisper-supertonic-key-1' });
+      if (target.endsWith('/api/tags')) return reply({ models: [{ name: 'eveal-lfm3:latest' }] });
+      if (target.endsWith(':7791/v1/turn')) return reply({
+        transcript: 'Hej där', reply: 'Hej tillbaka', wav_base64: wav.toString('base64'), bridge: 'procrustes-shadow-v1'
+      });
+      throw new Error(`unexpected ${target}`);
+    }) as unknown as typeof fetch;
+    const setup = await voiceSetup('no-transcription-engine-in-this-test', fake);
+    expect(setup).toMatchObject({ plato: 'ready', platoModel: 'whisper-supertonic-key-1' });
+
+    const webm = new Uint8Array(300);
+    webm.set([0x1a, 0x45, 0xdf, 0xa3]);
+    const result = await voicePlatoTurn({
+      id: randomUUID(), audio: webm, provider: 'ollama', model: 'eveal-lfm3:latest', history: [],
+      language: 'sv', voice: 'F1'
+    }, fake);
+    expect(result).toMatchObject({ transcript: 'Hej där', reply: 'Hej tillbaka', bridge: 'procrustes-shadow-v1' });
+    expect(result.audio.slice(0, 4)).toEqual(new Uint8Array([82, 73, 70, 70]));
+    expect(calls.map(call => call.url)).toContain('http://127.0.0.1:7791/v1/turn');
+    const sent = JSON.parse(calls.find(call => call.url.endsWith(':7791/v1/turn'))!.init!.body as string);
+    expect(sent).toMatchObject({ provider: 'ollama', model: 'eveal-lfm3:latest', language: 'sv', voice: 'F1' });
+    expect(typeof sent.audio_webm_base64).toBe('string');
   });
   it('only lists installed local Ollama models and never asks the public catalog', async () => {
     const calls: string[] = [];

@@ -42,7 +42,7 @@ import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { startTranscriptionJob, getTranscriptionJob, cancelTranscriptionJob, probeTranscriptionGpu, transcriptionGpuCapability } from './transcription-runner.js';
-import { voiceTranscribe, voiceReply, voiceSynthesize, voiceModels, voiceSetup, cancelLocalVoiceRequest } from './local-voice-lab.js';
+import { voiceTranscribe, voiceReply, voicePlatoTurn, voiceSynthesize, voiceModels, voiceSetup, cancelLocalVoiceRequest } from './local-voice-lab.js';
 import { armLocalVoiceMicrophone, revokeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
 import { appendEvent, writeAsset } from './session/store.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
@@ -783,6 +783,7 @@ export function registerIpc(
   handle('voice:models', async payload => voiceModels(z.object({ provider: z.enum(['ollama', 'llamacpp']) }).strict().parse(payload).provider));
   handle('voice:setup', async () => voiceSetup(transcriptionEngineRoot()));
   handle('voice:reply', payload => voiceReply(payload));
+  handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));
   handle('voice:cancel', async payload => cancelLocalVoiceRequest(z.object({ id: z.string().uuid() }).strict().parse(payload).id));
   let setupTask: Promise<void> | null = null;

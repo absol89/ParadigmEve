@@ -14,7 +14,7 @@ describe('opt-in local voice lab setup and controls', () => {
     dom.window.HTMLElement.prototype.scrollIntoView = () => undefined;
     const setup = vi.fn(async () => ({ ok: true as const, data: {
       endpoint: 'http://127.0.0.1:11434', configuredModel: 'chosen:latest',
-      transcription: 'ready', speech: 'unavailable', speechModel: null
+      transcription: 'ready', speech: 'unavailable', speechModel: null, plato: 'unavailable', platoModel: null
     } }));
     const models = vi.fn(async () => ({ ok: true as const, data: ['eveal-lfm3:latest', 'chosen:latest'] }));
     const synth = vi.fn(async () => ({ ok: false as const, error: 'Server offline' }));
@@ -22,6 +22,7 @@ describe('opt-in local voice lab setup and controls', () => {
     const openSettings = vi.fn();
     Object.defineProperty(dom.window, 'api', { value: {
       voiceSetup: setup, voiceModels: models, voiceSynthesize: synth, voiceRevokeMicrophone: revoke,
+      voicePlatoTurn: vi.fn(async () => ({ ok: false as const, error: 'Plato bridge offline' })),
       voiceCancel: vi.fn(async () => ({ ok: true, data: true }))
     } });
     try {
@@ -33,6 +34,13 @@ describe('opt-in local voice lab setup and controls', () => {
       await vi.waitFor(() => expect(dom.window.document.querySelector<HTMLSelectElement>('[data-voice="model"]')!.value)
         .toBe('chosen:latest'));
       expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="mic"]')?.textContent).toBe('Start listening');
+      const plato = dom.window.document.querySelector<HTMLButtonElement>('[data-voice="plato"]')!;
+      expect(plato.getAttribute('aria-checked')).toBe('false');
+      expect(plato.textContent).toContain('Off');
+      plato.click();
+      expect(plato.getAttribute('aria-checked')).toBe('true');
+      expect(plato.textContent).toContain('On');
+      expect(dom.window.document.querySelector('[data-voice="status"]')?.textContent).toContain('no silent fallback');
       expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="stopMic"]')!.disabled).toBe(true);
       expect(setup).toHaveBeenCalledOnce();
       expect(models).toHaveBeenCalledWith('ollama');

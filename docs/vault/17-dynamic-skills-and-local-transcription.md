@@ -151,6 +151,37 @@ implicit tool delegation, background task execution or automatic send. The initi
 turn controller and loopback adapter have offline tests; microphone/ASR/model/TTS
 latency and memory performance still require explicit live hardware acceptance.
 
+#### Plato's Key voice bridge (2.5.1 source beta)
+
+The Local Voice Lab has an opt-in **Plato's Key (beta)** pill. It is off every time
+the dialog is created, so the existing Whisper -> local chat model -> Supertonic
+pipeline remains the default. Turning the pill on does not grant cloud access, change
+the selected provider/model, or silently fall back to the classic path.
+
+Beta voice turns use a separate loopback-only bridge contract on `127.0.0.1:7791`.
+The setup probe treats the bridge as ready only when `/v1/health` explicitly reports
+`status: ok` and `calibrated: true`. An enabled microphone turn is then offered to
+`/v1/turn` with the bounded WebM turn, exact local provider/model selection, bounded
+conversation history, language and voice. The bridge must return the recognized text,
+local reply, a bounded RIFF/WAV payload and a short bridge/provenance label. The main
+process still verifies that the selected Ollama/llama.cpp model is installed locally
+before offering the turn. Cancellation remains tied to the same per-request abort
+boundary. Typed tests and speaker-only tests stay on the classic path because they do
+not have an incoming speech representation to transfer.
+
+This source integration is deliberately a **protocol boundary, not a claim that latent
+transfer is already working**. The packaged `whisper.cpp` CLI currently returns normal
+transcription artifacts rather than encoder hidden tensors, and the separately served
+Supertonic endpoint returns final WAV rather than exposing its internal text-encoder
+embedding. A real Plato bridge therefore needs an experimental sidecar that can inspect
+both models, collect aligned donor/recipient representations, fit a closed-form
+semi-orthogonal Procrustes rotation plus scale, validate held-out transfer, and inject
+the mapped representation into the recipient path. Until that sidecar is calibrated,
+the setup check reports the beta unavailable and an enabled beta turn fails visibly.
+The beta path has source tests for default-off UI behavior, explicit no-fallback
+semantics, bridge readiness, local-model admission and bounded WAV validation. Live
+latent-transfer quality, latency and hardware behavior are **not yet proven**.
+
 ### What runs locally
 
 The packaged Windows engine can provide:

@@ -17,6 +17,13 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     <div class="plugin-dialog-body">
       <p class="muted">Opt-in microphone. Audio stays local. Silence starts transcription; the local model replies; Supertonic speaks on CPU. No cloud fallback, automatic Eve actions or API key usage.</p>
       <p data-voice="setup" role="status" aria-live="polite">Local setup not checked yet.</p>
+      <div class="local-voice-beta-row">
+        <button class="btn local-voice-pill" type="button" data-voice="plato" role="switch" aria-checked="false"
+          title="Experimental latent-bridge path. Off keeps the current Whisper → local model → Supertonic pipeline unchanged.">
+          Plato's Key (beta) · Off
+        </button>
+        <span class="muted">Opt-in per dialog. Requires the local latent bridge on 127.0.0.1:7791; no silent fallback.</span>
+      </div>
       <div class="local-voice-actions">
         <button class="btn primary" type="button" data-voice="check">Check local setup</button>
         <button class="btn" type="button" data-voice="refresh">Refresh installed models</button>
@@ -60,6 +67,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const status = field<HTMLParagraphElement>('status');
   const setupStatus = field<HTMLParagraphElement>('setup');
   const timingStatus = field<HTMLParagraphElement>('timing');
+  const plato = field<HTMLButtonElement>('plato');
   const microphone = field<HTMLButtonElement>('mic');
   const stopMic = field<HTMLButtonElement>('stopMic');
   const ptt = field<HTMLButtonElement>('ptt');
@@ -86,6 +94,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   let history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let configuredModel = '';
   let modelRefresh = 0;
+  let platoEnabled = false;
 
   const note = (value: string): void => { status.textContent = value; };
   const configGate = (): LocalVoiceTurnGate => new LocalVoiceTurnGate({ ...DEFAULT_VOICE_GATE,
@@ -100,6 +109,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     warm.disabled = busy || !model.value;
     check.disabled = busy;
     refresh.disabled = busy;
+    plato.disabled = busy;
     provider.disabled = busy;
     model.disabled = busy;
   };
@@ -126,7 +136,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   };
 
   const checkSetup = async (): Promise<void> => {
-    setupStatus.textContent = 'Checking the local transcription engine, Ollama settings and Supertonic…';
+    setupStatus.textContent = 'Checking the local transcription engine, Ollama settings, Supertonic and Plato bridge…';
     const result = await window.api.voiceSetup();
     if (!dialog.open) return;
     if (!result.ok) { setupStatus.textContent = `Local setup check failed: ${result.error}`; return; }
@@ -136,7 +146,10 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       : 'Whisper runtime missing';
     const tts = result.data.speech === 'ready' ? `Supertonic ready (${result.data.speechModel})`
       : 'Supertonic is OFF — start the local speech server before the voice test';
-    setupStatus.textContent = `Ollama: ${result.data.endpoint} · ${asr} · ${tts}.`;
+    const bridge = result.data.plato === 'ready'
+      ? `Plato bridge ready (${result.data.platoModel})`
+      : 'Plato bridge unavailable/not calibrated';
+    setupStatus.textContent = `Ollama: ${result.data.endpoint} · ${asr} · ${tts} · ${bridge}.`;
   };
 
   const stopPlayback = (): void => {
@@ -216,6 +229,28 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     await playWav(wav, epoch);
   };
 
+  const platoConversation = async (audio: Uint8Array, epoch: number): Promise<void> => {
+    note("Running Plato's Key beta locally…");
+    const result = await request(id => window.api.voicePlatoTurn(
+      id,
+      audio,
+      provider.value as 'ollama' | 'llamacpp',
+      model.value,
+      history,
+      language.value as 'en' | 'sv' | 'na',
+      voice.value
+    ), epoch);
+    heard.textContent = result.transcript;
+    answer.textContent = result.reply;
+    history.push(
+      { role: 'user', content: result.transcript.slice(0, 600) },
+      { role: 'assistant', content: result.reply.slice(0, 600) }
+    );
+    history = history.slice(-8);
+    timingStatus.textContent = `Plato beta ${(result.elapsedMs / 1000).toFixed(1)}s · ${result.bridge}.`;
+    await playWav(result.audio, epoch);
+  };
+
   const runTurn = async (audio?: Uint8Array, typed?: string): Promise<void> => {
     if (busy || !model.value) { note('Select an available local model before starting.'); return; }
     busy = true; updateControls();
@@ -223,11 +258,17 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     try {
       let words = typed ?? '';
       if (audio) {
+        if (platoEnabled) {
+          await platoConversation(audio, epoch);
+          if (epoch === generation) note(stream ? 'Listening for your next turn…' : 'Ready for another local test.');
+          return;
+        }
         note('Transcribing locally with Whisper…');
         const result = await request(id => window.api.voiceTranscribe(id, audio), epoch);
         words = result.text;
         note(`Transcribed locally (${result.backend}).`);
       }
+      if (typed && platoEnabled) note("Typed tests use the classic path because Plato's Key beta needs an audio latent source.");
       await localConversation(words, epoch);
       if (epoch === generation) note(stream ? 'Listening for your next turn…' : 'Ready for another local test.');
     } catch (error) {
@@ -358,6 +399,17 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   });
   provider.addEventListener('change', () => { history = []; void refreshModels(); });
   model.addEventListener('change', () => { history = []; updateControls(); });
+  plato.addEventListener('click', () => {
+    if (busy) return;
+    platoEnabled = !platoEnabled;
+    plato.setAttribute('aria-checked', String(platoEnabled));
+    plato.textContent = "Plato's Key (beta) · " + (platoEnabled ? 'On' : 'Off');
+    plato.classList.toggle('is-on', platoEnabled);
+    history = [];
+    note(platoEnabled
+      ? "Plato's Key beta enabled. Voice turns require the calibrated local bridge; failures stay visible and there is no silent fallback."
+      : 'Classic local voice path selected.');
+  });
   const refreshLocalSetup = async (): Promise<void> => { await checkSetup(); await refreshModels(); };
   check.addEventListener('click', () => { void refreshLocalSetup(); });
   refresh.addEventListener('click', () => { void refreshModels(); });

@@ -4,6 +4,9 @@
 .local-voice-lab label { display: grid; gap: 5px; min-width: 0; }
 .local-voice-lab :is(input,select) { box-sizing: border-box; width: 100%; border: 1px solid var(--line); border-radius: 5px; background: var(--page); color: var(--ink); padding: 6px; }
 .local-voice-lab .local-voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.local-voice-lab .local-voice-beta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.local-voice-lab .local-voice-pill { border-radius: 999px; padding-inline: 12px; }
+.local-voice-lab .local-voice-pill.is-on { box-shadow: inset 0 0 0 1px currentColor; font-weight: 650; }
 .local-voice-lab .local-voice-content { min-height: 20px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .local-voice-lab p { margin: 0; }
 .local-voice-lab [data-voice="setup"] { border: 1px solid var(--line); border-radius: 7px; padding: 10px; line-height: 1.5; }

@@ -9,6 +9,7 @@ import { cancelTranscriptionJob, getTranscriptionJob, probeTranscriptionGpu, sta
 const DEFAULT_OLLAMA = 'http://127.0.0.1:11434/v1';
 const LLAMA = 'http://127.0.0.1:8080';
 const SUPERTONIC = 'http://127.0.0.1:7788';
+const PLATOS_KEY = 'http://127.0.0.1:7791';
 const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 const pending = new Map<string, { abort: AbortController; job?: string }>();
 
@@ -34,6 +35,8 @@ export interface LocalVoiceSetup {
   transcription: 'ready' | 'missing' | 'assets-missing';
   speech: 'ready' | 'unavailable';
   speechModel: string | null;
+  plato: 'ready' | 'unavailable';
+  platoModel: string | null;
 }
 
 export async function voiceSetup(engineRoot: string, fetchImpl: typeof fetch = fetch): Promise<LocalVoiceSetup> {
@@ -70,8 +73,20 @@ export async function voiceSetup(engineRoot: string, fetchImpl: typeof fetch = f
       speech = 'ready'; speechModel = result.model.slice(0, 80);
     }
   } catch { speech = 'unavailable'; }
+  let plato: LocalVoiceSetup['plato'] = 'unavailable';
+  let platoModel: string | null = null;
+  try {
+    const response = await fetchImpl(`${PLATOS_KEY}/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(2000) });
+    const result = JSON.parse(new TextDecoder().decode(await boundedResponse(response, 16_384))) as {
+      status?: unknown; calibrated?: unknown; model?: unknown;
+    };
+    if (result.status === 'ok' && result.calibrated === true) {
+      plato = 'ready';
+      platoModel = typeof result.model === 'string' ? result.model.slice(0, 120) : 'calibrated local bridge';
+    }
+  } catch { plato = 'unavailable'; }
   return { endpoint, configuredModel: getConfig().agentRuntime.ollama.model,
-    transcription, speech, speechModel };
+    transcription, speech, speechModel, plato, platoModel };
 }
 
 function begin(id: string): AbortController {
@@ -168,6 +183,65 @@ export interface VoiceReplyResult {
   loadMs: number | null;
   generationMs: number | null;
   tokens: number | null;
+}
+
+export interface VoicePlatoTurnResult {
+  transcript: string;
+  reply: string;
+  audio: Uint8Array;
+  bridge: string;
+  elapsedMs: number;
+}
+
+export async function voicePlatoTurn(input: unknown, fetchImpl: typeof fetch = fetch): Promise<VoicePlatoTurnResult> {
+  const parsed = z.object({
+    id: z.string().uuid(),
+    audio: z.instanceof(Uint8Array),
+    provider: z.enum(['ollama', 'llamacpp']),
+    model: z.string().trim().min(1).max(160),
+    history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(600) }).strict()).max(8).default([]),
+    language: z.enum(['en', 'sv', 'na']),
+    voice: z.enum(['M1', 'M2', 'M3', 'M4', 'M5', 'F1', 'F2', 'F3', 'F4', 'F5'])
+  }).strict().parse(input);
+  if (parsed.audio.byteLength < 256 || parsed.audio.byteLength > MAX_AUDIO_BYTES) throw new Error('VOICE_AUDIO_SIZE_INVALID');
+  if (Buffer.from(parsed.audio.subarray(0, 4)).toString('hex') !== '1a45dfa3') throw new Error('VOICE_AUDIO_FORMAT_INVALID');
+  const abort = begin(parsed.id);
+  const started = performance.now();
+  try {
+    const found = (await voiceModels(parsed.provider, fetchImpl, abort.signal)).includes(parsed.model);
+    if (!found) throw new Error('VOICE_MODEL_NOT_INSTALLED_LOCALLY');
+    const response = await fetchImpl(`${PLATOS_KEY}/v1/turn`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        audio_webm_base64: Buffer.from(parsed.audio).toString('base64'),
+        provider: parsed.provider,
+        model: parsed.model,
+        history: parsed.history,
+        language: parsed.language,
+        voice: parsed.voice
+      }),
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(120_000)])
+    });
+    const raw = JSON.parse(new TextDecoder().decode(await boundedResponse(response, 16 * 1024 * 1024)));
+    const result = z.object({
+      transcript: z.string().trim().min(1).max(10000),
+      reply: z.string().trim().min(1).max(3000),
+      wav_base64: z.string().min(8).max(14 * 1024 * 1024),
+      bridge: z.string().trim().min(1).max(160).default('platos-key')
+    }).strict().parse(raw);
+    const audio = new Uint8Array(Buffer.from(result.wav_base64, 'base64'));
+    if (audio.byteLength < 8 || audio.byteLength > 10 * 1024 * 1024 ||
+      Buffer.from(audio.subarray(0, 4)).toString('ascii') !== 'RIFF') throw new Error('VOICE_TTS_NOT_WAV');
+    return {
+      transcript: result.transcript,
+      reply: result.reply,
+      audio,
+      bridge: result.bridge,
+      elapsedMs: Math.round(performance.now() - started)
+    };
+  } finally { finish(parsed.id); }
 }
 
 export async function voiceReply(input: unknown, fetchImpl: typeof fetch = fetch): Promise<VoiceReplyResult> {

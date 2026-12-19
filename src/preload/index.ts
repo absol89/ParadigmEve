@@ -203,6 +203,10 @@ const api = {
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),
+  voicePlatoTurn: (id: string, audio: Uint8Array, provider: 'ollama' | 'llamacpp', model: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }>, language: 'en' | 'sv' | 'na', voice: string) =>
+    call<import('../main/local-voice-lab.js').VoicePlatoTurnResult>('voice:platoTurn',
+      { id, audio, provider, model, history, language, voice }),
   voiceSynthesize: (id: string, text: string, language: 'en' | 'sv' | 'na', voice: string) =>
     call<Uint8Array>('voice:synthesize', { id, text, language, voice }),
   voiceCancel: (id: string) => call<boolean>('voice:cancel', { id }),
