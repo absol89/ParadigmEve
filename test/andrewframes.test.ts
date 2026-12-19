@@ -127,11 +127,15 @@ describe('AndrewFrames Core video adapter', () => {
   it('creates a scene inside an approved folder without requiring the external renderer', async () => {
     const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
     testFolders.push(workspace);
-    const run = videoHandler(workspace);
+    const run = videoHandler(workspace, { command: false });
     expect(run).toBeTypeOf('function');
     const first = await run!({ action: 'create', path: '/workspace/intro.af', scene: intro });
     expect(first.isError).not.toBe(true);
     expect(toolText(first)).toContain('created');
+    const blocked = await run!({ action: 'render', path: '/workspace/intro.af', output_path: '/workspace/unstarted.mp4' });
+    expect(blocked.isError).toBe(true);
+    expect(toolText(blocked)).toContain('approved-folder runner');
+    await expect(fs.stat(path.join(workspace, 'unstarted.mp4'))).rejects.toThrow();
     expect(await fs.readFile(path.join(workspace, 'intro.af'), 'utf8')).toBe(intro);
     const repeated = await run!({ action: 'create', path: '/workspace/intro.af', scene: intro });
     expect(repeated.isError).toBe(true);

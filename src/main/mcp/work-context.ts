@@ -4,7 +4,7 @@ import { hostPlatformInfo } from '../platform.js';
 import { currentCall } from './call-context.js';
 import { guard, type SurfaceRegistrar, type ToolContext, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
-import { DEFAULT_CORE_CONNECTOR_NAME } from '../../shared/types.js';
+import { CONTAINED_PROGRAMS_AVAILABLE, DEFAULT_CORE_CONNECTOR_NAME } from '../../shared/types.js';
 import { sharedEveOwnerForCurrentCall } from '../eve-access.js';
 
 /** Also returned by a tool: MCP initialization instructions need not reach a direct web chat. */
@@ -51,6 +51,9 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   );
   if (caps.command) steps.push(
     'Use exec_command with explicit workdir for commands, tests and Git. Continue any returned process with write_stdin under the same proven session; inspect completion before reporting success.'
+  );
+  if (!CONTAINED_PROGRAMS_AVAILABLE) steps.push(
+    'Agent commands and terminal input are unavailable in this build because Eve has no qualified approved-folder runner. Use approved file tools instead; provider approval and Computer Use do not grant command access.'
   );
   if (caps.screen) steps.push(platform === 'win32'
     ? 'For Computer Use, call list_windows or list_apps, inspect the exact returned window with get_window_state, then use only enabled input tools and refresh the observation.'

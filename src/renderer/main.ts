@@ -43,6 +43,7 @@ import {
   DEFAULT_CORE_CONNECTOR_NAME,
   CAPABILITY_DETAILS,
   CAPABILITY_LABELS,
+  CONTAINED_PROGRAMS_AVAILABLE,
   capabilityTools,
   DESKTOP_CAPABILITIES,
   WRITE_CAPABILITIES
@@ -121,7 +122,6 @@ function updateWorkerExperimentStatus(): void {
   $('experimentalWorkerModelRow').hidden = !otherProvider;
   $('antigravityCliRow').hidden = mode !== 'antigravity';
   $('antigravityKeyRow').hidden = mode !== 'antigravity';
-  $('antigravityShellRow').hidden = mode !== 'antigravity' || workerAccess !== 'read-write';
   if (mode === 'chatgpt') {
     status.textContent = t('ChatGPT workers: reusable helper chats with individual Eve progress and review evidence. The exact worker chat must obtain its own ChatGPT approvals.');
   } else if (mode === 'native') {
@@ -303,7 +303,7 @@ const GROUPS: Group[] = [
     id: 'run',
     title: "Run programs",
     icon: 'i-terminal',
-    blurb: "Start commands as you. The most powerful setting here.",
+    blurb: "Unavailable until Eve can confine programs to approved folders.",
     caps: ['command']
   }
 ];
@@ -646,6 +646,14 @@ function buildGroups(): void {
       label.append(input, body);
       tools.append(label);
     }
+    if (group.id === 'run') {
+      const label = el('label', 'tool');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.disabled = true;
+      label.append(input, el('strong', '', () => t('Auto-approve in approved folders')));
+      tools.append(label);
+    }
     tools.append(toolNames([]));
 
     root.append(tools);
@@ -755,7 +763,8 @@ function paintGroups(): void {
       namesRow.replaceChildren(...names.map(name => el('code', '', name)));
     }
 
-    const usable = group.caps.filter((cap) => !(readOnly && WRITE_CAPABILITIES.includes(cap)));
+    const programsUnavailable = group.id === 'run' && !CONTAINED_PROGRAMS_AVAILABLE;
+    const usable = programsUnavailable ? [] : group.caps.filter((cap) => !(readOnly && WRITE_CAPABILITIES.includes(cap)));
     const on = group.caps.filter((cap) => capInput(cap).checked);
 
     const box = root.querySelector<HTMLInputElement>('.group-box')!;
@@ -763,8 +772,9 @@ function paintGroups(): void {
     box.indeterminate = !box.checked && on.length > 0;
     box.disabled = usable.length === 0;
 
-    ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => usable.length === 0
-        ? t("off in read-only mode")
+    ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => programsUnavailable
+        ? t('Unavailable')
+        : usable.length === 0 ? t("off in read-only mode")
         : on.length === 0
           ? 'off'
           : on.length === group.caps.length
@@ -775,7 +785,9 @@ function paintGroups(): void {
     root.classList.toggle('is-locked', usable.length === 0);
   }
 
-  for (const cap of WRITE_CAPABILITIES) capInput(cap).disabled = readOnly;
+  for (const cap of WRITE_CAPABILITIES) {
+    capInput(cap).disabled = readOnly || (cap === 'command' && !CONTAINED_PROGRAMS_AVAILABLE);
+  }
 
   // The two feature groups. apply() already passed both switches through the
   // focused/dirty-field guard. Recopying state here undid that protection and visibly
@@ -913,7 +925,7 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
       openrouter: { model: $<HTMLInputElement>('openrouterWorkerModel').value.trim() },
       antigravity: {
         executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim(),
-        shell: $<HTMLSelectElement>('antigravityShell').value === 'contained' ? 'contained' : 'off'
+        shell: 'off'
       }
     },
     capabilities,
@@ -1498,7 +1510,8 @@ function apply(next: AppState): void {
   $('readOnlyBtn').classList.toggle('is-on', config.readOnly);
   for (const input of document.querySelectorAll<HTMLInputElement>('[data-cap]')) {
     const cap = input.dataset.cap as Capability;
-    const supported = (next.platform?.desktopAutomation ?? true) || !DESKTOP_CAPABILITIES.includes(cap);
+    const supported = ((next.platform?.desktopAutomation ?? true) || !DESKTOP_CAPABILITIES.includes(cap)) &&
+      (cap !== 'command' || CONTAINED_PROGRAMS_AVAILABLE);
     applyChecked(input, supported && config.capabilities[cap], previousState?.config.capabilities[cap]);
   }
   const setupComputerUse = $<HTMLInputElement>('setupComputerUse');
@@ -1571,11 +1584,6 @@ function apply(next: AppState): void {
     $<HTMLInputElement>('antigravityCliPath'),
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? '',
     (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? ''
-  );
-  applyValue(
-    $<HTMLSelectElement>('antigravityShell'),
-    (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.shell ?? 'off',
-    (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.shell ?? 'off'
   );
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
@@ -2938,7 +2946,6 @@ for (const id of [
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
   'antigravityCliPath',
-  'antigravityShell',
   'ollamaWorkerEndpoint',
   'ollamaWorkerModel',
   'openrouterWorkerModel',

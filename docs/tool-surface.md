@@ -82,7 +82,9 @@ Directory deletion and arbitrary binary writes are deliberately not hidden patch
 
 ### `exec_command`
 
-Runs a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
+Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.
+
+Previously ran a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
 shell on macOS/Linux. This permission is **not** confined to approved folders. Long-running
 commands return an opaque `session_id` that `write_stdin` can continue.
 
@@ -394,7 +396,7 @@ can keep observation available while disabling state-changing desktop actions.
   local file/task tools.
 - Read-only mode removes effective file-write, command, control and clipboard-write permissions
   without pretending the underlying configuration was changed.
-- Approved filesystem roots do not sandbox command execution or desktop control.
+- Approved filesystem roots do not sandbox desktop control or external tools. Eve-managed host commands remain unavailable until a qualified runner confines their entire process tree.
 - Tool results and validation errors are bounded; large structured or binary payloads must not
   grow without an explicit cap.
 

@@ -98,6 +98,14 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
   expect(w.document.querySelector('[data-step="chatgpt"]')?.textContent).toContain('Allow all actions');
   expect(w.document.querySelector('[data-step="chatgpt"]')?.textContent).toContain('Choose how much autonomy you want');
 
+  const runPrograms = w.document.querySelector('[data-group="run"]');
+  expect(runPrograms?.querySelector('.group-count')?.textContent).toBe('Unavailable');
+  const programChoices = [...(runPrograms?.querySelectorAll('input') ?? [])];
+  expect(programChoices).toHaveLength(3);
+  expect(programChoices.every(input => input.disabled && !input.checked)).toBe(true);
+  expect(runPrograms?.textContent).toContain('Auto-approve in approved folders');
+  expect(w.document.getElementById('antigravityShell')).toBeNull();
+
   const recording = w.document.getElementById('sessRecord') as HTMLInputElement;
   const archiveRecording = w.document.getElementById('archiveRecordingCheckbox') as HTMLInputElement;
   expect(recording.checked).toBe(true);

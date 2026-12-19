@@ -17,7 +17,7 @@ ParadigmEve is a permission boundary between ChatGPT and the logged-in OS user r
 
 - Filesystem tools validate paths against folders you explicitly approve.
 - Read-only mode disables effective file writes, commands, desktop control and clipboard writes.
-- `exec_command` is intentionally **not** confined to approved folders. It starts in an approved working directory, then runs with the normal privileges of your account.
+- Eve-managed shell commands and terminal input are unavailable until a qualified runner confines reads and writes for the whole process tree. An approved starting folder is not a sandbox. Saved legacy shell grants are not carried forward. The current build does not provide command auto-approval or a phone approval path.
 - Screen, mouse/keyboard and clipboard permissions are desktop-wide capabilities on Windows and macOS, not folder permissions. On macOS they start off and also require the OS's own Screen Recording and Accessibility grants.
 - MCP servers bind to loopback and use secret tokenized paths. Public reachability comes only from the tunnel you configure.
 - The companion-extension bridge is a separate loopback service and exposes no filesystem, command or settings-mutation route.
@@ -29,7 +29,7 @@ ParadigmEve is a permission boundary between ChatGPT and the logged-in OS user r
 
 ParadigmEve deliberately does **not** make ordinary requested work unusable in the name of a
 "safe default." A fresh install keeps the normal Core work surface available, including file
-creation/editing/moving/deletion, command execution and saving ChatGPT-produced files. Those are
+creation/editing/moving/deletion and saving ChatGPT-produced files. Those are
 the capabilities that let Eve actually implement, test and deliver work instead of falling back to
 chat-only instructions.
 
@@ -41,10 +41,8 @@ The security model is layered instead:
    replace these checks.
 2. **ChatGPT/OpenAI owns contextual action approval where available.** ChatGPT app permissions can
    ask before actions, allow read actions, or automatically allow lower-risk actions while still
-   requiring confirmation for higher-risk actions. ParadigmEve therefore keeps normal Core tools
-   exposed instead of requiring users to discover and enable a second set of local write/exec
-   switches before Eve can work. Provider approval is based on the app permission and action
-   context; ParadigmEve does not distort copied Codex tool contracts merely to add another signal.
+   requiring confirmation for higher-risk actions. ParadigmEve keeps normal Core file tools
+   for approved folders. A provider approval does not grant Eve shell or expand those folders.
 3. **Unattended autonomy is a separate product choice.** Features that can act later, repair the
    app itself, or continue without a fresh user request default more conservatively and are
    surfaced as explicit settings.

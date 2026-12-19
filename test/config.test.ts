@@ -345,6 +345,7 @@ describe('settings migration', () => {
     const loaded = await loadConfig();
     expect(loaded.roots).toEqual(oldConfig.roots);
     expect(loaded.capabilities.create).toBe(true);
+    expect(loaded.capabilities.command).toBe(false);
     expect(loaded.capabilities.clipboardRead).toBe(false);
     expect(loaded.capabilities.clipboardWrite).toBe(false);
     expect(loaded.capabilities.saveArtifact).toBe(false);
@@ -362,17 +363,19 @@ describe('settings migration', () => {
     expect(loaded.tunnel.desktopTunnelId).toBe('');
   });
 
-  it('folds a PowerShell-only permission into the single command permission', async () => {
-    // `powershell` and `command` were one tool each and are now the single exec_command.
-    // A user who had granted only PowerShell keeps the ability they chose; the dead key
-    // does not survive into the saved config.
+  it('retires old PowerShell, raw command and provider shell grants', async () => {
+    const config = defaultConfig();
     await fs.writeFile(
       path.join(dir, 'config.json'),
       JSON.stringify({
-        ...defaultConfig(),
+        ...config,
+        agentRuntime: {
+          ...config.agentRuntime,
+          antigravity: { ...config.agentRuntime.antigravity, executablePath: 'fixture-agy', shell: 'contained' }
+        },
         capabilities: {
-          ...defaultConfig().capabilities,
-          command: false,
+          ...config.capabilities,
+          command: true,
           deleteFile: false,
           powershell: true,
           deleteFolder: true
@@ -381,7 +384,8 @@ describe('settings migration', () => {
       'utf8'
     );
     const loaded = await loadConfig();
-    expect(loaded.capabilities.command).toBe(true);
+    expect(loaded.capabilities.command).toBe(false);
+    expect(loaded.agentRuntime.antigravity).toMatchObject({ executablePath: 'fixture-agy', shell: 'off' });
     expect(Object.keys(loaded.capabilities)).not.toContain('powershell');
     // `deleteFolder` is dropped rather than folded into deleteFile: they were never the
     // same permission, and turning one into the other would widen what the user approved.
@@ -637,7 +641,7 @@ describe('shipped defaults', () => {
   // Core work stays available, with ChatGPT app permissions providing contextual action approval.
   // Computer Use remains a separate explicit onboarding choice.
   const expectedFreshCapability = (capability: Capability, _platform: NodeJS.Platform): boolean =>
-    !DESKTOP_CAPABILITIES.includes(capability);
+    capability !== 'command' && !DESKTOP_CAPABILITIES.includes(capability);
 
   it('records sessions from first launch', () => {
     expect(defaultConfig().sessions.record).toBe(true);

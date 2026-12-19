@@ -158,10 +158,24 @@ EVE-Al local chat is active, relative read-only suite paths are resolved under t
 Markdown link such as `tasks/pitfalls.md` cannot accidentally resolve against a user workspace or
 force the user to supply a native full path.
 
-`exec_command` remains shell-equivalent after the user grants Command permission: its **starting
-cwd** is still resolved through the same root/identity gate, but a spawned shell is not an OS
-sandbox. Managed roots therefore prevent accidental capability inheritance; they are not a claim
-that arbitrary shell code is filesystem-confined.
+The existing Workspace folder picker remains the only approved-root store. Eve-managed
+commands and terminal input are disabled until a qualified runner can confine process-tree
+reads and writes. Prior Command, PowerShell and Gemini shell choices do not carry over.
+A future runner must recheck the selected existing grant before launching; a provider
+approval cannot replace containment.
+
+A separate Windows test on the Eve laptop used signed Microsoft MXC 1.3.0 with a PSEC
+fixture. A parent and its child could read and write the approved fixture folder; both
+were denied access to a synthetic sibling. This qualifies that fixture only: it is not
+an installed Eve command runner, a terminal-input test, an ACP process-confinement
+test, or proof of a provider/mobile approval round trip.
+
+For production, keep the existing command ownership and output tracking. Stage approval
+before allocating an exec process in `mcp/tools-core.ts` and consume it at one confined
+launch in `codex/unified-exec.ts`; do not give legacy raw spawn, ConPTY, or video subprocess
+routes a fallback. Only enable interactive input after proving the same owner and command
+boundary for queued input. The existing provider approval notice is a projection, not
+proof that a user granted a launch.
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The
@@ -421,10 +435,10 @@ Workers, unrelated chats and unattributed calls must fail closed. `/paradigmeve-
 app-owned read-only namespace for packaged current Vault Markdown and must never be widened into a
 generic write root.
 
-**Shell permission is broader.** `exec_command` runs arbitrary code as the logged-in user.
-Its initial cwd is approved, but the shell program is not confined to those roots. Read-only
-therefore disables command execution. External plugin servers likewise retain their own OS or
-service authority; the local file sandbox does not contain them. User-selected native upload
+**Agent commands are held until confinement is qualified.** The former shell ran with the
+logged-in user's privileges; an approved initial working directory did not contain it.
+External plugin servers and separately enabled Computer Use retain their own authority;
+the local file sandbox does not contain them. User-selected native upload
 staging is a separate explicit-input boundary, not general model filesystem permission.
 
 Negative cases matter: accepted virtual/native in-root paths, rejected traversal and symlink

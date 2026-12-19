@@ -769,6 +769,8 @@ export interface AppState {
   desktopAccess?: MacOSDesktopAccessStatus | null;
 }
 
+export const CONTAINED_PROGRAMS_AVAILABLE = false;
+
 export const DEFAULT_CAPABILITIES: Capabilities = {
   browse: true,
   search: true,
@@ -820,7 +822,7 @@ export const CAPABILITY_DETAILS: Record<Capability, string> = {
   edit: 'Exact edits, applied atomically across files.',
   move: 'Move or rename, both ends inside approved folders.',
   deleteFile: 'Permanent — there is no Recycle Bin.',
-  command: 'Run anything as you. NOT limited to approved folders.',
+  command: 'Unavailable until Eve can confine programs to approved folders.',
   saveArtifact: 'Save images and files ChatGPT generates into an approved folder.',
   screen: 'Screenshots, open windows, and the controls on them.',
   control: 'Moves the pointer, clicks, types and presses keys, as you.',

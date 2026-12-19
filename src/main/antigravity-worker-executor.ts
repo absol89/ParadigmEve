@@ -154,14 +154,15 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     });
     let launch = staged.launch;
 
-    const shellWanted = grant?.access === 'read-write' && config.agentRuntime.antigravity?.shell === 'contained';
+    const shellWanted = grant?.access === 'read-write' && effectiveCapabilities(config).command &&
+      config.agentRuntime.antigravity?.shell === 'contained';
     const containment = shellWanted && grant ? await deps.containment({
       platform: process.platform, projectReal: grant.projectReal, runDir: staged.workDir
     }) : null;
     if (containment) launch = containment.wrap(launch);
     const shellNote = !grant || grant.access !== 'read-write' ? 'Shell commands are refused.'
       : containment ? 'Recognised project commands (tests, builds, git status/diff) may be approved; other commands are refused.'
-      : 'Shell commands are refused on this computer; if you need one run, say exactly which command and why.';
+      : 'Shell commands are unavailable because Eve does not have a qualified approved-folder runner.';
 
     const before = grant ? await takeInventory(grant.projectReal) : null;
     if (grant && before) {

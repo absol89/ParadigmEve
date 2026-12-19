@@ -2256,8 +2256,9 @@ describe('capability gating', () => {
     expect(config.multiAgent.enabled).toBe(true);
     const effective = effectiveCapabilities(config, 'win32');
     for (const capability of DESKTOP_CAPABILITIES) expect(effective[capability], capability).toBe(false);
+    expect(effective.command).toBe(false);
     for (const [capability, enabled] of Object.entries(effective)) {
-      if (!DESKTOP_CAPABILITIES.includes(capability as any)) expect(enabled, capability).toBe(true);
+      if (capability !== 'command' && !DESKTOP_CAPABILITIES.includes(capability as any)) expect(enabled, capability).toBe(true);
     }
   });
 
@@ -2281,6 +2282,28 @@ describe('capability gating', () => {
     expect(text).toContain('/workspace/src/app.ts');
     expect(text).toContain('need the Read files permission');
     expect(text).not.toContain('export const name');
+  });
+
+  it('keeps shell and terminal input unavailable for a legacy grant through the real endpoint', async () => {
+    ctx.readOnly = false;
+    ctx.caps = effectiveCapabilities({
+      ...defaultConfig(),
+      capabilities: withCaps({ command: true, create: true })
+    });
+    const names = toolNames(await core('tools/list'));
+    expect(names).toEqual(expect.arrayContaining(['read', 'find', 'apply_patch']));
+    expect(names).not.toContain('exec_command');
+    expect(names).not.toContain('write_stdin');
+    const before = unifiedExecManager.listProcesses();
+    for (const [name, arguments_] of [
+      ['exec_command', { cmd: 'echo contained-command-fixture', workdir: '/workspace' }],
+      ['write_stdin', { session_id: 12345, chars: 'contained-command-fixture' }],
+      ['video', { action: 'render', path: '/workspace/missing.af', output_path: '/workspace/new.mp4' }],
+    ] as const) {
+      expect(failed(await core('tools/call', { name, arguments: arguments_ })), name).toBe(true);
+    }
+    expect(unifiedExecManager.listProcesses()).toEqual(before);
+    await expect(fs.stat(path.join(approved, 'new.mp4'))).rejects.toThrow();
   });
 
   it('picks up a permission change on the very next request', async () => {

@@ -211,7 +211,7 @@ When exact identity is unavailable, behavior should narrow:
 
 Filesystem tools are constrained to approved roots through `sandbox.ts`.
 
-The shell is intentionally different: when command execution is enabled, it runs with the user's OS privileges and is **not** confined to approved filesystem roots. This is why command execution is the highest-power local capability and should never be described as “sandboxed to the approved folder.”
+Eve-managed shell commands and terminal input stay unavailable until a qualified runner proves read/write confinement to the approved project for the full process tree. Starting in an approved working directory is not confinement, and provider approval does not bypass this gate.
 
 ### Browser/local resource boundary
 

@@ -34,15 +34,16 @@ describe('cross-platform product surface', () => {
     ['darwin', '21.4.0']
   ] as const)('starts supported %s installs with Computer use off until the user checks it', (platform, release) => {
     const config = defaultConfig(platform, release);
+    expect(config.capabilities.command).toBe(false);
     for (const capability of DESKTOP_CAPABILITIES) expect(config.capabilities[capability], capability).toBe(false);
     for (const capability of CAPABILITIES) {
-      if (!DESKTOP_CAPABILITIES.includes(capability)) expect(config.capabilities[capability], capability).toBe(true);
+      if (capability !== 'command' && !DESKTOP_CAPABILITIES.includes(capability)) expect(config.capabilities[capability], capability).toBe(true);
     }
     expect(surfaceIsUseful('core', config.capabilities, platform, release)).toBe(true);
     expect(surfaceIsUseful('desktop', config.capabilities, platform, release)).toBe(false);
     // The off default is a stored choice, not a platform mask: the Setup checkbox can turn it on.
     const switchedOn = { ...config, capabilities: allCapabilities() };
-    expect(effectiveCapabilities(switchedOn, platform, release)).toEqual(allCapabilities());
+    expect(effectiveCapabilities(switchedOn, platform, release)).toEqual({ ...allCapabilities(), command: false });
     expect(surfaceIsUseful('desktop', switchedOn.capabilities, platform, release)).toBe(true);
   });
 
@@ -57,7 +58,7 @@ describe('cross-platform product surface', () => {
       edit: true,
       move: true,
       deleteFile: true,
-      command: true,
+      command: false,
       screen: false,
       control: false,
       clipboardRead: false,
@@ -76,7 +77,7 @@ describe('cross-platform product surface', () => {
     expect(live.control).toBe(false);
     expect(live.clipboardRead).toBe(false);
     expect(live.clipboardWrite).toBe(false);
-    expect(live.command).toBe(true);
+    expect(live.command).toBe(false);
     expect(config.capabilities).toBe(stored);
     expect(config.capabilities.screen).toBe(true);
   });
