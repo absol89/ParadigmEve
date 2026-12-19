@@ -21,6 +21,7 @@ import { initDurableStore, resetDurableForTests } from '../src/main/durable.js';
 import { restoreNativeDelegations } from '../src/main/native-delegation.js';
 import { startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
 import { validateNewRoot } from '../src/main/sandbox.js';
+import { CONTAINED_PROGRAMS_AVAILABLE } from '../src/shared/types.js';
 import { initSessionStore, resetSessionStoreForTests, unsetSessionRootForTests } from '../src/main/session/store.js';
 
 /** Bytes the probe command writes to stdout. Comfortably past both budgets under test. */
@@ -117,6 +118,20 @@ async function execOutput(url: string, maxOutputTokens: number | undefined): Pro
 
 it('silently accepts the retired max_output_tokens while enforcing the same real output budget', async () => {
   endpoint = await serve();
+
+  if (!CONTAINED_PROGRAMS_AVAILABLE) {
+    const response = await fetch(endpoint.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+    });
+    expect(response.status).toBe(200);
+    const result = sseJson(await response.text()) as { result: { tools: Array<{ name: string }> } };
+    expect(result.result.tools.map(tool => tool.name)).not.toContain('exec_command');
+    expect(await execOutput(endpoint.url, 30_000)).toBe('');
+    expect(await execOutput(endpoint.url, undefined)).toBe('');
+    return;
+  }
 
   const requested = await execOutput(endpoint.url, 30_000);
   const omitted = await execOutput(endpoint.url, undefined);

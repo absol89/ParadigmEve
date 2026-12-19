@@ -528,6 +528,33 @@ it('lets a direct Ollama chat use an approved local read tool and feeds the resu
   expect(toolMessage?.content).toContain('VAULT TOOL CONTENT');
 });
 
+it.each(['ollama', 'llamacpp'] as const)('makes safe video route discovery available to a tool-capable %s orchestrator', async provider => {
+  const base = defaultConfig();
+  await saveConfig({
+    ...base,
+    capabilities: { ...base.capabilities, read: true, command: true },
+    agentRuntime: { ...base.agentRuntime, ollama: { ...base.agentRuntime.ollama, chatDirectTools: true } },
+    goal: { ...base.goal, enabled: false }
+  });
+  agentReplies = [
+    { choices: [{ message: { content: '', tool_calls: [{ id: 'video-routes-1', function: { name: 'video', arguments: '{"action":"routes"}' } }] } }] },
+    { choices: [{ message: { content: 'I can offer a storyboard, but not execute the renderer.' } }] }
+  ];
+  const model = provider === 'ollama' ? 'llama3.2' : LFM3;
+  const sessionId = await sendAndFinish({ provider, model, text: 'Which video creation routes can I use?' });
+  const requests = provider === 'ollama' ? ollamaRequests : llamaCppRequests;
+  const chats = requests.filter(row => isChat(row.url));
+  expect(chats).toHaveLength(2);
+  expect(chats[0]!.body.tools.some((tool: any) => tool.function?.name === 'video')).toBe(true);
+  expect(chats[0]!.body.tools.some((tool: any) => tool.function?.name === 'exec_command')).toBe(false);
+  const routeReply = chats[1]!.body.messages.find((message: any) => message.role === 'tool')?.content as string;
+  expect(routeReply).toContain('verify-authorized-video-service-first');
+  expect(routeReply).toContain('graphics_mp4_ready');
+  expect((await readEvents(sessionId, { kinds: ['assistant_message'] })).at(-1)).toMatchObject({
+    message: { text: expect.stringContaining('storyboard') }
+  });
+});
+
 it('keeps natural-language skills available in conversational local chat without exposing direct filesystem tools', async () => {
   await createSkill('token-insights', '---\nname: token-insights\ndescription: Diagnose context and workflow token pressure.\n---\n\nFULL_LAZY_BODY\n');
   const base = defaultConfig();
@@ -1100,6 +1127,8 @@ it('answers an OpenRouter chat with the stored key and archives it as OpenRouter
     expect(chat.headers['X-Title']).toBe('ParadigmEve');
     expect(chat.body).toMatchObject({ model: 'stepfun/step-5-preview', stream: false });
     expect(Array.isArray(chat.body.tools) && chat.body.tools.length > 0).toBe(true);
+    expect(chat.body.tools.some((tool: any) => tool.function?.name === 'video')).toBe(true);
+    expect(chat.body.tools.some((tool: any) => tool.function?.name === 'exec_command')).toBe(false);
     // The key goes to OpenRouter only, never to Ollama.
     expect(ollamaRequests.every((request) => !JSON.stringify(request.headers).includes('or-test-key'))).toBe(true);
 
@@ -1847,6 +1876,7 @@ it('lets a local model read EVEAL.md by its full path and then follow its relati
 });
 
 it('writes and runs in the run folder after a local model has read the suite', async () => {
+  const { CONTAINED_PROGRAMS_AVAILABLE } = await import('../src/shared/types.js');
   // Nanbeige on 2026-10-31: once EVEAL.md was read the suite became the chat's workspace, so a
   // patch naming /eveal-run/pitfalls.json in full, and a command with no workdir, were refused as
   // writes into the read-only suite.
@@ -1880,5 +1910,10 @@ it('writes and runs in the run folder after a local model has read the suite', a
   expect(toolResult(2), toolResult(2)).not.toMatch(/rejected|error|refus|disabled/i);
   expect(await fs.readFile(path.join(runNative, 'pitfalls.json'), 'utf8')).toBe('{"answers": {}}\n');
   expect(toolResult(3)).not.toContain('read-only EVE-Al suite');
-  expect(toolResult(3).toLowerCase()).toContain(path.basename(runNative).toLowerCase());
+  if (CONTAINED_PROGRAMS_AVAILABLE) {
+    expect(toolResult(3).toLowerCase()).toContain(path.basename(runNative).toLowerCase());
+  } else {
+    expect(toolResult(3)).toContain('UNKNOWN_TOOL: exec_command is not available');
+    expect(chats[0]!.body.tools.some((tool: any) => tool.function?.name === 'exec_command')).toBe(false);
+  }
 });

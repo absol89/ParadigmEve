@@ -19,6 +19,7 @@ import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
 import { unifiedExecManager } from '../src/main/codex/manager.js';
 import { makeTempDir, removeTempDir } from './helpers.js';
+import { CONTAINED_PROGRAMS_AVAILABLE } from '../src/shared/types.js';
 
 let directory: string, endpoint: McpEndpoint, ctx: ToolContext;
 async function rpc(method: string, params: object, requestId?: string, surface: 'core' | 'desktop' = 'core'): Promise<any> {
@@ -89,6 +90,30 @@ it('initializes, discovers and executes the actual model-facing MCP contract wit
   expect(JSON.stringify(events.filter(event => event.call.tool === 'exec'))).not.toContain('PRIVATE_ALPHA');
 });
 
+it('lets the authenticated Core orchestrator discover and create a video scene but not launch an uncontained renderer', async () => {
+  ctx.caps = { ...ctx.caps, read: true, create: true, command: true };
+  const declarations = (await rpc('tools/list', {})).result.tools;
+  expect(declarations.map((tool: any) => tool.name)).toContain('video');
+  const who = await identity();
+  const routes = await rpc('tools/call', { name: 'video', arguments: { action: 'routes' } }, who.requestId);
+  expect(routes.result.isError, text(routes)).not.toBe(true);
+  expect(JSON.parse(text(routes)).local.andrewframes.graphics_mp4_ready).toBe(false);
+  const name = `scene-${randomUUID()}.af`;
+  const created = await rpc('tools/call', { name: 'video', arguments: {
+    action: 'create', path: `/workspace/${name}`, scene: 'video 1920x1080 fps=30 duration=1 bg=#101327'
+  } }, who.requestId);
+  expect(created.result.isError, text(created)).not.toBe(true);
+  expect(await fs.readFile(path.join(directory, name), 'utf8')).toContain('1920x1080 fps=30');
+  if (!CONTAINED_PROGRAMS_AVAILABLE) {
+    const refused = await rpc('tools/call', { name: 'video', arguments: {
+      action: 'render', path: `/workspace/${name}`, output_path: '/workspace/uncontained.mp4'
+    } }, who.requestId);
+    expect(refused.result.isError).toBe(true);
+    expect(text(refused)).toContain('approved-folder runner');
+    await expect(fs.stat(path.join(directory, 'uncontained.mp4'))).rejects.toThrow();
+  }
+});
+
 it.runIf(process.platform === 'win32')('routes sky through the actual Desktop MCP registrar, facade, image output and exact child caller', async () => {
   ctx.caps = { ...ctx.caps, screen: true, control: true };
   const who = await identity();
@@ -150,6 +175,14 @@ it.runIf(process.platform === 'win32')('prints a complete Desktop state without 
 
 it('delivers completed terminal output on the outer result even when code filters every child response', async () => {
   const who = await identity();
+  if (!CONTAINED_PROGRAMS_AVAILABLE) {
+    const declared = (await rpc('tools/list', {})).result.tools.map((tool: any) => tool.name);
+    expect(declared).not.toContain('exec_command');
+    expect(declared).not.toContain('write_stdin');
+    const refused = await call(who.requestId, 'text(await tools.exec_command({cmd:"node -v",workdir:"/workspace"}));');
+    expect(text(refused)).toContain('TOOL_DISABLED: exec_command');
+    return;
+  }
   await fs.writeFile(path.join(directory, 'auto-result.cjs'), 'setTimeout(()=>{console.log("OUTER_AUTO_RESULT");process.exitCode=7},1000);');
   const command = process.platform === 'win32' ? 'node auto-result.cjs; exit $LASTEXITCODE' : 'node auto-result.cjs';
   const started = await call(who.requestId, `text(await tools.exec_command({cmd:${JSON.stringify(command)},workdir:"/workspace",yield_time_ms:25}));`);
@@ -324,6 +357,16 @@ it('keeps simultaneous chats separate and delivers queued input once outside scr
 
 it('uses existing process custody for nested exec and write_stdin across a conversation rebind', async () => {
   const a = await identity(), stranger = await identity();
+  if (!CONTAINED_PROGRAMS_AVAILABLE) {
+    const denied = await call(stranger.requestId, 'text(await tools.write_stdin({session_id:123,chars:"stolen"}));');
+    expect(text(denied)).toContain('TOOL_DISABLED: write_stdin');
+    const replacement = randomUUID(), requestId = `wfr_${randomUUID().replaceAll('-', '')}`;
+    expect(await rebindSession(a.session.id, a.conversationId, replacement)).toBe(true);
+    observeRequestCorrelation({ requestId, conversationId: replacement, sessionId: a.session.id, messageId: randomUUID(), tool: 'exec', observedAt: Date.now() });
+    const stillDenied = await call(requestId, 'text(await tools.exec_command({cmd:"node -v",workdir:"/workspace"}));');
+    expect(text(stillDenied)).toContain('TOOL_DISABLED: exec_command');
+    return;
+  }
   await fs.writeFile(path.join(directory, 'owned.cjs'), 'process.stdin.once("data",()=>{console.log("OWNED_RESULT");process.exit(0)});');
   const started = await call(a.requestId, 'text(await tools.exec_command({cmd:"node owned.cjs",workdir:"/workspace",tty:true,yield_time_ms:25}));');
   const processId = Number(text(started).match(/Process running with session ID (\d+)/)?.[1]);

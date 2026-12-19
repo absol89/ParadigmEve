@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { rawPromises as fs } from '../rawfs.js';
 import { executeVideoAction, findVideoExecutable, sceneAssets, videoRouteAdvice, type VideoAction } from '../andrewframes.js';
 import { currentAndrewFramesGuide, currentAndrewFramesRevision, fetchLatestAndrewFramesSource } from '../andrewframes-upstream.js';
+import { CONTAINED_PROGRAMS_AVAILABLE } from '../../shared/types.js';
 import { resolvePath } from '../sandbox.js';
 import { fail, guard, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
@@ -31,37 +32,34 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
   reg.register('video', toolDeclaration('video', () => ({
     title: 'Create local motion graphics and videos',
     description:
-      'Platform-aware video choices: call routes FIRST (offline read-only, no execution) to check local readiness and discover external video alternatives; never attempt unavailable native commands. ' +
-      'Provider-neutral local AndrewFrames video tool, no HeyGen/GPT plugin or cloud video service. ' +
-      'status checks optional af/FFmpeg binaries; upstream reads the LATEST GitHub main revision, scene guide and exact license text when one exists; ' +
-      'fetch_source downloads LATEST upstream source to a NEW approved external folder using Git, without installing/executing it. ' +
-      'create saves a NEW .af text scene; check/info validates it; ' +
-      'still and sheet create PNG preview/contact sheet; render encodes graphics-only MP4 through safe raw-frame piping. ' +
-      'External af and ffmpeg must be installed separately, and user-approved local file and command permissions are required. ' +
-      'No upstream AndrewFrames source or binary is bundled (upstream project license not currently declared). ' +
-      'Scenes start with video 1080x1920 fps=30 duration=4, then text/rect/circle elements and indented animation tracks. ' +
-      'Clip editing and soundtrack muxing are not yet qualified. Never claim rendered output unless the tool succeeds.',
+      'Call video routes FIRST for offline, read-only host and provider choices. This declaration is not a video service or installation. ' +
+      'C9 permits status/upstream metadata and create of a NEW .af scene inside an approved Workspace with Create permission. ' +
+      'fetch_source, check, info, still, sheet and render cannot launch programs until a contained runner with one-shot approvals is qualified. ' +
+      'A separate local af-compatible renderer, FFmpeg or authorized video provider must be verified; do not silently switch models, providers or accounts. ' +
+      'Scenes begin video 1920x1080 fps=30 duration=4; use 24 fps for cinematic clips and 60 only when requested. ' +
+      'AndrewFrames scene subset: rect, circle, ring, text, keyframes; video footage, audio and advanced effects are not supported. Never claim output without a successful tool result.',
     inputSchema: schema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   })), async (args) => guard('video', async (): Promise<ToolResult> => {
     if (!reg.caps.read) return fail('TOOL_DISABLED: video route discovery requires Read permission in Eve.');
+    const mayUsePrograms = CONTAINED_PROGRAMS_AVAILABLE && reg.caps.command;
     try {
       if (args.action === 'routes') {
         if (args.path || args.scene || args.output_path || args.source_directory) {
           return fail('INVALID_ARGUMENTS: routes accepts optional af_path/ffmpeg_path only and never executes local binaries.');
         }
-        if (!reg.caps.command && (args.af_path || args.ffmpeg_path)) {
-          return fail('TOOL_DISABLED: probing a custom executable path needs Command permission. routes without paths is available read-only.');
+        if (!mayUsePrograms && (args.af_path || args.ffmpeg_path)) {
+          return fail('TOOL_DISABLED: custom executable paths need a qualified approved-folder runner and Command permission. routes without paths remains read-only.');
         }
         return ok(JSON.stringify(videoRouteAdvice({
           platform: process.platform, arch: process.arch,
-          af: reg.caps.command ? findVideoExecutable('af', args.af_path) : null,
-          ffmpeg: reg.caps.command ? findVideoExecutable('ffmpeg', args.ffmpeg_path) : null,
-          command: reg.caps.command, create: reg.caps.create, readOnly: reg.ctx.readOnly
+          af: mayUsePrograms ? findVideoExecutable('af', args.af_path) : null,
+          ffmpeg: mayUsePrograms ? findVideoExecutable('ffmpeg', args.ffmpeg_path) : null,
+          command: mayUsePrograms, create: reg.caps.create, readOnly: reg.ctx.readOnly
         })));
       }
       const needsProgram = !['status', 'upstream', 'create'].includes(args.action);
-      if (needsProgram && !reg.caps.command) {
+      if (needsProgram && !mayUsePrograms) {
         return fail('TOOL_DISABLED: video programs are unavailable without an approved-folder runner. You can still create an approved .af scene or inspect routes.');
       }
       if (args.action === 'upstream') {
@@ -77,15 +75,15 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
         return ok(JSON.stringify({ ...fetched, directory: target.virtual, note: 'Source fetched for use outside Eve. Not compiled or installed. No upstream code was copied into ParadigmEve.' }));
       }
       if (args.source_directory !== undefined) return fail('INVALID_ARGUMENTS: source_directory is fetch_source only.');
-      const needsExecutableLookup = reg.caps.command && (args.action === 'status' || needsProgram);
+      const needsExecutableLookup = mayUsePrograms && (args.action === 'status' || needsProgram);
       const af = needsExecutableLookup ? findVideoExecutable('af', args.af_path) : null;
       const ffmpeg = needsExecutableLookup ? findVideoExecutable('ffmpeg', args.ffmpeg_path) : null;
       if (args.action === 'status') {
         const upstream = await currentAndrewFramesRevision().then(revision =>
           ({ revision })).catch(error => ({ unavailable: error instanceof Error ? error.message : String(error) }));
         return ok(JSON.stringify({
-          renderer: !reg.caps.command ? 'command_unavailable' : af ? 'available' : 'missing',
-          encoder: !reg.caps.command ? 'command_unavailable' : ffmpeg ? 'available' : 'missing',
+          renderer: !mayUsePrograms ? 'command_unavailable' : af ? 'available' : 'missing',
+          encoder: !mayUsePrograms ? 'command_unavailable' : ffmpeg ? 'available' : 'missing',
           renderer_path: af,
           encoder_path: ffmpeg,
           upstream,
@@ -104,7 +102,7 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
         const parent = await fs.stat(path.dirname(target.real));
         if (!parent.isDirectory()) return fail('INVALID_PATH: scene parent folder is not a directory.');
         await fs.writeFile(target.real, args.scene, { flag: 'wx', encoding: 'utf8' });
-        return ok(JSON.stringify({ created: target.virtual, bytes: Buffer.byteLength(args.scene), next: reg.caps.command
+        return ok(JSON.stringify({ created: target.virtual, bytes: Buffer.byteLength(args.scene), next: mayUsePrograms
           ? 'Use check, still or sheet. render requires an external af and FFmpeg install.'
           : 'Scene saved. This build cannot run the renderer inside the approved folders.' }));
       }

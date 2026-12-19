@@ -15,6 +15,9 @@ operation.
 
 ## [2.5.1] — Vite dev-server security maintenance (2026-12-18)
 
+- Integrate the C9 Workspace approved-folder execution foundation; block model-owned shell/terminal and video subprocesses until a qualified contained runner exists, and stage identity-bound, one-shot command approvals without enabling them prematurely.
+- Add promptless `#videos` Concept and offline route discovery across tool-capable orchestrators; allow approved scene text creation without granting execution.
+- Track independent Windows AF-compatible renderer source and reproducible developer acceptance for 1920×1080 H.264 at 24/30/60 fps. No binary or FFmpeg encoder is shipped or model-executable in this release source.
 - Pin patched Vite 7.3.8 for CVE-2026-140097, require local-only development-server binding, and record bounded, redacted debug events for recognized exploit-request signatures.
 - No changes to cloud provider accounts, the ChatGPT send path, or bridge protocol 15. See [the 2.5.1 notes](docs/release-notes/v2.5.1.md).
 

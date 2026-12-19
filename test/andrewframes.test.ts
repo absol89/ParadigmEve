@@ -14,7 +14,7 @@ import {
 import { surfaceDefinition } from '../src/main/mcp/surfaces.js';
 import { registerVideoTool } from '../src/main/mcp/video-tool.js';
 import type { SurfaceRegistrar, ToolResult } from '../src/main/mcp/kernel.js';
-import { DEFAULT_CAPABILITIES } from '../src/shared/types.js';
+import { CONTAINED_PROGRAMS_AVAILABLE, DEFAULT_CAPABILITIES } from '../src/shared/types.js';
 
 const intro = 'video 1080x1920 fps=30 duration=4 gray';
 const testFolders: string[] = [];
@@ -101,7 +101,8 @@ describe('AndrewFrames Core video adapter', () => {
     expect(JSON.parse(toolText(status)).renderer).toBe('command_unavailable');
     expect((await run!({ action: 'routes', path: '/workspace/hello.af' })).isError).toBe(true);
   });
-  it('lets routes inspect only explicitly supplied af/FFmpeg executable paths without running them', async () => {
+  it('refuses even valid absolute executable paths until the C9 command runner qualifies containment', async () => {
+    expect(CONTAINED_PROGRAMS_AVAILABLE).toBe(false);
     const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
     testFolders.push(workspace);
     const af = path.join(workspace, 'af' + (process.platform === 'win32' ? '.exe' : ''));
@@ -110,11 +111,13 @@ describe('AndrewFrames Core video adapter', () => {
     await fs.writeFile(ffmpeg, 'not a real executable');
     const run = videoHandler(workspace)!;
     const response = await run({ action: 'routes', af_path: af, ffmpeg_path: ffmpeg });
-    expect(response.isError).not.toBe(true);
-    const routes = JSON.parse(toolText(response));
-    expect(routes.local.andrewframes.renderer_found).toBe(true);
-    expect(routes.local.andrewframes.executable_verification).toContain('not attempted');
-    expect(routes.local.ffmpeg.executable_found).toBe(true);
+    expect(response.isError).toBe(true);
+    expect(toolText(response)).toContain('qualified approved-folder runner');
+    expect((await run({ action: 'check', path: '/workspace/hello.af', af_path: af })).isError).toBe(true);
+    expect((await run({ action: 'fetch_source', source_directory: '/workspace/untrusted-upstream' })).isError).toBe(true);
+    const neutral = JSON.parse(toolText(await run({ action: 'routes' })));
+    expect(neutral.local.andrewframes.graphics_mp4_ready).toBe(false);
+    expect(neutral.local.ffmpeg.local_encoding_ready).toBe(false);
     expect((await run({ action: 'routes', af_path: 'powershell.exe' })).isError).toBe(true);
   });
 
@@ -122,6 +125,16 @@ describe('AndrewFrames Core video adapter', () => {
     const scene = intro + '\nfont bold=assets/fonts/InterDisplay-Bold.ttf\ntext "Hello" size=60 x=540 y=960';
     expect(() => validateScene(scene)).not.toThrow();
     expect(sceneAssets(scene)).toEqual(['assets/fonts/InterDisplay-Bold.ttf']);
+  });
+  it('accepts 1920x1080 at 24, 30 and requested 60 fps and refuses beyond the production limits', () => {
+    for (const fps of [24, 30, 60]) {
+      expect(() => validateScene(`video 1920x1080 fps=${fps} duration=1 bg=#101327`)).not.toThrow();
+    }
+    expect(() => validateScene('video 1920x1080 fps=60 duration=30')).not.toThrow();
+    for (const scene of ['video 1920x1081 fps=60 duration=1',
+      'video 1920x1080 fps=61 duration=1', 'video 1920x1080 fps=60 duration=30.1']) {
+      expect(() => validateScene(scene)).toThrow('SCENE_LIMIT');
+    }
   });
 
   it('refuses oversized frames, runtime, missing headers and binary garbage', () => {
