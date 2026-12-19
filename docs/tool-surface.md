@@ -43,8 +43,12 @@ the current permission.
 The provider-neutral Core video tool creates a new AndrewFrames .af scene
 from model-authored text, checks it, produces PNG stills/contact sheets,
 and conditionally renders graphics-only H.264 MP4 through a user-installed
-AndrewFrames af executable and FFmpeg. Use action=status first; no renderer
-is downloaded or bundled. A real Windows-capable af install is not yet
+AndrewFrames af executable and FFmpeg. Use action=status to inspect installed
+tools and retrieve the latest upstream main SHA; action=upstream fetches its
+current scene-format guide and exact project LICENSE if published.
+action=fetch_source checks out upstream main into a new approved folder
+outside Eve's and other Git worktrees. It never bundles, compiles or installs
+the renderer, and requires Create and Command permissions. A real Windows-capable af install is not yet
 qualified, and video clips, audio and effects cannot yet be muxed safely
 by this adapter. Both Read and Command capabilities are required, plus
 Create for output. Source/output files and referenced assets stay inside

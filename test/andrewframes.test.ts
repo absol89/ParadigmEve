@@ -149,5 +149,10 @@ describe('AndrewFrames Core video adapter', () => {
     expect(asset.isError).toBe(true);
     const denied = videoHandler(workspace, { create: false })!;
     expect((await denied({ action: 'create', path: '/workspace/denied.af', scene: intro })).isError).toBe(true);
+    const fetchRefused = await denied({ action: 'fetch_source', source_directory: '/workspace/andrewframes-upstream' });
+    expect(fetchRefused.isError).toBe(true);
+    expect(toolText(fetchRefused)).toContain('TOOL_DISABLED');
+    const traversal = await run({ action: 'fetch_source', source_directory: '/workspace/../outside-upstream' });
+    expect(traversal.isError).toBe(true);
   });
 });

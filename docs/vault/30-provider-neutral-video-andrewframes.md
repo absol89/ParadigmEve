@@ -22,8 +22,22 @@ user-provided executable named af (or af.exe), plus FFmpeg for MP4. **No
 AndrewFrames executable or source is copied into Eve**: the upstream
 repository did not include a root redistribution licence when inspected.
 Do not publicly bundle it until licensing rights and exact build provenance
-are established. The upstream build documentation currently uses Rattle
+are established. Eve can fetch the live upstream main revision and agent format,
+or copy the latest source into a NEW user-approved directory outside every Git
+worktree using `video fetch_source`; it never inserts AndrewFrames source into
+ParadigmEve or the released installation. The copy is not compiled, executed or
+an automatic background update. A Git CLI and network access are required.
+Upstream currently publishes no GitHub releases or native Windows binary.
+The upstream build documentation currently uses Rattle
 with a Unix-style toolchain, not a confirmed native Windows executable.
+
+The upstream root has no project `LICENSE` file as of the inspection on
+19 December 2026. **There is no upstream project licence text to reproduce
+verbatim in third-party notices.** Eve's notices attribute the external
+project and explicitly mark the missing licence, without inventing MIT,
+Apache or other terms. The `upstream` action fetches the latest revision's
+`LICENSE` bytes verbatim if a file is published later. Users must review
+the licence and native build before using/redistributing any future binary.
 
 ## Model-facing workflow
 
@@ -31,9 +45,19 @@ The single Core tool is called video:
 
 1. action=status reports if af and ffmpeg are available locally via PATH
    or trusted absolute executable paths. PARADIGMEVE_AF_BIN and
-   PARADIGMEVE_FFMPEG_BIN are optional environment settings. No downloader
-   or installer runs.
-2. action=create writes a **new** .af text scene inside an approved folder,
+   PARADIGMEVE_FFMPEG_BIN are optional environment settings, and attempts a
+   live upstream revision and licence check without downloading executable
+   code. Network failure is reported as unavailable; local status survives.
+   The installed executable's revision is **not** known from a matching name.
+2. action=upstream fetches the current main commit's agent scene-format
+   guide and `LICENSE` byte-for-byte, if it exists. No committed snapshot
+   of the upstream guide or licence is required.
+3. action=fetch_source uses Git to clone the newest upstream main into a
+   new, approved directory outside any existing Git repository. It requires
+   Read, Command and Create permissions. No source is added to Eve's Git
+   history, no executable is built/installed, no existing directory is
+   overwritten and no browser or model selection is changed.
+4. action=create writes a **new** .af text scene inside an approved folder,
    refusing overwrite. A small original example:
 
        video 1280x720 fps=30 duration=4 gray
@@ -41,11 +65,11 @@ The single Core tool is called video:
          opacity 0:0 0.4:1 snap
          y 0:400 0.4:360 snap
 
-3. action=check and action=info ask the real local af executable to validate
+5. action=check and action=info ask the real local af executable to validate
    the scene and return bounded JSON.
-4. action=still requires a new .png output path and optional seconds;
+6. action=still requires a new .png output path and optional seconds;
    action=sheet renders 1–24 sample frames to a PNG contact sheet.
-5. action=render requires a new .mp4 output, af and FFmpeg.
+7. action=render requires a new .mp4 output, af and FFmpeg.
    For **graphics-only** scenes, Eve launches literal command arguments,
    pipes bounded raw frames to FFmpeg without invoking a shell or evaluating
    the generated af ffmpeg command, and encodes H.264. Frame, pixel,

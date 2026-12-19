@@ -2,15 +2,17 @@ import path from 'node:path';
 import { z } from 'zod';
 import { rawPromises as fs } from '../rawfs.js';
 import { executeVideoAction, findVideoExecutable, sceneAssets, type VideoAction } from '../andrewframes.js';
+import { currentAndrewFramesGuide, currentAndrewFramesRevision, fetchLatestAndrewFramesSource } from '../andrewframes-upstream.js';
 import { resolvePath } from '../sandbox.js';
 import { fail, guard, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
 
 const schema = z.object({
-  action: z.enum(['status', 'create', 'check', 'info', 'still', 'sheet', 'render']),
+  action: z.enum(['status', 'upstream', 'fetch_source', 'create', 'check', 'info', 'still', 'sheet', 'render']),
   path: z.string().min(1).max(4096).optional().describe('Approved local .af scene path; required except status.'),
   scene: z.string().min(1).max(131072).optional().describe('create only: full AndrewFrames scene text, starting with video WxH fps=30 duration=4.'),
   output_path: z.string().min(1).max(4096).optional().describe('still/sheet: new .png path; render: new .mp4 path. Must be in an approved local folder.'),
+  source_directory: z.string().min(1).max(4096).optional().describe('fetch_source only: NEW empty-directory path under an approved root. Downloads upstream main via Git, never into Eve source or an existing folder.'),
   seconds: z.number().min(0).max(120).optional().describe('still only: seconds into the scene, default 0.'),
   frames: z.number().int().min(1).max(24).optional().describe('sheet only: number of contact-sheet frames, default 12.'),
   af_path: z.string().min(1).max(4096).optional().describe('Optional trusted, locally installed AndrewFrames af or af.exe executable absolute path.'),
@@ -30,10 +32,12 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
     title: 'Create local motion graphics and videos',
     description:
       'Provider-neutral local AndrewFrames video tool, no HeyGen/GPT plugin or cloud video service. ' +
-      'status checks optional af/FFmpeg binaries; create saves a NEW .af text scene; check/info validates it; ' +
+      'status checks optional af/FFmpeg binaries; upstream reads the LATEST GitHub main revision, scene guide and exact license text when one exists; ' +
+      'fetch_source downloads LATEST upstream source to a NEW approved external folder using Git, without installing/executing it. ' +
+      'create saves a NEW .af text scene; check/info validates it; ' +
       'still and sheet create PNG preview/contact sheet; render encodes graphics-only MP4 through safe raw-frame piping. ' +
       'External af and ffmpeg must be installed separately, and user-approved local file and command permissions are required. ' +
-      'No upstream AndrewFrames binary is bundled (redistribution licence not confirmed). ' +
+      'No upstream AndrewFrames source or binary is bundled (upstream project license not currently declared). ' +
       'Scenes start with video 1080x1920 fps=30 duration=4, then text/rect/circle elements and indented animation tracks. ' +
       'Clip editing and soundtrack muxing are not yet qualified. Never claim rendered output unless the tool succeeds.',
     inputSchema: schema,
@@ -41,16 +45,34 @@ export function registerVideoTool(reg: SurfaceRegistrar): void {
   })), async (args) => guard('video', async (): Promise<ToolResult> => {
     if (!reg.caps.read || !reg.caps.command) return fail('TOOL_DISABLED: video requires Read and Command permissions in Eve.');
     try {
+      if (args.action === 'upstream') {
+        if (args.path || args.scene || args.output_path || args.source_directory) return fail('INVALID_ARGUMENTS: upstream takes no file paths.');
+        return ok(JSON.stringify(await currentAndrewFramesGuide()));
+      }
+      if (args.action === 'fetch_source') {
+        if (reg.ctx.readOnly || !reg.caps.create) return fail('TOOL_DISABLED: fetching upstream source needs Create and Command permissions and read-only mode Off.');
+        if (!args.source_directory || args.path || args.scene || args.output_path) return fail('INVALID_ARGUMENTS: fetch_source requires only source_directory.');
+        const target = await resolvePath(reg.ctx.roots, args.source_directory, { allowMissing: true });
+        if (!(await fs.stat(path.dirname(target.real))).isDirectory()) return fail('INVALID_PATH: parent is not a folder.');
+        const fetched = await fetchLatestAndrewFramesSource(target.real);
+        return ok(JSON.stringify({ ...fetched, directory: target.virtual, note: 'Source fetched for use outside Eve. Not compiled or installed. No upstream code was copied into ParadigmEve.' }));
+      }
+      if (args.source_directory !== undefined) return fail('INVALID_ARGUMENTS: source_directory is fetch_source only.');
       const af = findVideoExecutable('af', args.af_path);
       const ffmpeg = findVideoExecutable('ffmpeg', args.ffmpeg_path);
-      if (args.action === 'status') return ok(JSON.stringify({
-        renderer: af ? 'available' : 'missing',
-        encoder: ffmpeg ? 'available' : 'missing',
-        renderer_path: af,
-        encoder_path: ffmpeg,
-        source: 'https://github.com/Bndrwe/andrewframes',
-        note: 'Eve does not bundle AndrewFrames or FFmpeg. Use trusted user-installed executables. MP4 supports graphics-only scenes; actual performance and Windows compatibility depend on those external binaries.'
-      }));
+      if (args.action === 'status') {
+        const upstream = await currentAndrewFramesRevision().then(revision =>
+          ({ revision })).catch(error => ({ unavailable: error instanceof Error ? error.message : String(error) }));
+        return ok(JSON.stringify({
+          renderer: af ? 'available' : 'missing',
+          encoder: ffmpeg ? 'available' : 'missing',
+          renderer_path: af,
+          encoder_path: ffmpeg,
+          upstream,
+          source: 'https://github.com/Bndrwe/andrewframes',
+          note: 'Latest upstream main revision is checked on demand, but this does not prove a locally installed af executable matches that revision. Source can be fetched separately; nothing is bundled or installed. MP4 supports graphics-only scenes.'
+        }));
+      }
       if (!args.path || path.extname(args.path).toLowerCase() !== '.af') {
         return fail('INVALID_ARGUMENTS: select a .af scene path inside an approved folder.');
       }

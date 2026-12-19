@@ -27,6 +27,13 @@ notices.push('='.repeat(80), 'OpenAI Codex — adapted coding instructions and u
 for (const file of ['LICENSE', 'NOTICE']) {
   notices.push(`--- Codex ${file} ---`, await fs.readFile(path.join(root, 'docs/licenses/codex', file), 'utf8'), '');
 }
+notices.push('='.repeat(80), 'AndrewFrames — optional external video renderer',
+  'Source: https://github.com/Bndrwe/andrewframes',
+  'Copyright and licensing belong to the upstream author. AndrewFrames source and binary are not bundled with ParadigmEve.',
+  'Upstream main had no project LICENSE file or declared GitHub license when inspected on 19 December 2026.',
+  'No license terms are inferred. If a later revision publishes a LICENSE, Eve fetches the exact upstream file at that revision on demand via video upstream.',
+  'Users fetch source from the upstream GitHub repository into their own approved external folders; this notice is attribution, not an upstream license grant.',
+  '');
 let count = 0;
 for (const [relative, entry] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {
   if (!relative || entry.dev === true) continue;

@@ -1059,7 +1059,7 @@ describe('model-facing surfaces', () => {
     // install_provider/provider_tools/edit). That is deliberate discovery cost in exchange for
     // keeping all thirteen ArtCraft apps' own tool sets off Core. Exact heartbeat
     // housekeeping adds one bounded direct-call lifecycle schema to the Core budget.
-    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 51_500 : 52_000);
+    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 52_000 : 52_500);
     expect(desktopBytes, `desktop tools/list is ${desktopBytes} bytes`).toBeLessThan(IS_WINDOWS ? 10_500 : 11_000);
 
     // Per tool as well as per surface, so one schema cannot quietly eat the whole budget

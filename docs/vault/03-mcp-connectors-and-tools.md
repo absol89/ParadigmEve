@@ -64,7 +64,12 @@ The Core video tool is a separate, optional local motion-graphics adapter
 around a user-supplied AndrewFrames executable and FFmpeg. It shares the
 same Core registration with supported direct-tool local providers, but does
 not depend on ChatGPT/HeyGen cloud plugins, automatically install external
-code, or imply that a Windows renderer is already available. See
+code, or imply that a Windows renderer is already available. The optional
+`upstream` and `fetch_source` operations read the latest upstream main
+metadata/guide and download a separate source checkout on request; neither
+vendors source into Eve nor compiles a renderer. The repository currently
+declares no upstream project license, so distribution/use permissions must
+not be inferred from GitHub visibility. See
 [30 — Provider-neutral video](30-provider-neutral-video-andrewframes.md)
 for exact source, permissions, capabilities and unproven boundaries.
 
