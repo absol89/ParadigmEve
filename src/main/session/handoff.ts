@@ -113,6 +113,28 @@ const SUBSTANTIAL_SESSION_TOKENS = 20_000;
 /** The floor that applies to those sessions. Still roughly a fortieth of the target. */
 const MIN_SUBSTANTIAL_BRIEF_CHARS = 1_000;
 
+const REQUIRED_HANDOFF_SECTIONS = ['TASK', 'USER SPECIFICATION', 'CURRENT STATE', 'NEXT'] as const;
+function missingHandoffSections(brief: string): string[] {
+  const found = new Set<string>();
+  let fence: string | undefined;
+  for (const raw of brief.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(raw);
+    if (fence) {
+      if (marker?.[1]?.startsWith(fence) && !marker[2]!.trim()) fence = undefined;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continue;
+    }
+    if (/^(?: {4}| *\t)/.test(raw)) continue;
+    const line = raw.trim();
+    const heading = line.match(/^(?:#{1,6}\s+)?(?:\*\*)?(TASK|USER SPECIFICATION|CURRENT STATE|NEXT)(?:\*\*)?(?=\s*(?:[:—–-]|$))/i);
+    if (heading) found.add(heading[1]!.toUpperCase());
+  }
+  return REQUIRED_HANDOFF_SECTIONS.filter(section => !found.has(section));
+}
+
 /**
  * Why this text cannot be the brief for this session, or null if it can.
  *
@@ -139,6 +161,12 @@ export function briefShortfall(text: string, sourceTokens: number): string | nul
   }
   if (sourceTokens >= SUBSTANTIAL_SESSION_TOKENS && brief.length < MIN_SUBSTANTIAL_BRIEF_CHARS) {
     return `The brief is ${brief.length} characters for a session carrying about ${Math.round(sourceTokens / 1000)}k tokens of work, so it cannot be the whole handoff.`;
+  }
+  if (sourceTokens >= SUBSTANTIAL_SESSION_TOKENS) {
+    const missing = missingHandoffSections(brief);
+    if (missing.length) {
+      return `ChatGPT answered the compaction request without the required handoff sections (${missing.join(', ')}). An ordinary status reply cannot replace this session's context.`;
+    }
   }
   return null;
 }

@@ -1903,6 +1903,9 @@ describe('handoff storage', () => {
   it('asks for user-authoritative, recency-first handoffs under the documented 30k-token ceiling', () => {
     const prompt = nativeHandoffPrompt();
     expect(prompt).toContain(HANDOFF_BRIEF_RULES);
+    expect(prompt).toMatch(/CONTINUATION HANDOFF, not an update or final answer/i);
+    expect(prompt).toMatch(/Put any just-completed work under DONE or CURRENT STATE/i);
+    expect(prompt.indexOf('CONTINUATION HANDOFF')).toBeLessThan(prompt.indexOf('Rules:'));
     expect(prompt).toMatch(/user's messages as the highest-authority source/i);
     // 2.3.6: a current-state snapshot, not a 10k–30k archive of the whole chronology.
     expect(prompt).toMatch(/newest user correction or instruction overrides older user instructions/i);

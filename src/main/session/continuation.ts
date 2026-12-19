@@ -66,7 +66,7 @@ import { clearChatWorkspace, moveChatWorkspace, workspaceForChat } from '../work
 import { clearGoalObjective, clearGoalSwitch, goalObjectiveFor, goalSwitchFor, moveGoalObjective, moveGoalSwitch } from '../goal.js';
 import { writeDurableNow, writeDurableSnapshotSoon } from '../durable.js';
 import { currentAgentConversationId, transferAgentConversation } from '../agent-identity.js';
-import { handoffContinuationId, handoffMatchesContinuation, handoffPlanNotice, prepareHandoff, resumeBootstrapMatches } from './handoff.js';
+import { briefShortfall, handoffContinuationId, handoffMatchesContinuation, handoffPlanNotice, prepareHandoff, resumeBootstrapMatches } from './handoff.js';
 import { ensureHandoffRecorded, recordHandoff, recordNote, rebindConversation } from './recorder.js';
 import { endResumeClaim, noteResumeClaim, resetResumeGate, setDurableResumeProbe } from './resume-gate.js';
 import {
@@ -1200,7 +1200,7 @@ async function usableSavedSummary(sessionId: string, handoffId: string): Promise
   if (earlier && (!source || !session.chatIds.includes(source))) return null;
   const notice = handoffPlanNotice(sessionId);
   const written = (saved.text.endsWith(notice) ? saved.text.slice(0, -notice.length) : saved.text).trim();
-  if (!written) return null;
+  if (briefShortfall(written, session.estimatedTokens)) return null;
   return { saved, brief: earlier ? `${earlierSummaryNote(saved.createdAt)}\n\n${written}` : written };
 }
 

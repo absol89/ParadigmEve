@@ -17,7 +17,7 @@
     "lint:comments": "node scripts/comment-ratchet.mjs --check",
     "accept:fresh-install": "vitest run test/fresh-install-acceptance.test.ts test/renderer-state.test.ts test/setup-assistant.test.ts test/connection.test.ts test/recovery-memory.test.ts test/window-lifecycle.test.ts",
     "verify": "npm run verify:ci",
-    "verify:ci": "npm run rg && npm run audit:locales && npm run lint:comments && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --mode verify --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run --mode verify test/computer.test.ts && vitest run --mode verify test/mcp-shutdown.test.ts",
+    "verify:ci": "node scripts/verify-companion-build.mjs && npm run audit:locales -- --strict && npm run rg && npm run lint:comments && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --mode verify --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run --mode verify test/computer.test.ts && vitest run --mode verify test/mcp-shutdown.test.ts",
     "audit:locales": "node scripts/audit-locales.mjs",
     "verify:notices": "node scripts/generate-third-party-notices.mjs --check && node scripts/package-native-sources.mjs --check",
     "verify:privacy": "node scripts/verify-public-history.mjs",
@@ -59,9 +59,9 @@
   "dependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@modelcontextprotocol/client": "^2.2.0",
-    "@modelcontextprotocol/node": "^2.1.0",
-    "@modelcontextprotocol/server": "^2.2.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@playwright/mcp": "0.0.80",
     "@xmldom/xmldom": "0.9.12",
     "fflate": "^0.8.3",
@@ -73,8 +73,8 @@
     "tree-sitter": "0.25.1",
     "tree-sitter-bash": "0.25.1",
     "unpdf": "1.8.1",
-    "ws": "8.21.3",
-    "zod": "^4.4.3"
+    "ws": "8.23.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/parser": "7.29.8",
@@ -90,6 +90,9 @@
     "vitest": "^4.1.10"
   },
   "overrides": {
+    "@modelcontextprotocol/node": {
+      "@hono/node-server": "2.1.13"
+    },
     "@anthropic-ai/mcpb": {
       "tmp": "0.2.7"
     }

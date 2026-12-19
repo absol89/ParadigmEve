@@ -134,6 +134,7 @@ let composerConfig: Config | undefined;
 let primeConversationId: string | null | undefined;
 let geminiCatalog: GeminiModelCatalog | null = null;
 let geminiCatalogGeneration = 0;
+let geminiDiscovery: Promise<void> | null = null;
 let geminiStatusInfo: GeminiSetupStatus | null = null;
 let geminiState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let geminiError = '';
@@ -242,6 +243,10 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   }
   if (selected?.id === 'gemini') {
     const signedIn = geminiAccountVerified();
+    if (geminiState !== 'ready' || !geminiCatalog) {
+      toast(geminiError || t('Choose a Gemini model, then send again.'));
+      return false;
+    }
     if (!geminiStatusInfo?.cliVerified || !signedIn) {
       $<HTMLDetailsElement>('modelMenu').open = true;
       positionModelPopover();
@@ -676,15 +681,23 @@ function geminiDisplayLabel(provider: ChatProvider): string {
   return effort ? `${name} · ${t(effort)}` : name;
 }
 
-async function loadGeminiModels(force = false): Promise<void> {
-  if (geminiState === 'loading' && !force) return;
+function loadGeminiModels(force = false): Promise<void> {
+  if (!force && geminiDiscovery) return geminiDiscovery;
+  const pending = discoverGeminiModels(force).finally(() => {
+    if (geminiDiscovery === pending) geminiDiscovery = null;
+  });
+  geminiDiscovery = pending;
+  return pending;
+}
+
+async function discoverGeminiModels(force: boolean): Promise<void> {
   const generation = ++geminiCatalogGeneration;
   geminiState = 'loading';
   geminiError = '';
   paint();
   const statusReply = await window.api.geminiStatus?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
   if (generation !== geminiCatalogGeneration) return;
-  if (statusReply?.ok) geminiStatusInfo = statusReply.data;
+  geminiStatusInfo = statusReply?.ok ? statusReply.data : null;
   if (geminiStatusInfo && !geminiStatusInfo.cliVerified) {
     geminiCatalog = null;
     geminiState = 'error';

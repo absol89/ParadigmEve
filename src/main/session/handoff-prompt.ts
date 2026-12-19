@@ -28,7 +28,7 @@ export const HANDOFF_BRIEF_RULES = `Rules:
 - Be dense and operational. No preamble, no praise, no restating these instructions, no "in this session we". Put the latest state and newest user direction first inside each section so a successor does not have to read through stale chronology before finding what is current.
 - If the recording is incomplete or ambiguous, say so in one line rather than inventing detail.
 
-Structure the brief with these headings, omitting any that would be empty:
+Use the exact headings TASK, USER SPECIFICATION, CURRENT STATE and NEXT on separate lines, even if a section only says "None". Omit other headings when empty:
 
 TASK — the original goal, in the user's terms.
 USER SPECIFICATION — every material user request, constraint, preference, correction and changed decision, with the final position explicit. This is the authoritative section.
@@ -67,6 +67,10 @@ export function nativeHandoffPrompt(token = '', includeToolCalls = true, focus?:
     (identity ? `${identity}\n\n` : '') +
     'ParadigmEve is compacting this conversation so a fresh chat can continue the work. ' +
     'Stop whatever you were doing and do only this.\n\n' +
+    'This message requests a CONTINUATION HANDOFF, not an update or final answer to the previous task. ' +
+    'Do not continue coding, run tools, or give a normal progress/completion report. ' +
+    'Begin your answer with the TASK section, then include USER SPECIFICATION, CURRENT STATE, ' +
+    'and NEXT. Put any just-completed work under DONE or CURRENT STATE, not as the whole response.\n\n' +
     (focus ? 'Additional user focus for this handoff only (retain all other requirements):\n' + focus + '\n\n' : '') +
     'Write a handoff brief so a different coding agent can continue this unfinished task in a brand-new ' +
     "conversation, with no memory of anything here. Everything you know about this session — the user's " +

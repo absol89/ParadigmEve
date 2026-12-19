@@ -320,6 +320,22 @@ The sequence is deliberately ordered:
 7. **abort on failure** — chat A remains owner.
 
 The model handoff brief is context only. It is never used as application state reconstruction.
+The source capture has a second acceptance gate beyond the existing minimum-length and
+maximum-delivery-size checks. When a session has at least 20,000 recorded tokens, the
+final answer must contain **TASK**, **USER SPECIFICATION**, **CURRENT STATE** and
+**NEXT** as actual handoff headings (either `TASK — ...`, Markdown headings, or
+bold headings), not just mentions inside quoted instructions or code. A verbose
+ordinary task-completion/status reply is **not** a handoff, even if it exceeds
+the length floor. `briefShortfall` checks this at both the bridge's friendly
+refusal path and the durable file writer. On refusal the bridge attempts its
+existing durable `summary_validation_failed` cancellation: no summary is
+saved, no replacement chat is opened, and chat A retains the session.
+This is a format/identity guard, not a guarantee of factual completeness or
+proof that a stalled ChatGPT turn will eventually produce a final answer.
+The source prompt also puts the continuation-only instruction before its detailed
+rules: an assistant asked to compact must not complete the previous task or
+answer with an ordinary status report. This helps the selected model follow
+the correct task but does not silently select or fall back to another model.
 
 ### What remains attached across the handoff
 
@@ -391,6 +407,7 @@ strand an otherwise valid queued message until its pre-Send pickup timeout. Reus
 an existing Eve Browser window only while that window is unfocused; otherwise
 create a separate app-owned unfocused background window. This placement rule does
 not weaken draft/Voice/focus protection and grants no Send authority by itself.
+
 Manual Force Send is not a shortcut around these continuation checkpoints: it only re-offers an
 eligible, untouched original user outbox row and still follows the exact current chat lineage.
 

@@ -81,6 +81,8 @@ function run(command, commandArgs, env = process.env) {
 }
 
 const node = process.execPath;
+run(node, ['scripts/verify-companion-build.mjs']);
+run(node, ['scripts/audit-locales.mjs', '--strict']);
 run(node, ['scripts/generate-third-party-notices.mjs']);
 run(node, ['scripts/make-icon.mjs']);
 if (platform === 'win32') run(node, ['scripts/make-installer-art.mjs']);

@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../src/main/version.js';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
@@ -96,7 +97,7 @@ describe('one-shot Antigravity ACP v1 client', () => {
     expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new', 'session/prompt', 'session/cancel']);
     expect(fake.fromClient.find(m => m.method === 'authenticate')?.params).toEqual({ methodId: 'gemini-api-key' });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientInfo).toEqual({
-      name: 'paradigmeve', title: 'ParadigmEve', version: '2.5.0'
+      name: 'paradigmeve', title: 'ParadigmEve', version: APP_VERSION
     });
     expect(fake.fromClient.find(m => m.method === 'initialize')?.params.clientCapabilities).toEqual({
       fs: { readTextFile: false, writeTextFile: false }, terminal: false

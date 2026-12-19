@@ -8,14 +8,14 @@ model route, tool grant or Send.
 
 ## Verified on one Windows development laptop — 18 December 2026
 
-Repo at inspection: `C:\Users\user\Desktop\Projects\ParadigmEve`, branch
+Repo at inspection: `%USERPROFILE%\Desktop\Projects\ParadigmEve`, branch
 `release/2.5.1`, HEAD `dcaf12044`. This is a machine-specific diagnostic, not
 an installed-build acceptance claim. Do not copy these paths to other machines
 without checking them.
 
 | Component | Observed location / route | Evidence | Remaining gate |
 | --- | --- | --- | --- |
-| Claude Code CLI | Existing native `C:\Users\user\.local\bin\claude.exe`; small, reversible `claude.cmd` launcher created in `%APPDATA%\npm` (an existing child-shell PATH entry). | `claude.cmd --version` => `2.1.296 (Claude Code)`; live `claude auth status` => `loggedIn:true`, `authMethod:claude.ai`, `apiProvider:firstParty`. **Opus 5.5 explicitly selected and proven:** one actual inference and one native `Read` tool test, both completed on `claude-opus-5-5`. | CLI's *global default* `claude-fable-5-2` requires usage credits (HTTP 429); select Opus 5.5 only on the user's explicit benchmark lane and do not silently change the global default. See verified test details below. |
+| Claude Code CLI | Existing native `%USERPROFILE%\.local\bin\claude.exe`; small, reversible `claude.cmd` launcher created in `%APPDATA%\npm` (an existing child-shell PATH entry). | `claude.cmd --version` => `2.1.296 (Claude Code)`; live `claude auth status` => `loggedIn:true`, `authMethod:claude.ai`, `apiProvider:firstParty`. **Opus 5.5 explicitly selected and proven:** one actual inference and one native `Read` tool test, both completed on `claude-opus-5-5`. | CLI's *global default* `claude-fable-5-2` requires usage credits (HTTP 429); select Opus 5.5 only on the user's explicit benchmark lane and do not silently change the global default. See verified test details below. |
 | OpenAI Codex CLI | Official npm package `@openai/codex@0.179.0`, installed for the current Windows user with `npm.cmd install -g @openai/codex@0.179.0`; launches via `%APPDATA%\npm\codex.cmd`. | `codex.cmd --version` => `codex-cli 0.179.0`; `codex.cmd login status` => `Logged in using ChatGPT`. | No actual model execution was submitted during repair; model ID, usage limits and tool behavior require an explicitly selected task and verification. |
 | Codex Desktop | Existing Microsoft Store app `OpenAI.Codex`. | App observed independently. | Desktop sign-in, model choice and active threads must not be inferred from CLI login. Do not send to Dot's or Prime's open conversation. |
 
@@ -111,7 +111,7 @@ For a *separately authorized* model/task, the supported CLI exposes an
 independent, noninteractive read-only lane:
 
 ```powershell
-codex.cmd exec --sandbox read-only --cd 'C:\Users\user\Desktop\Projects\ParadigmEve' --model '<verified exact CLI model ID>' '<bounded read-only work packet>'
+codex.cmd exec --sandbox read-only --cd (Get-Location).Path --model '<verified exact CLI model ID>' '<bounded read-only work packet>'
 ```
 
 Verify the precise model route first, and replace both placeholders explicitly.

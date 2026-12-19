@@ -41,10 +41,20 @@ it('retains the last exact Gemini model in New Chat and after renderer restart w
   expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
   expect(await picker.prepareComposerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
   vi.resetModules();
+  const catalog = await listGeminiModels();
+  const count = listGeminiModels.mock.calls.length;
+  let release!: () => void;
+  listGeminiModels.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(catalog); }));
   picker = await import('../src/renderer/chat-provider.js');
   picker.initChatProvider();
   picker.applyNewChatProviderPreference(config, chatGptPrime);
   expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+  await vi.waitFor(() => expect(listGeminiModels).toHaveBeenCalledTimes(count + 1));
+  const pendingSend = picker.prepareComposerProvider();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  release();
+  expect(await pendingSend).toMatchObject({ id: 'gemini', model: 'gemini-4-neon', reasoningEffort: 'high' });
+  expect(listGeminiModels).toHaveBeenCalledTimes(count + 1);
   picker.applyNewChatProviderPreference({ ...config, agentRuntime: {
     ...config.agentRuntime, antigravity: { ...config.agentRuntime.antigravity!, executablePath: '' }
   } }, chatGptPrime);

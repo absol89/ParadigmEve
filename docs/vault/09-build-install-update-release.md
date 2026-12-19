@@ -96,7 +96,7 @@ Before an agent runs a real local candidate build, verify the app and Chromium C
 `extension/manifest.json` must agree (`node scripts/verify-companion-build.mjs`). Check the source locale catalogs with
 `node scripts/audit-locales.mjs --strict`. Fix missing or invalid values, mismatched placeholders,
 and untranslated guided setup templates before compiling. Identical translated terms can be proper
-names and are advisory. The ordinary locale audit stays advisory.
+names and are advisory. The standalone locale audit stays advisory. CI and packaging use strict mode and check source versions; every packaged-runtime smoke test compares the complete Companion payload against source.
 
 On Windows x64, use a verified pinned gateway bundle. If one is unavailable,
 `node scripts/build-copilot-gateway.mjs --out <empty-directory>` builds it from the official pin;

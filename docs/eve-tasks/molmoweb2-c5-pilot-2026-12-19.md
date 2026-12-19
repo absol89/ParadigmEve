@@ -22,7 +22,7 @@ The changed-layout result establishes screenshot-sensitive grounding, beyond mer
 
 Sanitized per-run receipts, source snapshots, generated test images and the reproducible `c5-visual-smoke.py` are saved outside the repo in:
 
-`C:\Users\user\Desktop\Projects\ParadigmEve-experiments\molmoweb-c5-2026-12-19`
+`%USERPROFILE%\Desktop\Projects\ParadigmEve-experiments\molmoweb-c5-2026-12-19`
 
 Files: `c5-visual-result.json`, `c5-visual-result-warm.json`, `c5-visual-result-shift.json`, `c5-visual-test.png`, `c5-visual-test-shift.png`.
 

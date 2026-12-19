@@ -171,6 +171,24 @@ describe('reopening from a saved summary (#1215)', () => {
     expect(await attachedChat(sessionId)).toBe(CHAT_B);
   });
 
+  it('refuses an outdated saved brief before starting another transaction', async () => {
+    const session = await createSession({ title: 'short chat', conversationId: CHAT_A });
+    const first = await openContinuationNow(session.id, CHAT_A);
+    const saved = await attachSummary(first.token, 'A short informal summary of early work. '.repeat(40));
+    expect(saved).not.toBeNull();
+    await abortContinuationNow(first.token, 'abandoned');
+    const text = 'more work '.repeat(12_000);
+    await store.appendEvent(session.id, {
+      time: Date.now(), source: 'extension', kind: 'user_message', messageId: 'later',
+      message: { text, truncated: false, chars: text.length }
+    });
+    expect((await getSession(session.id))!.estimatedTokens).toBeGreaterThanOrEqual(20_000);
+    const before = snapshotContinuations();
+    expect(await reopenWithHandoffNow(session.id, saved!.id)).toBeNull();
+    expect(snapshotContinuations()).toEqual({ ...before, savedAt: expect.any(Number) });
+    expect(await attachedChat(session.id)).toBe(CHAT_A);
+  });
+
   it('survives a restart: its handoff belongs to the reopened run', async () => {
     const { sessionId, handoffId } = await abandonedAfterCapture();
     const reopened = await reopenWithHandoffNow(sessionId, handoffId);
@@ -1326,6 +1344,52 @@ describe('a brief that cannot be the whole handoff', () => {
 
   it('accepts a real one', () => {
     expect(briefShortfall(SAMPLE_BRIEF, 318_422)).toBeNull();
+  });
+
+  it('refuses GPT-6-style ordinary status prose despite sufficient length', async () => {
+    const report = [
+      '## ✅ ParadigmEve 2.5.1 C5 — built successfully',
+      'The documentation is committed, and the private Windows x64 candidate passed.',
+      '### 1. Documentation completed',
+      'Updated the README, Vault and release notes for the implemented workflows.',
+      '### 2. Clean source checkpoint',
+      'The build used a clean checkout and its hash was independently verified.',
+      '### 3. Verification results',
+      'All of the source suites were green.',
+      '### 4. Installer',
+      'C5 is built, but not installed, tagged, pushed, or published.'
+    ].join('\n') + '\n' + 'This is a release status update, not a transfer of user instructions and unfinished work.\n'.repeat(12);
+    expect(report.length).toBeGreaterThan(1_000);
+    expect(briefShortfall(report, 356_035)).toMatch(/required handoff sections.*TASK.*USER SPECIFICATION.*CURRENT STATE.*NEXT/i);
+    expect(briefShortfall(report, 800)).toBeNull();
+
+    const session = await createSession({ title: 'GPT-6 status answer', conversationId: CHAT_A });
+    await expect(prepareHandoff({ sessionId: session.id, text: report, sourceTokens: 356_035 }))
+      .rejects.toThrow(/required handoff sections/);
+    expect(await handoffCount(session.id)).toBe(0);
+    expect((await getSession(session.id))?.lastHandoffId).toBeNull();
+    expect(await attachedChat(session.id)).toBe(CHAT_A);
+  });
+
+  it('accepts a real GPT-5.6-style handoff with Markdown or inline section headings', () => {
+    const markdown = SAMPLE_BRIEF.replace(/^(TASK|USER SPECIFICATION|CURRENT STATE|NEXT) —/gm, '## $1 —');
+    expect(briefShortfall(markdown, 356_035)).toBeNull();
+    const bold = SAMPLE_BRIEF.replace(/^(TASK|USER SPECIFICATION|CURRENT STATE|NEXT) —/gm, '**$1**:');
+    expect(briefShortfall(bold, 20_000)).toBeNull();
+    expect(briefShortfall(SAMPLE_BRIEF, 356_035)).toBeNull();
+  });
+
+  it('does not treat quoted instructions or fenced code as the missing handoff outline', () => {
+    const reportPrefix = 'Status report. '.repeat(100);
+    const nestedFence = ['````markdown', '```', SAMPLE_BRIEF, '```', '````'].join('\n');
+    expect(briefShortfall(reportPrefix + '\n' + nestedFence, 20_000)).toMatch(/required handoff sections/);
+    const quote = ['ChatGPT finished the release work and then quoted its instructions:',
+      '> TASK — do the release', '> USER SPECIFICATION — do not publish',
+      '> CURRENT STATE — C5 built', '> NEXT — install'].join('\n');
+    const fenced = ['```markdown', 'TASK — do the release', 'USER SPECIFICATION — do not publish',
+      'CURRENT STATE — C5 built', 'NEXT — install', '```'].join('\n');
+    const report = 'This ordinary release answer is unrelated to the requested handoff. '.repeat(24);
+    expect(briefShortfall(`${report}\n${quote}\n${fenced}`, 356_035)).toMatch(/required handoff sections/);
   });
 });
 
