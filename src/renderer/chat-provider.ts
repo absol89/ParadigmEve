@@ -8,7 +8,7 @@
  * exactly what it would receive; main refuses the send without that confirmation.
  */
 
-import { t, ui } from './i18n.js';
+import { currentLanguage, onLanguageChange, t, ui } from './i18n.js';
 import { $, el, run, toast } from './dom.js';
 import { repaintComposerLabel, setComposerLabelOverride } from './chat-models.js';
 import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../shared/gemini-chat-model.js';
@@ -43,6 +43,37 @@ const GEMINI_EFFORT_LABELS: Record<GeminiEffort, string> = {
 
 export function geminiEffortLabel(effort: GeminiEffort): string {
   return t(GEMINI_EFFORT_LABELS[effort]);
+}
+
+const GEMINI_ERROR_CODES: Readonly<Record<string, string>> = {
+  ANTIGRAVITY_CLI_NOT_CONFIGURED: 'Install the official Google Antigravity CLI to load Gemini models.',
+  ANTIGRAVITY_CLI_NOT_INSTALLED: 'Install the official Google Antigravity CLI to load Gemini models.',
+  ANTIGRAVITY_OFFICIAL_CLI_PATH_REQUIRED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_CLI_REPARSE_PATH_UNTRUSTED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_GOOGLE_SIGNATURE_NOT_VERIFIED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_WINDOWS_TRUST_CHECK_FAILED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_WINDOWS_TRUST_CHECK_UNAVAILABLE: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_SIGNATURE_RESULT_INVALID: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_MACOS_TRUST_CHECK_FAILED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_LINUX_FILE_TRUST_FAILED: 'Could not verify the official Google Antigravity CLI installation.',
+  ANTIGRAVITY_CLI_VERSION_UNSUPPORTED_OR_UNKNOWN: 'Update the official Google Antigravity CLI (v1.5.10+) and try again.',
+  ANTIGRAVITY_OAUTH_LOGIN_TIMEOUT: 'Google sign-in timed out. Try signing in again.',
+  ANTIGRAVITY_OAUTH_LOGIN_INCOMPLETE: 'Google sign-in was not completed. Try signing in again.',
+  ANTIGRAVITY_PROCESS_START_FAILED: 'Could not start the official Google Antigravity CLI.',
+  ANTIGRAVITY_ABORTED: 'Google Antigravity setup was cancelled.',
+  ANTIGRAVITY_OAUTH_AUTH_NOT_ADVERTISED: 'This Antigravity CLI build does not advertise Google sign-in.',
+  ANTIGRAVITY_API_KEY_AUTH_NOT_ADVERTISED: 'This Antigravity CLI build does not advertise Gemini API-key authentication.',
+  ANTIGRAVITY_PROVIDER_API_KEY_INVALID: 'The Gemini API key was rejected by Google.',
+  ANTIGRAVITY_PROVIDER_QUOTA_EXHAUSTED: 'Google Gemini quota or rate limit reached. Try again later.',
+  ANTIGRAVITY_PROVIDER_PERMISSION_DENIED: 'Google Gemini denied access for this project or API key.',
+  ANTIGRAVITY_PLATFORM_UNSUPPORTED: 'The official Google Antigravity CLI is not supported on this platform.'
+};
+
+export function localizeGeminiError(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return t('Could not read Gemini models from the Antigravity CLI.');
+  const mapped = Object.hasOwn(GEMINI_ERROR_CODES, trimmed) ? GEMINI_ERROR_CODES[trimmed]! : trimmed;
+  return t(mapped);
 }
 
 export function geminiEffortSliderSteps(
@@ -244,7 +275,7 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
   if (selected?.id === 'gemini') {
     const signedIn = geminiAccountVerified();
     if (geminiState !== 'ready' || !geminiCatalog) {
-      toast(geminiError || t('Choose a Gemini model, then send again.'));
+      toast(geminiError ? localizeGeminiError(geminiError) : t('Choose a Gemini model, then send again.'));
       return false;
     }
     if (!geminiStatusInfo?.cliVerified || !signedIn) {
@@ -260,7 +291,7 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
     if (!chosen || (selected.reasoningEffort && effort !== selected.reasoningEffort)) {
       $<HTMLDetailsElement>('modelMenu').open = true;
       positionModelPopover();
-      toast(geminiError || t('Choose a Gemini model, then send again.'));
+      toast(geminiError ? localizeGeminiError(geminiError) : t('Choose a Gemini model, then send again.'));
       return false;
     }
     const resolved: ChatProvider = { id: 'gemini', model: chosen.id, ...(effort ? { reasoningEffort: effort } : {}) };
@@ -701,7 +732,7 @@ async function discoverGeminiModels(force: boolean): Promise<void> {
   if (geminiStatusInfo && !geminiStatusInfo.cliVerified) {
     geminiCatalog = null;
     geminiState = 'error';
-    geminiError = t('Install the official Google Antigravity CLI to load Gemini models.');
+    geminiError = 'Install the official Google Antigravity CLI to load Gemini models.';
     paint();
     return;
   }
@@ -714,7 +745,7 @@ async function discoverGeminiModels(force: boolean): Promise<void> {
   } else {
     geminiCatalog = null;
     geminiState = 'error';
-    geminiError = reply && !reply.ok ? reply.error : t('Could not read Gemini models from the Antigravity CLI.');
+    geminiError = reply && !reply.ok ? reply.error : 'Could not read Gemini models from the Antigravity CLI.';
   }
   paint();
 }
@@ -745,7 +776,7 @@ function loginGeminiFromChat(): Promise<void> {
       toast(t('Google Gemini is signed in and ready.'));
     } else if (reply) {
       geminiError = reply.error;
-      toast(reply.error);
+      toast(localizeGeminiError(reply.error));
     }
   })().finally(() => {
     geminiLoginInFlight = null;
@@ -867,7 +898,7 @@ function paintCopilot(provider: ChatProvider | null): HTMLElement[] {
 function paintGeminiControls(provider: ChatProvider | null): void {
   const status = $('ollamaModelStatus');
   ui(status, 'textContent', () => geminiState === 'loading' ? t('Loading models…')
-    : geminiState === 'error' ? geminiError
+    : geminiState === 'error' ? localizeGeminiError(geminiError)
     : geminiState === 'ready' && geminiCatalog ? `${geminiCatalog.models.length} ${t('models')}`
     : t('Not loaded yet'));
   $<HTMLInputElement>('ollamaModelSearch').hidden = true;
@@ -885,29 +916,30 @@ function paintGeminiControls(provider: ChatProvider | null): void {
     $<HTMLButtonElement>('geminiRunInstallBtn').hidden = !info.canLaunchInstaller;
   }
 
-  $('geminiAuthState').textContent = !cliReady
+  const loginActive = geminiLoginInFlight !== null;
+  ui($('geminiAuthState'), 'textContent', () => !cliReady
     ? t('Install the official Antigravity CLI, then click Reload.')
-    : geminiLoginInFlight
+    : loginActive
       ? t('Your default browser is opening for Google sign-in…')
       : authMode === 'oauth-personal' && signedIn
         ? t('Signed in with Google (Antigravity ACP). No API key or Cloud billing needed for chat.')
         : authMode === 'gemini-api-key' && hasKey
           ? t('Using the Gemini API key saved in Settings → Agents & automation.')
-          : t('Sign in with Google in your default browser (no API key required) or add an API key in Settings.');
+          : t('Sign in with Google in your default browser (no API key required) or add an API key in Settings.'));
 
   const signInBtn = $<HTMLButtonElement>('geminiSignInBtn');
   signInBtn.hidden = !cliReady;
-  signInBtn.disabled = geminiLoginInFlight !== null;
-  signInBtn.textContent = signedIn ? t('Reconnect Google') : t('Sign in with Google');
+  signInBtn.disabled = loginActive;
+  ui(signInBtn, 'textContent', () => signedIn ? t('Reconnect Google') : t('Sign in with Google'));
 
   const switchBtn = $<HTMLButtonElement>('geminiSwitchAuthBtn');
   switchBtn.hidden = !(cliReady && signedIn && hasKey);
-  switchBtn.disabled = geminiLoginInFlight !== null;
-  switchBtn.textContent = authMode === 'oauth-personal' ? t('Use API key') : t('Use Google sign-in');
+  switchBtn.disabled = loginActive;
+  ui(switchBtn, 'textContent', () => authMode === 'oauth-personal' ? t('Use API key') : t('Use Google sign-in'));
 
   const signOutBtn = $<HTMLButtonElement>('geminiSignOutBtn');
   signOutBtn.hidden = !signedIn;
-  signOutBtn.disabled = geminiLoginInFlight !== null;
+  signOutBtn.disabled = loginActive;
 
   const select = $<HTMLSelectElement>('geminiModelSelect');
   const modelsList = geminiCatalog?.models ?? [];
@@ -916,7 +948,7 @@ function paintGeminiControls(provider: ChatProvider | null): void {
   const unavailableId = provider?.id === 'gemini' && provider.model && provider.model !== 'default' && !activeModel
     ? provider.model : null;
   const desiredOptions = modelsList.map((entry) => ({ id: entry.id, label: entry.label, disabled: false }));
-  if (unavailableId) desiredOptions.unshift({ id: unavailableId, label: `${unavailableId} ? ${t('Not available for this model')}`, disabled: true });
+  if (unavailableId) desiredOptions.unshift({ id: unavailableId, label: `${unavailableId} · ${t('Not available for this model')}`, disabled: true });
   if (select.options.length !== desiredOptions.length || desiredOptions.some((opt, index) => {
     const existing = select.options[index];
     return !existing || existing.value !== opt.id || existing.text !== opt.label || existing.disabled !== opt.disabled;
@@ -943,7 +975,7 @@ function paintGeminiControls(provider: ChatProvider | null): void {
   const steps = geminiEffortSliderSteps(activeModel, accountVerified);
   const activeEffort = resolveGeminiEffort(activeModel, provider?.reasoningEffort, accountVerified);
   const currentIndex = Math.max(0, steps.findIndex(step => step.effort === activeEffort));
-  const signature = JSON.stringify([activeModel.id, activeEffort, steps.map(s => [s.effort, s.available, s.lockReason])]);
+  const signature = JSON.stringify([currentLanguage(), activeModel.id, activeEffort, steps.map(s => [s.effort, s.available, s.lockReason])]);
   if (powerChoices.dataset.signature === signature) return;
   powerChoices.dataset.signature = signature;
   powerChoices.replaceChildren();
@@ -956,8 +988,9 @@ function paintGeminiControls(provider: ChatProvider | null): void {
   dots.append(...steps.map((step) => {
     const dot = el('span', `power-dot${step.available ? '' : ' locked'}`);
     if (!step.available && step.lockReason) {
-      dot.setAttribute('title', `${t(step.label)} · ${t(step.lockReason)}`);
-      dot.setAttribute('aria-label', `${t(step.label)} · ${t(step.lockReason)}`);
+      const lockText = () => `${t(step.label)} · ${t(step.lockReason!)}`;
+      ui(dot, 'title', lockText);
+      ui(dot, 'aria-label', lockText);
     }
     return dot;
   }));
@@ -973,9 +1006,9 @@ function paintGeminiControls(provider: ChatProvider | null): void {
 
   const renderStep = (index: number) => {
     const step = steps[index]!;
-    title.textContent = t(step.label);
+    ui(title, 'textContent', () => t(step.label));
     subtitle.textContent = activeModel.label;
-    slider.setAttribute('aria-valuetext', step.available
+    ui(slider, 'aria-valuetext', () => step.available
       ? `${activeModel.label} · ${t(step.label)}`
       : `${activeModel.label} · ${t(step.label)} · ${t(step.lockReason ?? 'Locked')}`);
     track.style.setProperty('--power-position', `${steps.length > 1 ? index / (steps.length - 1) * 100 : 100}%`);
@@ -993,7 +1026,7 @@ function paintGeminiControls(provider: ChatProvider | null): void {
     }
     renderStep(idx);
     choose({ id: 'gemini', model: activeModel.id, reasoningEffort: step.effort });
-    powerChoices.dataset.signature = JSON.stringify([activeModel.id, step.effort, steps.map(s => [s.effort, s.available, s.lockReason])]);
+    powerChoices.dataset.signature = JSON.stringify([currentLanguage(), activeModel.id, step.effort, steps.map(s => [s.effort, s.available, s.lockReason])]);
   };
   track.append(dots, slider);
   powerChoices.append(track);
@@ -1073,6 +1106,10 @@ function paint(): void {
   }
   const title = $('ollamaModelPanel').querySelector('.power-caption strong');
   if (title) ui(title as HTMLElement, 'textContent', () => gemini ? t('Gemini model') : copilot ? 'Microsoft Copilot model' : router ? t("OpenRouter model") : llamaCpp ? 'llama.cpp model' : t("Ollama model"));
+  const reload = $('refreshOllamaModels');
+  const reloadLabel = () => gemini ? t('Reload Gemini models') : t('Reload Ollama models');
+  ui(reload, 'title', reloadLabel);
+  ui(reload, 'aria-label', reloadLabel);
   ($('ollamaLocalOnly').closest('label') as HTMLElement | null)?.toggleAttribute('hidden', router || copilot || gemini);
   $('ollamaModelChoices').replaceChildren(...(gemini ? paintGemini() : copilot ? paintCopilot(provider) : router ? paintRouter(provider) : llamaCpp ? paintLlamaCpp(provider) : paintOllama(provider)));
   repaintComposerLabel();
@@ -1249,7 +1286,7 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
       geminiStatusInfo = reply.data;
       await loadGeminiModels(true);
     } else if (reply) {
-      toast(reply.error);
+      toast(localizeGeminiError(reply.error));
     }
   })());
   $<HTMLButtonElement>('geminiSignOutBtn').addEventListener('click', () => void (async () => {
@@ -1259,12 +1296,14 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
       await loadGeminiModels(true);
       toast(t('Signed out of Google Gemini in ParadigmEve.'));
     } else if (reply) {
-      toast(reply.error);
+      toast(localizeGeminiError(reply.error));
     }
   })());
-  $<HTMLButtonElement>('geminiRunInstallBtn').addEventListener('click', () => void run(window.api.installGeminiCli()).then((ok) => {
-    if (ok) toast(t('PowerShell opened with the official Antigravity CLI installer. Click Reload once it finishes.'));
-  }));
+  $<HTMLButtonElement>('geminiRunInstallBtn').addEventListener('click', () => void (async () => {
+    const reply = await window.api.installGeminiCli().catch((error: Error) => ({ ok: false as const, error: error.message }));
+    if (reply.ok && reply.data) toast(t('PowerShell opened with the official Antigravity CLI installer. Click Reload once it finishes.'));
+    else if (!reply.ok) toast(localizeGeminiError(reply.error));
+  })());
   $<HTMLButtonElement>('geminiCopyInstallBtn').addEventListener('click', () => void run(window.api.writeClipboard($('geminiCliInstallCmd').textContent ?? '')).then((ok) => {
     if (ok) toast(t('Install command copied.'));
   }));
@@ -1350,5 +1389,6 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
     if (updated) paint();
     if (updated) toast(box.checked ? t("This chat is now local only") : t("Local only is off for this chat"));
   });
+  onLanguageChange(() => paint());
   paint();
 }

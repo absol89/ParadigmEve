@@ -52,7 +52,7 @@ import type { SwarmState } from '../shared/session.js';
 import type { SetupAssistantSnapshot } from '../main/setup-assistant.js';
 import { $, ago, el, icon, run, shortAgo, toast } from './dom.js';
 import { chatApply, chatSettingsPatch, chatVisible, initChat, openChatView } from './chat.js';
-import { geminiEffortLabel, selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
+import { geminiEffortLabel, localizeGeminiError, selectCopilotForNewChat, selectGeminiForNewChat } from './chat-provider.js';
 import { initWorkspaceFind } from './workspace-find.js';
 import { initWorkspaceLibrary, refreshPinsSurface, refreshPlansSurface } from './workspace-library.js';
 import { initWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
@@ -106,7 +106,7 @@ function initAgentExecutionControls(): void {
     select.replaceChildren(...choices.map((backend) => {
       const option = document.createElement('option');
       option.value = backend;
-      option.textContent = AGENT_BACKEND_LABELS[backend];
+      ui(option, 'textContent', () => t(AGENT_BACKEND_LABELS[backend]));
       return option;
     }));
   }
@@ -122,21 +122,26 @@ function updateWorkerExperimentStatus(): void {
   $('experimentalWorkerModelRow').hidden = !otherProvider;
   $('antigravityCliRow').hidden = mode !== 'antigravity';
   $('antigravityKeyRow').hidden = mode !== 'antigravity';
-  if (mode === 'chatgpt') {
-    status.textContent = t('ChatGPT workers: reusable helper chats with individual Eve progress and review evidence. The exact worker chat must obtain its own ChatGPT approvals.');
-  } else if (mode === 'native') {
-    status.textContent = t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
-  } else if (mode === 'antigravity') {
-    status.textContent = !$<HTMLInputElement>('antigravityCliPath').value.trim()
-      ? t('Not ready: enter the full path to the official agy CLI (v1.5.10+). The Gemini API key is saved separately below.')
-      : workerAccess === 'read-write'
-      ? t('Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.')
-      : t('Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.');
-  } else if (!model) {
-    status.textContent = t('Not ready: choose an exact worker model. No new worker starts on this provider yet.');
-  } else {
-    status.textContent = t('Selected for new workers: {0} · {1}. Provider credentials and availability are checked when work starts.', [mode === 'openrouter' ? 'OpenRouter' : mode === 'llamacpp' ? 'llama.cpp' : 'Ollama', model]);
-  }
+  const cliPath = $<HTMLInputElement>('antigravityCliPath').value.trim();
+  ui(status, 'textContent', () => {
+    if (mode === 'chatgpt') {
+      return t('ChatGPT workers: reusable helper chats with individual Eve progress and review evidence. The exact worker chat must obtain its own ChatGPT approvals.');
+    }
+    if (mode === 'native') {
+      return t('Native subagents require a ChatGPT Work parent. Eve cannot currently verify a hosted child launch, inherit its provider approvals, or authorize its writes. No worker is silently substituted.');
+    }
+    if (mode === 'antigravity') {
+      return !cliPath
+        ? t('Not ready: enter the full path to the official agy CLI (v1.5.10+). The Gemini API key is saved separately below.')
+        : workerAccess === 'read-write'
+        ? t('Gemini coding workers: edits only inside the project Prime is working in, each approved by Eve and checked afterwards. Edits the CLI makes without asking are detected inside the project, not prevented. Uses your Gemini API key billing.')
+        : t('Gemini read-only workers: read and search the project Prime is working in; no edits or commands. Uses your Gemini API key billing.');
+    }
+    if (!model) {
+      return t('Not ready: choose an exact worker model. No new worker starts on this provider yet.');
+    }
+    return t('Selected for new workers: {0} · {1}. Provider credentials and availability are checked when work starts.', [mode === 'openrouter' ? 'OpenRouter' : mode === 'llamacpp' ? 'llama.cpp' : 'Ollama', model]);
+  });
 }
 
 function updateHeartbeatExecutionStatus(): void {
@@ -259,7 +264,7 @@ function ensureVisibleAgentBackend(select: HTMLSelectElement, backend: AgentBack
   if ([...select.options].some((option) => option.value === backend)) return;
   const option = document.createElement('option');
   option.value = backend;
-  option.textContent = AGENT_BACKEND_LABELS[backend];
+  ui(option, 'textContent', () => t(AGENT_BACKEND_LABELS[backend]));
   option.disabled = !agentBackendAvailableInBuild(backend);
   option.dataset.buildExcluded = 'true';
   select.append(option);
@@ -1587,13 +1592,15 @@ function apply(next: AppState): void {
   );
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
+  const hasAntigravityKey = next.hasAntigravityKey;
+  const secureStorageDetail = next.secureStorage?.detail;
   antigravityKey.disabled = !antigravityKeyStorageAvailable;
-  antigravityKey.placeholder = next.hasAntigravityKey ? t('•••••••• stored') : t('Enter Gemini API key');
-  $('antigravityKeyState').textContent = !antigravityKeyStorageAvailable
-    ? (next.secureStorage?.detail ?? t('Secure OS credential storage is unavailable.'))
-    : next.hasAntigravityKey
+  ui(antigravityKey, 'placeholder', () => hasAntigravityKey ? t('•••••••• stored') : t('Enter Gemini API key'));
+  ui($('antigravityKeyState'), 'textContent', () => !antigravityKeyStorageAvailable
+    ? (secureStorageDetail ? t(secureStorageDetail) : t('Secure OS credential storage is unavailable.'))
+    : hasAntigravityKey
       ? t('Gemini API key stored securely. Enter a replacement key or remove it.')
-      : t('No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.');
+      : t('No Gemini API key stored. Personal-account OAuth is not accepted for Eve workers.'));
   $<HTMLButtonElement>('antigravityKeyRemove').disabled = !next.hasAntigravityKey || !antigravityKeyStorageAvailable;
   updateWorkerExperimentStatus();
   applyChecked(
@@ -2728,8 +2735,18 @@ let geminiAuthorizationRevision = 0;
 function paintSetupGeminiAuthorization(authorized: boolean, message: string): void {
   const indicator = $('setupGeminiAuthIndicator');
   indicator.dataset.state = authorized ? 'authorized' : 'unverified';
-  indicator.title = t(message);
-  indicator.setAttribute('aria-label', t(message));
+  ui(indicator, 'title', () => t(message));
+  ui(indicator, 'aria-label', () => t(message));
+}
+async function runGemini<T>(
+  promise: Promise<{ ok: true; data: T } | { ok: false; error: string }>
+): Promise<T | null> {
+  const reply = await promise;
+  if (!reply.ok) {
+    toast(localizeGeminiError(reply.error));
+    return null;
+  }
+  return reply.data;
 }
 function hideSetupGeminiHelper(): void {
   $('setupGeminiHelper').hidden = true;
@@ -2754,31 +2771,32 @@ function beginGeminiSetup(): Promise<void> {
   if (geminiSetupAttempt) return geminiSetupAttempt;
   const choose = $<HTMLButtonElement>('setupChooseGemini');
   const status = $('setupAiChoiceStatus');
+  const helperText = $('setupGeminiHelperText');
   let authorized = false;
   ++geminiAuthorizationRevision;
   choose.disabled = true;
   hideSetupGeminiHelper();
   paintSetupGeminiAuthorization(false, 'Checking Google Antigravity CLI and folder setup…');
   geminiSetupAttempt = (async () => {
-    status.textContent = t('Checking Google Antigravity CLI and approved folders…');
-    const current = await run(api.geminiStatus());
+    ui(status, 'textContent', () => t('Checking Google Antigravity CLI and approved folders…'));
+    const current = await runGemini(api.geminiStatus());
     if (!current) {
-      status.textContent = t('Could not inspect Google Antigravity setup.');
+      ui(status, 'textContent', () => t('Could not inspect Google Antigravity setup.'));
       paintSetupGeminiAuthorization(false, 'Gemini Antigravity setup not verified');
       return;
     }
     if (!current.hasApprovedFolder) {
-      status.textContent = t('Choose at least one approved folder first, then sign in with Google.');
+      ui(status, 'textContent', () => t('Choose at least one approved folder first, then sign in with Google.'));
       $('setupGeminiHelper').hidden = false;
-      $('setupGeminiHelperText').textContent = t('Gemini needs at least one approved Eve folder (same prerequisite as ChatGPT setup).');
+      ui(helperText, 'textContent', () => t('Gemini needs at least one approved Eve folder (same prerequisite as ChatGPT setup).'));
       $('setupGeminiAddFolder').hidden = false;
       paintSetupGeminiAuthorization(false, 'Approved folder required before Gemini setup');
       return;
     }
     if (!current.cliVerified) {
-      status.textContent = t('Install the official Google Antigravity CLI, then click Check again.');
+      ui(status, 'textContent', () => t('Install the official Google Antigravity CLI, then click Check again.'));
       $('setupGeminiHelper').hidden = false;
-      $('setupGeminiHelperText').textContent = t('Run the official PowerShell install command below to install agy.exe, then click Check again.');
+      ui(helperText, 'textContent', () => t('Run the official PowerShell install command below to install agy.exe, then click Check again.'));
       $('setupGeminiInstallCmd').textContent = current.installCommand;
       $('setupGeminiInstallCmd').hidden = false;
       $('setupGeminiRunInstall').hidden = !current.canLaunchInstaller;
@@ -2788,28 +2806,31 @@ function beginGeminiSetup(): Promise<void> {
       return;
     }
     if (!current.oauthSignedIn && !current.hasKey) {
-      status.textContent = t('Your default browser is opening so you can sign in to Google for Antigravity. No API key or Cloud billing is required for chat.');
-      const loggedIn = await run(api.loginGeminiOAuth());
+      ui(status, 'textContent', () => t('Your default browser is opening so you can sign in to Google for Antigravity. No API key or Cloud billing is required for chat.'));
+      const loggedIn = await runGemini(api.loginGeminiOAuth());
       if (!loggedIn) {
-        status.textContent = t('Google sign-in was not completed. Choose Use Google Gemini (Antigravity) to retry.');
+        ui(status, 'textContent', () => t('Google sign-in was not completed. Choose Use Google Gemini (Antigravity) to retry.'));
         paintSetupGeminiAuthorization(false, 'Gemini Antigravity setup not verified');
         return;
       }
     }
     const chosen = await selectGeminiForNewChat();
     if (!chosen) {
-      status.textContent = t('Antigravity is signed in, but it did not advertise a usable Gemini model. Try Check again.');
+      ui(status, 'textContent', () => t('Antigravity is signed in, but it did not advertise a usable Gemini model. Try Check again.'));
       paintSetupGeminiAuthorization(false, 'Gemini model discovery failed');
       return;
     }
-    const updated = await run(api.completeGeminiSetup(chosen.model, chosen.reasoningEffort));
+    const updated = await runGemini(api.completeGeminiSetup(chosen.model, chosen.reasoningEffort));
     if (updated) apply(updated);
     authorized = true;
     paintSetupGeminiAuthorization(true, 'Gemini Antigravity setup verified');
-    const effortSuffix = chosen.reasoningEffort ? ` · ${geminiEffortLabel(chosen.reasoningEffort)}` : '';
-    status.textContent = t('Google Gemini is ready for the next new chat: {0}', [`${chosen.label}${effortSuffix}`]);
+    ui(status, 'textContent', () => {
+      const effortSuffix = chosen.reasoningEffort ? ` · ${geminiEffortLabel(chosen.reasoningEffort)}` : '';
+      return t('Google Gemini is ready for the next new chat: {0}', [`${chosen.label}${effortSuffix}`]);
+    });
   })().catch((error: Error) => {
-    status.textContent = error.message;
+    const message = error.message;
+    ui(status, 'textContent', () => localizeGeminiError(message));
     paintSetupGeminiAuthorization(authorized, authorized ? 'Gemini Antigravity setup verified' : 'Gemini Antigravity setup not verified');
   }).finally(() => {
     choose.disabled = false;
@@ -2825,7 +2846,7 @@ $('setupGeminiAddFolder').addEventListener('click', () => void (async () => {
     if (next.config.roots.length > 0) void beginGeminiSetup();
   }
 })());
-$('setupGeminiRunInstall').addEventListener('click', () => void run(api.installGeminiCli()).then((ok) => {
+$('setupGeminiRunInstall').addEventListener('click', () => void runGemini(api.installGeminiCli()).then((ok) => {
   if (ok) toast(t('PowerShell opened with the official Antigravity CLI installer. Click Check again once it finishes.'));
 }));
 $('setupGeminiCopyInstall').addEventListener('click', () => void run(api.writeClipboard($('setupGeminiInstallCmd').textContent ?? '')).then((ok) => {

@@ -59,6 +59,33 @@ if (selectors.length !== 2 || flags.length !== 2) throw new Error('Missing Setup
 const sharedVoiceTerms = new Set([
   'Ollama: {0} · {1} · {2} · {3}.', '{0} s', '{0} tokens', 'Ollama · local', 'llama.cpp · local'
 ]);
+const geminiSetupKeys = [
+  'Use Google Gemini (Antigravity)',
+  'Choose a folder',
+  'Install in PowerShell',
+  'Copy command',
+  'Check again',
+  'Sign in with Google',
+  'Reconnect Google',
+  'Use API key',
+  'Use Google sign-in',
+  'Sign out',
+  'Reload Gemini models',
+  'Gemini thinking effort',
+  'Sign in with Google to unlock Extra',
+  'Not available for this model',
+  'Gemini Antigravity setup verified',
+  'Gemini Antigravity setup not verified',
+  'Checking Google Antigravity CLI and folder setup…',
+  'Checking Google Antigravity CLI and approved folders…',
+  'Gemini needs at least one approved Eve folder (same prerequisite as ChatGPT setup).',
+  'Run the official PowerShell install command below to install agy.exe, then click Check again.',
+  'Your default browser is opening so you can sign in to Google for Antigravity. No API key or Cloud billing is required for chat.',
+  'Google Gemini is ready for the next new chat: {0}',
+  'Install the official Antigravity CLI, then click Reload.',
+  'Signed in with Google (Antigravity ACP). No API key or Cloud billing needed for chat.',
+  'Sign in with Google in your default browser (no API key required) or add an API key in Settings.'
+];
 let failures = untabulated.length;
 for (const ui of languages) {
   const registered = selectors.every(select => [...select.options].some(option => option.value === ui)) &&
@@ -81,12 +108,15 @@ for (const ui of languages) {
   const copied = keys.filter(key => catalog[key] === key);
   const copiedTooMany = copied.length > Math.floor(keys.length * 0.25);
   const untranslatedVoice = [...voiceKeys].filter(key => catalog[key] === key && !sharedVoiceTerms.has(key));
-  const brokenVoice = [...voiceKeys].filter(key => brokenVoiceEncoding.test(catalog[key] ?? ''));
-  if (bad.length || unknown.length || copiedTooMany || untranslatedVoice.length || brokenVoice.length) {
-    failures += bad.length + unknown.length + untranslatedVoice.length + brokenVoice.length + Number(copiedTooMany);
+  const untranslatedGemini = geminiSetupKeys.filter(key => !Object.hasOwn(catalog, key) || catalog[key] === key);
+  const brokenVoice = [...voiceKeys, ...geminiSetupKeys].filter(key => brokenVoiceEncoding.test(catalog[key] ?? ''));
+  if (bad.length || unknown.length || copiedTooMany || untranslatedVoice.length || untranslatedGemini.length || brokenVoice.length) {
+    failures += bad.length + unknown.length + untranslatedVoice.length + untranslatedGemini.length + brokenVoice.length + Number(copiedTooMany);
     console.error(ui + ': invalid keys=' + bad.length + ', unknown=' + unknown.length +
-      ', English-identical FreeFall messages=' + untranslatedVoice.length + ', damaged encoding=' + brokenVoice.length);
-    for (const key of [...bad, ...unknown, ...untranslatedVoice, ...brokenVoice].slice(0, 5)) console.error('  ' + key);
+      ', English-identical FreeFall messages=' + untranslatedVoice.length +
+      ', English-identical Gemini setup messages=' + untranslatedGemini.length +
+      ', damaged encoding=' + brokenVoice.length);
+    for (const key of [...bad, ...unknown, ...untranslatedVoice, ...untranslatedGemini, ...brokenVoice].slice(0, 5)) console.error('  ' + key);
   }
 }
 console.log(languages.length + ' selectable app languages, ' + inventory.length + ' Parakeet targets, ' +

@@ -709,27 +709,178 @@ describe('localized app interface', () => {
     expect(missing).toEqual([]);
   });
 
-  it('translates computed Gemini setup and effort lock messages in every catalog', () => {
-    const computedKeys = [
+  it('translates Gemini Antigravity setup, composer, effort lock and error messages in all 33 languages', () => {
+    const geminiInstructionKeys = [
+      'OpenRouter chats directly in Eve without ChatGPT or a browser extension. ChatGPT uses Eve Browser and Companion. Microsoft Copilot signs in through a private Edge profile. Gemini uses the official Antigravity CLI.',
+      'Use Google Gemini (Antigravity)',
+      'Choose a folder',
+      'Install in PowerShell',
+      'Copy command',
+      'Check again',
+      'Google Gemini runs through the official Antigravity CLI.',
+      'Sign in with Google',
+      'Reconnect Google',
+      'Use API key',
+      'Use Google sign-in',
+      'Sign out',
+      'Select a model',
+      'Select model',
+      'Gemini model',
+      'Reload Gemini models',
+      'Gemini thinking effort',
       'Sign in with Google to unlock Extra',
       'Not available for this model',
       'Gemini Antigravity setup verified',
       'Gemini Antigravity setup not verified',
       'Checking Google Antigravity CLI and folder setup…',
+      'Checking Google Antigravity CLI and approved folders…',
+      'Could not inspect Google Antigravity setup.',
+      'Choose at least one approved folder first, then sign in with Google.',
+      'Gemini needs at least one approved Eve folder (same prerequisite as ChatGPT setup).',
       'Approved folder required before Gemini setup',
+      'Install the official Google Antigravity CLI, then click Check again.',
+      'Run the official PowerShell install command below to install agy.exe, then click Check again.',
       'Antigravity CLI not installed or not verified',
-      'Gemini model discovery failed'
+      'Your default browser is opening so you can sign in to Google for Antigravity. No API key or Cloud billing is required for chat.',
+      'Google sign-in was not completed. Choose Use Google Gemini (Antigravity) to retry.',
+      'Antigravity is signed in, but it did not advertise a usable Gemini model. Try Check again.',
+      'Gemini model discovery failed',
+      'Google Gemini is ready for the next new chat: {0}',
+      'PowerShell opened with the official Antigravity CLI installer. Click Check again once it finishes.',
+      'PowerShell opened with the official Antigravity CLI installer. Click Reload once it finishes.',
+      'Install command copied.',
+      'Install the official Antigravity CLI, then click Reload.',
+      'Your default browser is opening for Google sign-in…',
+      'Signed in with Google (Antigravity ACP). No API key or Cloud billing needed for chat.',
+      'Using the Gemini API key saved in Settings → Agents & automation.',
+      'Sign in with Google in your default browser (no API key required) or add an API key in Settings.',
+      'Gemini chat delegates coding work only when Antigravity workers and a Gemini API key are configured in Settings.',
+      'Signed out of Google Gemini in ParadigmEve.',
+      'Install the official Antigravity CLI in the Gemini menu before sending. Your draft is still here.',
+      'Sign in with Google or add a Gemini API key in the Gemini menu before sending. Your draft is still here.',
+      'Choose a Gemini model, then send again.',
+      'Install the official Google Antigravity CLI to load Gemini models.',
+      'Could not read Gemini models from the Antigravity CLI.',
+      'Google Gemini is signed in and ready.',
+      'Custom OpenAI-compatible',
+      'Choose at least one approved folder before signing in to Google Gemini.',
+      'Automatic PowerShell installer launch is available on Windows only.',
+      'Windows PowerShell could not be located.',
+      'Choose at least one approved folder before completing Gemini setup.',
+      'The official Google Antigravity CLI is not verified yet.',
+      'Sign in with Google or add a Gemini API key before completing Gemini setup.',
+      'The selected Gemini model is not advertised by this Antigravity CLI.',
+      'The selected Gemini thinking effort is not supported for this model.',
+      'Could not verify the official Google Antigravity CLI installation.',
+      'Update the official Google Antigravity CLI (v1.5.10+) and try again.',
+      'Google sign-in timed out. Try signing in again.',
+      'Google sign-in was not completed. Try signing in again.',
+      'Could not start the official Google Antigravity CLI.',
+      'Google Antigravity setup was cancelled.',
+      'This Antigravity CLI build does not advertise Google sign-in.',
+      'This Antigravity CLI build does not advertise Gemini API-key authentication.',
+      'The Gemini API key was rejected by Google.',
+      'Google Gemini quota or rate limit reached. Try again later.',
+      'Google Gemini denied access for this project or API key.',
+      'The official Google Antigravity CLI is not supported on this platform.'
     ];
-    for (const locale of ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi']) {
+    for (const [locale] of expectedLanguageChoices.slice(1)) {
       const catalog = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
-      for (const key of computedKeys) {
+      for (const key of geminiInstructionKeys) {
         expect(Object.hasOwn(catalog, key), `${locale}: ${key}`).toBe(true);
+        expect(catalog[key]?.trim(), `${locale}: ${key}`).not.toBe('');
         expect(catalog[key]?.trim(), `${locale}: ${key}`).not.toBe(key);
       }
-      for (const key of ['Low', 'Medium', 'High', 'Extra', 'Locked']) {
+      for (const key of ['Low', 'Medium', 'High', 'Extra', 'Locked', 'Antigravity ACP (experimental)']) {
         expect(Object.hasOwn(catalog, key), `${locale}: ${key}`).toBe(true);
+        expect(catalog[key]?.trim(), `${locale}: ${key}`).not.toBe('');
       }
     }
+  });
+
+  it('repaints live Gemini composer controls and localizes Antigravity errors when switching languages', async () => {
+    const { initLanguage, setLanguage } = await import('../src/renderer/i18n.js');
+    initLanguage();
+    (window as any).api = {
+      geminiStatus: vi.fn().mockResolvedValue({
+        ok: true,
+        data: {
+          hasApprovedFolder: true,
+          approvedFolderCount: 1,
+          cliPath: '/mock/agy/bin/agy.exe',
+          cliVerified: true,
+          cliError: null,
+          authMode: 'oauth-personal',
+          hasKey: true,
+          oauthSignedIn: false,
+          oauthVerifiedAt: null,
+          cliVersion: '1.5.21',
+          installCommand: 'irm https://antigravity.google/cli/install.ps1 | iex',
+          canLaunchInstaller: true
+        }
+      }),
+      listGeminiModels: vi.fn().mockResolvedValue({
+        ok: true,
+        data: {
+          models: [{ id: 'gemini-pro-orchestrator', label: 'Gemini 4 Neon', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high' }],
+          defaultModelId: 'gemini-pro-orchestrator',
+          defaultEffort: 'high',
+          cliVersion: '1.5.21',
+          authMode: 'oauth-personal',
+          hasKey: true,
+          oauthSignedIn: false
+        }
+      })
+    };
+    const { initChatProvider, localizeGeminiError, selectGeminiForNewChat } = await import('../src/renderer/chat-provider.js');
+    initChatProvider();
+    await selectGeminiForNewChat();
+
+    expect(document.getElementById('geminiAuthState')?.textContent).toBe(
+      'Sign in with Google in your default browser (no API key required) or add an API key in Settings.'
+    );
+    expect(document.getElementById('geminiSignInBtn')?.textContent).toBe('Sign in with Google');
+    expect(document.getElementById('geminiPowerTitle')?.textContent).toBe('High');
+    expect(document.getElementById('refreshOllamaModels')?.getAttribute('title')).toBe('Reload Gemini models');
+
+    setLanguage('sv-SE');
+    expect(document.getElementById('setupChooseGemini')?.textContent).toBe(svSE['Use Google Gemini (Antigravity)']);
+    expect(document.getElementById('setupGeminiAddFolder')?.textContent).toBe(svSE['Choose a folder']);
+    expect(document.getElementById('setupGeminiRunInstall')?.textContent).toBe(svSE['Install in PowerShell']);
+    expect(document.getElementById('setupGeminiCopyInstall')?.textContent).toBe(svSE['Copy command']);
+    expect(document.getElementById('setupGeminiRecheck')?.textContent).toBe(svSE['Check again']);
+    expect(document.getElementById('geminiAuthState')?.textContent).toBe(
+      svSE['Sign in with Google in your default browser (no API key required) or add an API key in Settings.']
+    );
+    expect(document.getElementById('geminiSignInBtn')?.textContent).toBe(svSE['Sign in with Google']);
+    expect(document.getElementById('geminiPowerTitle')?.textContent).toBe(svSE.High);
+    expect(document.getElementById('refreshOllamaModels')?.getAttribute('title')).toBe(svSE['Reload Gemini models']);
+    const lockedDot = document.querySelector<HTMLElement>('#geminiPowerChoices .power-dot.locked');
+    expect(lockedDot?.getAttribute('title')).toBe(`${svSE.Extra} · ${svSE['Sign in with Google to unlock Extra']}`);
+    expect(localizeGeminiError('ANTIGRAVITY_OAUTH_LOGIN_INCOMPLETE')).toBe(
+      svSE['Google sign-in was not completed. Try signing in again.']
+    );
+    expect(localizeGeminiError('Choose at least one approved folder before completing Gemini setup.')).toBe(
+      svSE['Choose at least one approved folder before completing Gemini setup.']
+    );
+
+    for (const [locale] of expectedLanguageChoices.slice(1)) {
+      const catalog = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      setLanguage(locale);
+      expect(document.getElementById('setupChooseGemini')?.textContent, locale).toBe(catalog['Use Google Gemini (Antigravity)']);
+      expect(document.getElementById('geminiAuthState')?.textContent, locale).toBe(
+        catalog['Sign in with Google in your default browser (no API key required) or add an API key in Settings.']
+      );
+      expect(document.getElementById('geminiSignInBtn')?.textContent, locale).toBe(catalog['Sign in with Google']);
+      expect(localizeGeminiError('ANTIGRAVITY_CLI_NOT_CONFIGURED'), locale).toBe(
+        catalog['Install the official Google Antigravity CLI to load Gemini models.']
+      );
+    }
+    setLanguage('en');
+    expect(document.getElementById('geminiAuthState')?.textContent).toBe(
+      'Sign in with Google in your default browser (no API key required) or add an API key in Settings.'
+    );
+    expect(document.getElementById('geminiPowerTitle')?.textContent).toBe('High');
   });
 
   it('keeps current user-facing copy on the #Quilt / %Thread design language', () => {
