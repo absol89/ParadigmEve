@@ -12,6 +12,8 @@ import { PDF_WORKER_SOURCE } from './file-action-pdf-worker.js';
 import { fileProviderOffers, PROVIDER_CAVEAT, type FileProviderOffer } from '../file-provider-consent.js';
 import { capabilityProvidersForFormat } from '../file-capabilities.js';
 import { pluginManager } from '../plugins/manager.js';
+import { currentCallMayUseEveAuthority } from '../eve-access.js';
+import { selfMaintenanceRoots } from '../self-maintenance.js';
 
 export type BuiltInFileFormat = 'xlsx' | 'docx' | 'pdf' | 'pptx';
 
@@ -517,7 +519,14 @@ export function registerFileActionTool(reg: SurfaceRegistrar): void {
           'provider_next_step: When the user wants to watch the edit, use file_edit open_visible after native install confirmation and after the source file is accessible locally.'
         ].filter(Boolean).join('\n'));
       }
-      const resolved = await resolveIn(reg.ctx.roots, args.path);
+      const requestedKnowledge = /^\/knowledge(?:\/|$)/i.test(args.path.replace(/\\/g, '/'));
+      if (requestedKnowledge && !currentCallMayUseEveAuthority()) {
+        return fail('KNOWLEDGE_OWNER_REQUIRED: only this installation’s Eve conversation may inspect its private Knowledge.');
+      }
+      const roots = requestedKnowledge
+        ? [...reg.ctx.roots, ...selfMaintenanceRoots().filter((root) => root.name === 'knowledge')]
+        : reg.ctx.roots;
+      const resolved = await resolveIn(roots, args.path);
       const extension = nodePath.extname(resolved.virtual).toLowerCase().slice(1);
       if (extension && !extensionFormat(resolved.virtual)) {
         // Not a built-in format: say which app could handle it without reading its bytes, which

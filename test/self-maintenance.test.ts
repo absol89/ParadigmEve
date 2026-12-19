@@ -36,6 +36,7 @@ it('keeps AppData and the actual installation directory as runtime-managed roots
 
   expect(selfMaintenanceRoots()).toEqual([
     { name: 'appdata', path: path.resolve(directory) },
+    { name: 'knowledge', path: path.resolve(directory, 'knowledge') },
     { name: 'paradigmeve', path: path.resolve(install) }
   ]);
   expect((await loadConfig()).roots).toEqual([]);

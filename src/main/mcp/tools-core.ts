@@ -203,6 +203,7 @@ import { EVEAL_RUN_ROOT, evealSuiteDirectory, evealSuiteRoots } from '../eveal-p
 import { selfMaintenanceRoots, selfMaintenanceSettings, updateSelfMaintenanceSettings, type SelfMaintenanceUpdate } from '../self-maintenance.js';
 import { registerFileActionTool } from './file-action.js';
 import { registerFileEditTool } from './file-edit.js';
+import { registerKnowledgeTool } from './knowledge-tool.js';
 
 /** Entries one `read` of a directory returns before it says it stopped. */
 const MAX_DIR_ENTRIES = 200;
@@ -387,7 +388,10 @@ async function rootsForSelfMaintenance(
   }
   const readOnlyAppDataInspection =
     SELF_INSPECTION_TOOLS.has(tool) && requestedManaged.every((root) => root.name === 'appdata');
-  if (!readOnlyAppDataInspection && getConfig().eveAuthority?.changeSettings !== true) {
+  const knowledgeFileAction =
+    requestedManaged.every((root) => root.name === 'knowledge') &&
+    ['read', 'find', 'view_image', 'apply_patch', 'download_artifact'].includes(tool);
+  if (!readOnlyAppDataInspection && !knowledgeFileAction && getConfig().eveAuthority?.changeSettings !== true) {
     throw new SandboxError(
       'SELF_MAINTENANCE_DISABLED: enable “Allow Eve to change ParadigmEve settings” before changing managed app state or using the installation root. Read-only inspection of /appdata is available to this installation’s exact Eve/Eva conversation.'
     );
@@ -399,6 +403,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
   const { ctx, caps, exposedCaps } = reg;
   registerFileActionTool(reg);
   registerFileEditTool(reg);
+  registerKnowledgeTool(reg);
   registerVideoTool(reg);
   // Named from the live roots, never from a `/project` that may not exist: a worked example the
   // model cannot act on costs a refused call and a retry. What followed the root had the same
@@ -430,7 +435,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
         description:
           'Read what is at one or more paths. A folder is listed one level deep, a text file comes back as numbered lines, ' +
           'a PNG/JPEG/GIF/WebP comes back as an image, and anything else returns its metadata and why it was not decoded. ' +
-          'Paths may contain * ? and ** and are expanded here. Every result starts with a header giving size, timestamps and line count. ' +
+          'Paths may contain * ? and ** and are expanded here. The exact Eve owner can also read the private /knowledge folder. Every result starts with a header giving size, timestamps and line count. ' +
           `The line-number prefix is display metadata, not file content — strip it before quoting text into apply_patch. ` +
           `start_line/end_line apply to every file the call resolves to; a path may instead carry its own range as path:12-40 or path:12, so several ranges of one file fit in one call. A typical 1,500-line source file fits in the default read: do not pre-paginate it. ` +
           `Batch related paths in one call; only continue from a line when the returned header says more lines follow. The aggregate payload remains bounded at about ${formatBytes(MAX_READ_BYTES)}.`,
@@ -658,8 +663,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               'TOOL_DISABLED: view_image is disabled by the current ParadigmEve permissions. Ask the user to enable reading in the app.'
             );
           }
-          const workspace = currentWorkspace();
-          const roots = await rootsForSelfMaintenance('view_image', ctx.roots, workspace ? [path, workspace.virtual] : [path]);
+          const roots = await rootsForSelfMaintenance('view_image', ctx.roots, [path]);
           const resolved = await resolveIn(roots, path);
           try {
             const image = await viewImage(resolved.real, null, undefined, resolved.virtual);
@@ -734,8 +738,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           const deadline = Date.now() + 10_000;
           const scopes: Array<{ real: string; virtual: string }> = [];
           if (p) {
-            const workspace = currentWorkspace();
-            const roots = await rootsForSelfMaintenance('find', ctx.roots, workspace ? [p, workspace.virtual] : [p]);
+            const roots = await rootsForSelfMaintenance('find', ctx.roots, [p]);
             const resolved = await resolveIn(roots, p);
             const stat = await fs.stat(resolved.real);
             if (stat.isFile()) {
@@ -852,12 +855,16 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           const patchPaths = args.hunks.flatMap((hunk) =>
             'movePath' in hunk && hunk.movePath ? [hunk.path, hunk.movePath] : [hunk.path]
           );
+          const explicitKnowledge = patchPaths.length > 0 && patchPaths.every((item) =>
+            /^\/knowledge(?:\/|$)/i.test(item.replace(/\\/g, '/'))
+          );
+          const patchWorkspace = explicitKnowledge ? null : workspace?.virtual ?? null;
           const roots = await rootsForSelfMaintenance(
             'apply_patch',
             ctx.roots,
-            workspace ? [...patchPaths, workspace.virtual] : patchPaths
+            patchWorkspace ? [...patchPaths, patchWorkspace] : patchPaths
           );
-          const baseVirtual = defaultWorkVirtual(roots, workspace?.virtual);
+          const baseVirtual = defaultWorkVirtual(roots, patchWorkspace);
           if (baseVirtual === null) {
             return fail('No folder is approved, so there is nowhere to apply the patch.');
           }
@@ -1284,11 +1291,10 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             );
           }
           try {
-            const workspace = currentWorkspace();
             const roots = await rootsForSelfMaintenance(
               'download_artifact',
               ctx.roots,
-              workspace ? [requestedPath, workspace.virtual] : [requestedPath]
+              [requestedPath]
             );
             const saved = await downloadArtifactFile(roots, requestedPath, file, {
               maxFileBytes: getConfig().artifacts.maxFileBytes

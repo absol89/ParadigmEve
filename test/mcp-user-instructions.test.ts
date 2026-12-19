@@ -178,6 +178,7 @@ describe('the user’s own connector instructions', () => {
       manual: '/paradigmeve-manual',
       eveal: '/paradigmeve-eveal',
       appData: '/appdata',
+      knowledge: '/knowledge',
       installation: '/paradigmeve'
     });
     expect(JSON.stringify(context.nextSteps)).toContain('Never adopt another Eva Å conversation by title or recency.');

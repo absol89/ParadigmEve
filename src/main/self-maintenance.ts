@@ -1,6 +1,7 @@
 import { getConfig, updateConfig } from './config.js';
 import path from 'node:path';
 import type { Root } from '../shared/types.js';
+import { knowledgeDirectory } from './knowledge.js';
 
 export interface SelfMaintenanceUpdate {
   startAtLogin?: boolean;
@@ -21,6 +22,7 @@ export function configureSelfMaintenanceRuntime(runtime: {
   setLoginStartup = runtime.setLoginStartup;
   managedRoots = [
     ...(runtime.appDataPath ? [{ name: 'appdata', path: path.resolve(runtime.appDataPath) }] : []),
+    ...(runtime.appDataPath ? [{ name: 'knowledge', path: knowledgeDirectory(runtime.appDataPath) }] : []),
     ...(runtime.installationPath ? [{ name: 'paradigmeve', path: path.resolve(runtime.installationPath) }] : [])
   ];
 }

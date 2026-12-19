@@ -4,6 +4,7 @@ import { requestSessionFinishGoal, setFinishNotifier } from './session/finish.js
  */
 
 import path from 'node:path';
+import { ensureKnowledgeDirectory } from './knowledge.js';
 import { linuxTrayReachable } from './linux-tray.js';
 import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerMonitor, screen, session } from 'electron';
 import { browserExtensionRequired } from '../shared/types.js';
@@ -764,6 +765,8 @@ void app.whenReady().then(async () => {
     appDataPath: userData,
     installationPath: installationDirectory
   });
+  try { await ensureKnowledgeDirectory(userData); }
+  catch (error) { logWarn(`could not initialize private Knowledge: ${error instanceof Error ? error.message : String(error)}`); }
   // Commands on a computer without Node get Eve's own Node 24 as `node` (last on their PATH).
   configureBundledNode(path.join(userData, 'runtime', 'node'));
   initLogFile(path.join(userData, 'app.log'));

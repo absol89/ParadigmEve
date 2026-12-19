@@ -181,6 +181,7 @@ export async function readHowOpeningManualText(): Promise<string> {
     `# ParadigmEve ${APP_VERSION} — current %how quick reference`,
     'This version is the running app\'s compiled version, not proof of public release, installation acceptance or every live feature.',
     'Answer the current question first. Read the relevant manual page below when its details matter; distinguish historical release evidence from current installed behavior.',
+    'Private user reference material belongs in /knowledge, NOT the product Vault or Git. Use the knowledge tool (status or import) to manage one source-named collection at a time; make each one a navigable Markdown wiki with an index and page-level provenance. Read the Knowledge section of /paradigmeve-manual/08-persistence-security-and-filesystem.md for safe import and review steps. A copy-only import does not automatically extract PDFs or create embeddings.',
     guide,
     '## Full manual pages (read on demand; older release history is not a current-version instruction)',
     pageList

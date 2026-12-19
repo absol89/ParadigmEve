@@ -80,6 +80,9 @@ it('keeps historical manual pages readable without injecting them as live %how i
   const opening = await readHowOpeningManualText();
   expect(opening).toContain(`ParadigmEve ${APP_VERSION}`);
   expect(opening).toContain('Follow the exact owner of each action.');
+  expect(opening).toContain('Private user reference material belongs in /knowledge');
+  expect(opening).toContain('/paradigmeve-manual/08-persistence-security-and-filesystem.md');
+  expect(opening).toContain('copy-only import does not automatically extract PDFs');
   expect(opening).toContain('/paradigmeve-manual/02-runtime.md');
   expect(opening).not.toContain('Old v2.4.0 release notes');
   expect(opening).not.toContain('Historical 2.4.0 snapshot');

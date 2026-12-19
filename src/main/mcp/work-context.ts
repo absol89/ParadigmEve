@@ -83,6 +83,7 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
       manual: '/paradigmeve-manual',
       eveal: '/paradigmeve-eveal',
       appData: '/appdata',
+      knowledge: '/knowledge',
       installation: '/paradigmeve'
     },
     capabilities: caps,

@@ -1027,7 +1027,7 @@ describe('model-facing surfaces', () => {
     // ledger, not a new worker executor or an API-backed hosted-child tool.
     // Debug builds also
     // expose one narrow authenticated `lan` peer-messaging primitive that is deliberately separate from agents.
-    expect(coreTools).toHaveLength(IS_WINDOWS ? 41 : process.platform === 'darwin' ? 28 : 26);
+    expect(coreTools).toHaveLength(IS_WINDOWS ? 42 : process.platform === 'darwin' ? 29 : 27);
     expect(desktopTools).toHaveLength(IS_WINDOWS ? 16 : 3);
     expect(coreTools.map(tool => tool.name)).toContain('pins');
     expect(coreTools.map(tool => tool.name)).toContain('schedule');
@@ -1059,7 +1059,7 @@ describe('model-facing surfaces', () => {
     // install_provider/provider_tools/edit). That is deliberate discovery cost in exchange for
     // keeping all thirteen ArtCraft apps' own tool sets off Core. Exact heartbeat
     // housekeeping adds one bounded direct-call lifecycle schema to the Core budget.
-    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 52_000 : 52_500);
+    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 54_000 : 54_500);
     expect(desktopBytes, `desktop tools/list is ${desktopBytes} bytes`).toBeLessThan(IS_WINDOWS ? 10_500 : 11_000);
 
     // Per tool as well as per surface, so one schema cannot quietly eat the whole budget
@@ -1280,7 +1280,7 @@ describe('self-maintenance settings authority', () => {
       },
       { 'x-request-id': 'wfr_self_root_patch/att1' }
     );
-    expect(failed(patch)).toBe(false);
+    expect(failed(patch), textOf(patch)).toBe(false);
     expect(await fs.readFile(path.join(managedInstall(), 'owner.txt'), 'utf8')).toBe('owner-only\n');
   });
 
@@ -1309,7 +1309,7 @@ describe('self-maintenance settings authority', () => {
       },
       { 'x-request-id': 'wfr_self_root_worker_patch/att1' }
     );
-    expect(failed(patch)).toBe(false);
+    expect(failed(patch), textOf(patch)).toBe(false);
     expect(await fs.readFile(path.join(managedInstall(), 'worker.txt'), 'utf8')).toBe('blocked\n');
 
     const command = await modern(
@@ -1424,6 +1424,54 @@ describe('self-maintenance settings authority', () => {
     expect(failed(patch)).toBe(true);
     expect(textOf(patch)).toContain('SELF_MAINTENANCE_DISABLED');
     await expect(fs.access(path.join(managedAppData(), 'blocked.txt'))).rejects.toBeDefined();
+  });
+
+  it('imports a private knowledgebase without enabling AppData settings changes or exposing the Vault', async () => {
+    await saveConfig(defaultConfig());
+    ctx.readOnly = false;
+    ctx.caps = withCaps({ read: true, browse: true, metadata: true, create: true, edit: true });
+    restoreAgentIdentity({ version: 1, conversationId: ownerConversation });
+    await fs.mkdir(path.join(approved, 'course-source'), { recursive: true });
+    await fs.writeFile(path.join(approved, 'course-source', 'lesson.md'), '# Private course\n');
+
+    expect(prove('wfr_knowledge_status', ownerConversation, 'knowledge')).toBe('stored');
+    expect(prove('wfr_knowledge_import', ownerConversation, 'knowledge')).toBe('stored');
+    expect(prove('wfr_knowledge_read', ownerConversation, 'read')).toBe('stored');
+    expect(prove('wfr_knowledge_pdf_broker', ownerConversation, 'file_action')).toBe('stored');
+    expect(prove('wfr_knowledge_patch', ownerConversation, 'apply_patch')).toBe('stored');
+    expect(prove('wfr_knowledge_vault_block', ownerConversation, 'apply_patch')).toBe('stored');
+
+    const status = await modern('tools/call',
+      { name: 'knowledge', arguments: { action: 'status' } },
+      { 'x-request-id': 'wfr_knowledge_status/att1' });
+    expect(failed(status), textOf(status)).toBe(false);
+    expect(status.body.result?.structuredContent?.virtual).toBe('/knowledge');
+
+    const imported = await modern('tools/call',
+      { name: 'knowledge', arguments: { action: 'import', source: '/workspace/course-source', collection: 'RoboNuggets' } },
+      { 'x-request-id': 'wfr_knowledge_import/att1' });
+    expect(failed(imported), textOf(imported)).toBe(false);
+    expect(imported.body.result?.structuredContent?.files).toBe(1);
+    expect(await fs.readFile(path.join(managedAppData(), 'knowledge', 'RoboNuggets', 'lesson.md'), 'utf8'))
+      .toBe('# Private course\n');
+
+    const read = await modern('tools/call',
+      { name: 'read', arguments: { paths: ['/knowledge/RoboNuggets/lesson.md'] } },
+      { 'x-request-id': 'wfr_knowledge_read/att1' });
+    expect(failed(read), textOf(read)).toBe(false);
+    expect(textOf(read)).toContain('Private course');
+
+    const patch = await modern('tools/call',
+      { name: 'apply_patch', arguments: { patch: addPatch('/knowledge/RoboNuggets/new.md', ['Additional research']) } },
+      { 'x-request-id': 'wfr_knowledge_patch/att1' });
+    expect(failed(patch), textOf(patch)).toBe(false);
+
+    const vault = await modern('tools/call',
+      { name: 'apply_patch', arguments: { patch: addPatch('/appdata/docs/vault/blocked.md', ['No']) } },
+      { 'x-request-id': 'wfr_knowledge_vault_block/att1' });
+    expect(failed(vault)).toBe(true);
+    expect(textOf(vault)).toContain('SELF_MAINTENANCE_DISABLED');
+    await expect(fs.access(path.join(managedAppData(), 'docs', 'vault', 'blocked.md'))).rejects.toBeDefined();
   });
 
   it('keeps heartbeat worker read authority when its exact chat learns a separate project workspace', async () => {
