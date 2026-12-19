@@ -6,7 +6,7 @@ import path from 'node:path';
 // @ts-expect-error JavaScript staging CLI intentionally has no generated declaration file.
 import { stageTranscriptionRuntime, validatePortablePython } from '../scripts/stage-transcription-runtime.mjs';
 // @ts-expect-error Build scripts are intentionally plain ESM JavaScript.
-import { PYTHON_ASSET, PYTHON_SHA256, PYTHON_URL, PYTHON_VERSION, configureEmbeddedPython, transcriptionRuntimeCacheDirectory } from '../scripts/prepare-transcription-runtime.mjs';
+import { PYTHON_ASSET, PYTHON_SHA256, PYTHON_URL, PYTHON_VERSION, configureEmbeddedPython, freshTranscriptionExtraction, transcriptionRuntimeCacheDirectory } from '../scripts/prepare-transcription-runtime.mjs';
 
 describe('portable transcription runtime staging', () => {
   it('can isolate a candidate cache without deleting a locked existing Python cache', () => {
@@ -14,6 +14,20 @@ describe('portable transcription runtime staging', () => {
     expect(transcriptionRuntimeCacheDirectory(root)).toBe(path.join(root, 'node_modules', '.cache', 'transcription-runtime'));
     expect(transcriptionRuntimeCacheDirectory(root, 'c8')).toBe(path.join(root, 'node_modules', '.cache', 'transcription-runtime-c8'));
     expect(() => transcriptionRuntimeCacheDirectory(root, '../elsewhere')).toThrow('Invalid EVE_TRANSCRIPTION_CACHE_NAMESPACE');
+  });
+  it('creates independent Python extractions without replacing an old runtime', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'eve-python-cache-'));
+    try {
+      const old = path.join(root, 'python-3.14.7-x64');
+      await mkdir(old);
+      await writeFile(path.join(old, 'locked-stub'), 'keep this byte for existing package');
+      const first = await freshTranscriptionExtraction(root);
+      const second = await freshTranscriptionExtraction(root);
+      expect(first).not.toBe(second);
+      expect(first).not.toBe(old);
+      expect(second).not.toBe(old);
+      expect(await readFile(path.join(old, 'locked-stub'), 'utf8')).toBe('keep this byte for existing package');
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
   it('pins an official CPython embeddable runtime rather than the host installation', () => {
     expect(PYTHON_VERSION).toBe('3.14.7');

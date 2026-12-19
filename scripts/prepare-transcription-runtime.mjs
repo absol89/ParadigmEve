@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadWithRetry } from './download-with-retry.mjs';
@@ -29,6 +29,11 @@ const PYTHON_VERSION = '3.14.7';
 const PYTHON_ASSET = `python-${PYTHON_VERSION}-embed-amd64.zip`;
 const PYTHON_URL = `https://www.python.org/ftp/python/${PYTHON_VERSION}/${PYTHON_ASSET}`;
 const PYTHON_SHA256 = 'd297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15';
+
+export async function freshTranscriptionExtraction(cacheDirectory) {
+  await mkdir(cacheDirectory, { recursive: true });
+  return mkdtemp(path.join(cacheDirectory, `python-${PYTHON_VERSION}-x64-`));
+}
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { stdio: 'inherit', ...options });
@@ -75,9 +80,8 @@ async function prepareX64(outDir) {
   await downloadWithRetry(PYTHON_URL, archive);
   await verifySha256(archive, PYTHON_SHA256);
 
-  const runtime = path.join(cache, `python-${PYTHON_VERSION}-x64`);
-  await rm(runtime, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
-  await mkdir(runtime, { recursive: true });
+  const runtime = await freshTranscriptionExtraction(cache);
+  try {
   run('tar.exe', ['-xf', archive, '-C', runtime]);
   await configureEmbeddedPython(runtime);
 
@@ -113,6 +117,10 @@ async function prepareX64(outDir) {
       'ggml-probe.exe'), { encoding: 'utf8' }).trim().split(/\r?\n/).pop());
     if (!probe.backends?.includes('Vulkan')) throw new Error('Staged ggml-probe does not include the Vulkan backend.');
     run(path.join(outDir, 'runtime', 'python.exe'), ['-m', 'ldw', 'gpu-probe'], { cwd: outDir });
+  }
+  } finally {
+    await rm(runtime, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
+      .catch(error => process.stderr.write(`Temporary transcription extraction retained at ${runtime}: ${error.message}\n`));
   }
 }
 

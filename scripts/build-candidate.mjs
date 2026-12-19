@@ -62,6 +62,7 @@ if (flags['dry-run']) process.exit(0);
 
 // Windows tar.exe must win over Git Bash's GNU tar, which treats "C:" as a remote host.
 const env = { ...process.env };
+env.EVE_TRANSCRIPTION_CACHE_NAMESPACE ||= label;
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 if (process.platform === 'win32') env[pathKey] = `${path.join(env.SystemRoot ?? 'C:\\Windows', 'System32')};${env[pathKey]}`;
 const withGpu = process.platform === 'win32' && !flags['cpu-only'];

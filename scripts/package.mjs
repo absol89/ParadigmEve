@@ -12,6 +12,7 @@ import {
 import { normalizeArch, normalizePlatform, PLATFORM_INFO } from './packaging-targets.mjs';
 import { assertPackageGitProvenance } from './package-git-provenance.mjs';
 import { assertCopilotGatewayBundle, localCopilotGatewayEnvironment } from './local-copilot-gateway-env.mjs';
+import { acquirePackagingLock } from './package-run-lock.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -55,6 +56,7 @@ const dirOnly = args.includes('--dir');
 const flavor = normalizeBuildFlavor(value('flavor', process.env[BUILD_FLAVOR_ENV]));
 const allowUncheckpointed = args.includes('--allow-uncheckpointed');
 const provenance = assertPackageGitProvenance({ root, allowUncheckpointed });
+acquirePackagingLock(root, { version: provenance.version, branch: provenance.branch });
 if (allowUncheckpointed) {
   process.stderr.write(`WARNING: packaging uncheckpointed development state for ${provenance.version}; do not present this artifact as release provenance.\n`);
 } else {
