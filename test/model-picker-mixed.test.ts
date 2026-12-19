@@ -4,7 +4,7 @@ import { it, expect } from 'vitest';
 import { CHATGPT_SOL_RETIREMENT_AT, validExplicitPickerProof } from '../src/shared/chat-models.js';
 const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
 const fiberSource = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
-function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh = false, now = Date.now()) {
+function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh = false, now = Date.now(), closeOnEffort = false) {
   const page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox" id="prompt-textarea"></div><button type="button" data-codex-intelligence-trigger>Select ChatGPT model</button><button type="submit">Send</button></form>', { url: 'https://chatgpt.com/?clf=w30&reasoning_effort=high#clf=w30', runScripts: 'outside-only' });
   const win = page.window, doc = win.document;
   const start = Date.now();
@@ -61,7 +61,13 @@ function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh 
       firstRender = false;
       panel.innerHTML = '<div role="menuitem" data-model-picker-view-toggle></div><div role="menuitem" aria-keyshortcuts="ArrowLeft ArrowRight"></div>';
       panel.querySelector('[data-model-picker-view-toggle]')!.addEventListener('click', () => { actions.push('heading'); versions(); });
-      panel.querySelector('[aria-keyshortcuts]')!.addEventListener('keydown', (key: any) => {
+      const effortControl = panel.querySelector('[aria-keyshortcuts]')!;
+      if (closeOnEffort) effortControl.addEventListener('click', () => {
+        actions.push('effort-click-close');
+        menu.remove();
+        if (revert) setTimeout(() => setVersion(startOn62 ? 'gpt-6.2' : '5.6', startOn62 ? 1 : 2), 50);
+      });
+      effortControl.addEventListener('keydown', (key: any) => {
         actions.push('effort');
         const lanes = props.powerSelections;
         const at = lanes.indexOf(props.selectedPowerSelection) + (key.key === 'ArrowRight' ? 1 : -1);
@@ -95,6 +101,19 @@ it(`moves a GPT-5.6 High chat to GPT-6 High (lands on lane ${landing}${revert ? 
     expect(f.actions.filter(action => action === 'effort').length).toBe(landing === 2 ? 2 : 2 - landing);
   }
 }, 30000);
+for (const revert of [false, true])
+it(`verifies the exact effort when its native click closes the picker${revert ? ', refusing a later provider rollback' : ''}`, async () => {
+  const f = setup(2, revert, false, false, Date.now(), true);
+  try {
+    expect(await f.api.selectModelSettings('gpt-6', 'high')).toBe(!revert);
+    expect(f.actions).toEqual(['heading', 'version:gpt-6', 'effort', 'effort', 'effort-click-close']);
+    const proof = await f.api.modelSelectionProof('gpt-6', 'high');
+    expect(proof.matches).toBe(!revert);
+    if (revert) expect(f.api.modelSelectionFailureReason()).toBe('selection_changed_after_close');
+    else expect(validExplicitPickerProof({ model: 'gpt-6', reasoningEffort: 'high' }, true, proof)).toBe(true);
+  } finally { f.page.window.close(); }
+}, 10000);
+
 it('reselects an already-selected Sol High version and effort before granting proof', async () => {
   const f = setup(2, false, false, false, CHATGPT_SOL_RETIREMENT_AT - 60000);
   expect(await f.api.selectModelSettings('5.6', 'high')).toBe(true);

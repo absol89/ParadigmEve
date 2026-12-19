@@ -1,8 +1,36 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { copilotGatewayTreeSha256 } from './copilot-gateway-tree.mjs';
+
+export function assertCopilotGatewayBundle(root, env = process.env) {
+  const source = env.COPILOT_GATEWAY_BUNDLE_DIR?.trim();
+  const sourceCommit = env.COPILOT_GATEWAY_SOURCE_COMMIT?.trim();
+  if (!source || !sourceCommit || !/^[a-f0-9]{40}$/.test(sourceCommit)) {
+    throw new Error('Windows x64 packaging requires COPILOT_GATEWAY_BUNDLE_DIR and a 40-character COPILOT_GATEWAY_SOURCE_COMMIT.');
+  }
+  const pin = JSON.parse(readFileSync(path.join(root, 'scripts', 'copilot-gateway-pin.json'), 'utf8'));
+  const localChangesFlag = env.COPILOT_GATEWAY_LOCAL_CHANGES?.trim() || '0';
+  if (!['0', '1'].includes(localChangesFlag)) {
+    throw new Error('COPILOT_GATEWAY_LOCAL_CHANGES must be 0 (clean) or 1 (uncommitted local source).');
+  }
+  const localChanges = localChangesFlag === '1';
+  const pinned = sourceCommit === pin.commit && !localChanges;
+  if (env.GITHUB_ACTIONS && localChanges) throw new Error('CI refuses a gateway with uncommitted local source changes.');
+  if (env.GITHUB_ACTIONS && !pinned) throw new Error(sourceCommit + ' is not the pinned commit in copilot-gateway-pin.json.');
+
+  const sourceRoot = path.resolve(source);
+  const executable = path.join(sourceRoot, 'CopilotEveGateway.exe');
+  const libraries = path.join(sourceRoot, '_internal');
+  const license = path.resolve(sourceRoot, '..', '..', 'LICENSE');
+  if (!statSync(executable, { throwIfNoEntry: false })?.isFile() ||
+      !statSync(libraries, { throwIfNoEntry: false })?.isDirectory() ||
+      !statSync(license, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('CopilotEveGateway executable, _internal directory and source MIT LICENSE are required.');
+  }
+  return { pin, sourceCommit, pinned, localChanges, executable, libraries, license };
+}
 
 /**
  * Local Windows candidates may reuse an already staged, explicitly uncommitted Copilot gateway.

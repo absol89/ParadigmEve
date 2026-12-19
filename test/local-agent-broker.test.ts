@@ -417,7 +417,7 @@ describe('broker-owned local worker principal', () => {
     expect(() => spawn({
       caller: { conversationId: 'prime-antigravity-model-override' },
       workers: [{ task: 'one', model: 'gemini-something' }]
-    })).toThrow(/Omit ChatGPT model\/reasoning overrides/);
+    })).toThrow(/ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED/);
 
     const browser = vi.fn();
     const dropBrowser = onExecutorSpawnRequest('gpt-chat', browser);

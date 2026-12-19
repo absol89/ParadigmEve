@@ -7,12 +7,28 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = path.join(root, 'src', 'renderer', 'locales');
 const source = JSON.parse(readFileSync(path.join(dir, 'sv-SE.json'), 'utf8'));
 const keys = Object.keys(source);
+const strict = process.argv.includes('--strict');
+let strictFailures = 0;
+const placeholders = text => [...text.matchAll(/\{\d+\}/g)].map(match => match[0]).sort().join(',');
 const languages = ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi'];
 
 for (const language of languages) {
   const catalog = JSON.parse(readFileSync(path.join(dir, language + '.json'), 'utf8'));
   const missing = keys.filter(key => !Object.hasOwn(catalog, key));
   const identical = keys.filter(key => Object.hasOwn(catalog, key) && catalog[key] === key);
+  if (strict) {
+    const invalid = Object.entries(catalog).flatMap(([key, value]) => {
+      if (!Object.hasOwn(source, key)) return ['unknown key ' + key];
+      if (typeof value !== 'string' || !value.trim()) return ['invalid or empty value ' + key];
+      if (placeholders(key) !== placeholders(value)) return ['placeholder mismatch ' + key];
+      return [];
+    });
+    if (missing.length || invalid.length) {
+      strictFailures += missing.length + invalid.length;
+      console.error(`ERROR [locales] ${language}: ${missing.length} missing and ${invalid.length} invalid translation keys.`);
+      for (const entry of [...missing.map(key => 'missing key ' + key), ...invalid].slice(0, 8)) console.error('  ' + entry);
+    }
+  }
   const summary = `[locales] ${language}: ${keys.length - missing.length}/${keys.length} keys; ${missing.length} English fallbacks; ${identical.length} English-identical translations`;
   if (missing.length || identical.length) {
     console.warn('WARN ' + summary);
@@ -32,9 +48,15 @@ const setupStatusLiterals = new Set([
 ]);
 const unmatchedSetupStatuses = [...setupStatusLiterals].filter(value => !Object.hasOwn(source, value));
 if (unmatchedSetupStatuses.length) {
+  if (strict) strictFailures += unmatchedSetupStatuses.length;
   console.warn(`WARN [locales] ${unmatchedSetupStatuses.length} main-process guided-setup status template(s) lack an exact translation key:`);
   for (const value of unmatchedSetupStatuses.slice(0, 8)) console.warn('  ' + JSON.stringify(value));
 } else {
   console.log(`OK   [locales] ${setupStatusLiterals.size} guided-setup status strings/templates match translation keys`);
 }
-console.log('[locales] Advisory only; this audit never fails a build for fallback text.');
+if (strict) {
+  if (strictFailures) {
+    console.error(`[locales] Strict preflight failed: ${strictFailures} translation issue(s).`);
+    process.exitCode = 1;
+  } else console.log('[locales] Strict preflight passed. Identical translated terms are advisory.');
+} else console.log('[locales] Advisory only; this audit never fails a build for fallback text.');

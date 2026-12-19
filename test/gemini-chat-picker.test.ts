@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { describeAntigravityAcpLaunch } from '../src/main/antigravity-acp-policy.js';
 import { inputArgs } from '../src/main/session/input.js';
 import { matchesNewChatReceipt } from '../src/shared/input.js';
-import type { GeminiModelOption } from '../src/shared/session.js';
-import { geminiEffortSliderSteps, resolveGeminiEffort } from '../src/renderer/chat-provider.js';
+import type { GeminiModelCatalog, GeminiModelOption } from '../src/shared/session.js';
+import { geminiEffortSliderSteps, resolveGeminiEffort, resolveGeminiModel } from '../src/renderer/chat-provider.js';
 
 const neon: GeminiModelOption = {
   id: 'gemini-4-neon',
@@ -21,6 +21,19 @@ const pro31: GeminiModelOption = {
 };
 
 describe('Gemini chat model dropdown and 4-position effort slider helpers', () => {
+  it('preserves an explicit unavailable model instead of choosing the new catalog default', () => {
+    const helium: GeminiModelOption = { ...neon, id: 'gemini-helium', label: 'Gemini Helium' };
+    const catalog: GeminiModelCatalog = {
+      models: [helium, neon], defaultModelId: helium.id, defaultEffort: 'high', cliVersion: '1.5.21',
+      authMode: 'oauth-personal', hasKey: false, oauthSignedIn: true
+    };
+    expect(resolveGeminiModel(catalog, 'gemini-4-hydrogen')).toBeNull();
+    expect(resolveGeminiModel(catalog, 'gemini-4-neon')).toBe(neon);
+    expect(resolveGeminiModel(catalog, 'gemini-helium')).toBe(helium);
+    expect(resolveGeminiModel(catalog, 'default')).toBeNull();
+    expect(resolveGeminiModel(catalog, undefined)).toBeNull();
+  });
+
   it('exposes 4 fixed slider steps and locks xhigh until account verification completes', () => {
     const unverified = geminiEffortSliderSteps(neon, false);
     expect(unverified.map(s => [s.effort, s.available])).toEqual([

@@ -109,6 +109,13 @@ Never replace a clean restart with a forced kill to tick a checklist box.
 - Startup, shutdown, worker ownership, transport, Compact & Resume and
   model selection have distinct failure modes. Under §0, an Eve-owned
   self-quit is never a valid restart test.
+- Before compiling or packaging a local candidate, check app/Chromium Companion
+  versions against the intended release and run the strict locale audit. For
+  Windows x64, verify the Copilot gateway bundle and its exact source commit
+  before spending time on the full tests or compilation. The candidate command
+  enforces these checks even with `--skip-verify`; use the [Vault 09
+  preflight](docs/vault/09-build-install-update-release.md#local-candidate-preflight),
+  and stop on failure rather than packaging around it.
 - Read Vault [10](docs/vault/10-current-state-and-acceptance.md),
   [11](docs/vault/11-debugging-playbooks.md) and
   [09](docs/vault/09-build-install-update-release.md).

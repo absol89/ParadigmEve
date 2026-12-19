@@ -50,7 +50,7 @@ test does not itself establish that an ACP worker can answer.
 2. Open [Google AI Studio API keys](https://aistudio.google.com/api-keys).
    Identify or create an API key associated with the **intended Google
    Cloud project**. Google AI Studio / Google Cloud Billing must have
-   active Gemini API quota for the model selected by the CLI. To enable
+   active Gemini API quota for the model Eve selects through ACP. To enable
    Paid Tier if required, link the **same key's project** to a billing
    account through [Google Cloud Billing](https://console.cloud.google.com/billing)
    or AI Studio's billing setup. Billing is separate from a Google AI /
@@ -104,8 +104,11 @@ marked **source** is in the branch after C7, covered by offline tests
   (macOS: Google Developer ID team `EQHXZ8M8AV`; Linux: no vendor
   signature exists, so the file must be owned by root or the user and
   writable by nobody else). The staged copy's SHA-256 must match before
-  the key is injected. One active Antigravity worker maximum. The CLI
-  chooses its default Gemini model; a model override is rejected.
+  the key is injected. One active Antigravity worker maximum. In current
+  source, new Antigravity workers prefer an advertised Gemini Helium
+  route, then Neon; Hydrogen is never a worker route. Eve confirms the
+  selected route before sending the prompt instead of trusting the CLI
+  account default. The rule only applies to Antigravity workers.
 - **Text-only pilot (installed).** Without a project the worker runs in an
   empty disposable folder, advertises no filesystem/terminal capability,
   declines every permission request and may not edit or run anything.
@@ -221,7 +224,10 @@ marked **source** is in the branch after C7, covered by offline tests
     `session/set_config_option` and confirms the returned `configOptions`
     match (`ANTIGRAVITY_MODEL_UNAVAILABLE`, `ANTIGRAVITY_MODEL_UNCONFIRMED`,
     `ANTIGRAVITY_EFFORT_UNAVAILABLE`, `ANTIGRAVITY_EFFORT_UNCONFIRMED` on
-    mismatch; no silent downgrade).
+    mismatch; no silent downgrade). New chats retain the last explicit Eve
+    model choice when its provider is enabled. With no explicit choice,
+    Gemini Orchestrator is the default only when Antigravity is enabled and
+    ChatGPT is disabled. A saved Copilot configuration is not a model choice.
   - **Setup onboarding (source):** Setup → **Choose your first AI** offers
     **Use Google Gemini (Antigravity)** beside ChatGPT and Copilot. It
     requires at least one approved Eve folder (same prerequisite as ChatGPT),

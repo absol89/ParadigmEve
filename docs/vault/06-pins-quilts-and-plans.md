@@ -69,8 +69,10 @@ if the rest of the user's message is written in it (a spelling shared by several
 Swedish and Spanish the Pins screen shows the starter under its localized name (for example
 `%utgifter`) while the stored title stays canonical.
 
-On a pristine install of a qualifying 2.4.7 candidate, ParadigmEve creates these
-app-owned starter Threads with standing prompts and no Pins:
+The private 2.5.1 generation-nine source creates these **12** app-owned
+starter Threads with standing prompts and no Pins on a pristine install.
+An older installed candidate may have fewer; use the live library to check
+the actual installation:
 
 - `%how` — question-first product help that consults the packaged current manual as needed, grouped in the `#Eve` Quilt;
 - `%appdata%` — ParadigmEve state, install location, startup and self-maintenance, grouped in the `#Eve` Quilt;
@@ -89,15 +91,37 @@ app-owned starter Threads with standing prompts and no Pins:
   started with %plans”**, so the first conversation demonstrates the durable Plan workflow instead
   of asking the user to invent an outcome before they have seen it.
 - `%claude` helps the user coordinate with Claude through an installed Claude Code CLI, a shared
-  file or a deliberately selected Claude browser/app conversation, with checked delivery.
+  file or a deliberately selected Claude browser/app conversation, with checked delivery. The
+  [CLI setup and login guide](27-claude-and-codex-cli.md) distinguishes executable discovery from
+  separate authentication, verified model identity and an actual completed model/tool result.
+  The December 19 laptop check qualified `claude-opus-5-5` for explicitly selected
+  read-only CLI benchmarks; it did not alter a global CLI default or prove a full coding run.
+- `%codex` is a generation-eight default Thread under `#Eve` for an independent Codex
+  CLI review lane, with checked account/model/response evidence and Desktop-thread isolation.
+  A pre-existing user-created hotlink with this name is adopted without replacing its
+  saved prompt; earlier installed builds do not gain it until a new authorized build ships.
+  See [CLI routes and exact model/thread identity](27-claude-and-codex-cli.md).
 - `%eveal` runs the EVE-Al Quick reveal from the read-only `/paradigmeve-eveal` suite. Its short prompt
   points at `EVEAL.md` instead of pasting it; see [23 — `%eveal`](23-eveal-quick-reveal.md).
 - `%twinning` coordinates other authenticated Eve/Eva installations on a debug LAN and frames
   bounded second opinions; the proposed Twin Query is a separate future request/response protocol.
+  A local Twin's read-only critique can also inform Prime's separately authorized `%claude` or
+  `%codex` review packet without granting the Twin command or write authority.
 - `%copilot` helps the user consult Microsoft Copilot through Eve, including file work, reviews
   and second opinions, and belongs to `#Eve`. It is a user-first instruction Thread rather than
   a hidden provider/account switch. This starter was added in the 2.4.7 C15 source line;
   verify the installed bundle before telling someone it exists on their machine.
+- `%gemini` is a generation-nine `#Eve` starter for choosing Google Gemini chat, ACP
+  workers or a supported image service. It explains secure API-key setup and checks actual
+  Nano Banana capabilities before promising image generation; an existing Gemini worker
+  secret field is not itself an image API connection.
+- `%local` is a generation-nine `#Eve` starter for inspecting the running Eve host
+  across Windows, macOS or Linux, verifying a hardware-fitting agent model and Hugging Face
+  quantization, then asking which supported local or private-network backend the user wants.
+  It does not initiate a model download, VPN setup or silent provider change.
+  See [Gemini and local onboarding](28-gemini-and-local-model-onboarding.md) for verified
+  settings boundaries, memory sizing, OS probes and consent gates. Both starters ship only
+  after a later authorized build and install; creating a live Thread is a separate action.
 
 Starter reconciliation uses a durable ownership ledger keyed by stable starter id. It remembers the
 concrete Thread id, the last app-owned prompt fingerprint, and whether the user explicitly saved a

@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }));
 
 const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
-const { acpGrantForWorker, clearAgent, offerMessages, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
+const { acpGrantForWorker, clearAgent, offerMessages, pendingWorkerSpawns, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
   classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand, setAcpReadRaceHookForTests
@@ -555,7 +555,11 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     ], { outcomes: [] })));
     const info = workerInfo('worker-1', runId);
     expect(info).toMatchObject({ state: 'failed', revivable: false });
-    expect(offerMessages('prime').map(message => message.text).join('\n')).toMatch(/ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED[\s\S]*added src\/sneaky\.ts/);
+    const report = offerMessages('prime').map(message => message.text).join('\n');
+    expect(report).toMatch(/ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED[\s\S]*added src\/sneaky\.ts/);
+    expect(report).toContain('outside recorded worker approvals');
+    expect(report).toContain('Eve cannot determine who made these changes');
+    expect(report).toContain('nothing was reverted');
     expect(await fs.readFile(path.join(project, 'src', 'sneaky.ts'), 'utf8')).toBe('unasked');
   });
 
@@ -590,6 +594,34 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     await executeAntigravityWorkerForTests(spawnInfo, deps(async () => { ran = true; throw new Error('unreachable'); }));
     expect(ran).toBe(false);
     expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', result: 'ANTIGRAVITY_PROJECT_GRANT_REVOKED' });
+  });
+
+  it('admits a native Helium selection, freezes it, and passes it through to ACP', async () => {
+    const prime = 'prime-acp-native-selection';
+    setWorkspaceFor(`chat:${prime}`, { virtual: '/work/repo', real: project });
+    const spawnResult = spawn({
+      caller: { conversationId: prime },
+      workers: [{ task: 'Read one file.', model: 'gemini-helium-high' }]
+    });
+    const worker = pendingWorkerSpawns().find(item => item.runId === spawnResult.runId);
+    expect(worker).toMatchObject({ backend: 'antigravity', model: 'gemini-helium-high', reasoningEffort: null });
+    const seen: { input?: AntigravityAcpRunInput; outcomes: string[] } = { outcomes: [] };
+    await executeAntigravityWorkerForTests(worker!, deps(fakeProvider([], seen)));
+    expect(seen.input).toMatchObject({ workerModelPolicy: true, model: 'gemini-helium-high', reasoningEffort: null });
+  });
+
+  it('rejects Hydrogen, unsupported reasoning and contradictory model/effort before worker admission', () => {
+    const prime = 'prime-acp-rejected-model';
+    setWorkspaceFor(`chat:${prime}`, { virtual: '/work/repo', real: project });
+    for (const [worker, reason] of [
+      [{ model: 'gemini-4-hydrogen-high' }, 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED'],
+      [{ reasoning_effort: 'max' as const }, 'ANTIGRAVITY_EFFORT_UNAVAILABLE'],
+      [{ model: 'gemini-helium-high', reasoning_effort: 'low' as const }, 'ANTIGRAVITY_WORKER_MODEL_EFFORT_CONFLICT']
+    ] as const) {
+      expect(() => spawn({ caller: { conversationId: prime }, workers: [{ task: 'Read one file.', ...worker }] }))
+        .toThrow(reason);
+    }
+    expect(snapshotSwarm()).toBeNull();
   });
 
   it('refuses a read-write worker with no project and creates nothing (G-04)', () => {

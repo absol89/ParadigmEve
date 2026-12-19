@@ -2,6 +2,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { AntigravityAcpLaunchDescription } from './antigravity-acp-policy.js';
+import { selectAntigravityWorkerModel } from './antigravity-worker-model.js';
 import { terminateProcessTree } from './exec.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
 import {
@@ -100,6 +101,7 @@ export interface AntigravityAcpRunInput {
   task: string;
   model?: string | null;
   reasoningEffort?: ReasoningEffort | null;
+  workerModelPolicy?: true;
   signal?: AbortSignal;
   decidePermission?: (request: { requestId: string | number; toolCall: unknown; options: unknown }) => Promise<AcpPermissionOutcome>;
   readTextFile?: (path: string, line?: number, limit?: number) => Promise<string>;
@@ -157,15 +159,23 @@ function parseConfigOptions(raw: unknown): ParsedConfigOption[] {
   for (const entry of raw) {
     const row = record(entry);
     if (!row || typeof row.id !== 'string' || !row.id.trim()) continue;
+    if (row.type != null && row.type !== 'select') continue;
     const options: Array<{ value: string; name: string }> = [];
+    const seen = new Set<string>();
+    const addOption = (opt: unknown): void => {
+      const o = record(opt);
+      const value = typeof o?.value === 'string' ? o.value.trim() : '';
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      options.push({ value, name: typeof o?.name === 'string' && o.name.trim() ? o.name.trim() : value });
+    };
     if (Array.isArray(row.options)) {
       for (const opt of row.options) {
-        const o = record(opt);
-        if (o && typeof o.value === 'string' && o.value.trim()) {
-          options.push({
-            value: o.value.trim(),
-            name: typeof o.name === 'string' && o.name.trim() ? o.name.trim() : o.value.trim()
-          });
+        const group = record(opt);
+        if (typeof group?.group === 'string' && group.group.trim() && Array.isArray(group.options)) {
+          for (const leaf of group.options) addOption(leaf);
+        } else {
+          addOption(opt);
         }
       }
     }
@@ -663,8 +673,12 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
 
     let activeConfigs = parseConfigOptions(created?.configOptions);
-    const requestedModel = input.model && input.model.trim() && input.model.trim() !== 'default' ? input.model.trim() : null;
-    const requestedEffort = input.reasoningEffort ?? null;
+    const workerRoute = input.workerModelPolicy ? selectAntigravityWorkerModel(
+      findConfigOption(activeConfigs, 'model')?.options.map(option => option.value) ?? [],
+      input.model, input.reasoningEffort
+    ) : null;
+    const requestedModel = workerRoute?.model ?? (input.model && input.model.trim() && input.model.trim() !== 'default' ? input.model.trim() : null);
+    const requestedEffort = workerRoute ? workerRoute.reasoningEffort : input.reasoningEffort ?? null;
     if (requestedEffort && !isGeminiEffort(requestedEffort)) {
       throw rpcError('ANTIGRAVITY_EFFORT_UNAVAILABLE');
     }
@@ -673,7 +687,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       if (!modelOption || !modelOption.options.some(opt => opt.value === requestedModel)) {
         throw rpcError('ANTIGRAVITY_MODEL_UNAVAILABLE');
       }
-      if (modelOption.currentValue !== requestedModel) {
+      if (workerRoute || modelOption.currentValue !== requestedModel) {
         const updated = record(await request('session/set_config_option', {
           sessionId, configId: modelOption.id, value: requestedModel
         }, input.initTimeoutMs ?? INIT_TIMEOUT_MS));
@@ -700,6 +714,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       }
     }
     const observedModel = findConfigOption(activeConfigs, 'model')?.currentValue ?? undefined;
+    if (workerRoute && observedModel !== workerRoute.model) throw rpcError('ANTIGRAVITY_MODEL_UNCONFIRMED');
     const rawObservedEffort = findConfigOption(activeConfigs, 'thought_level')?.currentValue;
     const observedEffort = isGeminiEffort(rawObservedEffort) ? rawObservedEffort : undefined;
 

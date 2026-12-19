@@ -4,10 +4,12 @@ import { CHATGPT_DEFAULT_MODEL_ID, CHATGPT_SETTINGS_MODELS, CHATGPT_SOL_MODEL_ID
 import type { Config } from '../shared/types.js';
 import type { ReasoningEffort } from '../shared/session.js';
 import { $, el, run, toast } from './dom.js';
+import { readLastChatModel } from './chat-model-preference.js';
 
 let catalog: ChatModelCatalog = { state: 'unknown', requestedAt: null, observedAt: null, models: [] };
 let generation = 0;
 let onComposerPaint: (() => void) | undefined;
+let onExplicitComposerChoice: ((model: string | null, effort: ReasoningEffort | null) => void) | undefined;
 const catalogWaiters = new Set<() => void>();
 let discovery: Promise<void> | null = null;
 let catalogSubscribed = false;
@@ -121,11 +123,15 @@ function rememberComposerChoice(): void {
   const editedAt = Date.now();
   composerPreferenceLoaded = true;
   composerNeverChosen = false;
-  if (!scope) {
+  if (!scope || onExplicitComposerChoice) {
     defaultComposerChoice = model === CHATGPT_DEFAULT_MODEL_ID
       ? null
       : { model, reasoningEffort: selected.reasoningEffort, editedAt };
   }
+  onExplicitComposerChoice?.(
+    model === CHATGPT_DEFAULT_MODEL_ID ? null : model,
+    model === CHATGPT_DEFAULT_MODEL_ID ? null : selected.reasoningEffort
+  );
   const sessionId = scope?.startsWith('session:') ? scope.slice('session:'.length) : null;
   const save = window.api.setChatModelPreference?.(
     model === CHATGPT_DEFAULT_MODEL_ID ? null : model,
@@ -646,9 +652,13 @@ export function applyChatModels(config: Config, previous?: Config): void {
     // Medium made a new Free/Go account's first message request a paid model. Instead Send waits
     // for the user's first choice (firstModelChoiceNeeded). Saved user choices, including an
     // explicit null/native-default preference, always win.
-    composerNeverChosen = config.ui?.chatModel === undefined && config.ui?.chatReasoning === undefined;
-    defaultComposerChoice = config.ui?.chatModel && config.ui?.chatReasoning
-      ? { model: configuredChatSettingsModel(config.ui.chatModel), reasoningEffort: config.ui.chatReasoning, editedAt: 0 }
+    const remembered = onExplicitComposerChoice ? readLastChatModel() : undefined;
+    const explicitChatGpt = remembered?.kind === 'chatgpt' && remembered.model !== undefined;
+    const model = explicitChatGpt ? remembered.model : config.ui?.chatModel;
+    const effort = explicitChatGpt ? remembered.reasoningEffort : config.ui?.chatReasoning;
+    composerNeverChosen = model === undefined && effort === undefined;
+    defaultComposerChoice = model && effort
+      ? { model: configuredChatSettingsModel(model), reasoningEffort: effort, editedAt: 0 }
       : null;
   }
   if (!composerContext) applyComposerSessionModel(null, null);
@@ -672,8 +682,12 @@ export function applyChatModels(config: Config, previous?: Config): void {
   });
 }
 
-export function initChatModels(onPaint?: () => void): void {
+export function initChatModels(
+  onPaint?: () => void,
+  onExplicitChoice?: (model: string | null, effort: ReasoningEffort | null) => void
+): void {
   onComposerPaint = onPaint;
+  onExplicitComposerChoice = onExplicitChoice;
   if (window.api.onChatModelsChanged) {
     catalogSubscribed = true;
     window.api.onChatModelsChanged(value => {

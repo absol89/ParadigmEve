@@ -11,7 +11,7 @@ import {
 } from './build-flavor.mjs';
 import { normalizeArch, normalizePlatform, PLATFORM_INFO } from './packaging-targets.mjs';
 import { assertPackageGitProvenance } from './package-git-provenance.mjs';
-import { localCopilotGatewayEnvironment } from './local-copilot-gateway-env.mjs';
+import { assertCopilotGatewayBundle, localCopilotGatewayEnvironment } from './local-copilot-gateway-env.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -46,6 +46,7 @@ if (platform === 'win32' && arches.includes('x64')) {
   // A new PowerShell session does not inherit an earlier candidate's $env: settings.
   // Populate the environment of this process before any child packager is spawned.
   Object.assign(process.env, gatewayVariables);
+  assertCopilotGatewayBundle(root);
   if (gatewayVariables.COPILOT_GATEWAY_BUNDLE_DIR) {
     process.stdout.write('Using SHA-256-verified local Copilot gateway; packaging provenance remains localChanges=true.\n');
   }

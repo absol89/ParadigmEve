@@ -843,7 +843,14 @@ or exact later reconciliation remains possible without replaying the source Send
 Before a pickup can Stop the original answer, refresh the ticket's source-send checkpoint.
 An already dispatched or sent summary request can only be observed, never stopped by another
 pickup. Keep the original user-message/turn identity across that await; repeated presses
-must not revoke the operation already in flight.
+must not revoke the operation already in flight. Keep a source attempt reclaimable while the
+exact native Send control is disabled or not mounted. Arm at native readiness, with the same
+route, app-owned unmodified draft, no extra attachments and no Voice or tool-approval hold;
+a lost arm reply or uncertain click remains fenced. A unique current native user row with the
+exact armed handoff marker can bind the source receipt before Fiber observes the exchange.
+During the original submission the row must also match the submitted text. On an existing
+activity poll the marked row must still be the latest user message. This records ownership of
+the prompt only; it does not certify that an assistant answer belongs to it or grant another Send.
 
 The timeline keeps one Compact & Resume card for the marked token across late or refused
 source calls. Later activity is not evidence that summary writing, saving or destination

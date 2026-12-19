@@ -12,15 +12,14 @@ For a build to be coherent, these declarations must agree:
 
 Tests enforce agreement.
 
-The current private development checkout is **2.4.8**, on
-`experiment/2.4.8-antigravity-acp`. The earlier 2.4.7 candidate
-line followed 2.4.6. Source checkpoint, installed bytes, downloadable
-artifacts and live acceptance have separate receipts: the verified C7
-Windows debug installer is not installed or publicly released,
-while C6 has narrower installed Gemini ACP proof. Public 2.4.6
-remains the preceding published source line. See
-[2.4.8 release notes](../release-notes/v2.4.8.md).
-The earlier
+The current private development checkout is **2.5.1** on `release/2.5.1`,
+HEAD `dcaf12044` plus an uncommitted shared worktree as inspected on
+19 December 2026. A prior private Windows x64 C3 candidate has separate
+installed evidence. New source does not become an installed fix until a
+numbered candidate is built, checked and independently installed.
+See [2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md)
+and [2.5.1 notes](../release-notes/v2.5.1.md). Historical 2.4.8
+C6/C7 records are not current installed 2.5.1 evidence. The earlier
 **App + Companion 2.2.2** Angel checkpoint remains part of release history,
 and the current bridge protocol is **15**. A package is not coherent
 until all three version declarations above agree. App version and bridge protocol are separate
@@ -89,6 +88,28 @@ For each target it:
 7. prepares exact target native dependencies;
 8. prepares macOS desktop helper where applicable;
 9. runs electron-builder with publishing disabled.
+
+### Local candidate preflight
+
+Before an agent runs a real local candidate build, verify the app and Chromium Companion version:
+`package.json`, both package-lock versions, `src/main/version.ts` (`APP_VERSION`) and
+`extension/manifest.json` must agree (`node scripts/verify-companion-build.mjs`). Check the source locale catalogs with
+`node scripts/audit-locales.mjs --strict`. Fix missing or invalid values, mismatched placeholders,
+and untranslated guided setup templates before compiling. Identical translated terms can be proper
+names and are advisory. The ordinary locale audit stays advisory.
+
+On Windows x64, use a verified pinned gateway bundle. If one is unavailable,
+`node scripts/build-copilot-gateway.mjs --out <empty-directory>` builds it from the official pin;
+set `COPILOT_GATEWAY_BUNDLE_DIR` and `COPILOT_GATEWAY_SOURCE_COMMIT` from the script's output in the
+same shell as the candidate command. Set `COPILOT_GATEWAY_LOCAL_CHANGES=0` for clean pinned bytes;
+the explicit uncommitted local exception below is not pinned release provenance.
+Run `node scripts/prepare-copilot-gateway.mjs --arch x64 --check` to validate the local inputs without
+staging or downloading anything. The numbered local candidate runs these preflights before Electron
+preparation, full verification, or packaging, even with `--skip-verify`. Before delivering the
+candidate, it also compares the unpacked packaged Chromium Companion payload against the exact
+source bytes so a stale same-version extension cannot pass. A `--dry-run` only describes
+the checkout and output, not whether the candidate can build. Never use a preflight result as proof
+of a shipped or installed build.
 
 Windows x64 packaging also requires the CopilotEve PyInstaller onedir gateway, named by
 COPILOT_GATEWAY_BUNDLE_DIR and COPILOT_GATEWAY_SOURCE_COMMIT (its exact 40-character SHA). The

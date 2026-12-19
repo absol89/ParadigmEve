@@ -27,6 +27,80 @@ hidden required subscription or usage charge. The underlying positioning remains
 
 > **Eve sorts out your life for you, so you have time for your goals.**
 
+## A local garden for your AI goals — provider choice, human control
+
+The user owns the **goals and the garden**; an AI provider supplies intelligence
+when invited. Eve's local Plans, Threads, Quilts, Archive and durable context are
+the home to return to, not a feature gated behind one provider's account.
+ChatGPT, Gemini, Claude, Copilot, local models or another qualified assistant
+may help tend the same goals, each through its actual supported and
+user-authorized route. No user should have to buy a second AI subscription
+just to keep their work organized in Eve.
+
+> **Your goals live here. Your AI is your choice.**
+
+This is a product and positioning direction, not a claim that every provider
+already has feature parity or that external consumer app subscriptions grant
+unlimited API access. The Gemini app is itself a capable agent/harness;
+Microsoft Copilot Cowork and Claude Cowork offer multistep work, and OpenAI
+dots offer persistent cloud agents. Eve's distinct promise is **user-owned,
+local-first continuity and an understandable off switch**, rather than a
+claim that competitors cannot run actions, resume tasks or be stopped.
+
+Show what control means instead of saying only `private` or `always on`:
+
+- The user can see and edit their local goals, approved work and saved history,
+  even when one provider becomes unavailable, **subject to the local data that
+  was actually archived**. External service chat history is not automatically
+  captured simply because an account exists.
+- Eve works while the user's chosen computer is awake and permitted to run;
+  closing its lid or disconnecting power/network **pauses or prevents local
+  execution**, depending on the OS and hardware. Local state persists for
+  resume; nothing runs magically while a powered-off machine is offline.
+- Pausing Eve or pulling the plug stops **this machine's** local work, not
+  previously accepted cloud tasks, scheduled provider jobs, remote hosts,
+  API requests already sent or irreversible outside actions. Those require
+  separate provider-specific stop/cancel and receipts.
+- Local-first does not mean all inference stays offline. A selected remote
+  assistant can receive user-authorized content over the network; Eve should
+  always make the provider, data destination and permissions legible.
+- Design the future control surface around one inspectable Pause/Resume,
+  explicit permission revocation, queued versus running work, off-device
+  activity visibility, and accurate `stopped`/ `unknown`/ `done` statuses.
+  Do not advertise one global kill switch until that boundary is implemented
+  and independently tested.
+
+The emotional benefit is not a permanent robot at work: it is **peace of mind
+that a goal can wait for you, and you can return without starting over**.
+This complements the existing relief-first front door; do not replace the
+simple hero copy with a complicated provider architecture lecture.
+
+### Hosting choice is not the onboarding story
+
+ParadigmEve **can be run on an appropriately configured VPS or always-on remote
+machine**, but that is an optional advanced deployment, not a prerequisite or
+the default path. A VPS introduces hosting bills, account provisioning, remote
+desktop/network access, authentication, updates, backups and recovery work.
+Other agent harnesses may choose to make hosted operations their specialty;
+Eve's everyday advantage is that users should not need to become their own
+systems administrator.
+
+Design and explain the first-run experience for a busy parent, a student or
+someone with ten minutes between responsibilities: open Eve on the computer
+they already have, choose their existing AI service, capture a goal, see
+progress, and return later. Don't begin with server terminology, ports, VPNs,
+container images, cloud permissions or promises of uninterrupted execution.
+When the local computer sleeps, Eve should clearly show that work is paused
+and preserve its place for a truthful resume.
+
+Keep an **Advanced hosting** path for users who deliberately value 24/7
+operation or remote access and accept the additional setup and trust boundary.
+Explain that moving execution to a VPS changes where tools run, where data
+resides and what the physical lid-close switch controls; it is not the same
+local stop guarantee. Advertise cross-platform or remote deployment only
+to the extent its installation, security and resume behavior has actually
+been verified.
+
 ## The positioning problem
 
 “Desktop agent,” “automation,” “persistent context,” “computer use,” “workers,” and “permissions”

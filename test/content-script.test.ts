@@ -12479,6 +12479,31 @@ describe('the Compact & resume control', () => {
     expect(live.document.querySelector('.clf-pill-text')!.textContent).toContain('clear the message box');
   });
 
+  it('binds the exact native user receipt after a handoff click without waiting for Fiber', async () => {
+    const token = 'abcdefghijklmnop';
+    const prompt = `[[CLF-HANDOFF:${token}]]\n\nWrite the current handoff brief.`;
+    live = await harness(undefined, {
+      activity: () => ({ ok: true, data: { entries: [], stream: [], nextSince: 0, pendingTools: 0, job: null, goal: { backend: 'templates', enabled: true, mode: 'goal' } } }),
+      compact: message => {
+        if (message.sourceAttempt) return { ok: true, data: { allowed: true } };
+        if (message.sourceDispatch) return { ok: true, data: { armed: true } };
+        return { ok: true, data: { token, prompt } };
+      }
+    });
+    const sends = watchSend(live.document);
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      const authored = (live!.document.getElementById('prompt-textarea')?.textContent || '').replace(/\s+/g, '');
+      expect(authored).toBe(prompt.replace(/\s+/g, ''));
+      userTurn(live!.document, 'accepted', prompt, { sent: false });
+    });
+    await live.hook.startCompact();
+    expect(sends()).toBe(1);
+    expect(live.sent.filter(message => message.type === 'compact' && message.sourceMessageId)).toEqual([
+      expect.objectContaining({ token, sourceMessageId: 'm-accepted' })
+    ]);
+    expect(live.sent.some(message => message.type === 'compact' && message.summary)).toBe(false);
+  });
+
   it('uses the current rich-text composer for handoff even while its form marker is absent', async () => {
     const prompt = 'Write the current handoff brief.';
     let submitted = '';
@@ -16217,6 +16242,34 @@ describe('the context meter and automatic compaction', () => {
     expect(live.sent.filter(message => message.type === 'compact' && message.cancel)).toEqual([]);
   });
 
+  it('does not arm a handoff while the exact native Send is still disabled', async () => {
+    const token = 'abcdefghijklmnop';
+    live = await harness(undefined, {
+      activity: () => withContext(100, settings()),
+      compact: message => {
+        if (message.ticket) return { ok: true, data: { token, sourceSend: { state: 'not-attempted' } } };
+        if (message.sourceAttempt) return { ok: true, data: { allowed: true } };
+        if (message.sourceDispatch) return { ok: true, data: { armed: true } };
+        return { ok: true, data: { prompt: `[[CLF-HANDOFF:${token}]] Write the brief.`, token } };
+      }
+    }, undefined, false, true);
+    const button = live.document.querySelector<HTMLButtonElement>('[data-testid="send-button"]')!;
+    const sends = watchSend(live.document);
+    button.addEventListener('click', () => {
+      userTurn(live!.document, 'accepted', composerText(live!.document), { sent: false });
+    });
+    button.disabled = true;
+    const pending = live.hook.startCompact();
+    try {
+      await vi.waitFor(() => expect(live!.sent.some(message => message.type === 'compact' && message.sourceAttempt)).toBe(true));
+      await settle();
+      expect(live.sent.filter(message => message.type === 'compact' && message.sourceDispatch)).toEqual([]);
+      expect(sends()).toBe(0);
+    } finally { button.disabled = false; await pending; }
+    expect(live.sent.filter(message => message.type === 'compact' && message.sourceDispatch)).toHaveLength(1);
+    expect(sends()).toBe(1);
+  });
+
   it('does not click Send if Voice starts while the durable source dispatch is arming', async () => {
     let releaseDispatch!: (value: unknown) => void;
     const dispatch = new Promise(resolve => { releaseDispatch = resolve; });
@@ -16849,6 +16902,57 @@ describe('reconciling durable continuation markers', () => {
       ]
     };
   }
+
+  it('keeps waiting after a DOM receipt and captures only when its exact Fiber answer arrives', async () => {
+    let sourceBound = false;
+    const jobFor = () => ({
+      stage: 'handoff-pending', token: TOKEN, busy: true,
+      sourceSend: sourceBound ? { state: 'sent', messageId: 'm-accepted' }
+        : { state: 'dispatched-unresolved', messageId: null }
+    });
+    live = await harness(`https://chatgpt.com/c/${CHAT}`, {
+      activity: () => ({ ok: true, data: { ...activityReply().data, job: jobFor() } }),
+      compact: message => {
+        if (message.sourceMessageId === 'm-accepted') {
+          sourceBound = true;
+          return { ok: true, data: { bound: true, job: jobFor() } };
+        }
+        if (typeof message.summary === 'string') return { ok: true, data: { stored: true, job: null } };
+        return { ok: false, error: 'unexpected_compact_shape' };
+      }
+    });
+    userTurn(live.document, 'accepted', `${sourceMarker}\n\napp-owned prompt`, { sent: false });
+    await live.hook.pullActivity();
+    expect(sourceBound).toBe(true);
+    expect(live.sent.some(message => message.type === 'compact' && message.summary)).toBe(false);
+
+    const section = assistantTurn(live.document, 'turn-source', []);
+    const turn = markedTurn('source');
+    const messages = turn.messages as Array<Record<string, unknown>>;
+    messages[0] = { ...messages[0], messageId: 'm-accepted', rawMessageId: 'm-accepted' };
+    await bindFiberTurns([{ section, turn }]);
+    expect(live.sent.filter(message => message.type === 'compact' && typeof message.summary === 'string')).toHaveLength(1);
+    expect(live.sent.filter(message => message.type === 'compact' && message.sourceMessageId)
+      .every(message => message.sourceMessageId === 'm-accepted')).toBe(true);
+  });
+
+  it('never sends an old marked answer after the source document adopts another chat', async () => {
+    let finishReceipt!: (value: unknown) => void;
+    const receipt = new Promise(resolve => { finishReceipt = resolve; });
+    live = await harness(`https://chatgpt.com/c/${CHAT}`, {
+      activity: activityReply,
+      compact: message => message.sourceMessageId ? receipt : { ok: true, data: {} }
+    });
+    const section = assistantTurn(live.document, 'turn-source', []);
+    const reconciling = bindFiberTurns([{ section, turn: markedTurn('source') }]);
+    await vi.waitFor(() => expect(live!.sent.some(message => message.type === 'compact' && message.sourceMessageId)).toBe(true));
+    live.window.history.replaceState({}, '', '/c/cccccccc-dddd-eeee-ffff-111111111111');
+    live.hook.observe();
+    await settle();
+    finishReceipt({ ok: true, data: { bound: true } });
+    await reconciling;
+    expect(live.sent.some(message => message.type === 'compact' && typeof message.summary === 'string')).toBe(false);
+  });
 
   it('recovers a finished source handoff after reload from stable message ids', async () => {
     live = await harness(`https://chatgpt.com/c/${CHAT}`, {
@@ -20801,6 +20905,22 @@ describe('releasing a handoff click ChatGPT never received (page)', () => {
     return releases;
   }
   const drain = async () => { for (let i = 0; i < 6; i++) { await settle(); await new Promise(resolve => setTimeout(resolve, 0)); } };
+
+  it.each(['exact', 'duplicate', 'intervening'])('observes the %s DOM-only handoff receipt without capturing its unproved answer', async scenario => {
+    const releases = await start(document => {
+      userTurn(document, 'before', 'Keep going', { sent: false });
+      userTurn(document, 'accepted', `[[CLF-HANDOFF:${token}]]\n\nWrite the brief.`, { sent: false });
+      if (scenario === 'duplicate') userTurn(document, 'second', `[[CLF-HANDOFF:${token}]]\n\nWrite the brief.`, { sent: false });
+      if (scenario === 'intervening') userTurn(document, 'next', 'Another question', { sent: false });
+    });
+    armed = true;
+    await live!.hook.pullActivity();
+    await drain();
+    expect(live!.sent.filter(message => message.type === 'compact' && message.sourceMessageId)).toEqual(
+      scenario === 'exact' ? [expect.objectContaining({ token, sourceMessageId: 'm-accepted' })] : []);
+    expect(live!.sent.some(message => message.type === 'compact' && message.summary)).toBe(false);
+    expect(releases).toEqual([]);
+  });
 
   it('releases once from a settled page that shows the pre-click question as newest twice', async () => {
     const releases = await start(document => { userTurn(document, 'before', 'Keep going', { sent: false }); });

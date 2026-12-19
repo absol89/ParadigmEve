@@ -187,7 +187,7 @@ describe('Gemini chat turn (T-21)', () => {
     const outcomes: string[] = [];
     let seen: AntigravityAcpRunInput | undefined;
     const reply = await runGeminiChatTurn({
-      sessionId: 's-1', conversationId: 'ollama-chat-1', system: 'SYSTEM',
+      sessionId: 's-1', conversationId: 'ollama-chat-1', model: 'gemini-pro-orchestrator', system: 'SYSTEM',
       history: [{ role: 'user', text: 'Please update the README.' }],
       principal, delegateTools: [delegateTool(delegated)], signal: new AbortController().signal, onText: () => undefined
     }, {
@@ -212,6 +212,8 @@ describe('Gemini chat turn (T-21)', () => {
     expect(reply).toBe('Delegated: [worker-1 finished] README updated');
     expect(seen?.launch.cwd).toBe(project);
     expect(seen?.requireMode).toBe('default');
+    expect(seen?.model).toBe('gemini-pro-orchestrator');
+    expect(seen?.reasoningEffort).toBeNull();
     expect(seen?.task).toContain('User: Please update the README.');
     expect(seen?.launch.env.GEMINI_API_KEY).toBe('test-only-key');
     expect(JSON.stringify(seen?.mcpServers)).not.toContain('test-only-key');
@@ -219,12 +221,28 @@ describe('Gemini chat turn (T-21)', () => {
     expect(delegated).toEqual([{ args: { task: 'Update README' }, agentId: 'turn-1' }]);
   });
 
+  it('refuses missing model selection instead of starting the CLI on an implicit account default', async () => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'antigravity', runId: 'chat:missing-model', agentId: 'turn-missing-model' });
+    for (const model of [undefined, 'default']) {
+      await expect(runGeminiChatTurn({
+        sessionId: 'missing-model', conversationId: 'ollama-chat-missing-model', model,
+        system: 'S', history: [{ role: 'user', text: 'hi' }], principal, delegateTools: [],
+        signal: new AbortController().signal, onText: () => undefined
+      }, {
+        verifyCli: async () => { throw new Error('not reached'); },
+        apiKey: async () => { throw new Error('not reached'); },
+        nodeExecutable: process.execPath,
+        runAcp: async () => { throw new Error('not reached'); }
+      })).rejects.toThrow('ANTIGRAVITY_CHAT_MODEL_REQUIRED');
+    }
+  });
+
   it('delegates only to Gemini workers unless the user configured otherwise (O-04)', async () => {
     await saveConfig({ ...getConfig(), multiAgent: { ...getConfig().multiAgent, workerRuntime: 'chatgpt' } });
     const principal = issueLocalAgentExecutionPrincipal({ backend: 'antigravity', runId: 'chat:s-2', agentId: 'turn-2' });
     const delegated: unknown[] = [];
     const reply = await runGeminiChatTurn({
-      sessionId: 's-2', conversationId: 'ollama-chat-2', system: 'S', history: [{ role: 'user', text: 'hi' }],
+      sessionId: 's-2', conversationId: 'ollama-chat-2', model: 'gemini-pro-orchestrator', system: 'S', history: [{ role: 'user', text: 'hi' }],
       principal, delegateTools: [delegateTool(delegated)], signal: new AbortController().signal, onText: () => undefined
     }, {
       verifyCli: async () => 'hash', apiKey: async () => 'k', nodeExecutable: process.execPath,

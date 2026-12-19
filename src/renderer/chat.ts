@@ -1,7 +1,7 @@
 import { waitingNote } from '../shared/app-notes.js';
 import { ui, t } from './i18n.js';
 import { applyChatModels, applyComposerSessionModel, currentSessionModelObservation, initChatModels, confirmedComposerModel, confirmedHandoverChatModel, ensureComposerModel, firstModelChoiceNeeded, refreshSettingsModelsOnOpen } from './chat-models.js';
-import { applyComposerProvider, applyOllamaModelPreferences, applyCopilotOnboardingDefault, applyGeminiOnboardingDefault, applyOpenRouterOnboardingDefault, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible } from './chat-provider.js';
+import { applyComposerProvider, applyOllamaModelPreferences, applyNewChatProviderPreference, composerLocalOnlyForNewChat, prepareComposerProvider, confirmProviderSwitch, initChatProvider, markProviderSwitch, markProviderSwitchAccepted, providerSwitchExplicitlyRequested, providerSwitchPossible, rememberExplicitChatGptModel } from './chat-provider.js';
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
@@ -3000,6 +3000,7 @@ function paintSwarm(state: SwarmState): void {
     }
   }
   swarm = state;
+  applyNewChatProviderPreference(undefined, state.currentAgentConversationId);
   const newChatBadge = $('newChatAgentBadge');
   const replacementOwner = state.currentAgentConversationId === null;
   newChatBadge.hidden = !replacementOwner;
@@ -3754,9 +3755,7 @@ const CHAT_INPUTS = [
 export function chatApply(state: AppState, previous?: Config): void {
   const { config, bridge } = state;
   applyOllamaModelPreferences(config);
-  applyCopilotOnboardingDefault(config);
-  applyGeminiOnboardingDefault(config);
-  applyOpenRouterOnboardingDefault(config);
+  applyNewChatProviderPreference(config, swarm?.currentAgentConversationId);
   paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
   applyChatModels(config, previous);
 
@@ -4506,7 +4505,7 @@ function selectNewChat(
     ? options.replaceAgentIdentityFrom ?? null
     : null;
   applyComposerSessionModel(composerModelScope(), null);
-  applyComposerProvider(null, null);
+  applyComposerProvider(null, null, options.resetDraft !== false);
   cancelTaskPlan();
   if (options.resetDraft !== false) { inputDrafts.delete(draftKey()); imageDrafts.delete(draftKey()); }
   $('inputQueue').replaceChildren();
@@ -4597,7 +4596,7 @@ export function initChat(next: Deps): void {
   initChatModels(() => {
     const config = deps.state()?.config;
     if (config) paintContextMeter(sessions.find(session => session.id === selectedId) ?? null, config, confirmedComposerModel());
-  });
+  }, rememberExplicitChatGptModel);
   $('queueAtFinish').addEventListener('click', () => {
     if ($('queueAtFinish').hidden) return;
     $<HTMLSelectElement>('sendMode').value = 'after-turn';

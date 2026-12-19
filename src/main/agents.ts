@@ -27,6 +27,7 @@ import { logInfo, logWarn } from './logger.js';
 import { debugReliabilityEvent } from './reliability-debug-events.js';
 import { inheritWorkspace, releasePrimeWorkspace, bindAgentWorkspace, workspaceForChat } from './workspace.js';
 import { isContained } from './sandbox.js';
+import { antigravityWorkerModelRequest } from './antigravity-worker-model.js';
 import type { AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { issueLocalAgentExecutionPrincipal, localAgentExecutionPrincipalIssued, revokeLocalAgentExecutionPrincipal, type LocalAgentBackendId, type LocalAgentExecutionPrincipal } from './local-agent-runtime.js';
 import { knownCloudModel, ollamaHost, resolveOllamaEndpoint } from './ollama-client.js';
@@ -564,7 +565,6 @@ export interface WorkerSpawn {
   task: string;
   /** Exact execution backend frozen when this worker was admitted. */
   backend: AgentBackendId;
-  /** Requested ChatGPT model slug, or null for the account default. */
   model: string | null;
   /** Requested reasoning level, or null to inherit the default. */
   reasoningEffort: ReasoningEffort | null;
@@ -2314,10 +2314,15 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
       }
       model = configuredWorkerModel('llamacpp') || null;
     } else if (execution.worker === 'antigravity') {
-      if (worker.model !== undefined || worker.reasoning_effort !== undefined) {
+      try {
+        const requested = antigravityWorkerModelRequest(worker.model, worker.reasoning_effort);
+        model = requested.model;
+        reasoningEffort = requested.reasoningEffort;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED';
         throw new AgentError(
-          `Worker ${index + 1} uses Antigravity ACP, which currently selects the CLI account-default model. ` +
-          'Omit ChatGPT model/reasoning overrides. No worker was created.'
+          `${reason}: Worker ${index + 1} must use an advertised Gemini Helium or Neon model ` +
+          'and compatible ACP reasoning, or omit both to prefer Helium. No worker was created.'
         );
       }
     }

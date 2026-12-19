@@ -1758,13 +1758,13 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .max(80)
                 .optional()
                 .describe(
-                  'Optional model override: an account-observed id or alias. Defaults to app settings.'
+                  'Account model ID or alias; omit for app settings (Antigravity: Helium first).'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)
                 .optional()
                 .describe(
-                  'Optional reasoning override; defaults to app settings, never changes the model.'
+                  'Reasoning override; omit for app settings or backend defaults.'
                 ),
               kind: z
                 .enum(['worker', 'manager'])

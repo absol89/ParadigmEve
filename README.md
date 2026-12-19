@@ -4,13 +4,15 @@
 
 <h1 align="center">ParadigmEve</h1>
 
-<p align="center"><strong>Make AI useful for work beyond a single chat.</strong><br />
-Eve connects AI conversations to approved local files, tools, durable Plans and ongoing work on your computer. Choose supported ChatGPT workflows, a separately authorized Microsoft Copilot gateway, or Google Gemini via the official Antigravity ACP CLI, subject to provider and platform capabilities.</p>
+<p align="center"><strong>Your goals live here. Your AI is your choice.</strong><br />
+Eve gives your AI work a home on the computer you already use: visible Plans, saved context, local tools and conversations you can return to. Choose supported ChatGPT, Gemini, OpenRouter, Copilot or local-model routes without starting over whenever a provider changes. Actual features, quotas and permissions depend on the chosen route.</p>
 
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/release-notes/v2.5.0.md">2.5.0 release notes</a>
+  &nbsp;·&nbsp;
+  <a href="docs/vault/29-2.5.1-workflows-and-self-tests.md">2.5.1 tested workflows (private source)</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -19,9 +21,9 @@ Eve connects AI conversations to approved local files, tools, durable Plans and 
 
 > **Open-source beta.** Download only packages actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases). Source branches, Git tags, installed test builds, and published installers are not interchangeable. Packages may be unsigned.
 
-## Why Eve instead of only chatgpt.com?
+## Why Eve instead of only a chat app?
 
-ChatGPT already offers memory, projects, apps, and other useful features. ParadigmEve adds **a desktop execution and continuity layer** for people whose work lives outside the conversation.
+ChatGPT, the Gemini app, Copilot and other AI assistants already do impressive work. ParadigmEve adds **a local-first execution and continuity layer** for people whose goals live outside any one conversation or subscription. Your approved Plans, Threads, Quilts and recorded history live in Eve rather than requiring you to manage a VPS or keep every detail in a provider's hosted chat. A selected remote AI can still receive authorized content, and provider-side tasks have their own stop/cancel rules.
 
 | Your work | What Eve adds |
 | --- | --- |
@@ -49,6 +51,49 @@ Eve uses short feature names in the app, but each one solves a familiar problem:
 | **Schedule** | Local reminders and routines for recurring work, with recorded outcomes and missed-run handling. |
 
 These are existing product concepts, not promises of universal search, automatic decision extraction, selective file rollback, or other proposed 2.5.0 features. See [Pins, Threads, Quilts and Plans](docs/vault/06-pins-quilts-and-plans.md) for the precise current behavior.
+
+### Practical workflows checked for the 2.5.1 development line
+
+| Start with a need | Use in Eve | What's actually verified |
+| --- | --- | --- |
+| Get a goal moving | **Plans → Create** for a short checklist; mark individual items done, review Live versus Done, and archive deliberately. | Durable Plan/Thread state and source tests; a completed checkbox is not automatically an archived Plan. |
+| Return to the same work | **Archive**, local session recording, saved Pins and **Compact & Resume** when a supported long chat needs a fresh conversation. | Prior Windows use and continuation self-tests; current source-only no-refresh handoff repairs still need a live installed acceptance. |
+| Reuse helpful instructions | **Pins**, named **Threads**, and **Quilts** that group related Threads. Exact `%name` activates a Thread's standing prompt. | Generation-nine source tests create **12** defaults and protect personalized prompts; see the starter directory below. |
+| Work on your computer | Share folders, approve file/command tools, optionally enable native **Computer use** and review the actual changed files or test receipts. | Eve Core local tools exercised on Windows; macOS permissioned Desktop is conditional and Linux native Desktop tools are unavailable. |
+| Use the AI service you already have | Explicitly select a supported **ChatGPT**, **Gemini**, **OpenRouter**, **Copilot**, **Ollama**, or **llama.cpp** route. | Source tests exercise selection and permissions; provider identity, tools, entitlements and real replies must be checked per route. |
+| Talk, transcribe and return later | Use the composer microphone to put Whisper text in an **unsent draft**, or set a supported once/weekly **Schedule** routine. | Voice, scheduler and continuation self-tests; sleep/missed-run behavior is not a promise of 24/7 work. |
+
+The [2.5.1 Vault workflow and self-test matrix](docs/vault/29-2.5.1-workflows-and-self-tests.md) documents exact suites, live-vs-source evidence, limitations and the path to repeat each check. A source test is **not** a public release or a real-provider benchmark.
+
+### Twelve default instruction Threads (2.5.1 generation nine)
+
+In the new source catalog: `%how` (help), `%appdata%` (app maintenance),
+`%expenses` (receipts/budgets), `%organize` (shared folders), `%plans`
+(durable goals), `%claude` (Claude CLI or app), `%codex` (Codex CLI),
+`%eveal` (agent reveal), `%twinning` (Eve-to-Eve coordination),
+`%copilot` (Copilot), `%gemini` (Google onboarding) and
+`%local` (hardware-aware local model guidance). The relevant assistant
+and provider starters belong to `#Eve` where their definitions specify
+that Quilt membership; the expense, organization and Plan starters do not.
+An upgraded user's edited Thread keeps its saved identity and prompt.
+
+`%gemini` guides secure Gemini/Antigravity credentials and checks whether
+the selected Eve build truly supports the requested multimodal, Nano Banana
+or video route. `%local` inspects the actual host using authorized read-only
+tools, checks a suitable Hugging Face model and quant before recommending it,
+then asks the user to choose Ollama, llama.cpp, LM Studio or a private-network
+endpoint **before** changing settings or downloading anything. These are
+**guidance Threads**, not automatic media-generation APIs, model installers
+or subscription upgrades. Two such live Threads were created separately in
+the development Eve catalog; source defaults require a new installed build.
+
+**Local-first, not VPS-first:** run Eve on the computer you already use and
+return to its saved Plans when you have time. A VPS/remote host is an
+optional advanced deployment with extra cost, setup, backups and remote
+security responsibilities—not required for an ordinary user's first goal.
+Closing a laptop stops or suspends its **local** work; it does not cancel
+independently accepted cloud tasks. See
+[product positioning](docs/product/marketing-positioning.md).
 
 ### Does it feel more reliable?
 
@@ -94,6 +139,18 @@ Files require approved folders, and Computer use is opt-in. **Run commands is en
 The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supported Chrome/Chromium, Edge, or Brave browser. **Copilot** uses its own Microsoft account and Windows gateway, never ChatGPT credentials; personal and organizational routes have different worker limits. **Gemini** uses the official third-party CLI, with separate interactive Google OAuth and Gemini API-key worker paths. Worker file grants do **not** make approved folders an operating-system sandbox, and the CLI runs as your OS user. Provider rules, quotas and feature availability apply independently; the code uses official supported interfaces but is **not certified or endorsed** by Google or Microsoft. Windows x64 has the most installed validation; other platforms have narrower evidence.
 
 ## Release status
+
+**2.5.1 private development source (December 19, 2026):** app and
+Companion 2.5.1, bridge 15. This line adds a Vite development-host
+security guard and the generation-nine `%gemini`/`%local` starter
+instructions, alongside ongoing Gemini routing, browser-handoff, provider,
+and security hardening in a **shared uncommitted worktree**. A previously
+installed **Windows x64 C3** candidate has narrower observed acceptance;
+later source changes are not in that installed candidate. Read
+[2.5.1 notes](docs/release-notes/v2.5.1.md) and
+[exact source-test evidence](docs/vault/29-2.5.1-workflows-and-self-tests.md).
+No C5 build, publication, cross-platform installation or feature-parity claim
+is established merely by this section.
 
 **2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
 

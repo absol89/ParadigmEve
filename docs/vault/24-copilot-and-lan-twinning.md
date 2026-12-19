@@ -731,6 +731,15 @@ already implemented:
 7. synthesize disagreements locally and keep the originating Prime responsible for the user-facing
    conclusion.
 
+On the Eve laptop, the locally configured `%twinning` Thread also describes a
+**read-only GPT-6 Twin** advising Prime; this is distinct from the authenticated
+LAN peer flow above. For independent coding-provider reviews, Prime may use
+`%claude` or `%codex` as separate, explicitly authorized lanes. The Twin must
+not run CLI commands itself, alter model/account routes, claim a review that did
+not return a receipt, or compete with Prime/other shared-repo writers. See
+[27 — Claude Code and Codex CLI](27-claude-and-codex-cli.md) for executable,
+authentication, model and rollback checks.
+
 ## Acceptance checklist for Twin Query when implemented
 
 - wrong group key, signature, target id, stale packet and duplicate query all fail closed;

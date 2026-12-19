@@ -922,7 +922,7 @@
     if (!alive) return;
     // Only the explicitly selected offline Goal backend changes the user prompt.
     const composer = CLF_DOM.composer();
-    if (goalConfig?.backend === 'templates' && (goalConfig?.enabled === true || (!goalConfig?.own && !!goalConfig?.objective)) && goalConfig?.mode !== 'loop' && !desktopDecision) {
+    if (goalConfig?.backend === 'templates' && (goalConfig?.enabled === true || (!goalConfig?.own && !!goalConfig?.objective)) && goalConfig?.mode !== 'loop' && !desktopDecision && !(nativeBusy && handoffMarked(composer))) {
       const raw = composer?.innerText || composer?.textContent || '';
       if (raw.trim() && !raw.includes(GOAL_MARKER_INSTRUCTION.trim())) CLF_DOM.insertPrompt(raw + GOAL_MARKER_INSTRUCTION, true);
     }
@@ -9163,8 +9163,12 @@
     // The provider owns this decision even when it appears after the durable Send fence.
     // Do not attempt source recovery or focus until the exact latest card has cleared.
     if (CLF_DOM.approvalWaiting()) return;
-    if (job && job.stage === 'handoff-pending' && job.sourceSend?.state === 'dispatched-unresolved' &&
-        !(await releaseUndeliveredHandoff(forId, forEpoch))) return;
+    if (job && job.stage === 'handoff-pending' && job.sourceSend?.state === 'dispatched-unresolved') {
+      if (!alive || conversationId !== forId || epoch !== forEpoch || CLF_DOM.conversationId() !== forId) return;
+      const receipt = reconcileRenderedHandoffReceipt(job.token);
+      if (receipt) { await receipt; return; }
+      if (!(await releaseUndeliveredHandoff(forId, forEpoch))) return;
+    }
     const source = job && job.stage === 'handoff-pending' ? job.sourceSend : null;
     if (!source || nativeBusy) return;
     // An approval may appear after the pickup was accepted but before Stop or Send.
@@ -9438,57 +9442,39 @@
         CLF_DOM.clearPromptExact(prompt);
         return void (await abandonBeforeSend(COMPACTION_APPROVAL_WAIT));
       }
-      // The at-most-once cut, and the last thing before the click. Exactly one document takes
-      // this transition; past it the prompt may be with ChatGPT already — send() clicks first
-      // and only then watches for acceptance — so no page is ever offered it again.
-      const before = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
-      const armed = await ask({ type: 'compact', conversationId: forId, token, sourceDispatch: true,
-        ...(typeof before === 'string' && before ? { before } : {}) });
+      const sendHold = () => activeVoiceSession() ? 'Voice is active; the handoff will wait.' :
+        CLF_DOM.approvalWaiting() ? COMPACTION_APPROVAL_WAIT : '';
+      const ownsPrompt = () => CLF_DOM.composer() === composer && composer.isConnected &&
+        squeeze(CLF_DOM.editorAuthoredText(composer)) === squeeze(prompt) && !CLF_DOM.hasComposerAttachments();
+      const authorize = async sendCurrent => {
+        if (!sendCurrent() || !ownsPrompt()) return false;
+        const before = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
+        attemptCrossed = true;
+        const armed = await ask({ type: 'compact', conversationId: forId, token, sourceDispatch: true,
+          ...(typeof before === 'string' && before ? { before } : {}) });
+        if (!sendCurrent() || !ownsPrompt() || armed?.ok !== true || armed.data?.armed !== true) return false;
+        rememberUserSend();
+        return ownsPrompt();
+      };
+      const sent = await sendSubmittedText(() => current() && !sendHold(), true, authorize, matchesSubmittedBootstrap);
       if (!current()) return;
-      if (!armed || armed.ok !== true || !armed.data || armed.data.armed !== true) {
-        CLF_DOM.clearPromptExact(prompt);
+      if (!sent) {
+        if (ownsPrompt()) CLF_DOM.clearPromptExact(prompt);
+        const held = sendHold();
+        if (!attemptCrossed) return void (await abandonBeforeSend(
+          held || 'ChatGPT’s Send control was not ready. The unsent handoff can be picked up again.'
+        ));
         nativeBusy = false;
         nativePhase = 'waiting';
         pressedAt = 0;
-        // True of both answers this can get: a refusal because another page armed it first,
-        // and a lost reply. Neither one clicked anything here.
-        localError = 'Nothing was submitted: this handoff was not armed. Press it again.';
+        localError = held ? `${held} The armed handoff will not be sent twice.`
+          : 'The handoff arm or Send result was ambiguous. Nothing will be sent twice.';
         renderControl();
         return;
       }
-      attemptCrossed = true;
-      if (activeVoiceSession()) {
-        // Dispatch was durably armed before Voice appeared. The click has not happened in this
-        // document, but another document cannot assume that; retain the ambiguous send fence.
-        CLF_DOM.clearPromptExact(prompt);
-        nativeBusy = false;
-        nativePhase = 'waiting';
-        pressedAt = 0;
-        localError = 'Voice started before handoff Send. The durable attempt remains fenced; it will not be sent twice.';
-        renderControl();
-        return;
-      }
-      if (CLF_DOM.approvalWaiting()) {
-        // Dispatch is irreversible even if the approval appeared before the click. Preserve
-        // the ambiguous fence and let exact later page evidence establish non-delivery.
-        CLF_DOM.clearPromptExact(prompt);
-        nativeBusy = false;
-        nativePhase = 'waiting';
-        pressedAt = 0;
-        localError = 'ChatGPT requested tool approval before handoff Send. The attempt remains fenced and will not be sent twice.';
-        renderControl();
-        return;
-      }
-      rememberUserSend();
-      if (!(await sendSubmittedText(current))) {
-        CLF_DOM.clearPromptExact(prompt);
-        nativeBusy = false;
-        nativePhase = 'waiting';
-        pressedAt = 0;
-        localError = 'The send result was ambiguous. Nothing will be sent twice; cancel explicitly if ChatGPT never accepted it.';
-        renderControl();
-        return;
-      }
+      if (!current()) return;
+      await reconcileRenderedHandoffReceipt(token, prompt);
+      if (!current()) return;
       nativePhase = 'waiting';
       renderControl();
       void pullActivity();
@@ -9647,9 +9633,12 @@
       return 'committed';
     }
 
+    const sourceConversation = conversationId, sourceEpoch = epoch;
+    const onSource = () => alive && epoch === sourceEpoch && conversationId === sourceConversation &&
+      CLF_DOM.conversationId() === sourceConversation;
     const bound = await ask({
       type: 'compact',
-      conversationId,
+      conversationId: sourceConversation,
       token: marked.token,
       sourceMessageId: marked.messageId,
       // A monotonic measure of the exact response, not the page's generating spinner.
@@ -9657,7 +9646,10 @@
         (total, message) => total + String(message.rawText || '').length, 0
       ) + (marked.answer?.calls || []).filter(call => call?.answered === true).length)
     });
+    if (!onSource()) return false;
     if (!bound || bound.ok !== true) return continuationRefused(bound) ? 'settled' : false;
+    if (bound.data?.job?.token === marked.token && job?.token === marked.token && job.stage === 'handoff-pending' &&
+        job.sourceSend?.state === 'dispatched-unresolved') job = bound.data.job;
     // The answer turn, not the prompt's — see answerTurnFor. Its calls are the ones that have
     // to be finished, too: a brief cut while the compaction turn is still running a tool
     // describes a machine that is still changing.
@@ -9673,12 +9665,12 @@
     );
     const summary = String(terminal?.rawText || '').trim();
     if (!summary) return false;
-    const pending = await peekPendingTools();
-    if (pending !== 0 || !conversationId || CLF_DOM.conversationId() !== conversationId) return false;
+    const pending = await peekPendingTools(sourceConversation);
+    if (pending !== 0 || !onSource()) return false;
     nativePhase = 'delivering';
     renderControl();
-    const delivered = await ask({ type: 'compact', conversationId, token: marked.token, summary });
-    if (!delivered || delivered.ok !== true) return false;
+    const delivered = await ask({ type: 'compact', conversationId: sourceConversation, token: marked.token, summary });
+    if (!onSource() || !delivered || delivered.ok !== true) return false;
     if (delivered.data && delivered.data.job) job = delivered.data.job;
     nativePhase = '';
     localError = '';
@@ -9691,6 +9683,21 @@
     commandJournalGate = false;
     flushStreamRequestOrigins();
     void flush();
+  }
+
+  function reconcileRenderedHandoffReceipt(token, expected = null) {
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token || '') || !conversationId || CLF_DOM.conversationId() !== conversationId) return null;
+    const users = CLF_DOM.messages().filter(message => message.role === 'user');
+    const exactPrefix = `[[CLF-HANDOFF:${token}]]`;
+    const matches = users.filter(message => {
+      const source = userMessageSource(message);
+      if (!source || message.node?.closest('[hidden],[aria-hidden="true"],[inert]')) return false;
+      const marker = markedAs(source.text);
+      return (marker?.[1] === 'HANDOFF' && marker[2] === token) || source.text.trimStart().startsWith(exactPrefix);
+    });
+    const row = matches[0];
+    if (matches.length !== 1 || row !== users.at(-1) || (expected && !matchesSubmittedBootstrap(row, expected))) return null;
+    return reconcileContinuationMarkers([[`HANDOFF:${token}`, { kind: 'HANDOFF', token, messageId: row.id, answer: null }]]);
   }
 
   const continuationReconciliationKey = (key, marked, ownerConversation = conversationId) =>

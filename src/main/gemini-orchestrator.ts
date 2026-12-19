@@ -215,6 +215,8 @@ function transcript(input: GeminiChatTurnInput): string {
 }
 
 export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: GeminiChatDeps = defaultDeps): Promise<string> {
+  const model = input.model?.trim();
+  if (!model || model === 'default') throw new Error('ANTIGRAVITY_CHAT_MODEL_REQUIRED');
   const config = getConfig();
   const cli = config.agentRuntime.antigravity?.executablePath.trim() ?? '';
   if (!cli) throw new Error('ANTIGRAVITY_CLI_NOT_CONFIGURED');
@@ -262,7 +264,7 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
     const result = await deps.runAcp({
       launch: staged.launch,
       authMethod: authMode,
-      model: input.model ?? null,
+      model,
       reasoningEffort: input.reasoningEffort ?? null,
       task: transcript(input),
       signal: input.signal,

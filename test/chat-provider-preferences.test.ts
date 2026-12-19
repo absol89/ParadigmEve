@@ -3,10 +3,74 @@ import { JSDOM } from 'jsdom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AppState, Config } from '../src/shared/types.js';
 import type { SessionSummary } from '../src/shared/session.js';
+import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../src/shared/gemini-chat-model.js';
 
 vi.mock('../src/renderer/chat-models.js', () => ({ repaintComposerLabel: () => {}, setComposerLabelOverride: () => {} }));
 let dom: JSDOM;
 afterEach(() => { dom?.window.close(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+it('retains the last exact Gemini model in New Chat and after renderer restart without reviving an unavailable route', async () => {
+  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'), { url: 'https://local.test/' });
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  const config = {
+    onboarding: { complete: true, provider: 'gemini', model: 'gemini-4-neon' },
+    agentRuntime: { antigravity: { executablePath: '/official/agy' } }, ui: {}
+  } as unknown as Config;
+  const chatGptPrime = '20e11a54-034c-476e-9af0-2126a951f808';
+  const listGeminiModels = vi.fn(async () => ({
+    ok: true, data: { defaultModelId: 'gemini-4-neon', defaultEffort: 'high', hasKey: true,
+      models: [{ id: 'gemini-4-neon', label: 'Neon', efforts: ['high'], defaultEffort: 'high' },
+        { id: DEFAULT_GEMINI_CHAT_MODEL_ID, label: 'Orchestrator', efforts: ['high'], defaultEffort: 'high' }] }
+  }));
+  Object.defineProperty(dom.window, 'api', { value: {
+    geminiStatus: async () => ({ ok: true, data: { cliVerified: true, hasKey: true } }),
+    listGeminiModels
+  } });
+  let picker = await import('../src/renderer/chat-provider.js');
+  picker.initChatProvider();
+  picker.applyNewChatProviderPreference(config, chatGptPrime);
+  expect(picker.composerProvider()).toBeNull();
+  picker.applyComposerProvider('existing-chat', { provider: { id: 'gemini', model: DEFAULT_GEMINI_CHAT_MODEL_ID } } as SessionSummary);
+  dom.window.document.querySelector<HTMLButtonElement>('[data-provider="gemini"]')!.click();
+  const select = dom.window.document.querySelector<HTMLSelectElement>('#geminiModelSelect')!;
+  await vi.waitFor(() => expect(select.querySelector('option[value="gemini-4-neon"]')).not.toBeNull());
+  select.value = 'gemini-4-neon';
+  select.dispatchEvent(new dom.window.Event('change'));
+  picker.applyComposerProvider(null, null);
+  expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+  expect(await picker.prepareComposerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+  vi.resetModules();
+  picker = await import('../src/renderer/chat-provider.js');
+  picker.initChatProvider();
+  picker.applyNewChatProviderPreference(config, chatGptPrime);
+  expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+  picker.applyNewChatProviderPreference({ ...config, agentRuntime: {
+    ...config.agentRuntime, antigravity: { ...config.agentRuntime.antigravity!, executablePath: '' }
+  } }, chatGptPrime);
+  expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+  expect(await picker.prepareComposerProvider()).toBe(false);
+  picker.applyNewChatProviderPreference(config, chatGptPrime);
+  expect(picker.composerProvider()).toMatchObject({ id: 'gemini', model: 'gemini-4-neon' });
+});
+
+it('pins Orchestrator only for Gemini-only setup and never infers a saved Copilot configuration or CLI default', async () => {
+  const { newChatProviderChoice } = await import('../src/renderer/chat-model-preference.js');
+  const gemini = { onboarding: { complete: true, provider: 'gemini', model: 'cli-default' },
+    agentRuntime: { antigravity: { executablePath: '/official/agy' } }, ui: {} } as unknown as Config;
+  const copilot = { ...gemini, onboarding: { complete: true, provider: 'copilot' as const, model: 'copilot' } };
+  const disabled = { ...gemini, agentRuntime: { ...gemini.agentRuntime,
+    antigravity: { ...gemini.agentRuntime.antigravity!, executablePath: '' } } };
+  expect(newChatProviderChoice(gemini, null, undefined).provider?.model).toBe(DEFAULT_GEMINI_CHAT_MODEL_ID);
+  expect(newChatProviderChoice(gemini, undefined, undefined).provider).toBeNull();
+  expect(newChatProviderChoice(gemini, '20e11a54-034c-476e-9af0-2126a951f808', undefined).provider).toBeNull();
+  expect(newChatProviderChoice(gemini, null, { kind: 'chatgpt' }).provider).toBeNull();
+  expect(newChatProviderChoice(disabled, null, undefined).provider).toBeNull();
+  expect(newChatProviderChoice({ ...copilot, onboarding: { ...copilot.onboarding, complete: false } }, null, undefined).provider).toBeNull();
+  expect(newChatProviderChoice(copilot, '20e11a54-034c-476e-9af0-2126a951f808', undefined).provider).toBeNull();
+  expect(newChatProviderChoice(copilot, null, { kind: 'chatgpt' }).provider).toBeNull();
+  expect(newChatProviderChoice(copilot, null, undefined).provider).toEqual({ id: 'copilot', model: 'copilot', transport: 'gateway' });
+});
 
 it('uses one exact-model preference for displayed controls and sends across chats, reloads and Auto resets', async () => {
   dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'), { url: 'https://local.test/' });

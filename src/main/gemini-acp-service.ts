@@ -37,8 +37,10 @@ interface OAuthMarker {
   cliVersion: string | null;
 }
 
-let cachedCatalog: { key: string; catalog: GeminiModelCatalog } | null = null;
-let inFlightDiscovery: Promise<GeminiModelCatalog> | null = null;
+const CATALOG_TTL_MS = 60_000;
+let cachedCatalog: { key: string; catalog: GeminiModelCatalog; expiresAt: number } | null = null;
+let inFlightDiscovery: { key: string; promise: Promise<GeminiModelCatalog> } | null = null;
+let catalogGeneration = 0;
 let inFlightLogin: Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> | null = null;
 const activeServiceControllers = new Set<AbortController>();
 const activeServiceTasks = new Set<Promise<unknown>>();
@@ -49,7 +51,9 @@ export function stopGeminiAcpService(): Promise<void> {
 }
 
 export function clearGeminiCatalogCache(): void {
+  ++catalogGeneration;
   cachedCatalog = null;
+  inFlightDiscovery = null;
 }
 
 export function geminiOAuthProfileDirectory(): string {
@@ -121,18 +125,21 @@ export async function listGeminiModels(options: { force?: boolean; authMode?: Ge
   const profileRoot = geminiOAuthProfileDirectory();
   const oauthMarker = await readOAuthMarker(profileRoot);
   const oauthSignedIn = oauthMarker !== null;
-  const cacheKey = `${cli}|${authMode}|${hasKey}|${oauthSignedIn}`;
-  if (!options.force && cachedCatalog?.key === cacheKey) {
+  const projectReal = options.projectReal !== undefined ? options.projectReal : await firstApprovedRootRealPath();
+  const cacheKey = JSON.stringify([cli, authMode, hasKey, profileRoot, oauthMarker?.verifiedAt, projectReal]);
+  if (!options.force && inFlightDiscovery?.key === cacheKey) {
+    return structuredClone(await inFlightDiscovery.promise);
+  }
+  if (!options.force && cachedCatalog?.key === cacheKey && cachedCatalog.expiresAt > Date.now()) {
     return structuredClone(cachedCatalog.catalog);
   }
-  if (inFlightDiscovery && !options.force) return inFlightDiscovery;
 
+  const generation = ++catalogGeneration;
   const run = (async (): Promise<GeminiModelCatalog> => {
     const controller = new AbortController();
     activeServiceControllers.add(controller);
     try {
       const useOAuth = authMode === 'oauth-personal' && oauthSignedIn;
-      const projectReal = options.projectReal !== undefined ? options.projectReal : await firstApprovedRootRealPath();
       const staged = await stageAntigravityRun({
         purpose: 'orchestrator',
         cli,
@@ -152,7 +159,9 @@ export async function listGeminiModels(options: { force?: boolean; authMode?: Ge
           oauthSignedIn
         });
         const finalCatalog: GeminiModelCatalog = { ...catalog, authMode, hasKey, oauthSignedIn };
-        cachedCatalog = { key: cacheKey, catalog: finalCatalog };
+        if (generation === catalogGeneration) {
+          cachedCatalog = { key: cacheKey, catalog: finalCatalog, expiresAt: Date.now() + CATALOG_TTL_MS };
+        }
         return structuredClone(finalCatalog);
       } finally {
         await staged.remove().catch(() => undefined);
@@ -164,11 +173,11 @@ export async function listGeminiModels(options: { force?: boolean; authMode?: Ge
 
   const tracked = run.finally(() => {
     activeServiceTasks.delete(tracked);
-    if (inFlightDiscovery === tracked) inFlightDiscovery = null;
+    if (inFlightDiscovery?.promise === tracked) inFlightDiscovery = null;
   });
   activeServiceTasks.add(tracked);
-  inFlightDiscovery = tracked;
-  return inFlightDiscovery;
+  inFlightDiscovery = { key: cacheKey, promise: tracked };
+  return tracked;
 }
 
 export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> {
@@ -278,10 +287,6 @@ export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog;
         }
       }));
       clearGeminiCatalogCache();
-      cachedCatalog = {
-        key: `${cli}|oauth-personal|${catalog.hasKey}|true`,
-        catalog
-      };
       const status = await geminiStatus();
       logInfo(`gemini-acp: oauth-personal verified cli=${catalog.cliVersion ?? 'unknown'} models=${catalog.models.length}`);
       return { catalog, status };

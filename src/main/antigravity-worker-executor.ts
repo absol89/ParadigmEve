@@ -143,9 +143,6 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   const blocked: string[] = [];
   try {
     const config = getConfig();
-    if (worker.model !== null && worker.model.trim()) {
-      throw new Error('ANTIGRAVITY_MODEL_SELECTION_NOT_IMPLEMENTED');
-    }
     const issued = acpGrantForWorker(worker.runId, worker.id);
     if (!issued && !acpTextOnlyWorker(worker.runId, worker.id)) throw new Error('ANTIGRAVITY_PROJECT_GRANT_MISSING');
     const grant = issued ? await revalidateGrant(issued) : null;
@@ -221,6 +218,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     const result = await deps.runAcp({
       launch,
       task: workerPrompt(worker.task, grant, shellNote),
+      workerModelPolicy: true,
+      model: worker.model,
+      reasoningEffort: worker.reasoningEffort,
       signal: controller.signal,
       decidePermission,
       ...(grant ? {
@@ -246,6 +246,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       } : {})
     });
     if (controller.signal.aborted) throw new Error('ANTIGRAVITY_ABORTED');
+    if (result.observedModel) {
+      logInfo(`multi-agent: ${worker.id} ACP confirmed model=${result.observedModel}${result.observedEffort ? ` effort=${result.observedEffort}` : ''}`);
+    }
 
     let report = result.final;
     if (!grant) {
@@ -261,9 +264,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       if (unexpected.length && !commandWritten.length) {
         const reason = 'ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED';
         failAgent(worker.id, reason, failureNote(worker, reason,
-          ` Files changed in ${grant.projectVirtual} without an Eve approval: ${changeList(unexpected)}. ` +
-          'Nothing was reverted; review these files before using the result.'), { revivable: false }, worker.runId);
-        logWarn(`multi-agent: ${worker.id} Antigravity worker changed ${unexpected.length} unapproved path(s)`);
+          ` Project changes in ${grant.projectVirtual} fell outside recorded worker approvals: ${changeList(unexpected)}. ` +
+          'Eve cannot determine who made these changes. The worker result is unverified and nothing was reverted.'), { revivable: false }, worker.runId);
+        logWarn(`multi-agent: ${worker.id} Antigravity project changed at ${unexpected.length} path(s) outside recorded worker approvals; writer unknown`);
         return;
       }
       const lines = [

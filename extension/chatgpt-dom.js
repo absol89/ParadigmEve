@@ -2777,6 +2777,21 @@ var CLF_DOM = (() => {
             .filter(node => shown(node) && node.getAttribute('aria-disabled') !== 'true' && node.getAttribute('aria-keyshortcuts').includes('ArrowRight'));
           return controls.length === 1 ? controls[0] : null;
         };
+        const activate = async before => {
+          const native = control(), choice = selectedOf(before);
+          if (!native || !stillCurrent() || !choice?.available || choice.bucket !== bucket) return null;
+          native.click();
+          modelStep('effort-click', before, choice.effort);
+          const after = await state(next => {
+            const selected = selectedOf(next);
+            return next.version === expectedVersion && next.currentBucket === bucket &&
+              selected?.available && selected.id === choice.id && selected.familyId === choice.familyId &&
+              selected.effort === choice.effort && !versionRows().length &&
+              (!!picker() || pickerPanels().length === 0);
+          });
+          if (after) modelStep('effort-confirmed', after);
+          return after;
+        };
         if (explicit && current.currentBucket === bucket) {
           const at = current.choices.findIndex(c => c.bucket === bucket);
           const choice = current.choices[at];
@@ -2786,11 +2801,7 @@ var CLF_DOM = (() => {
           if (!native || !stillCurrent() || !choice?.available) return null;
           if (alternate === undefined) {
             if (current.choices.some(c => c.available && c.bucket !== bucket)) return null;
-            native.click();
-            modelStep('effort-click', current, choice.effort);
-            const after = await state(next => !!picker() && next.version === current.version && next.currentBucket === bucket && !versionRows().length);
-            if (after) modelStep('effort-confirmed', after);
-            return after;
+            return activate(current);
           }
           const version = current.version, expected = current.choices[alternate].bucket;
           if (!key(native, alternate > at ? 'ArrowRight' : 'ArrowLeft')) return null;
@@ -2801,14 +2812,7 @@ var CLF_DOM = (() => {
         for (let count = 0; current && count < 12; count++) {
           if (current.currentBucket === bucket) {
             if (!explicit) return current;
-            const native = control();
-            if (!native || !stillCurrent()) return null;
-            native.click();
-            modelStep('effort-click', current, current.choices.find(c => c.bucket === bucket)?.effort);
-            const after = await state(next => !!picker() && next.version === expectedVersion &&
-              next.currentBucket === bucket && !versionRows().length);
-            if (after) modelStep('effort-confirmed', after);
-            return after;
+            return activate(current);
           }
           const from = current.choices.findIndex(c => c.bucket === current.currentBucket), to = current.choices.findIndex(c => c.bucket === bucket);
           if (from < 0 || to < 0) return null;

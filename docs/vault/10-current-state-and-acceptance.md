@@ -2,7 +2,7 @@
 
 Back to [vault index](README.md).
 
-This page distinguishes historical **2.4.1/2.4.6/2.4.7 source and acceptance evidence** from the current **2.4.8 development** line on `release/2.4.8`. Public 2.4.6 remains the preceding release line until a separate reviewed tag/publish step. A Git commit, passing source tests, a local installer, installed bytes and an actual provider/browser acceptance are different evidence levels; do not substitute one for another.
+**Current 2.5.1 evidence:** See [2.5.1 supported workflows and self tests](29-2.5.1-workflows-and-self-tests.md) for the private `release/2.5.1` checkout, recent source self-tests, installed C3 boundary and open gates. The detailed sections below preserve **historical** 2.4.1–2.4.8 acceptance cases, not a current release status. A Git commit, passing source tests, local installer, installed bytes and actual provider/browser acceptance are separate levels of proof; never substitute one for another. Only independently verified GitHub Release assets count as public downloads.
 
 Current 2.4.6 Guided setup evidence is split deliberately by level. The release line passed full
 `verify:ci`, packaging checks, the real Windows `Load unpacked` picker (`1152` via focus → `Ctrl+A` → type,

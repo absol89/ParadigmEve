@@ -11,6 +11,8 @@
 import { t, ui } from './i18n.js';
 import { $, el, run, toast } from './dom.js';
 import { repaintComposerLabel, setComposerLabelOverride } from './chat-models.js';
+import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../shared/gemini-chat-model.js';
+import { newChatProviderChoice, readLastChatModel, saveLastChatModel, type RememberedChatModel } from './chat-model-preference.js';
 import {
   GEMINI_EFFORT_STEPS,
   type ChatProvider,
@@ -127,9 +129,11 @@ let lastLlamaCppModel: string | null = null;
 let lastRouterModel: string | null = null;
 let lastCopilotModel: string | null = null;
 let lastGeminiChoice: { model: string; reasoningEffort: GeminiEffort | null } | null = null;
-let seededCopilotSetupDefault = false;
-let seededGeminiSetupDefault = false;
+let lastChatModel: RememberedChatModel | undefined;
+let composerConfig: Config | undefined;
+let primeConversationId: string | null | undefined;
 let geminiCatalog: GeminiModelCatalog | null = null;
+let geminiCatalogGeneration = 0;
 let geminiStatusInfo: GeminiSetupStatus | null = null;
 let geminiState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
 let geminiError = '';
@@ -212,6 +216,17 @@ export function composerProvider(): ChatProvider | null {
 /** A cold/restored picker must resolve the route and pending preference writes before Send. */
 export async function prepareComposerProvider(): Promise<ChatProvider | null | false> {
   const selectedScope = scope, selected = choices.get(scope);
+  if (selectedScope === null && selected?.id === 'gemini' && composerConfig &&
+      !composerConfig.agentRuntime?.antigravity?.executablePath.trim()) {
+    toast(t('Choose a provider model, then send again.'));
+    return false;
+  }
+  if (selected?.id === 'gemini' && (!selected.model || selected.model === 'default')) {
+    $<HTMLDetailsElement>('modelMenu').open = true;
+    positionModelPopover();
+    toast(t('Choose a Gemini model, then send again.'));
+    return false;
+  }
   await preferenceSave;
   if (selected?.id === 'ollama' && routeOfProvider(selected) === null) await loadModels();
   if (selected?.id === 'copilot' && copilotState !== 'ready') await loadCopilotModels();
@@ -235,17 +250,16 @@ export async function prepareComposerProvider(): Promise<ChatProvider | null | f
         : t('Sign in with Google or add a Gemini API key in the Gemini menu before sending. Your draft is still here.'));
       return false;
     }
-    const chosen = selected.model && selected.model !== 'default'
-      ? geminiModelById(selected.model)
-      : geminiModelById(geminiCatalog?.defaultModelId ?? geminiCatalog?.models[0]?.id ?? '');
-    if (!chosen) {
+    const chosen = resolveGeminiModel(geminiCatalog, selected.model);
+    const effort = resolveGeminiEffort(chosen, selected.reasoningEffort, signedIn);
+    if (!chosen || (selected.reasoningEffort && effort !== selected.reasoningEffort)) {
+      $<HTMLDetailsElement>('modelMenu').open = true;
+      positionModelPopover();
       toast(geminiError || t('Choose a Gemini model, then send again.'));
       return false;
     }
-    const effort = resolveGeminiEffort(chosen, selected.reasoningEffort, signedIn);
     const resolved: ChatProvider = { id: 'gemini', model: chosen.id, ...(effort ? { reasoningEffort: effort } : {}) };
     choices.set(scope, resolved);
-    lastGeminiChoice = { model: chosen.id, reasoningEffort: effort };
     paint();
     return resolved;
   }
@@ -373,8 +387,10 @@ async function probeCopilotConnection(force = false): Promise<void> {
 }
 
 /** Called whenever the selected chat changes. Defaults to the provider of the chat's newest turn. */
-export function applyComposerProvider(nextScope: string | null, session: SessionSummary | null): void {
+export function applyComposerProvider(nextScope: string | null, session: SessionSummary | null, resetNewChatChoice = false): void {
   scope = nextScope;
+  if (scope === null && resetNewChatChoice) explicitSwitchIntent.delete(null);
+  if (scope === null && !explicitSwitchIntent.has(null)) syncNewChatProvider();
   if (!choices.has(scope)) choices.set(scope, session?.provider ? { ...session.provider } : null);
   void probeCopilotConnection();
   const localOnly = session?.localOnly === true;
@@ -420,47 +436,30 @@ export function applyOllamaModelPreferences(config: Config): void {
   paint();
 }
 
-/** Seed the first New Chat from an explicitly completed Copilot-only setup.
- * Never override an explicit picker action or a session's durable provider. */
-export function applyCopilotOnboardingDefault(config: Config): void {
-  const onboarding = config.onboarding;
-  if (seededCopilotSetupDefault || onboarding?.provider !== 'copilot' || !onboarding.model) return;
-  seededCopilotSetupDefault = true;
-  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
-    choices.set(null, { id: 'copilot', model: onboarding.model, transport: 'gateway' });
-    lastCopilotModel = onboarding.model;
-    if (scope === null) paint();
-  }
+function syncNewChatProvider(): void {
+  const { provider, disabled } = newChatProviderChoice(composerConfig, primeConversationId, lastChatModel);
+  if (JSON.stringify(choices.get(null)) === JSON.stringify(provider)) return;
+  choices.set(null, provider);
+  if (!disabled && provider?.id === 'gemini' && geminiState === 'idle') void loadGeminiModels();
 }
 
-export function applyGeminiOnboardingDefault(config: Config): void {
-  const onboarding = config.onboarding;
-  if (seededGeminiSetupDefault || onboarding?.provider !== 'gemini' || !onboarding.model) return;
-  seededGeminiSetupDefault = true;
-  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
-    const effort = onboarding.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(onboarding.reasoningEffort)
-      ? onboarding.reasoningEffort as GeminiEffort
-      : null;
-    choices.set(null, { id: 'gemini', model: onboarding.model, ...(effort ? { reasoningEffort: effort } : {}) });
-    lastGeminiChoice = { model: onboarding.model, reasoningEffort: effort };
-    if (scope === null) paint();
-    void loadGeminiModels();
-  }
+export function applyNewChatProviderPreference(config: Config | undefined, primeId: string | null | undefined): void {
+  if (config) composerConfig = config;
+  if (primeId !== undefined) primeConversationId = primeId;
+  if (!explicitSwitchIntent.has(null)) syncNewChatProvider();
+  if (scope === null) paint();
 }
 
-let seededRouterSetupDefault = false;
-export function applyOpenRouterOnboardingDefault(config: Config): void {
-  const onboarding = config.onboarding;
-  if (seededRouterSetupDefault || onboarding?.provider !== 'openrouter' || !onboarding.model) return;
-  seededRouterSetupDefault = true;
-  if (!choices.get(null) && !explicitSwitchIntent.has(null)) {
-    choices.set(null, { id: 'openrouter', model: onboarding.model });
-    lastRouterModel = onboarding.model;
-    if (scope === null) paint();
-  }
+function rememberChatModel(choice: RememberedChatModel): void {
+  lastChatModel = choice;
+  saveLastChatModel(choice);
 }
 
-function choose(provider: ChatProvider | null): void {
+export function rememberExplicitChatGptModel(model: string | null, reasoningEffort: ReasoningEffort | null): void {
+  rememberChatModel({ kind: 'chatgpt', model, reasoningEffort });
+}
+
+function choose(provider: ChatProvider | null, remember = true): void {
   const choice = provider?.id === 'ollama' ? models.find(row => row.id === provider.model) : undefined;
   const chosen = provider && choice?.ollamaEndpoint ? { ...provider, ollamaEndpoint: choice.ollamaEndpoint }
     : provider && choice?.route === 'ollama-local' ? withModelPreference(provider) : provider;
@@ -470,11 +469,17 @@ function choose(provider: ChatProvider | null): void {
   // provider is answering, that cache can lag main. Main's authoritative preview decides whether
   // consent is actually necessary; the user's picker action decides whether to ask it.
   explicitSwitchIntent.add(scope);
+  if (remember) {
+    if (!chosen) rememberChatModel(lastChatModel?.kind === 'chatgpt' ? lastChatModel : { kind: 'chatgpt' });
+    else if (chosen.model && !(chosen.id === 'gemini' && chosen.model === 'default')) {
+      rememberChatModel({ kind: 'provider', provider: chosen });
+    }
+  }
   if (chosen?.id === 'ollama') lastOllamaModel = chosen.model;
   if (provider?.id === 'llamacpp') lastLlamaCppModel = provider.model;
   if (provider?.id === 'openrouter') lastRouterModel = provider.model;
   if (provider?.id === 'copilot') lastCopilotModel = provider.model;
-  if (provider?.id === 'gemini' && provider.model && provider.model !== 'default') {
+  if (remember && provider?.id === 'gemini' && provider.model && provider.model !== 'default') {
     const effort = provider.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(provider.reasoningEffort)
       ? provider.reasoningEffort as GeminiEffort
       : null;
@@ -630,9 +635,21 @@ export async function selectCopilotForNewChat(): Promise<CopilotChoice | null> {
   if (copilotState !== 'ready' || !copilotModels.length) return null;
   const selected = copilotModels.find((model) => model.id === lastCopilotModel) ?? copilotModels[0]!;
   choices.set(null, { id: 'copilot', model: selected.id, transport: 'gateway' });
+  rememberChatModel({ kind: 'provider', provider: { id: 'copilot', model: selected.id, transport: 'gateway' } });
   lastCopilotModel = selected.id;
   if (scope === null) paint();
   return selected;
+}
+
+export function resolveGeminiModel(
+  catalog: GeminiModelCatalog | null,
+  requestedId: string | null | undefined
+): GeminiModelOption | null {
+  if (!catalog) return null;
+  if (requestedId && requestedId !== 'default') {
+    return catalog.models.find(entry => entry.id === requestedId) ?? null;
+  }
+  return null;
 }
 
 function geminiModelById(id: string | null | undefined): GeminiModelOption | null {
@@ -650,7 +667,7 @@ function geminiAccountVerified(): boolean {
 }
 
 function geminiDisplayLabel(provider: ChatProvider): string {
-  if (!provider.model || provider.model === 'default') return t('Gemini · CLI default model');
+  if (!provider.model || provider.model === 'default') return t('Select model');
   const model = geminiModelById(provider.model);
   const name = model?.label ?? provider.model;
   const effort = provider.reasoningEffort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(provider.reasoningEffort)
@@ -661,10 +678,12 @@ function geminiDisplayLabel(provider: ChatProvider): string {
 
 async function loadGeminiModels(force = false): Promise<void> {
   if (geminiState === 'loading' && !force) return;
+  const generation = ++geminiCatalogGeneration;
   geminiState = 'loading';
   geminiError = '';
   paint();
   const statusReply = await window.api.geminiStatus?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (generation !== geminiCatalogGeneration) return;
   if (statusReply?.ok) geminiStatusInfo = statusReply.data;
   if (geminiStatusInfo && !geminiStatusInfo.cliVerified) {
     geminiCatalog = null;
@@ -674,23 +693,11 @@ async function loadGeminiModels(force = false): Promise<void> {
     return;
   }
   const reply = await window.api.listGeminiModels?.(force).catch((error: Error) => ({ ok: false as const, error: error.message }));
+  if (generation !== geminiCatalogGeneration) return;
   if (reply?.ok) {
     geminiCatalog = reply.data;
     geminiState = 'ready';
     geminiError = '';
-    const active = choices.get(scope);
-    if (active?.id === 'gemini' && (!active.model || active.model === 'default' || !geminiModelById(active.model))) {
-      const target = geminiModelById(lastGeminiChoice?.model)
-        ?? geminiModelById(geminiCatalog.defaultModelId)
-        ?? geminiCatalog.models[0]
-        ?? null;
-      if (target) {
-        const effort = resolveGeminiEffort(target, active.reasoningEffort ?? lastGeminiChoice?.reasoningEffort, geminiAccountVerified());
-        const next: ChatProvider = { id: 'gemini', model: target.id, ...(effort ? { reasoningEffort: effort } : {}) };
-        choices.set(scope, next);
-        lastGeminiChoice = { model: target.id, reasoningEffort: effort };
-      }
-    }
   } else {
     geminiCatalog = null;
     geminiState = 'error';
@@ -702,12 +709,11 @@ async function loadGeminiModels(force = false): Promise<void> {
 export async function selectGeminiForNewChat(): Promise<{ model: string; label: string; reasoningEffort: GeminiEffort | null } | null> {
   await loadGeminiModels(true);
   if (geminiState !== 'ready' || !geminiCatalog?.models.length) return null;
-  const selected = geminiModelById(lastGeminiChoice?.model)
-    ?? geminiModelById(geminiCatalog.defaultModelId)
-    ?? geminiCatalog.models[0]!;
+  const selected = resolveGeminiModel(geminiCatalog, lastGeminiChoice?.model ?? DEFAULT_GEMINI_CHAT_MODEL_ID);
+  if (!selected) return null;
   const effort = resolveGeminiEffort(selected, lastGeminiChoice?.reasoningEffort, geminiAccountVerified());
+  if (lastGeminiChoice?.reasoningEffort && effort !== lastGeminiChoice.reasoningEffort) return null;
   choices.set(null, { id: 'gemini', model: selected.id, ...(effort ? { reasoningEffort: effort } : {}) });
-  lastGeminiChoice = { model: selected.id, reasoningEffort: effort };
   if (scope === null) paint();
   return { model: selected.id, label: selected.label, reasoningEffort: effort };
 }
@@ -718,20 +724,11 @@ function loginGeminiFromChat(): Promise<void> {
     paint();
     const reply = await window.api.loginGeminiOAuth?.().catch((error: Error) => ({ ok: false as const, error: error.message }));
     if (reply?.ok) {
+      ++geminiCatalogGeneration;
       geminiCatalog = reply.data.catalog;
       geminiStatusInfo = reply.data.status;
       geminiState = 'ready';
       geminiError = '';
-      const active = choices.get(scope);
-      const target = geminiModelById(active?.id === 'gemini' ? active.model : lastGeminiChoice?.model)
-        ?? geminiModelById(geminiCatalog.defaultModelId)
-        ?? geminiCatalog.models[0]
-        ?? null;
-      if (target) {
-        const effort = resolveGeminiEffort(target, active?.reasoningEffort ?? lastGeminiChoice?.reasoningEffort, true);
-        choices.set(scope, { id: 'gemini', model: target.id, ...(effort ? { reasoningEffort: effort } : {}) });
-        lastGeminiChoice = { model: target.id, reasoningEffort: effort };
-      }
       toast(t('Google Gemini is signed in and ready.'));
     } else if (reply) {
       geminiError = reply.error;
@@ -902,22 +899,24 @@ function paintGeminiControls(provider: ChatProvider | null): void {
   const select = $<HTMLSelectElement>('geminiModelSelect');
   const modelsList = geminiCatalog?.models ?? [];
   $('geminiModelRow').hidden = !modelsList.length;
-  const activeModel = provider?.id === 'gemini'
-    ? (geminiModelById(provider.model) ?? geminiModelById(geminiCatalog?.defaultModelId) ?? modelsList[0] ?? null)
-    : null;
-  const desiredOptions = modelsList.map((entry) => ({ id: entry.id, label: entry.label }));
+  const activeModel = provider?.id === 'gemini' ? resolveGeminiModel(geminiCatalog, provider.model) : null;
+  const unavailableId = provider?.id === 'gemini' && provider.model && provider.model !== 'default' && !activeModel
+    ? provider.model : null;
+  const desiredOptions = modelsList.map((entry) => ({ id: entry.id, label: entry.label, disabled: false }));
+  if (unavailableId) desiredOptions.unshift({ id: unavailableId, label: `${unavailableId} ? ${t('Not available for this model')}`, disabled: true });
   if (select.options.length !== desiredOptions.length || desiredOptions.some((opt, index) => {
     const existing = select.options[index];
-    return !existing || existing.value !== opt.id || existing.text !== opt.label;
+    return !existing || existing.value !== opt.id || existing.text !== opt.label || existing.disabled !== opt.disabled;
   })) {
     select.replaceChildren(...desiredOptions.map((opt) => {
       const node = document.createElement('option');
       node.value = opt.id;
       node.textContent = opt.label;
+      node.disabled = opt.disabled;
       return node;
     }));
   }
-  if (activeModel) select.value = activeModel.id;
+  select.value = activeModel?.id ?? unavailableId ?? '';
 
   const powerSection = $('geminiPowerSection');
   const powerChoices = $('geminiPowerChoices');
@@ -1131,6 +1130,18 @@ export async function confirmProviderSwitch(sessionId: string, provider: ChatPro
 }
 
 export function initChatProvider(applyState?: (state: AppState) => void): void {
+  lastChatModel = readLastChatModel();
+  const remembered = lastChatModel?.kind === 'provider' ? lastChatModel.provider : null;
+  if (remembered?.id === 'ollama') lastOllamaModel = remembered.model;
+  if (remembered?.id === 'llamacpp') lastLlamaCppModel = remembered.model;
+  if (remembered?.id === 'openrouter') lastRouterModel = remembered.model;
+  if (remembered?.id === 'copilot') lastCopilotModel = remembered.model;
+  if (remembered?.id === 'gemini') {
+    const effort = remembered.reasoningEffort;
+    lastGeminiChoice = { model: remembered.model, reasoningEffort: effort && (GEMINI_EFFORT_STEPS as readonly string[]).includes(effort)
+      ? effort as GeminiEffort : null };
+  }
+  syncNewChatProvider();
   const saved = (state: AppState | null) => {
     if (state) {
       applyOllamaModelPreferences(state.config);
@@ -1182,9 +1193,11 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
           return;
         }
         const existing = current();
-        const model = existing?.id === 'gemini' ? existing.model : lastGeminiChoice?.model ?? geminiCatalog?.defaultModelId ?? 'default';
-        const reasoningEffort = existing?.id === 'gemini' ? existing.reasoningEffort : lastGeminiChoice?.reasoningEffort ?? geminiCatalog?.defaultEffort ?? null;
-        choose({ id: 'gemini', model, ...(reasoningEffort ? { reasoningEffort } : {}) });
+        const computed = newChatProviderChoice(composerConfig, primeConversationId, undefined).provider;
+        const model = existing?.id === 'gemini' ? existing.model :
+          lastGeminiChoice?.model ?? (computed?.id === 'gemini' ? computed.model : '');
+        const reasoningEffort = existing?.id === 'gemini' ? existing.reasoningEffort : lastGeminiChoice?.reasoningEffort;
+        choose({ id: 'gemini', model, ...(reasoningEffort ? { reasoningEffort } : {}) }, Boolean(lastGeminiChoice));
         if (geminiState !== 'ready') void loadGeminiModels();
       } else if (button.dataset.provider === 'copilot') {
         if (localOnlyNow()) {
@@ -1192,7 +1205,7 @@ export function initChatProvider(applyState?: (state: AppState) => void): void {
           return;
         }
         const model = current()?.id === 'copilot' ? current()!.model : lastCopilotModel ?? 'copilot';
-        choose({ id: 'copilot', model, transport: 'gateway' });
+        choose({ id: 'copilot', model, transport: 'gateway' }, Boolean(lastCopilotModel || current()?.id === 'copilot'));
         // Provider selection and model discovery are passive. Only the
         // dedicated Sign in/Reconnect button may open the private Edge profile.
         void checkCopilotGateway();

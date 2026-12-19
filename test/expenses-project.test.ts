@@ -52,12 +52,13 @@ it('starts an empty local project, links one Thread, and safely reopens it', asy
 
 it('binds the local Expenses project to the preseeded expenses Thread without creating another Thread', async () => {
   await initializeDefaultThreads();
-  const starter = (await pinsLibrary()).quilts.find(thread => thread.title === 'expenses');
+  const before = (await pinsLibrary()).quilts;
+  const starter = before.find(thread => thread.title === 'expenses');
   expect(starter).toBeTruthy();
 
   const project = await startExpensesProject(folder);
   expect(project.template?.quiltId).toBe(starter!.id);
-  expect((await pinsLibrary()).quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'eveal', 'twinning', 'copilot']);
+  expect((await pinsLibrary()).quilts.map(thread => thread.id)).toEqual(before.map(thread => thread.id));
 });
 
 it('reopens through the stored Thread id after the bound Thread is renamed', async () => {

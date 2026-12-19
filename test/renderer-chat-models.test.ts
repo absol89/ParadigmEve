@@ -884,6 +884,38 @@ it('does not lend New Chat global defaults to an established chat without sessio
   expect(confirmedComposerModel()).toEqual({ model: '5.6', reasoningEffort: 'high' });
 });
 
+it('remembers an explicit exact ChatGPT picker change from an established chat for New Chat after restart', async () => {
+  dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'), { url: 'https://local.test/' });
+  vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
+  const models = [{ id: '5.6', label: 'GPT-5.6 Sol', efforts: ['medium', 'high'], aliases: ['gpt-5.6-sol'] }];
+  const save = vi.fn(async () => ({ ok: true, data: null }));
+  Object.assign(dom.window, { api: {
+    getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }),
+    setChatModelPreference: save
+  } });
+  let picker = await import('../src/renderer/chat-models.js');
+  const { saveLastChatModel } = await import('../src/renderer/chat-model-preference.js');
+  const remember = (model: string | null, effort: import('../src/shared/session.js').ReasoningEffort | null) =>
+    saveLastChatModel({ kind: 'chatgpt', model, reasoningEffort: effort });
+  const config = { ui: { chatModel: '5.6', chatReasoning: 'medium' }, multiAgent: {}, goal: {} } as Config;
+  picker.initChatModels(undefined, remember);
+  picker.applyChatModels(config);
+  await Promise.resolve(); await Promise.resolve();
+  picker.applyComposerSessionModel('session:exact-chat', { model: '5.6', reasoningEffort: 'medium', observedAt: 1 });
+  const slider = dom.window.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  expect(save).toHaveBeenLastCalledWith('5.6', 'high', 'exact-chat');
+  picker.applyComposerSessionModel(null, null);
+  expect(picker.confirmedComposerModel()).toEqual({ model: '5.6', reasoningEffort: 'high' });
+  vi.resetModules();
+  picker = await import('../src/renderer/chat-models.js');
+  picker.initChatModels(undefined, remember);
+  picker.applyChatModels(config);
+  await Promise.resolve(); await Promise.resolve();
+  expect(picker.confirmedComposerModel()).toEqual({ model: '5.6', reasoningEffort: 'high' });
+});
+
 // The first choice is the user's; the account's tier only decides what is recommended (2.4.1).
 it.each([
   ['Plus', [{ id: '5.6', label: 'GPT-5.6 Sol', efforts: ['medium', 'high'] }], 'GPT-5.6 Sol · Medium'],
