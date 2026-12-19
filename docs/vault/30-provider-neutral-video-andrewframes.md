@@ -43,21 +43,38 @@ the licence and native build before using/redistributing any future binary.
 
 The single Core tool is called video:
 
-1. action=status reports if af and ffmpeg are available locally via PATH
+1. action=routes is the safe **first** step on every platform. It returns an
+   offline, read-only assessment of the installed OS and architecture,
+   executable presence and effective Command/Create permissions, plus
+   conditional choices for external generative video and editing services.
+   It neither fetches nor executes any program and never claims external
+   service authentication. Optional `af_path`/`ffmpeg_path` values inspect
+   explicitly selected local executables outside PATH without launching them.
+   Path presence is only a candidate, not executable identity or proof of a
+   successful render. Windows and macOS do **not** have a documented
+   upstream Rattle/AndrewFrames build target; Linux x86-64 is documented but
+   still requires a real executable, CPU compatibility and approval. If
+   unavailable, do not run the failing `af` path; use a verified FFmpeg/editor,
+   authorized video service, or deliver a storyboard and setup choices.
+   A separately tested Windows `.af`-compatible executable may implement only
+   a subset of the documented scene format. It must identify itself as an
+   independent prototype, not as the upstream Rattle renderer. The executable
+   and FFmpeg are never silently bundled or trusted from a basename alone.
+2. action=status reports if af and ffmpeg are available locally via PATH
    or trusted absolute executable paths. PARADIGMEVE_AF_BIN and
    PARADIGMEVE_FFMPEG_BIN are optional environment settings, and attempts a
    live upstream revision and licence check without downloading executable
    code. Network failure is reported as unavailable; local status survives.
    The installed executable's revision is **not** known from a matching name.
-2. action=upstream fetches the current main commit's agent scene-format
+3. action=upstream fetches the current main commit's agent scene-format
    guide and `LICENSE` byte-for-byte, if it exists. No committed snapshot
    of the upstream guide or licence is required.
-3. action=fetch_source uses Git to clone the newest upstream main into a
+4. action=fetch_source uses Git to clone the newest upstream main into a
    new, approved directory outside any existing Git repository. It requires
    Read, Command and Create permissions. No source is added to Eve's Git
    history, no executable is built/installed, no existing directory is
    overwritten and no browser or model selection is changed.
-4. action=create writes a **new** .af text scene inside an approved folder,
+5. action=create writes a **new** .af text scene inside an approved folder,
    refusing overwrite. A small original example:
 
        video 1280x720 fps=30 duration=4 gray
@@ -65,11 +82,11 @@ The single Core tool is called video:
          opacity 0:0 0.4:1 snap
          y 0:400 0.4:360 snap
 
-5. action=check and action=info ask the real local af executable to validate
+6. action=check and action=info ask the real local af executable to validate
    the scene and return bounded JSON.
-6. action=still requires a new .png output path and optional seconds;
+7. action=still requires a new .png output path and optional seconds;
    action=sheet renders 1–24 sample frames to a PNG contact sheet.
-7. action=render requires a new .mp4 output, af and FFmpeg.
+8. action=render requires a new .mp4 output, af and FFmpeg.
    For **graphics-only** scenes, Eve launches literal command arguments,
    pipes bounded raw frames to FFmpeg without invoking a shell or evaluating
    the generated af ffmpeg command, and encodes H.264. Frame, pixel,

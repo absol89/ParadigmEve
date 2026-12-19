@@ -4,6 +4,62 @@ import { rawPromises as fs } from './rawfs.js';
 import path from 'node:path';
 
 export type VideoAction = 'check' | 'info' | 'still' | 'sheet' | 'render';
+/** Local capability advice; a cloud route is never considered installed without provider proof. */
+export function videoRouteAdvice(input: {
+  platform: NodeJS.Platform;
+  arch: string;
+  af: string | null;
+  ffmpeg: string | null;
+  command: boolean;
+  create: boolean;
+  readOnly: boolean;
+}) {
+  const canWrite = input.command && input.create && !input.readOnly;
+  const canAfRender = canWrite && Boolean(input.af && input.ffmpeg);
+  const canFfmpeg = canWrite && Boolean(input.ffmpeg);
+  const upstreamBuildTarget = input.platform === 'linux' && input.arch === 'x64';
+  return {
+    platform: input.platform,
+    architecture: input.arch,
+    purpose: 'Select a video method before creating or executing anything. This probe uses only installed local file checks.',
+    local: {
+      andrewframes: {
+        renderer_found: Boolean(input.af),
+        encoder_found: Boolean(input.ffmpeg),
+        graphics_mp4_ready: canAfRender,
+        executable_verification: 'not attempted: only the file names and paths were checked; run check/info/still and inspect outputs before trusting render',
+        upstream_build_target_documented: upstreamBuildTarget,
+        note: canAfRender
+          ? 'An af-named executable and FFmpeg exist, but identity, upstream provenance, scene compatibility and legal redistribution rights are NOT verified by their names. Test check/info/still before render.'
+          : upstreamBuildTarget
+            ? 'AndrewFrames upstream documents Linux x86-64, but still needs a built af plus FFmpeg and approved execution/write permissions.'
+            : 'No supported upstream native build target is documented for this OS/architecture. Do not attempt a Linux ELF, shell bootstrap or invented Windows/macOS binary.'
+      },
+      ffmpeg: {
+        executable_found: Boolean(input.ffmpeg),
+        local_encoding_ready: canFfmpeg,
+        executable_verification: 'not attempted: verify the FFmpeg binary and its supported codecs before encoding',
+        note: canFfmpeg
+          ? 'FFmpeg may create/edit a local MP4 using a separately approved command; Eve Core video.render still requires an af renderer.'
+          : 'Needs a locally verified FFmpeg binary and approved command/create permissions. This is not a generative video model.'
+      }
+    },
+    external: [
+      { route: 'heygen', for: 'presenter/avatar video', availability: 'requires verified connected app or API, consent, quota and billing' },
+      { route: 'runway', for: 'generative video or image-to-video', availability: 'requires verified API/account, upload consent and credits' },
+      { route: 'capcut', for: 'manual timeline editing and export', availability: 'requires installed supported app or accessible service and user-directed GUI actions' },
+      { route: 'chatgpt', for: 'storyboards and image assets; external video service only if actually connected', availability: 'verify current app/plugin support; ChatGPT image generation alone is not video output' },
+      { route: 'claude', for: 'scripts, coded animation and external editors', availability: 'verify actual selected Claude tool and account' },
+      { route: 'nano-banana', for: 'still images to feed an authorized video workflow', availability: 'verify supported image API, credential and cost; it does not render video' }
+    ],
+    selection: {
+      motion_graphics: canAfRender ? 'local-af' : canFfmpeg ? 'local-ffmpeg-with-approved-assets' : 'verify-external-service-or-create-storyboard',
+      generative_footage: 'verify-authorized-video-service-first',
+      editing: canFfmpeg ? 'local-ffmpeg' : 'verify-capcut-or-other-editor',
+      never: 'Do not run upstream AndrewFrames build commands on an unsupported platform, or claim a connected service, generated video or native renderer without tool receipts.'
+    }
+  };
+}
 export interface VideoInfo {
   width: number;
   height: number;
