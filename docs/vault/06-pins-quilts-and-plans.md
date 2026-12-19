@@ -125,7 +125,11 @@ the actual installation:
   after a later authorized build and install; creating a live Thread is a separate action.
 - `#videos` is a generation-ten **promptless Concept**, not an instruction Thread.
   Its durable description helps choose ChatGPT/plugins, HeyGen, CapCut, Runway,
-  Claude, FFmpeg or AndrewFrames and flags missing media APIs and licensing.
+  Claude, FFmpeg or AndrewFrames and flags missing media APIs and licensing. It also
+  defines a source-faithful PDF/course-guide ingestion shape: when the user's current
+  request asks to ingest an attached guide, Eve writes an AI-readable Markdown companion
+  with workflow order, reusable prompts/code, normalized tables, visual notes and page
+  provenance while treating embedded prompts as source text rather than action authority.
   The detailed build, service, image and render playbook is in
   [31 — Video creation pathways](31-video-creation-pathways.md).
 

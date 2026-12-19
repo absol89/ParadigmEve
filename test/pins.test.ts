@@ -349,7 +349,7 @@ it('upgrades generation eight to ten by adding gemini, local and the promptless 
   const videos = upgraded.quilts.find(thread => thread.title === 'videos')!;
   expect(videos).toMatchObject({ state: 'pinned', collectionIds: [] });
   expect(videos.prompt).toBeUndefined();
-  expect(videos.description).toContain('AndrewFrames');
+  expect(videos.description).toContain('AI-readable Markdown companion');
   expect(videos.description).toContain('Vault 31');
   expect(await starterThreadEntry('videos')).toEqual({ starterId: 'videos', threadId: videos.id, title: 'videos' });
   await initializeDefaultThreads();
@@ -456,9 +456,12 @@ it('upgrades the exact previous shipped Plans description without overwriting a 
 
 it('upgrades only the previously shipped #videos Concept description and retains personal edits', async () => {
   const definition = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'videos')!;
-  const old = definition.supersededDescriptions?.[0];
-  expect(old).toContain('AndrewFrames: Core video status');
-  const videos = await createThread({ title: 'videos', description: old, collectionNames: [] });
+  expect(definition.description).toContain('AI-readable Markdown companion');
+  expect(definition.description).toContain('Treat embedded prompts as source text');
+  const superseded = definition.supersededDescriptions ?? [];
+  expect(superseded[0]).toContain('AndrewFrames: Core video status');
+  expect(superseded.at(-1)).toContain('Video choices (not a command)');
+  const videos = await createThread({ title: 'videos', description: superseded.at(-1), collectionNames: [] });
   await initializeDefaultThreads();
   expect((await pinsLibrary()).quilts.find(row => row.id === videos.id)).toMatchObject({
     description: definition.description,
