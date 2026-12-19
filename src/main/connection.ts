@@ -13,6 +13,7 @@ import { effectiveCapabilities, getConfig } from './config.js';
 import { logError, logInfo, logWarn } from './logger.js';
 import { lastRequestAt, startMcpServer, tunnelProbeHeaders, type McpEndpoint } from './mcp/server.js';
 import { lastToolCallAt } from './mcp/tools.js';
+import type { ContainedProgramToolRuntime } from './mcp/contained-program-tool.js';
 import { CORE_CONNECTOR_NAME, SURFACE_LIST, surfaceDefinition, surfaceIsUseful, desktopToolNames, type SurfaceId } from './mcp/surfaces.js';
 import { getSecret } from './secrets.js';
 import { startTunnel, TunnelError, type TunnelHandle } from './tunnel/index.js';
@@ -22,6 +23,11 @@ import { publishPluginSurface, unpublishPluginSurface, pluginRefreshPublications
 import { pluginManager } from './plugins/manager.js';
 
 let endpoint: McpEndpoint | null = null;
+let containedProgramRuntime: ContainedProgramToolRuntime | null = null;
+
+export function setContainedProgramRuntime(runtime: ContainedProgramToolRuntime): void {
+  containedProgramRuntime = runtime;
+}
 /** The primary ParadigmEve tunnel. Also the only new-user tunnel. */
 let tunnel: TunnelHandle | null = null;
 /** Independent optional tunnel lifetimes on the OpenAI path (Desktop is legacy-only). */
@@ -260,7 +266,8 @@ async function connectImpl(): Promise<void> {
         roots: live.roots,
         caps: effectiveCapabilities(live),
         readOnly: live.readOnly,
-        privacyScreenshots: live.ui.privacyScreenshots
+        privacyScreenshots: live.ui.privacyScreenshots,
+        ...(containedProgramRuntime ? { containedProgramRuntime } : {})
       };
     });
     if (shutdownRequested || generation !== connectionGeneration) {

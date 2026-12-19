@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "architecture": "windows-x64",
+  "guardSha256": "277496EC94A9AF33922F04A231B8FF3B5F650F5E76909DC4DA7C1FB25066411F",
+  "independentBuildsMatch": true,
+  "inputs": [
+    {
+      "file": "pin-handles.cs",
+      "sha256": "C744938AAF0B48990B490F39E9644447DFCED9AB3EE9C1B3D6EE8E96FE1E6972"
+    },
+    {
+      "file": "Microsoft.CodeAnalysis.dll",
+      "sha256": "EB9D986835B6F50561E89C128F68FBD35CDAC83FEA3F2988DA12B38DB31D09B6"
+    },
+    {
+      "file": "Microsoft.CodeAnalysis.CSharp.dll",
+      "sha256": "8849F5576BDD587CB142C85E88123A24E4FACFC83290CC7E49C28F941288D8D6"
+    },
+    {
+      "file": "mscorlib.dll",
+      "sha256": "CBADCB3586CFFD3073B0A26E1930219121EB5FB93F48D03B16859996280A2DDE"
+    }
+  ]
+}

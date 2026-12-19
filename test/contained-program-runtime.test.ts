@@ -24,6 +24,7 @@ async function fixture() {
     roots: [{ name: 'project', path: approved }],
     owner: { sessionId: 'live-owner', runId: null, workerId: null }
   };
+  let auto = false;
   const reachedProgram = vi.fn();
   const nativeDecision = vi.fn<Parameters<typeof createContainedProgramRuntime>[0]['decideNative']>();
   nativeDecision.mockResolvedValue('allow_once');
@@ -46,8 +47,8 @@ async function fixture() {
     }),
     discard: vi.fn<QualifiedSnapshotBackend['discard']>(async () => {})
   } satisfies QualifiedSnapshotBackend;
-  const runtime = createContainedProgramRuntime({ authority: () => state, backend: () => backend, decideNative: nativeDecision });
-  return { runtime, backend, nativeDecision, afterProbe, reachedProgram, child,
+  const runtime = createContainedProgramRuntime({ authority: () => state, backend: () => backend, autoApprove: () => auto, decideNative: nativeDecision });
+  return { runtime, backend, nativeDecision, afterProbe, reachedProgram, child, setAuto: (value: boolean) => { auto = value; },
     getState: () => state!, setState: (value: ContainedProgramAuthority | null) => { state = value; } };
 }
 
@@ -90,6 +91,26 @@ describe('Eve approval-to-runner broker', () => {
     expect(f.backend.dispatch).not.toHaveBeenCalled();
     expect(f.backend.discard).toHaveBeenCalledOnce();
   });
+
+  it('auto-approves the isolated approved child only after explicit opt-in', async () => {
+    const f = await fixture();
+    f.setAuto(true);
+    expect((await runContainedProgramTool(f.runtime, args)).isError).not.toBe(true);
+    expect(f.reachedProgram).toHaveBeenCalledOnce();
+    expect(f.nativeDecision).not.toHaveBeenCalled();
+    expect((await runContainedProgramTool(f.runtime, { ...args, workdir: '/not-granted/child' })).isError).toBe(true);
+    expect(f.reachedProgram).toHaveBeenCalledOnce();
+  });
+
+  it('does not launch if auto-approval is turned off at the native probe', async () => {
+    const f = await fixture();
+    f.setAuto(true);
+    f.afterProbe.mockImplementation(async () => { f.setAuto(false); });
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.reachedProgram).not.toHaveBeenCalled();
+    expect(f.nativeDecision).not.toHaveBeenCalled();
+  });
+
 
   it('does not present a native approval if the backend prepared a different script or input', async () => {
     const f = await fixture();

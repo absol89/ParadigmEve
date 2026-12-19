@@ -326,6 +326,7 @@ const DEFAULT_EVE_AUTHORITY: EveAuthoritySettings = {
 
 const configSchema = z.object({
   containedProgramsEnabled: z.boolean().optional().default(false).catch(false),
+  containedProgramsAutoApprove: z.boolean().optional().default(false).catch(false),
   usageStatsEnabled: z.boolean().optional().default(false).catch(false),
   bridge: z
     .object({ companionFloor: z.string().max(32).optional().default('') })
@@ -740,6 +741,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
     roots: [],
     capabilities: firstLaunchCapabilities(platform, release),
     containedProgramsEnabled: false,
+    containedProgramsAutoApprove: false,
     readOnly: false,
     tunnel: { kind: 'openai', tunnelId: '', desktopTunnelId: '', binaryPath: '' },
     ui: {

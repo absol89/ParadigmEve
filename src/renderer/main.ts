@@ -661,6 +661,8 @@ function buildGroups(): void {
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.disabled = true;
+      input.className = 'contained-programs-auto-approve';
+      input.addEventListener('change', () => { void saveContainedPrograms(input.checked, true); });
       label.append(input, el('strong', '', () => t('Auto-approve in approved folders')));
       tools.append(label);
     }
@@ -751,12 +753,13 @@ function capInput(cap: Capability): HTMLInputElement {
 }
 
 /** Refreshes counts, the tri-state switches, and what read-only mode has locked. */
-async function saveContainedPrograms(enabled: boolean): Promise<void> {
+async function saveContainedPrograms(enabled: boolean, autoApprove = false): Promise<void> {
   if (!state || containedProgramsPending !== null) return;
-  containedProgramsPending = enabled;
+  containedProgramsPending = autoApprove ? state.config.containedProgramsEnabled === true : enabled;
   paintGroups();
   try {
-    const reply = await window.api.setContainedProgramsEnabled(enabled);
+    const reply = await (autoApprove ? window.api.setContainedProgramsAutoApprove(enabled)
+      : window.api.setContainedProgramsEnabled(enabled));
     if (reply.ok) apply(reply.data);
     else toast(t('Unavailable until Eve can confine programs to approved folders.'));
   } finally {
@@ -790,6 +793,9 @@ function paintGroups(): void {
         input.checked = checked;
         input.disabled = locked;
       }
+      const autoApprove = root.querySelector<HTMLInputElement>('.contained-programs-auto-approve')!;
+      autoApprove.checked = saved && state.config.containedProgramsAutoApprove === true;
+      autoApprove.disabled = containedProgramsPending !== null || !saved || !mayEnable;
       ui(root.querySelector<HTMLElement>('.contained-programs-detail')!, 'textContent', () => ready
         ? t('Run verified Node programs in a temporary copy of the selected approved folder. Original files stay unchanged.')
         : t(CAPABILITY_DETAILS.command));

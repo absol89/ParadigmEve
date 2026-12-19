@@ -113,6 +113,17 @@ win:
         - manifest.json
         - PARADIGMEVE-ATTRIBUTION.txt
 
+    - from: build/contained-programs/${arch}
+      to: contained-programs
+      filter:
+        - pin-handles.exe
+        - wxc-exec.exe
+        - guard-provenance.json
+        - LICENSE.mxc.md
+        - mxc-spdx-2.2.json
+        - mxc-spdx-2.2.cat
+        - mxc-spdx-3.0.json
+
 nsis:
   include: scripts/windows-installer-acl.nsh
   oneClick: false

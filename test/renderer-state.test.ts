@@ -108,6 +108,9 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
   stateListener({ ...structuredClone(state), containedProgramsAvailable: true, config: { ...baseConfig, readOnly: false } });
   expect(programChoices.map(input => input.disabled)).toEqual([false, false, true]);
   expect(runPrograms?.textContent).toContain('Original files stay unchanged.');
+  stateListener({ ...structuredClone(state), containedProgramsAvailable: true,
+    config: { ...baseConfig, readOnly: false, containedProgramsEnabled: true, containedProgramsAutoApprove: true } });
+  expect(programChoices.map(input => [input.disabled, input.checked])).toEqual([[false, true], [false, true], [false, true]]);
   stateListener(structuredClone(state));
 
   const recording = w.document.getElementById('sessRecord') as HTMLInputElement;

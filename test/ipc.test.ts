@@ -119,6 +119,12 @@ const removeRoot = (payload: unknown): Promise<any> => handlers.get('roots:remov
 const sessionEvents = (payload: unknown): Promise<any> => handlers.get('sessions:events')!(trustedEvent(), payload) as Promise<any>;
 const sessionList = (): Promise<any> => handlers.get('sessions:list')!(trustedEvent(), undefined) as Promise<any>;
 it('requires proven main readiness and renderer opt-in without reviving raw commands', async () => {
+  const setAuto = (value: unknown, event = trustedEvent()): Promise<any> =>
+    handlers.get('settings:setContainedProgramsAutoApprove')!(event, value) as Promise<any>;
+  expect(getConfig().containedProgramsAutoApprove).toBe(false);
+  await save({ containedProgramsAutoApprove: true });
+  expect(getConfig().containedProgramsAutoApprove).toBe(false);
+  expect(await setAuto(true)).toMatchObject({ ok: false, error: 'CONTAINED_PROGRAMS_UNAVAILABLE' });
   expect(getConfig().containedProgramsEnabled).toBe(false);
   await save({ containedProgramsEnabled: true });
   expect(getConfig().containedProgramsEnabled).toBe(false);
@@ -135,9 +141,11 @@ it('requires proven main readiness and renderer opt-in without reviving raw comm
   });
   const loaded = JSON.parse(await fs.readFile(path.join(dir, 'config.json'), 'utf8'));
   expect(loaded).toMatchObject({ containedProgramsEnabled: true, capabilities: { command: false } });
+  expect(await setAuto(true, { sender: {} })).toMatchObject({ ok: false });
+  expect(await setAuto(true)).toMatchObject({ ok: true, data: { config: { containedProgramsAutoApprove: true, capabilities: { command: false } } } });
   containedProgramsReady = false;
   expect(await setContainedPrograms(false)).toMatchObject({
-    ok: true, data: { containedProgramsAvailable: false, config: { containedProgramsEnabled: false, capabilities: { command: false } } }
+    ok: true, data: { containedProgramsAvailable: false, config: { containedProgramsEnabled: false, containedProgramsAutoApprove: false, capabilities: { command: false } } }
   });
 });
 

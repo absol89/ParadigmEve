@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => ({
     // helpers and worker threads. On an 8-way Windows host Vitest's full file parallelism can
     // starve otherwise-bounded tests long enough to create unrelated timeout/timing failures.
     // Four workers kept the existing 30 s contracts stable without serializing the suite.
-    maxWorkers: 4,
+    maxWorkers: process.env.EVE_VERIFY_SERIAL === '1' ? 1 : 4,
     // Real filesystem, real child processes and a real HTTP server, so the
     // defaults are too tight.
     testTimeout: 30_000,

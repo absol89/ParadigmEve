@@ -42,6 +42,7 @@ export function createAppContainedProgramRuntime(
   return createContainedProgramRuntime({
     authority,
     backend,
+    autoApprove: () => Boolean(authority() && getConfig().containedProgramsAutoApprove === true),
     decideNative: createElectronCommandApprovalPresenter(owner =>
       authority()?.owner.sessionId === owner.sessionId ? activeWindow() : null)
   });

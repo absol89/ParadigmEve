@@ -78,6 +78,13 @@ function step(name, command) {
   return Math.round((Date.now() - started) / 1000);
 }
 
+const withContainedPrograms = env.EVE_REQUIRE_CONTAINED_PROGRAMS === '1' ||
+  existsSync(path.join(root, 'build', 'contained-programs', 'x64'));
+if (withContainedPrograms) {
+  step('contained programs preflight', 'node scripts/verify-contained-programs-package.mjs build/contained-programs/x64');
+}
+
+
 const { verifySeconds, packageSeconds } = runCandidateBuildPhases({
   step,
   checkGateway: () => {
@@ -96,6 +103,9 @@ for (const name of [exe, `${exe}.blockmap`]) {
   if (!existsSync(artifact)) fail(`${artifact} was not produced.`);
 }
 step('packaged Companion verification', 'node scripts/verify-companion-build.mjs --packaged release/win-unpacked/resources/extension');
+if (withContainedPrograms) {
+  step('packaged contained programs', 'node scripts/verify-contained-programs-package.mjs release/win-unpacked/resources/contained-programs');
+}
 // Prove the packaged app really carries the GPU engine, not only that staging was asked for it.
 const gpuProbe = path.join(root, 'release', 'win-unpacked', 'resources', 'transcription-engine', '.vendor', 'whisper.cpp',
   'build-vulkan', 'bin', 'Release', 'ggml-probe.exe');
@@ -117,6 +127,7 @@ writeFileSync(path.join(dest, 'COMMIT.txt'), [
   `Package: win32 x64 passed (${packageSeconds}s)`,
   `GPU transcription engine: ${withGpu ? 'included (Vulkan whisper.cpp)' : 'not included (--cpu-only)'}`,
   `Installer SHA256: ${sha256}`,
+  withContainedPrograms ? 'Contained programs: package resources verified.' : 'Contained programs: not staged.',
   'Not a public release. Not installed.', ''
 ].join('\n'));
 

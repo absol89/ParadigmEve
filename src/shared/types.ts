@@ -450,6 +450,7 @@ export interface Config {
   roots: Root[];
   capabilities: Capabilities;
   containedProgramsEnabled?: boolean;
+  containedProgramsAutoApprove?: boolean;
   readOnly: boolean;
   tunnel: TunnelSettings;
   ui: UiPrefs;

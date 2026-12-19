@@ -174,6 +174,7 @@ const api = {
   repairReadiness: () => call<AppState>('readiness:repair'),
   saveSettings: (patch: SettingsPatch, base: SettingsPatch) => call<AppState>('settings:save', { patch, base }),
   setContainedProgramsEnabled: (enabled: boolean) => call<AppState>('settings:setContainedProgramsEnabled', enabled),
+  setContainedProgramsAutoApprove: (enabled: boolean) => call<AppState>('settings:setContainedProgramsAutoApprove', enabled),
   lanAction: (request:
     | { action: 'create' }
     | { action: 'join'; key: string }

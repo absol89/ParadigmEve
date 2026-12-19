@@ -33,6 +33,7 @@ export interface QualifiedSnapshotBackend {
 interface Dependencies {
   authority: ContainedProgramToolRuntime['authority'];
   backend: () => QualifiedSnapshotBackend | null;
+  autoApprove?: () => boolean;
   decideNative(
     request: CommandApprovalRequest & { network: 'denied' | 'allowed' },
     signal: AbortSignal,
@@ -50,7 +51,16 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
       const run = new AbortController();
       active = run;
       let prepared: PreparedProgramSnapshot | null = null;
-      const authorized = async () => !run.signal.aborted && deps.backend() === backend && await stillAuthorized();
+      let watching = false;
+      let autoPolicy: boolean | undefined;
+      const authorized = async () => !run.signal.aborted && deps.backend() === backend &&
+        (autoPolicy === undefined || autoPolicy === (deps.autoApprove?.() === true)) && await stillAuthorized();
+      const guard = setInterval(() => {
+        if (watching || run.signal.aborted) return;
+        watching = true;
+        void authorized().then(ok => { if (!ok) run.abort(); }, () => run.abort()).finally(() => { watching = false; });
+      }, 250);
+      guard.unref();
       try {
         if (!await authorized()) return { status: 'changed-or-expired' };
         const lease = await backend.prepare({ ...command, signal: run.signal });
@@ -70,6 +80,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
         const fingerprint = createHash('sha256').update(JSON.stringify([
           backend.policyFingerprint, preview.stagedInputDigests
         ])).digest('hex');
+        autoPolicy = deps.autoApprove?.() === true;
         const approvals = createCommandApprovalCoordinator({
           resolveLive: async () => await authorized() ? {
             binding: {
@@ -80,7 +91,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
             },
             executableIdentity: backend.executableIdentity,
             network: 'denied',
-            autoApproveScope: null
+            autoApproveScope: autoPolicy ? 'verified-project-only' : null
           } : null,
           showNativeDecision: (request, signal) => deps.decideNative(request, signal, command.files),
           dispatchPinned: (_approved, signal) => backend.dispatch(lease.binding, { signal, beforeLaunch: authorized })
@@ -94,6 +105,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
         }
         return { status: 'finished', exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, originalWrites: false };
       } finally {
+        clearInterval(guard);
         run.abort();
         try { if (prepared) await backend.discard(prepared.binding); }
         finally { active = null; }

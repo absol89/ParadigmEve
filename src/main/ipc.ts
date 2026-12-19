@@ -956,11 +956,23 @@ export function registerIpc(
       if (enabled && (!containedProgramsReady() || config.readOnly || config.roots.length === 0)) {
         throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
       }
-      return { ...config, containedProgramsEnabled: enabled };
+      return { ...config, containedProgramsEnabled: enabled, containedProgramsAutoApprove: enabled && config.containedProgramsAutoApprove === true };
     });
     await applySettings();
     return buildState();
   });
+
+  handle('settings:setContainedProgramsAutoApprove', async payload => {
+    const enabled = z.boolean().parse(payload);
+    await updateConfig(config => {
+      if (enabled && (!containedProgramsReady() || !config.containedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
+        throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
+      }
+      return { ...config, containedProgramsAutoApprove: enabled };
+    });
+    return buildState();
+  });
+
 
   handle('settings:save', async (payload) => {
     const request = settingsSave.parse(payload);
