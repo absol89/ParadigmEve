@@ -1,8 +1,3 @@
-/**
- * Optional, external Freefall setup. Eve does not execute Freefall, install its
- * packages, grant desktop permissions or send recordings/screens to it.
- * Network downloads occur only after a user clicks the corresponding button.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -51,8 +46,6 @@ let downloadBusy = false;
 let downloadAbort: AbortController | null = null;
 
 export function freefallModelDirectory(home = os.homedir()): string {
-  // Freefall's Python local_speech.models_root() defaults to ~/.freefall/models
-  // on both Windows and Linux. Do not copy model weights into Eve's bundled app.
   return path.join(home, '.freefall', 'models', PARAKEET_MODEL);
 }
 
@@ -101,7 +94,6 @@ export async function freefallSetupStatus(home = os.homedir(), platform = proces
       if (executable) break;
     }
   }
-  // Only report ready for verified weights, never for corrupt same-sized files.
   const exists = await Promise.all(PARAKEET_FILES.map(file =>
     matchesFile(path.join(modelPath, file.name), file)));
   const present = await Promise.all(PARAKEET_FILES.map(file =>
@@ -172,8 +164,6 @@ export async function downloadVerifiedFile(destination: string, sourceUrl: strin
   if (await matchesFile(destination, expected)) return;
   const tmp = `${destination}.${randomUUID()}.part`;
   try {
-    // An explicit Cancel must interrupt the streamed body too, not merely
-    // abort the initial network request. Bound a stalled download per file.
     const boundedSignal = AbortSignal.any([signal, AbortSignal.timeout(900_000)]);
     const response = await fetchVerifiedUrl(sourceUrl, fetchImpl, boundedSignal);
     const digest = createHash('sha256');

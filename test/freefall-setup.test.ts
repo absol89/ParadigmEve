@@ -65,7 +65,7 @@ describe('optional Freefall C10 setup, without installing/executing external cod
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const second = await downloadLatestFreefall(fetchImpl, 'win32', 'x64', dir);
     expect(second.path).toBe(first.path);
-    expect(fetchImpl).toHaveBeenCalledTimes(3); // fresh release metadata, no binary re-download
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(cancelFreefallDownload()).toBe(false);
   });
 
