@@ -46,7 +46,13 @@ export interface StarterThreadEntry {
  * the last app-owned prompt fingerprint so deleted starters can be recreated and untouched prompts
  * can move forward without overwriting a prompt the user explicitly saved.
  */
-export const DEFAULT_THREAD_GENERATION = 9;
+export const DEFAULT_THREAD_GENERATION = 10;
+/** Exact C8 starter bytes: migrate only this app-authored description, never an edited Concept. */
+const C8_VIDEOS_DESCRIPTION = [
+  'Video routes: ChatGPT/plugins for scripts and images (Sora closed in 2026); HeyGen API for avatars/video, Runway for generative footage, CapCut for timeline editing, Claude for coded motion/artifacts, FFmpeg for local MP4. Choose assets, output folder and spending approval; verify plugin/API access.',
+  'AndrewFrames: Core video status/upstream/fetch_source gets current source outside Eve Git. Build af separately, then create/check/still/sheet/render .af scenes with FFmpeg. Upstream has no project LICENSE or Windows af.exe; Rattle builds require Linux/Unix tooling. No bundled code or guaranteed direct access for all providers.',
+  'Still images: selected ChatGPT image service or authorized Nano Banana API; a Gemini ACP key alone is not image API access. Read Vault 31 for full service/build/clip instructions and Vault 30 for C8 limits. Never store API keys here.'
+].join('\n\n');
 export const SUPERSEDED_HOW_THREAD_PROMPT_SHA256: readonly string[] = [
   '3ad913777f26764e765b93cb77b1f895ddc77665bb33a8b8c90f392d048e1e65'
 ];
@@ -337,5 +343,17 @@ export const DEFAULT_THREAD_DEFINITIONS: readonly DefaultThreadDefinition[] = [
       'After explicit model, backend, destination and network approval, configure only the settings genuinely present in this Eve build: Ollama endpoint/model and model discovery when applicable, llama.cpp with a running llama-server and discoverable GGUF, or the custom OpenAI-compatible endpoint for a supported LM Studio/private gateway. Keep chat providers distinct from worker runtime configuration. Never silently change persistent provider, model, account or reasoning preference, and do not assume automatic Tailscale provisioning or an integrated Hugging Face quant selector.',
       'Verify the exact server address and model identity, the intended local or private data destination, a bounded response and agent/tool-call suitability before claiming success. Explain any missing integration, inaccessible host measurement or unsupported acceleration plainly. Use the packaged Vault 28 (Gemini and local onboarding) and current runtime evidence when available; the current user request always outranks this standing prompt.'
     ].join('\n\n')
+  },
+  {
+    starterId: 'videos',
+    title: 'videos',
+    introducedIn: 10,
+    supersededDescriptions: [C8_VIDEOS_DESCRIPTION],
+    description: [
+      'Video choices (not a command): first identify Windows/macOS/Linux, intended media (generative footage, motion graphics or editing), approved outputs and whether actual services, binaries and permissions are available. Core video routes is a read-only local check. Never try unavailable executables.',
+      'Use authorized HeyGen/Runway/other connected video apps for generated footage, CapCut or FFmpeg for editing, and ChatGPT/Claude for scripts and images when those routes work. Nano Banana produces still images, not movies; verify API access and billing, and never store keys here.',
+      'AndrewFrames upstream targets Linux x86-64 Rattle, with no established Windows/macOS binary or distribution license. Only attempt local af plus FFmpeg after routes confirms their presence, platform compatibility and permission; any independent Windows-compatible renderer is not automatically genuine upstream af. See Vault 31/30.'
+    ].join('\n\n'),
+    prompt: ''
   }
 ];

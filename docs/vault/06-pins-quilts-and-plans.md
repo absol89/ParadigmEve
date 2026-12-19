@@ -69,8 +69,9 @@ if the rest of the user's message is written in it (a spelling shared by several
 Swedish and Spanish the Pins screen shows the starter under its localized name (for example
 `%utgifter`) while the stored title stays canonical.
 
-The private 2.5.1 generation-nine source creates these **12** app-owned
-starter Threads with standing prompts and no Pins on a pristine install.
+The private 2.5.1 generation-ten source creates these **13** app-owned
+starter Threads with no Pins on a pristine install. Twelve have standing
+prompts; `#videos` is deliberately a promptless Concept.
 An older installed candidate may have fewer; use the live library to check
 the actual installation:
 
@@ -122,6 +123,11 @@ the actual installation:
   See [Gemini and local onboarding](28-gemini-and-local-model-onboarding.md) for verified
   settings boundaries, memory sizing, OS probes and consent gates. Both starters ship only
   after a later authorized build and install; creating a live Thread is a separate action.
+- `#videos` is a generation-ten **promptless Concept**, not an instruction Thread.
+  Its durable description helps choose ChatGPT/plugins, HeyGen, CapCut, Runway,
+  Claude, FFmpeg or AndrewFrames and flags missing media APIs and licensing.
+  The detailed build, service, image and render playbook is in
+  [31 — Video creation pathways](31-video-creation-pathways.md).
 
 Starter reconciliation uses a durable ownership ledger keyed by stable starter id. It remembers the
 concrete Thread id, the last app-owned prompt fingerprint, and whether the user explicitly saved a
