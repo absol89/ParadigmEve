@@ -13,11 +13,18 @@ import {
 } from '../src/main/andrewframes.js';
 import { surfaceDefinition } from '../src/main/mcp/surfaces.js';
 import { registerVideoTool } from '../src/main/mcp/video-tool.js';
+import { validateNewRoot } from '../src/main/sandbox.js';
 import type { SurfaceRegistrar, ToolResult } from '../src/main/mcp/kernel.js';
 import { CONTAINED_PROGRAMS_AVAILABLE, DEFAULT_CAPABILITIES } from '../src/shared/types.js';
 
 const intro = 'video 1080x1920 fps=30 duration=4 gray';
 const testFolders: string[] = [];
+
+async function approvedTestWorkspace(): Promise<string> {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
+  testFolders.push(folder);
+  return validateNewRoot(folder, []);
+}
 
 afterEach(async () => {
   for (const dir of testFolders.splice(0)) await fs.rm(dir, { recursive: true, force: true });
@@ -87,8 +94,7 @@ describe('AndrewFrames Core video adapter', () => {
     expect(denied.local.ffmpeg.local_encoding_ready).toBe(false);
   });
   it('allows route discovery without granting Command or Create; never launches an executable', async () => {
-    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
-    testFolders.push(workspace);
+    const workspace = await approvedTestWorkspace();
     const run = videoHandler(workspace, { command: false, create: false });
     expect(run).toBeTypeOf('function');
     const result = await run!({ action: 'routes' });
@@ -103,8 +109,7 @@ describe('AndrewFrames Core video adapter', () => {
   });
   it('refuses even valid absolute executable paths until the C9 command runner qualifies containment', async () => {
     expect(CONTAINED_PROGRAMS_AVAILABLE).toBe(false);
-    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
-    testFolders.push(workspace);
+    const workspace = await approvedTestWorkspace();
     const af = path.join(workspace, 'af' + (process.platform === 'win32' ? '.exe' : ''));
     const ffmpeg = path.join(workspace, 'ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
     await fs.writeFile(af, 'not a real executable');
@@ -209,12 +214,11 @@ describe('AndrewFrames Core video adapter', () => {
   });
 
   it('creates a scene inside an approved folder without requiring the external renderer', async () => {
-    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
-    testFolders.push(workspace);
+    const workspace = await approvedTestWorkspace();
     const run = videoHandler(workspace, { command: false });
     expect(run).toBeTypeOf('function');
     const first = await run!({ action: 'create', path: '/workspace/intro.af', scene: intro });
-    expect(first.isError).not.toBe(true);
+    expect(first.isError, toolText(first)).not.toBe(true);
     expect(toolText(first)).toContain('created');
     const blocked = await run!({ action: 'render', path: '/workspace/intro.af', output_path: '/workspace/unstarted.mp4' });
     expect(blocked.isError).toBe(true);
@@ -227,8 +231,7 @@ describe('AndrewFrames Core video adapter', () => {
   });
 
   it('refuses workspace traversal, revoked permissions and unapproved source assets', async () => {
-    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-video-'));
-    testFolders.push(workspace);
+    const workspace = await approvedTestWorkspace();
     const run = videoHandler(workspace)!;
     const escaped = await run({ action: 'create', path: '/workspace/../escape.af', scene: intro });
     expect(escaped.isError).toBe(true);
