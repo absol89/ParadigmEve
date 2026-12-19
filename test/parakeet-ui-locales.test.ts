@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync, mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -35,6 +35,8 @@ describe('Parakeet v3 language coverage without claiming untranslated UI', () =>
   });
 
   it('refuses incomplete translations rather than writing misleading English locale files', () => {
+    const existing = 'src/renderer/locales/mt-MT.json';
+    const before = readFileSync(existing);
     const parts = mkdtempSync(path.join(os.tmpdir(), 'eve-locale-parts-'));
     try {
       writeFileSync(path.join(parts, 'batch-0.json'), JSON.stringify({
@@ -43,7 +45,7 @@ describe('Parakeet v3 language coverage without claiming untranslated UI', () =>
       const outcome = run('--locale', 'mt-MT', '--assemble', '--parts', parts);
       expect(outcome.status).not.toBe(0);
       expect(outcome.stderr).toContain('Incomplete mt-MT catalog');
-      expect(existsSync('src/renderer/locales/mt-MT.json')).toBe(false);
+      expect(readFileSync(existing)).toEqual(before);
     } finally { rmSync(parts, { recursive: true, force: true }); }
   });
 });
