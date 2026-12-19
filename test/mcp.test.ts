@@ -1027,10 +1027,11 @@ describe('model-facing surfaces', () => {
     // ledger, not a new worker executor or an API-backed hosted-child tool.
     // Debug builds also
     // expose one narrow authenticated `lan` peer-messaging primitive that is deliberately separate from agents.
-    expect(coreTools).toHaveLength(IS_WINDOWS ? 40 : process.platform === 'darwin' ? 27 : 25);
+    expect(coreTools).toHaveLength(IS_WINDOWS ? 41 : process.platform === 'darwin' ? 28 : 26);
     expect(desktopTools).toHaveLength(IS_WINDOWS ? 16 : 3);
     expect(coreTools.map(tool => tool.name)).toContain('pins');
     expect(coreTools.map(tool => tool.name)).toContain('schedule');
+    expect(coreTools.map(tool => tool.name)).toContain('video');
     expect(coreTools.map(tool => tool.name)).toContain('chat_review_housekeeping');
     expect(coreTools.find(tool => tool.name === 'expenses_read')?.annotations).toMatchObject({
       readOnlyHint: true,
@@ -1058,10 +1059,7 @@ describe('model-facing surfaces', () => {
     // install_provider/provider_tools/edit). That is deliberate discovery cost in exchange for
     // keeping all thirteen ArtCraft apps' own tool sets off Core. Exact heartbeat
     // housekeeping adds one bounded direct-call lifecycle schema to the Core budget.
-    // c18's single opt-in research-ledger tool is deliberately always discoverable
-    // so an existing request can still be inspected/closed after opt-out. Measured
-    // Windows worst case: 49,087 bytes; retain a narrow ceiling under 50 KB.
-    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 49_500 : 50_000);
+    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 51_500 : 52_000);
     expect(desktopBytes, `desktop tools/list is ${desktopBytes} bytes`).toBeLessThan(IS_WINDOWS ? 10_500 : 11_000);
 
     // Per tool as well as per surface, so one schema cannot quietly eat the whole budget

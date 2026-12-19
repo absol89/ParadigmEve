@@ -60,6 +60,15 @@ See [`docs/tool-surface.md`](../tool-surface.md) for schemas and permission deta
 
 ### File broker: inspect, offer, edit or show
 
+The Core video tool is a separate, optional local motion-graphics adapter
+around a user-supplied AndrewFrames executable and FFmpeg. It shares the
+same Core registration with supported direct-tool local providers, but does
+not depend on ChatGPT/HeyGen cloud plugins, automatically install external
+code, or imply that a Windows renderer is already available. See
+[30 — Provider-neutral video](30-provider-neutral-video-andrewframes.md)
+for exact source, permissions, capabilities and unproven boundaries.
+
+
 **Fresh-chat default:** Core's always-on tool descriptions and server instructions tell Eve to look for ParadigmEve's built-in broker when a user asks to open, edit, proofread, convert or visibly work with a document, spreadsheet, PDF or presentation. This does not require `%how`, a previously opened Thread, or an explanation from the user. **Inspect broker capabilities before suggesting a generic office/editor installation**, unless the user explicitly requests that product. The broker is available through Core on supported ChatGPT, local-model and worker routes when file permissions are enabled. The model still selects its tools; instructions improve discovery but cannot guarantee that every client/model invokes the tool.
 
 **Read or discover the format first:** `file_action` has built-in, bounded readers for DOCX, XLSX, PDF and PPTX; these require no separate editor installation. For an **approved local path**, `file_action {op: "inspect", path: "/workspace/letter.docx"}` inspects the bytes, checks the actual format and offers matching providers where available; `op: "read"` extracts a bounded slice. For a **known extension but no local file**, including a ChatGPT Library URL ending in `.docx`, use `file_action {op: "providers", format: "docx"}`. Pass the extension alone, not the URL or filename. This is registry metadata lookup: it neither accesses nor downloads the referenced file. The result can report an installed provider, a `provider_offer`, an unavailable build, or no new offer (for example, after decline or an earlier offer).

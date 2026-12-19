@@ -1239,6 +1239,8 @@ it('answers an authenticated Copilot turn through the gateway and archives provi
   expect(copilotRequests.some((request) => request.url.endsWith('/health'))).toBe(true);
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/models'))).toBe(true);
   expect(copilotRequests.some((request) => request.url.endsWith('/v1/chat/completions'))).toBe(true);
+  const firstTurn = copilotRequests.find((request) => request.url.endsWith('/v1/chat/completions'))!;
+  expect(JSON.stringify(firstTurn.body)).toContain('video');
 });
 
 it('offers the worker broker to a personal Copilot account so it can dispatch Gemini or other workers', async () => {

@@ -38,6 +38,19 @@ the current permission.
 
 ## ParadigmEve local tools
 
+### video — local motion graphics (conditional C8 source capability)
+
+The provider-neutral Core video tool creates a new AndrewFrames .af scene
+from model-authored text, checks it, produces PNG stills/contact sheets,
+and conditionally renders graphics-only H.264 MP4 through a user-installed
+AndrewFrames af executable and FFmpeg. Use action=status first; no renderer
+is downloaded or bundled. A real Windows-capable af install is not yet
+qualified, and video clips, audio and effects cannot yet be muxed safely
+by this adapter. Both Read and Command capabilities are required, plus
+Create for output. Source/output files and referenced assets stay inside
+approved folders; no generated shell command is executed. See
+[Vault 30](vault/30-provider-neutral-video-andrewframes.md).
+
 ### `read`
 
 Reads approved paths. It accepts one or more paths, lists a directory one level deep, expands
