@@ -34,6 +34,22 @@ notices.push('='.repeat(80), 'AndrewFrames — optional external video renderer'
   'No license terms are inferred. If a later revision publishes a LICENSE, Eve fetches the exact upstream file at that revision on demand via video upstream.',
   'Users fetch source from the upstream GitHub repository into their own approved external folders; this notice is attribution, not an upstream license grant.',
   '');
+notices.push('='.repeat(80), 'Freefall — independent optional voice and computer-control application',
+  'Source: https://github.com/walidboulanouar/freefall',
+  'Copyright (c) 2026 Freefall contributors. License: MIT.',
+  'The Freefall application, its agent, CLI and installers are NOT bundled in ParadigmEve.',
+  'The optional Local Voice (test) setup lets the user download a checksum-verified official release package separately.',
+  'The application must be installed, configured and permissioned by the user. No Freefall code was copied into Eve.',
+  'License: https://github.com/walidboulanouar/freefall/blob/main/LICENSE',
+  '', '='.repeat(80), 'NVIDIA Parakeet TDT 0.6B v3 — optional local speech recognition model',
+  'Original model: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
+  'ONNX conversion: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx',
+  'Freefall-compatible pinned revision: 676e7dfc730a954fba4463b3c03611ab513fa273',
+  'License: Creative Commons Attribution 4.0 International (CC BY 4.0).',
+  'License text and conditions: https://creativecommons.org/licenses/by/4.0/legalcode',
+  'Weights are downloaded only after the user opts in; model bytes are NOT shipped inside the ParadigmEve installer.',
+  'Eve does not adapt the weights. A provenance and license notice is saved next to downloaded weights.',
+  '');
 let count = 0;
 for (const [relative, entry] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {
   if (!relative || entry.dev === true) continue;

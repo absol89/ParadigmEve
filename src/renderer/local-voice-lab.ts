@@ -32,6 +32,19 @@ export function initLocalVoiceLab(openSettings: () => void): void {
         <button class="btn" type="button" data-voice="speaker">Test speakers (no LFM)</button>
       </div>
       <p class="muted">Ollama uses the endpoint and model already configured in Eve Settings, but only when the endpoint is local. Supertonic must be started separately at 127.0.0.1:7788.</p>
+      <section class="local-voice-external" aria-label="Optional Freefall setup">
+        <h3>Freefall voice control · optional external test</h3>
+        <p class="muted">Freefall is an independent Windows/Linux x64 preview app for speaking to a separate desktop-control agent (spoken replies depend on upstream platform support). Eve does not bundle, start or control it. Freefall's own setup asks separately for microphone, screen and computer-control permission; its provider may receive screenshots and voice. Eve's chat voice button and Whisper → local model → Supertonic test remain unchanged.</p>
+        <p class="muted">Parakeet v3 supports 25 European languages. Download its ~670 MB INT8 model once into Freefall's standard local cache, with verified SHA-256 files and CC BY 4.0 attribution. Choose it in Freefall's own Voice settings after installing that app. This does not switch Eve's transcription engine.</p>
+        <div class="local-voice-actions">
+          <button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
+          <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
+          <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
+          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel download</button>
+          <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
+        </div>
+        <p data-voice="freefallStatus" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing voice features.</p>
+      </section>
       <div class="local-voice-grid">
         <label>Conversation endpoint<select data-voice="provider"><option value="ollama">Ollama · local</option><option value="llamacpp">llama.cpp · local</option></select></label>
         <label>Conversation model<select data-voice="model"></select></label>
@@ -66,6 +79,11 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const level = field<HTMLInputElement>('level');
   const status = field<HTMLParagraphElement>('status');
   const setupStatus = field<HTMLParagraphElement>('setup');
+  const freefallStatus = field<HTMLParagraphElement>('freefallStatus');
+  const freefallDownloadButton = field<HTMLButtonElement>('freefallDownload');
+  const parakeetDownloadButton = field<HTMLButtonElement>('parakeetDownload');
+  const freefallCancelButton = field<HTMLButtonElement>('freefallCancel');
+  const freefallCopyButton = field<HTMLButtonElement>('freefallCopy');
   const timingStatus = field<HTMLParagraphElement>('timing');
   const plato = field<HTMLButtonElement>('plato');
   const microphone = field<HTMLButtonElement>('mic');
@@ -95,6 +113,8 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   let configuredModel = '';
   let modelRefresh = 0;
   let platoEnabled = false;
+  let freefallDownloading = false;
+  let externalPath = '';
 
   const note = (value: string): void => { status.textContent = value; };
   const configGate = (): LocalVoiceTurnGate => new LocalVoiceTurnGate({ ...DEFAULT_VOICE_GATE,
@@ -150,6 +170,45 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       ? `Plato bridge ready (${result.data.platoModel})`
       : 'Plato bridge unavailable/not calibrated';
     setupStatus.textContent = `Ollama: ${result.data.endpoint} · ${asr} · ${tts} · ${bridge}.`;
+  };
+
+  const checkFreefall = async (): Promise<void> => {
+    const response = await window.api.freefallStatus();
+    if (!dialog.open) return;
+    if (!response.ok) { freefallStatus.textContent = `Freefall setup check failed: ${response.error}`; return; }
+    const s = response.data;
+    freefallStatus.textContent = !s.supported
+      ? s.message
+      : `Freefall CLI: ${s.executable ? 'detected on PATH' : 'not detected on PATH (may be installed elsewhere)'}. Parakeet cache: ${s.model}. Model location: ${s.modelPath}. Downloads are opt-in.`;
+  };
+  const downloadExternal = async (kind: 'freefall' | 'parakeet'): Promise<void> => {
+    if (freefallDownloading) return;
+    freefallDownloading = true;
+    freefallDownloadButton.disabled = true;
+    parakeetDownloadButton.disabled = true;
+    freefallCancelButton.disabled = false;
+    freefallStatus.textContent = kind === 'freefall'
+      ? 'Downloading the latest verified Freefall release package. It will NOT be installed or executed.'
+      : 'Downloading Parakeet v3 model files into Freefall’s user cache, verifying every SHA-256. No microphone or desktop access is activated.';
+    try {
+      const result = kind === 'freefall'
+        ? await window.api.freefallDownload()
+        : await window.api.freefallDownloadParakeet();
+      if (!dialog.open) return;
+      if (!result.ok) { freefallStatus.textContent = `External download stopped: ${result.error}`; return; }
+      externalPath = result.data.path;
+      freefallCopyButton.disabled = false;
+      freefallStatus.textContent = kind === 'freefall'
+        ? `Freefall ${'version' in result.data ? result.data.version : ''} downloaded with SHA-256 verification to ${externalPath}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.`
+        : `Parakeet v3 files verified in ${externalPath}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.`;
+    } catch (error) {
+      if (dialog.open) freefallStatus.textContent = `External setup failed: ${(error as Error).message}`;
+    } finally {
+      freefallDownloading = false;
+      freefallDownloadButton.disabled = false;
+      parakeetDownloadButton.disabled = false;
+      freefallCancelButton.disabled = true;
+    }
   };
 
   const stopPlayback = (): void => {
@@ -397,6 +456,16 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     const copied = await window.api.writeClipboard(text);
     note(copied.ok && copied.data ? 'Copied. Paste into the Eve chat you choose; nothing was sent.' : 'Could not copy the request.');
   });
+  field<HTMLButtonElement>('freefallCheck').addEventListener('click', () => { void checkFreefall(); });
+  freefallDownloadButton.addEventListener('click', () => { void downloadExternal('freefall'); });
+  parakeetDownloadButton.addEventListener('click', () => { void downloadExternal('parakeet'); });
+  freefallCancelButton.addEventListener('click', () => { void window.api.freefallCancelDownload(); });
+  freefallCopyButton.addEventListener('click', async () => {
+    if (!externalPath) return;
+    const result = await window.api.writeClipboard(externalPath);
+    if (dialog.open) freefallStatus.textContent = result.ok && result.data
+      ? `Copied path: ${externalPath}` : 'Could not copy the path.';
+  });
   provider.addEventListener('change', () => { history = []; void refreshModels(); });
   model.addEventListener('change', () => { history = []; updateControls(); });
   plato.addEventListener('click', () => {
@@ -421,6 +490,9 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   stopMic.addEventListener('click', () => { stopMicrophone(); note('Microphone stopped. Use Stop everything to cancel a running reply.'); });
   field<HTMLButtonElement>('stop').addEventListener('click', cancel);
   field<HTMLButtonElement>('close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', cancel);
+  dialog.addEventListener('close', () => {
+    cancel();
+    if (freefallDownloading) void window.api.freefallCancelDownload();
+  });
   opener.addEventListener('click', () => { dialog.showModal(); void refreshLocalSetup(); });
 }

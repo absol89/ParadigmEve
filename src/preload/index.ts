@@ -200,6 +200,10 @@ const api = {
   voiceRevokeMicrophone: () => call<boolean>('voice:revokeMicrophone'),
   voiceModels: (provider: 'ollama' | 'llamacpp') => call<string[]>('voice:models', { provider }),
   voiceSetup: () => call<import('../main/local-voice-lab.js').LocalVoiceSetup>('voice:setup'),
+  freefallStatus: () => call<import('../main/freefall-setup.js').FreefallSetupStatus>('freefall:status'),
+  freefallDownload: () => call<import('../main/freefall-setup.js').FreefallDownloadResult>('freefall:downloadLatest'),
+  freefallDownloadParakeet: () => call<{ path: string; bytes: number }>('freefall:downloadParakeet'),
+  freefallCancelDownload: () => call<boolean>('freefall:cancelDownload'),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),

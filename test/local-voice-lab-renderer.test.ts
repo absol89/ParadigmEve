@@ -19,9 +19,21 @@ describe('opt-in local voice lab setup and controls', () => {
     const models = vi.fn(async () => ({ ok: true as const, data: ['eveal-lfm3:latest', 'chosen:latest'] }));
     const synth = vi.fn(async () => ({ ok: false as const, error: 'Server offline' }));
     const revoke = vi.fn(async () => ({ ok: true as const, data: true }));
+    const freefallDownload = vi.fn(async () => ({ ok: true as const,
+      data: { version: '0.3.0', path: 'C:/Freefall-windows-x64.msi', sha256: '1'.repeat(64) } }));
+    const freefallModel = vi.fn(async () => ({ ok: true as const, data: {
+      path: 'X:/test-model-cache/parakeet-tdt-0.6b-v3-int8', bytes: 670480073
+    } }));
     const openSettings = vi.fn();
     Object.defineProperty(dom.window, 'api', { value: {
       voiceSetup: setup, voiceModels: models, voiceSynthesize: synth, voiceRevokeMicrophone: revoke,
+      freefallStatus: vi.fn(async () => ({ ok: true as const, data: {
+        supported: true, platform: 'win32', executable: null, model: 'missing',
+        modelPath: 'X:/test-model-cache/parakeet-tdt-0.6b-v3-int8', message: 'external preview'
+      } })),
+      freefallDownload, freefallDownloadParakeet: freefallModel,
+      freefallCancelDownload: vi.fn(async () => ({ ok: true as const, data: false })),
+      writeClipboard: vi.fn(async () => ({ ok: true as const, data: true })),
       voicePlatoTurn: vi.fn(async () => ({ ok: false as const, error: 'Plato bridge offline' })),
       voiceCancel: vi.fn(async () => ({ ok: true, data: true }))
     } });
@@ -45,6 +57,14 @@ describe('opt-in local voice lab setup and controls', () => {
       expect(setup).toHaveBeenCalledOnce();
       expect(models).toHaveBeenCalledWith('ollama');
       expect(synth).not.toHaveBeenCalled();
+      expect(freefallDownload).not.toHaveBeenCalled();
+      expect(freefallModel).not.toHaveBeenCalled();
+      dom.window.document.querySelector<HTMLButtonElement>('[data-voice="freefallDownload"]')!.click();
+      await vi.waitFor(() => expect(freefallDownload).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="freefallStatus"]')?.textContent)
+        .toContain('Nothing was launched'));
+      dom.window.document.querySelector<HTMLButtonElement>('[data-voice="freefallCopy"]')!.click();
+      await vi.waitFor(() => expect(dom.window.api.writeClipboard).toHaveBeenCalledWith('C:/Freefall-windows-x64.msi'));
       dom.window.document.querySelector<HTMLButtonElement>('[data-voice="speaker"]')!.click();
       await vi.waitFor(() => expect(synth).toHaveBeenCalledOnce());
       await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="status"]')?.textContent)

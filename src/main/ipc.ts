@@ -43,6 +43,7 @@ import { stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { startTranscriptionJob, getTranscriptionJob, cancelTranscriptionJob, probeTranscriptionGpu, transcriptionGpuCapability } from './transcription-runner.js';
 import { voiceTranscribe, voiceReply, voicePlatoTurn, voiceSynthesize, voiceModels, voiceSetup, cancelLocalVoiceRequest } from './local-voice-lab.js';
+import { freefallSetupStatus, downloadLatestFreefall, downloadParakeetV3, cancelFreefallDownload } from './freefall-setup.js';
 import { armLocalVoiceMicrophone, revokeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
 import { appendEvent, writeAsset } from './session/store.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
@@ -782,6 +783,12 @@ export function registerIpc(
   handle('voice:revokeMicrophone', async () => { revokeLocalVoiceMicrophonePermission(); return true; });
   handle('voice:models', async payload => voiceModels(z.object({ provider: z.enum(['ollama', 'llamacpp']) }).strict().parse(payload).provider));
   handle('voice:setup', async () => voiceSetup(transcriptionEngineRoot()));
+  // Explicit setup buttons only: do not run an external installer, CLI or
+  // Freefall desktop-control agent from an Eve model-originated tool.
+  handle('freefall:status', async () => freefallSetupStatus());
+  handle('freefall:downloadLatest', async () => downloadLatestFreefall());
+  handle('freefall:downloadParakeet', async () => downloadParakeetV3());
+  handle('freefall:cancelDownload', async () => cancelFreefallDownload());
   handle('voice:reply', payload => voiceReply(payload));
   handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));
