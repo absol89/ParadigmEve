@@ -6,6 +6,7 @@ export function acquirePackagingLock(projectRoot, owner = {}) {
   const directory = path.join(projectRoot, 'node_modules', '.cache', 'paradigmeve-packaging-owner');
   const receipt = path.join(directory, 'owner.json');
   const token = randomUUID();
+  mkdirSync(path.dirname(directory), { recursive: true });
   try {
     mkdirSync(directory);
   } catch (error) {
@@ -15,7 +16,7 @@ export function acquirePackagingLock(projectRoot, owner = {}) {
     throw new Error(`Another package operation owns this checkout: ${active}. Do not start a parallel packager or delete this lock until the owner and child processes are confirmed stopped.`);
   }
   try {
-    writeFileSync(receipt, JSON.stringify({ token, pid: process.pid, started: new Date().toISOString(), ...owner }));
+    writeFileSync(receipt, JSON.stringify({ ...owner, token, pid: process.pid, started: new Date().toISOString() }));
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });
     throw error;

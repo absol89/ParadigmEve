@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { aheadBehind, compareWithRemote, dirtyLines, fail, git, localSetting, parseFlags } from './release-checkout.mjs';
+import { candidateStepFailure, prepareCandidateEnvironment, runCandidateBuildPhases } from './candidate-build-phases.mjs';
 import { assertCopilotGatewayBundle, localCopilotGatewayEnvironment } from './local-copilot-gateway-env.mjs';
 
 const { flags, positional } = parseFlags(process.argv.slice(2), { remote: 'string', 'skip-verify': 'boolean', 'cpu-only': 'boolean', 'dry-run': 'boolean' });
@@ -66,29 +67,34 @@ env.EVE_TRANSCRIPTION_CACHE_NAMESPACE ||= label;
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
 if (process.platform === 'win32') env[pathKey] = `${path.join(env.SystemRoot ?? 'C:\\Windows', 'System32')};${env[pathKey]}`;
 const withGpu = process.platform === 'win32' && !flags['cpu-only'];
-if (withGpu) env.EVE_PACKAGE_VULKAN = '1';
+prepareCandidateEnvironment(env, withGpu);
 
 function step(name, command) {
   console.log(`\n== ${name}: ${command}`);
   const started = Date.now();
   const result = spawnSync(command, { cwd: root, env, shell: true, stdio: 'inherit', windowsHide: true });
-  if (result.status !== 0) fail(`${name} exited ${result.status}; nothing was copied to ${dest}.`);
+  const failure = candidateStepFailure(result);
+  if (failure) fail(`${name} ${failure}; nothing was copied to ${dest}.`);
   return Math.round((Date.now() - started) / 1000);
 }
 
-Object.assign(env, localCopilotGatewayEnvironment(root, env));
-const gateway = assertCopilotGatewayBundle(root, env);
-console.log(`  Copilot gateway inputs: ${gateway.sourceCommit} (pinned=${gateway.pinned})`);
-step('Companion version preflight', 'node scripts/verify-companion-build.mjs');
-step('locale preflight', 'node scripts/audit-locales.mjs --strict');
-if (!existsSync(path.join(root, 'node_modules', 'electron', 'dist', 'LICENSE'))) step('electron', 'node node_modules/electron/install.js');
-const verifySeconds = flags['skip-verify'] ? null : step('verify', 'npm run verify:ci');
-// Uncommitted files make this a development package by definition; packaging labels it as such.
-const packageSeconds = step('package', `node scripts/package.mjs --platform win32 --arch x64${dirty.length ? ' --allow-uncheckpointed' : ''}`);
+const { verifySeconds, packageSeconds } = runCandidateBuildPhases({
+  step,
+  checkGateway: () => {
+    Object.assign(env, localCopilotGatewayEnvironment(root, env));
+    const gateway = assertCopilotGatewayBundle(root, env);
+    console.log(`  Copilot gateway inputs: ${gateway.sourceCommit} (pinned=${gateway.pinned})`);
+  },
+  hasElectron: () => existsSync(path.join(root, 'node_modules', 'electron', 'dist', 'LICENSE')),
+  skipVerify: flags['skip-verify'],
+  dirty: dirty.length !== 0
+});
 
 const exe = 'ParadigmEve-Windows-x64-debug.exe';
-const built = path.join(root, 'release', exe);
-if (!existsSync(built)) fail(`${built} was not produced.`);
+for (const name of [exe, `${exe}.blockmap`]) {
+  const artifact = path.join(root, 'release', name);
+  if (!existsSync(artifact)) fail(`${artifact} was not produced.`);
+}
 step('packaged Companion verification', 'node scripts/verify-companion-build.mjs --packaged release/win-unpacked/resources/extension');
 // Prove the packaged app really carries the GPU engine, not only that staging was asked for it.
 const gpuProbe = path.join(root, 'release', 'win-unpacked', 'resources', 'transcription-engine', '.vendor', 'whisper.cpp',

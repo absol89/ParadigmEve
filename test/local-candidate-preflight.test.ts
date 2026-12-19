@@ -37,6 +37,12 @@ it('strict locale preflight rejects missing values and placeholder drift before 
     const failedParakeet = audit('--strict');
     expect(failedParakeet.status).toBe(1);
     expect(failedParakeet.stdout).not.toContain('Strict preflight passed');
+    writeFileSync(parakeetAudit, 'throw new Error("Parakeet import failed");');
+    const brokenImport = audit('--strict');
+    expect(brokenImport.status).toBe(1);
+    expect(brokenImport.stderr).toContain('Parakeet import failed');
+    expect(brokenImport.stdout).not.toContain('Strict preflight passed');
+    expect(audit().status).toBe(0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
