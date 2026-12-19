@@ -79,3 +79,6 @@ transcription-engine/.vendor/whisper.cpp/build/**
 !transcription-engine/.vendor/whisper.cpp/build/bin/
 !transcription-engine/.vendor/whisper.cpp/build/bin/Release/
 !transcription-engine/.vendor/whisper.cpp/build/bin/Release/whisper-cli.exe
+
+# Private school/classroom guide extractions; do not ship source PDFs or notes.
+/classroom/
