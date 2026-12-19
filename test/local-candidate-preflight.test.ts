@@ -15,18 +15,28 @@ it('strict locale preflight rejects missing values and placeholder drift before 
     mkdirSync(locales, { recursive: true });
     mkdirSync(setup, { recursive: true });
     copyFileSync('scripts/audit-locales.mjs', path.join(scripts, 'audit-locales.mjs'));
+    const parakeetAudit = path.join(scripts, 'audit-parakeet-ui-locales.mjs');
+    writeFileSync(parakeetAudit, 'console.log("Parakeet gate loaded");');
     writeFileSync(path.join(setup, 'setup-assistant.ts'), "update('stage', 'Ready');");
     for (const language of ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi']) {
       writeFileSync(path.join(locales, language + '.json'), JSON.stringify(translated));
     }
     const audit = (...flags: string[]) => spawnSync(process.execPath, [path.join(scripts, 'audit-locales.mjs'), ...flags], { encoding: 'utf8' });
-    expect(audit('--strict').status).toBe(0);
+    const strict = audit('--strict');
+    expect(strict.status, strict.stderr).toBe(0);
+    expect(strict.stdout).toContain('Parakeet gate loaded');
+    expect(audit().stdout).not.toContain('Parakeet gate loaded');
     writeFileSync(path.join(locales, 'fr.json'), JSON.stringify({ 'Open {0}': 'Ouvrir {1}' }));
     const failed = audit('--strict');
     expect(failed.status).toBe(1);
     expect(failed.stderr).toContain('missing key Ready');
     expect(failed.stderr).toContain('placeholder mismatch Open {0}');
     expect(audit().status).toBe(0);
+    writeFileSync(path.join(locales, 'fr.json'), JSON.stringify(translated));
+    writeFileSync(parakeetAudit, 'process.exitCode = 1;');
+    const failedParakeet = audit('--strict');
+    expect(failedParakeet.status).toBe(1);
+    expect(failedParakeet.stdout).not.toContain('Strict preflight passed');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
