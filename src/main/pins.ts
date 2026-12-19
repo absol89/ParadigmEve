@@ -84,7 +84,7 @@ function starterCandidateIndex(quilts: readonly Quilt[], definition: DefaultThre
   const compatible = quilts.flatMap((row, index) =>
     row.description === definition.description ||
     definition.supersededDescriptions?.includes(row.description ?? '') === true ||
-    isShippedStarterPrompt(row.prompt ?? '', definition)
+    (definition.prompt.length > 0 && isShippedStarterPrompt(row.prompt ?? '', definition))
       ? [index]
       : []);
   return compatible.length === 1 ? compatible[0]! : null;
@@ -691,7 +691,7 @@ export function initializeDefaultThreads(): Promise<void> {
           id: randomUUID(),
           title: definition.title,
           description: definition.description,
-          prompt: definition.prompt,
+          ...(definition.prompt ? { prompt: definition.prompt } : {}),
           state: 'pinned',
           collectionIds,
           createdAt: now,
@@ -745,7 +745,7 @@ export function initializeDefaultThreads(): Promise<void> {
           ...held,
           ...(shouldRename ? { title: definition.title } : {}),
           ...(shouldUpgradeDescription ? { description: definition.description } : {}),
-          ...(shouldUpgradePrompt ? { prompt: definition.prompt } : {}),
+          ...(shouldUpgradePrompt ? { prompt: definition.prompt || undefined } : {}),
           updatedAt: now
         };
         changed = true;

@@ -106,13 +106,13 @@ it('ships %how as a question-first helper that consults the current manual quiet
   expect(how.prompt).not.toContain('Chrome tab');
 });
 
-it('creates twelve default Threads, including #Eve gemini/local starters, on a pristine install', async () => {
+it('creates thirteen default Threads, including the promptless #videos Concept, on a pristine install', async () => {
   await initializeDefaultThreads();
 
   const snapshot = await pinsLibrary();
   expect(snapshot.pins).toEqual([]);
   expect(snapshot.collections).toEqual([expect.objectContaining({ name: 'Eve' })]);
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'videos']);
   const eve = snapshot.collections[0]!;
   const how = snapshot.quilts.find(thread => thread.title === 'how')!;
   const appdata = snapshot.quilts.find(thread => thread.title === 'appdata%')!;
@@ -124,6 +124,11 @@ it('creates twelve default Threads, including #Eve gemini/local starters, on a p
   const copilot = snapshot.quilts.find(thread => thread.title === 'copilot')!;
   const gemini = snapshot.quilts.find(thread => thread.title === 'gemini')!;
   const local = snapshot.quilts.find(thread => thread.title === 'local')!;
+  const videos = snapshot.quilts.find(thread => thread.title === 'videos')!;
+  expect(videos).toMatchObject({ state: 'pinned', collectionIds: [] });
+  expect(videos.prompt).toBeUndefined();
+  expect(videos.description).toContain('Vault 31');
+  expect(videos.description!.length).toBeLessThanOrEqual(1000);
   expect(how).toMatchObject({
     state: 'pinned',
     collectionIds: [eve.id],
@@ -202,7 +207,7 @@ it('creates twelve default Threads, including #Eve gemini/local starters, on a p
 
   resetDurableForTests();
   initDurableStore(directory);
-  expect((await pinsLibrary()).quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local']);
+  expect((await pinsLibrary()).quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'videos']);
 });
 
 it('adds a starter generation to an older Pins library without rewriting its existing Threads', async () => {
@@ -224,7 +229,8 @@ it('adds a starter generation to an older Pins library without rewriting its exi
     'twinning',
     'copilot',
     'gemini',
-    'local'
+    'local',
+    'videos'
   ]);
   expect(snapshot.pins).toEqual([]);
 });
@@ -257,7 +263,7 @@ it('adds %copilot to a generation-six installation without overwriting its saved
 
   await initializeDefaultThreads();
   const migrated = await pinsLibrary();
-  expect(migrated.quilts).toHaveLength(priorDefinitions.length + 4);
+  expect(migrated.quilts).toHaveLength(priorDefinitions.length + 5);
   for (const row of existing) {
     expect(migrated.quilts.find(thread => thread.id === row.threadId)?.prompt).toBe(row.prompt);
   }
@@ -308,7 +314,7 @@ it('adopts an existing custom %codex hotlink into generation eight without chang
     .toBe('Use only my explicitly chosen Codex route and preserve my settings.');
 });
 
-it('upgrades generation eight to nine by adding only gemini and local without changing existing Threads', async () => {
+it('upgrades generation eight to ten by adding gemini, local and the promptless videos Concept without changing existing Threads', async () => {
   const previous = DEFAULT_THREAD_DEFINITIONS.filter(definition => definition.introducedIn <= 8);
   const oldRows: Array<{ starterId: string; threadId: string; prompt: string }> = [];
   for (const definition of previous) {
@@ -331,7 +337,7 @@ it('upgrades generation eight to nine by adding only gemini and local without ch
   });
   await initializeDefaultThreads();
   const upgraded = await pinsLibrary();
-  expect(upgraded.quilts).toHaveLength(12);
+  expect(upgraded.quilts).toHaveLength(13);
   for (const row of oldRows) {
     expect(upgraded.quilts.find(thread => thread.id === row.threadId)?.prompt).toBe(row.prompt);
   }
@@ -340,6 +346,12 @@ it('upgrades generation eight to nine by adding only gemini and local without ch
     expect(created.prompt).toBe(DEFAULT_THREAD_DEFINITIONS.find(definition => definition.starterId === name)!.prompt);
     expect(await starterThreadEntry(name)).toMatchObject({ threadId: created.id, starterId: name });
   }
+  const videos = upgraded.quilts.find(thread => thread.title === 'videos')!;
+  expect(videos).toMatchObject({ state: 'pinned', collectionIds: [] });
+  expect(videos.prompt).toBeUndefined();
+  expect(videos.description).toContain('AndrewFrames');
+  expect(videos.description).toContain('Vault 31');
+  expect(await starterThreadEntry('videos')).toEqual({ starterId: 'videos', threadId: videos.id, title: 'videos' });
   await initializeDefaultThreads();
   expect((await pinsLibrary()).quilts).toEqual(upgraded.quilts);
 });
@@ -442,6 +454,25 @@ it('upgrades the exact previous shipped Plans description without overwriting a 
     .toBe('My own planning description.');
 });
 
+it('upgrades only the previously shipped #videos Concept description and retains personal edits', async () => {
+  const definition = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'videos')!;
+  const old = definition.supersededDescriptions?.[0];
+  expect(old).toContain('AndrewFrames: Core video status');
+  const videos = await createThread({ title: 'videos', description: old, collectionNames: [] });
+  await initializeDefaultThreads();
+  expect((await pinsLibrary()).quilts.find(row => row.id === videos.id)).toMatchObject({
+    description: definition.description,
+    state: 'pinned'
+  });
+  await updateQuiltMetadata({
+    quiltId: videos.id, title: videos.title, description: 'My personal video workflow.', collectionNames: []
+  });
+  await initializeDefaultThreads();
+  const preserved = (await pinsLibrary()).quilts.find(row => row.id === videos.id)!;
+  expect(preserved.description).toBe('My personal video workflow.');
+  expect(preserved.prompt).toBeUndefined();
+});
+
 it('creates first-save prompt, Link and Quilt names atomically before the new object becomes visible', async () => {
   const created = await createThread({
     title: 'handoff',
@@ -471,7 +502,7 @@ it('adopts a legacy custom starter reference without duplicating it and restores
   const how = snapshot.quilts.find(thread => thread.id === customHow.id)!;
   expect(how).toMatchObject({ title: '%HOW', prompt: 'My own help prompt', collectionIds: [] });
   expect(snapshot.quilts.filter(thread => /^%?how$/i.test(thread.title))).toHaveLength(1);
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['%HOW', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['%HOW', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'videos']);
 });
 
 it('upgrades an untouched legacy empty expenses starter into the shipped prompt', async () => {
@@ -520,7 +551,7 @@ it('recreates a shipped starter missing from an already-applied legacy generatio
   const restored = snapshot.quilts.filter(thread => thread.title === 'how');
   expect(restored).toHaveLength(1);
   expect(restored[0]).toMatchObject({ prompt: DEFAULT_THREAD_DEFINITIONS.find(thread => thread.title === 'how')!.prompt });
-  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'how']);
+  expect(snapshot.quilts.map(thread => thread.title)).toEqual(['appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'videos', 'how']);
 });
 
 it('updates an untouched old shipped how prompt but preserves a later explicitly saved prompt', async () => {
@@ -581,7 +612,7 @@ it('keeps a current shipped starter idempotent and follows a user rename by dura
     description: 'My own help card description.'
   });
   expect(renamed.quilts.filter(thread => thread.title === 'how')).toHaveLength(0);
-  expect(renamed.quilts).toHaveLength(12);
+  expect(renamed.quilts).toHaveLength(13);
 });
 
 it('upgrades untouched shipped expenses and legacy organizer prompts while preserving the Thread id and Pins', async () => {
@@ -1472,7 +1503,7 @@ it('ships the %codex starter at generation 8 with exact model and Desktop identi
 
 it('ships generation-nine %gemini as conditional provider setup, never a fake Nano Banana connection', () => {
   const gemini = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'gemini')!;
-  expect(DEFAULT_THREAD_GENERATION).toBe(9);
+  expect(DEFAULT_THREAD_GENERATION).toBe(10);
   expect(gemini).toMatchObject({ title: 'gemini', introducedIn: 9, quiltNames: ['Eve'] });
   for (const phrase of ['aistudio.google.com/api-keys', 'antigravityGeminiApiKey', 'Nano Banana',
     'multimodal images/audio/video understanding', 'computer use', 'Google-first', 'Gemini Omni Flash',
