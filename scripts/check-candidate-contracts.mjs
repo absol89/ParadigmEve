@@ -13,7 +13,8 @@ const tests = [
   'test/parakeet-provision.test.ts',
   'test/companion-build-verifier.test.ts',
   'test/copilot-gateway-packaging.test.ts',
-  'test/package-run-lock.test.ts'
+  'test/package-run-lock.test.ts',
+  'test/packaging.test.ts'
 ];
 const missing = tests.filter(file => !existsSync(new URL('../' + file, import.meta.url)));
 if (missing.length) {
