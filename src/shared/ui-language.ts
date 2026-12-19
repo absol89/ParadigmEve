@@ -11,7 +11,27 @@ export const UI_LANGUAGES = [
   'zh-TW',
   'ru',
   'tr',
-  'vi'
+  'vi',
+  'bg-BG',
+  'hr-HR',
+  'cs-CZ',
+  'da-DK',
+  'nl-NL',
+  'et-EE',
+  'fi-FI',
+  'el-GR',
+  'hu-HU',
+  'it-IT',
+  'lv-LV',
+  'lt-LT',
+  'mt-MT',
+  'pl-PL',
+  'pt-PT',
+  'ro-RO',
+  'sk-SK',
+  'sl-SI',
+  'es-ES',
+  'uk-UA'
 ] as const;
 
 export type UiLanguage = (typeof UI_LANGUAGES)[number];

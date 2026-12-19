@@ -2,11 +2,54 @@ import { GUIDE_COFFEE_ICON_DATA_URI } from './setup-guide-icon.js';
 import { SPLASH_PORTRAIT_DATA_URI } from './startup-splash-portrait.js';
 import svSE from '../renderer/locales/sv-SE.json';
 import es419 from '../renderer/locales/es-419.json';
+import bgBG from '../renderer/locales/bg-BG.json';
+import hrHR from '../renderer/locales/hr-HR.json';
+import csCZ from '../renderer/locales/cs-CZ.json';
+import daDK from '../renderer/locales/da-DK.json';
+import nlNL from '../renderer/locales/nl-NL.json';
+import etEE from '../renderer/locales/et-EE.json';
+import fiFI from '../renderer/locales/fi-FI.json';
+import elGR from '../renderer/locales/el-GR.json';
+import huHU from '../renderer/locales/hu-HU.json';
+import itIT from '../renderer/locales/it-IT.json';
+import lvLV from '../renderer/locales/lv-LV.json';
+import ltLT from '../renderer/locales/lt-LT.json';
+import mtMT from '../renderer/locales/mt-MT.json';
+import plPL from '../renderer/locales/pl-PL.json';
+import ptPT from '../renderer/locales/pt-PT.json';
+import roRO from '../renderer/locales/ro-RO.json';
+import skSK from '../renderer/locales/sk-SK.json';
+import slSI from '../renderer/locales/sl-SI.json';
+import esES from '../renderer/locales/es-ES.json';
+import ukUA from '../renderer/locales/uk-UA.json';
 import type { UiLanguage } from '../shared/ui-language.js';
 
 export type StartupSplashTheme = 'light' | 'dark';
 
-const catalogs: Readonly<Partial<Record<Exclude<UiLanguage, 'en'>, Readonly<Record<string, string>>>>> = { 'sv-SE': svSE, 'es-419': es419 };
+const catalogs: Readonly<Partial<Record<Exclude<UiLanguage, 'en'>, Readonly<Record<string, string>>>>> = {
+  'sv-SE': svSE,
+  'es-419': es419,
+  'bg-BG': bgBG,
+  'hr-HR': hrHR,
+  'cs-CZ': csCZ,
+  'da-DK': daDK,
+  'nl-NL': nlNL,
+  'et-EE': etEE,
+  'fi-FI': fiFI,
+  'el-GR': elGR,
+  'hu-HU': huHU,
+  'it-IT': itIT,
+  'lv-LV': lvLV,
+  'lt-LT': ltLT,
+  'mt-MT': mtMT,
+  'pl-PL': plPL,
+  'pt-PT': ptPT,
+  'ro-RO': roRO,
+  'sk-SK': skSK,
+  'sl-SI': slSI,
+  'es-ES': esES,
+  'uk-UA': ukUA
+};
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);

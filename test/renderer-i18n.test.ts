@@ -5,8 +5,46 @@ import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import svSE from '../src/renderer/locales/sv-SE.json';
 import es419 from '../src/renderer/locales/es-419.json';
+import parakeetUiLocales from '../src/shared/parakeet-ui-locales.json';
 import { surfaceDefinition } from '../src/main/mcp/surfaces.js';
 import { templateWithName } from '../src/shared/name-template.js';
+
+const expectedLanguageChoices = [
+  ['en', 'English (US)'],
+  ['sv-SE', 'Svenska'],
+  ['es-419', 'Español (Latinoamérica)'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+  ['pt-BR', 'Português (Brasil)'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+  ['zh-CN', '简体中文'],
+  ['zh-TW', '繁體中文'],
+  ['ru', 'Русский'],
+  ['tr', 'Türkçe'],
+  ['vi', 'Tiếng Việt'],
+  ['bg-BG', 'Български'],
+  ['hr-HR', 'Hrvatski'],
+  ['cs-CZ', 'Čeština'],
+  ['da-DK', 'Dansk'],
+  ['nl-NL', 'Nederlands'],
+  ['et-EE', 'Eesti'],
+  ['fi-FI', 'Suomi'],
+  ['el-GR', 'Ελληνικά'],
+  ['hu-HU', 'Magyar'],
+  ['it-IT', 'Italiano'],
+  ['lv-LV', 'Latviešu'],
+  ['lt-LT', 'Lietuvių'],
+  ['mt-MT', 'Malti'],
+  ['pl-PL', 'Polski'],
+  ['pt-PT', 'Português (Portugal)'],
+  ['ro-RO', 'Română'],
+  ['sk-SK', 'Slovenčina'],
+  ['sl-SI', 'Slovenščina'],
+  ['es-ES', 'Español (España)'],
+  ['uk-UA', 'Українська'],
+] as const;
+const newParakeetLanguages = expectedLanguageChoices.slice(13);
 
 let dom: JSDOM;
 beforeEach(() => {
@@ -21,7 +59,7 @@ describe('localized app interface', () => {
   it('localizes every workspace tab and View submenu in all supported languages without altering shortcuts', async () => {
     const { setLanguage, initLanguage, t, ui } = await import('../src/renderer/i18n.js');
     const { archiveWorkspaceLabel } = await import('../src/renderer/archive-surface.js');
-    const locales = ['sv-SE', 'es-419', 'de', 'fr', 'pt-BR', 'ja', 'ko', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi'] as const;
+    const locales = expectedLanguageChoices.slice(1).map(([locale]) => locale);
     const text = (selector: string): string => document.querySelector(selector)?.textContent?.trim() ?? '';
     const tabAndMenu: Record<string, string> = {
       '#viewMenu summary': 'View',
@@ -101,36 +139,62 @@ describe('localized app interface', () => {
     expect(t('Create\ndescription')).toBe('Skapa\nbeskrivning');
   });
 
-  it('ships the full Swedish/Spanish catalogs plus ten reviewed partial major-language catalogs', () => {
-    const expected = [
-      ['en', 'English (US)'],
-      ['sv-SE', 'Svenska'],
-      ['es-419', 'Español (Latinoamérica)'],
-      ['de', 'Deutsch'],
-      ['fr', 'Français'],
-      ['pt-BR', 'Português (Brasil)'],
-      ['ja', '日本語'],
-      ['ko', '한국어'],
-      ['zh-CN', '简体中文'],
-      ['zh-TW', '繁體中文'],
-      ['ru', 'Русский'],
-      ['tr', 'Türkçe'],
-      ['vi', 'Tiếng Việt'],
-    ];
+  it('offers the original 13 languages plus all 20 new Parakeet UI languages in both pickers', () => {
+    const expected = expectedLanguageChoices;
+    expect(newParakeetLanguages.map(([ui, name]) => ({ ui, name }))).toEqual(
+      parakeetUiLocales.filter(({ ui }) => !expected.slice(0, 13).some(([old]) => old === ui))
+        .map(({ ui, name }) => ({ ui, name }))
+    );
     for (const [locale] of expected.slice(1)) expect(existsSync(`src/renderer/locales/${locale}.json`), locale).toBe(true);
     expect(document.querySelectorAll('[data-language]').length).toBe(0);
     const selectors = [...document.querySelectorAll<HTMLSelectElement>('[data-language-select]')];
     expect(selectors).toHaveLength(2);
     for (const select of selectors) {
       expect([...select.options].map(option => [option.value, option.textContent])).toEqual(expected);
+      expect([...select.options].map(option => option.lang)).toEqual(expected.map(([locale]) => locale === 'en' ? 'en-US' : locale));
     }
     const pickers = [...document.querySelectorAll<HTMLElement>('[data-language-picker]')];
     expect(pickers).toHaveLength(2);
     for (const picker of pickers) {
       expect(picker.querySelectorAll('[data-language-flag]')).toHaveLength(1);
       expect([...picker.querySelectorAll<SVGElement>('[data-language-flag-art]')].map(art => art.dataset.languageFlagArt)).toEqual(expected.map(([locale]) => locale));
+      for (const art of picker.querySelectorAll<SVGElement>('[data-language-flag-art]')) {
+        expect(art.querySelector('path, circle, rect, polygon'), art.dataset.languageFlagArt).not.toBeNull();
+      }
       expect([...picker.querySelectorAll<SVGElement>('[data-language-flag-art]')].filter(art => !art.hasAttribute('hidden')).map(art => art.dataset.languageFlagArt)).toEqual(['en']);
     }
+  });
+
+  it('switches each new Parakeet language from Setup or Settings and keeps saved language and flags synchronized', async () => {
+    const { currentLanguage, initLanguage, t } = await import('../src/renderer/i18n.js');
+    initLanguage();
+    const selectors = [...document.querySelectorAll<HTMLSelectElement>('[data-language-select]')];
+    const pickers = [...document.querySelectorAll<HTMLElement>('[data-language-picker]')];
+    const flagNodes = pickers.map(picker => picker.querySelector('[data-language-flag]'));
+    for (const [index, [locale]] of newParakeetLanguages.entries()) {
+      const select = selectors[index % 2]!;
+      select.value = locale;
+      expect(select.value, `option in ${select.id}: ${locale}`).toBe(locale);
+      select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      expect(currentLanguage(), locale).toBe(locale);
+      expect(document.documentElement.lang).toBe(locale);
+      expect(window.localStorage.getItem('cos.ui.language')).toBe(locale);
+      expect(selectors.map(item => item.value)).toEqual([locale, locale]);
+      expect(pickers.map(picker => [...picker.querySelectorAll('[data-language-flag-art]')]
+        .filter(art => !art.hasAttribute('hidden')).map(art => art.getAttribute('data-language-flag-art'))))
+        .toEqual([[locale], [locale]]);
+      const translated = JSON.parse(readFileSync(`src/renderer/locales/${locale}.json`, 'utf8')) as Record<string, string>;
+      expect(t('New chat'), locale).toBe(translated['New chat']);
+      expect(document.getElementById('newChat')?.textContent?.trim(), locale).toBe(translated['New chat']);
+      expect(pickers.map(picker => picker.querySelector('[data-language-flag]'))).toEqual(flagNodes);
+    }
+    selectors[1]!.value = 'en';
+    selectors[1]!.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    expect(currentLanguage()).toBe('en');
+    expect(selectors.map(item => item.value)).toEqual(['en', 'en']);
+    expect(pickers.map(picker => [...picker.querySelectorAll('[data-language-flag-art]')]
+      .filter(art => !art.hasAttribute('hidden')).map(art => art.getAttribute('data-language-flag-art'))))
+      .toEqual([['en'], ['en']]);
   });
 
   it('puts the installation\'s agent name and its possessive into every language', async () => {

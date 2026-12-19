@@ -10,6 +10,26 @@ import zhTW from './locales/zh-TW.json';
 import ru from './locales/ru.json';
 import tr from './locales/tr.json';
 import vi from './locales/vi.json';
+import bgBG from './locales/bg-BG.json';
+import hrHR from './locales/hr-HR.json';
+import csCZ from './locales/cs-CZ.json';
+import daDK from './locales/da-DK.json';
+import nlNL from './locales/nl-NL.json';
+import etEE from './locales/et-EE.json';
+import fiFI from './locales/fi-FI.json';
+import elGR from './locales/el-GR.json';
+import huHU from './locales/hu-HU.json';
+import itIT from './locales/it-IT.json';
+import lvLV from './locales/lv-LV.json';
+import ltLT from './locales/lt-LT.json';
+import mtMT from './locales/mt-MT.json';
+import plPL from './locales/pl-PL.json';
+import ptPT from './locales/pt-PT.json';
+import roRO from './locales/ro-RO.json';
+import skSK from './locales/sk-SK.json';
+import slSI from './locales/sl-SI.json';
+import esES from './locales/es-ES.json';
+import ukUA from './locales/uk-UA.json';
 import { templateWithName } from '../shared/name-template.js';
 import { isUiLanguage, type UiLanguage } from '../shared/ui-language.js';
 
@@ -28,7 +48,27 @@ const catalogs: Readonly<Record<Exclude<Language, 'en'>, Readonly<Record<string,
   'zh-TW': zhTW,
   ru,
   tr,
-  vi
+  vi,
+  'bg-BG': bgBG,
+  'hr-HR': hrHR,
+  'cs-CZ': csCZ,
+  'da-DK': daDK,
+  'nl-NL': nlNL,
+  'et-EE': etEE,
+  'fi-FI': fiFI,
+  'el-GR': elGR,
+  'hu-HU': huHU,
+  'it-IT': itIT,
+  'lv-LV': lvLV,
+  'lt-LT': ltLT,
+  'mt-MT': mtMT,
+  'pl-PL': plPL,
+  'pt-PT': ptPT,
+  'ro-RO': roRO,
+  'sk-SK': skSK,
+  'sl-SI': slSI,
+  'es-ES': esES,
+  'uk-UA': ukUA
 };
 const asLanguage = (value: string | null): Language => isUiLanguage(value) ? value : 'en';
 let language: Language = 'en';
