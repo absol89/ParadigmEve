@@ -69,3 +69,32 @@ redirection safety, cache reuse, user opt-in and no automatic microphone/agent
 launch. These are **source** checks; model audio accuracy, Windows Freefall
 desktop control, installed Freefall interoperability and Linux Wayland/X11
 behavior require separate live acceptance on their target platforms.
+
+## Twenty-five speech languages are not twenty-five translated app interfaces
+
+NVIDIA's [Parakeet v3 model card](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+names 25 ASR languages: Bulgarian, Croatian, Czech, Danish, Dutch, English,
+Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
+Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
+Russian and Ukrainian. The exact speech-to-UI locale mapping is tracked in
+`src/shared/parakeet-ui-locales.json`; this list is **not** a claim that every
+Eve UI translation is already available.
+
+Eve has five corresponding UI locales today (English, French, German, Russian
+and Swedish), plus eight existing other regional/non-Parakeet-language variants.
+Twenty additional locales need **real translations** for the canonical
+2,265-string catalog; European Portuguese and Spanish must remain distinct from
+the Brazilian and Latin American catalogs. Run
+`npm run audit:parakeet-locales` to **fail** while any catalog is missing,
+unregistered, incorrectly parameterized or mostly copied from English. The
+translation batch export/assembly helper in
+`scripts/parakeet-ui-translation-batches.mjs` supports provider-reviewed
+translations without accepting partial/dummy English catalogs as complete.
+Do not expose a locale in the app pickers until its reviewed catalog and
+placeholder checks are ready. The dynamically created FreeFall dialog now
+registers static labels with Eve's existing i18n binding for language changes;
+the Parakeet-specific audit also identifies **58 static FreeFall dialog texts**
+not yet in the canonical 2,265-key catalog. Remaining dynamic
+FreeFall status/result copy needs its own parameterized translation keys.
+The full-coverage audit deliberately fails while these gaps remain, so
+2,265 keys alone are not misrepresented as "every app string".

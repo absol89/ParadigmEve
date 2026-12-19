@@ -19,6 +19,7 @@
     "verify": "npm run verify:ci",
     "verify:ci": "node scripts/verify-companion-build.mjs && npm run audit:locales -- --strict && npm run rg && npm run lint:comments && npm run verify:privacy && npm run verify:notices && npm run typecheck && node -e \"require('electron')\" && vitest run --mode verify --exclude test/mcp-shutdown.test.ts --exclude test/computer.test.ts && vitest run --mode verify test/computer.test.ts && vitest run --mode verify test/mcp-shutdown.test.ts",
     "audit:locales": "node scripts/audit-locales.mjs",
+    "audit:parakeet-locales": "node scripts/audit-parakeet-ui-locales.mjs --require-all",
     "verify:notices": "node scripts/generate-third-party-notices.mjs --check && node scripts/package-native-sources.mjs --check",
     "verify:privacy": "node scripts/verify-public-history.mjs",
     "verify:tunnel-current": "node scripts/verify-current-tunnel.mjs",

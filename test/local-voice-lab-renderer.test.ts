@@ -44,6 +44,12 @@ describe('FreeFall setup and retained legacy voice diagnostics', () => {
       expect(opener.textContent).toBe('FreeFall');
       opener.click();
       expect(dom.window.document.querySelector('#freefallTitle')?.textContent).toBe('FreeFall');
+      const { setLanguage } = await import('../src/renderer/i18n.js');
+      const closeLabel = dom.window.document.querySelector<HTMLButtonElement>('[data-voice="close"]')!;
+      setLanguage('sv-SE');
+      expect(closeLabel.textContent).toBe('Stäng');
+      setLanguage('en');
+      expect(closeLabel.textContent).toBe('Close');
       const external = dom.window.document.querySelector('.plugin-dialog-body > .local-voice-external');
       const legacy = dom.window.document.querySelector<HTMLDetailsElement>('.local-voice-legacy')!;
       expect(external).not.toBeNull();

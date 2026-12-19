@@ -1,4 +1,5 @@
 import { DEFAULT_VOICE_GATE, LocalVoiceTurnGate } from '../shared/local-voice-turn.js';
+import { t, ui } from './i18n.js';
 
 export function initLocalVoiceLab(openSettings: () => void): void {
   const opener = document.createElement('button');
@@ -75,6 +76,20 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       </details>
     </div>`;
   document.body.append(dialog);
+  const walker = document.createTreeWalker(dialog, 4);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.parentElement?.closest('script,style,svg,code,kbd,textarea,[translate="no"]')) continue;
+    const original = node.data;
+    const key = original.replace(/\s+/g, ' ').trim();
+    if (key) ui(node, 'textContent', () => original.replace(/\S[\s\S]*\S|\S/, t(key)));
+  }
+  for (const element of dialog.querySelectorAll<HTMLElement>('[title],[placeholder],[aria-label]')) {
+    for (const attribute of ['title', 'placeholder', 'aria-label'] as const) {
+      const original = element.getAttribute(attribute);
+      if (original) ui(element, attribute, () => t(original));
+    }
+  }
   const field = <T extends HTMLElement>(name: string): T => dialog.querySelector<T>(`[data-voice="${name}"]`)!;
   const provider = field<HTMLSelectElement>('provider');
   const model = field<HTMLSelectElement>('model');
