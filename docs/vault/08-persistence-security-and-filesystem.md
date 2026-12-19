@@ -177,6 +177,14 @@ routes a fallback. Only enable interactive input after proving the same owner an
 boundary for queued input. The existing provider approval notice is a projection, not
 proof that a user granted a launch.
 
+The main-process-only `codex/command-approval.ts` helper is not connected to any tool,
+provider, UI, or launch route. It binds a single decision to the exact executable,
+argument boundaries and initial input, canonical cwd and identity, current root grant,
+backend policy, and durable session/run/worker. The expiry uses a process-local monotonic
+clock and grants never survive restart. An integration must authenticate the human
+decision before resolving it, revalidate the current root and policy immediately before
+consumption, and must not expose the unredacted command payload in progress/status rows.
+
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The
 packaged/repository Vault remains canonical; startup also synchronizes those Markdown pages into the
