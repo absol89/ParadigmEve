@@ -8,6 +8,9 @@ const tests = [
   'test/candidate-build-phases.test.ts',
   'test/local-candidate-preflight.test.ts',
   'test/parakeet-ui-locales.test.ts',
+  'test/parakeet-bundle-packaging.test.ts',
+  'test/parakeet-package-contract.test.ts',
+  'test/parakeet-provision.test.ts',
   'test/companion-build-verifier.test.ts',
   'test/copilot-gateway-packaging.test.ts',
   'test/package-run-lock.test.ts'

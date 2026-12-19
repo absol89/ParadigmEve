@@ -1,4 +1,4 @@
-# 32 — FreeFall tab: independent external voice setup, C10
+# 32 — FreeFall tab: independent external voice setup, 2.5.1
 
 Back to [Vault index](README.md).
 
@@ -44,18 +44,37 @@ explicit app-owned user cache operation and not general filesystem tool access.
   model by NVIDIA, **CC BY 4.0**. Original:
   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 . INT8 ONNX conversion:
   https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx .
-  The opt-in model downloader pins the historical immutable revision
+  The model's source is pinned to the historical immutable revision
   `676e7dfc730a954fba4463b3c03611ab513fa273`, matching the expected
   four sizes and SHA-256s in Freefall 0.3.0. This avoids Freefall's 0.3.0
   broken `36f28...` revision (404 on December 18, 2026) without forking
-  or redistributing its program. Successful files are cached in the location
-  Freefall's Python STT uses by default on Windows/Linux:
+  or redistributing its program. The **Windows x64 installer bundles** four
+  checksum-verified model files (670,480,073 bytes in total) from the ignored
+  `resources/packaging/parakeet/win32/x64/` stage. `scripts/package.mjs`
+  runs `scripts/prepare-parakeet-bundle.mjs` before electron-builder; it
+  refuses a Windows x64 package if the pinned source files are missing,
+  truncated or mismatched. The tracked
+  `scripts/parakeet-bundle-manifest.json` records each exact size, SHA-256,
+  revision and license; model binaries themselves are not checked into Git.
+  The packaged files reside at `process.resourcesPath/parakeet-v3/` and are
+  verified again during the packaged-runtime smoke test.
+- On first launch of the Windows x64 packaged app, Eve provisions verified
+  model files from its installed resources into the user cache expected by
+  Freefall's Python STT:
   `~/.freefall/models/parakeet-tdt-0.6b-v3-int8/`.
-  Downloads skip already-verified bytes, stream with size and SHA-256
-  enforcement, atomically rename each file, and write attribution/CC BY 4.0
-  license URL alongside them. Model bytes are **not shipped** with Eve.
-  If the upstream historical revision is removed too, the first download
-  will fail clearly; a previously downloaded cache can still be used.
+  This provisioning is a local copy with file integrity checks and
+  `PARADIGMEVE-ATTRIBUTION.txt` beside the model files; users do not need a
+  670 MB model download after a successful Windows x64 installation. The
+  separate opt-in downloader remains useful for Linux x64 and recovery of
+  missing cache files: it skips matching files, streams with size/SHA-256
+  checks, atomically renames each file and writes attribution. If upstream
+  removes this revision, future downloads may fail; previously verified
+  cached and packaged files remain usable.
+- Windows arm64, Linux and macOS installers contain no Parakeet model files.
+  The Windows x64 bundle does not install, execute or configure Freefall,
+  choose its model provider, or grant microphone/screen/computer permissions.
+  The attribution credits NVIDIA and the ONNX converter and links CC BY 4.0
+  license terms: https://creativecommons.org/licenses/by/4.0/legalcode .
 - Parakeet is an optional **Freefall speech-to-text** setup, not a new
   direct Eve voice transcriber. The two apps' voice capture, providers,
   TTS and permissions do not become shared. Freefall's Windows/Linux desktop
@@ -66,9 +85,12 @@ explicit app-owned user cache operation and not general filesystem tool access.
 
 Evidence and limits: unit tests cover release choice, corruption refusal,
 redirection safety, cache reuse, user opt-in and no automatic microphone/agent
-launch. These are **source** checks; model audio accuracy, Windows Freefall
-desktop control, installed Freefall interoperability and Linux Wayland/X11
-behavior require separate live acceptance on their target platforms.
+launch. The Windows x64 package contract additionally requires four matching
+file hashes/sizes, the pinned manifest and attribution; other platforms are
+checked for absence of bundled model files. Until a candidate build and smoke
+run have completed, those are source-level requirements, not installed proof.
+Model audio accuracy, Windows Freefall interoperability and desktop control,
+and Linux Wayland/X11 behavior require separate target-platform acceptance.
 
 ## Speech languages and UI localization
 

@@ -103,6 +103,15 @@ win:
     - from: resources/packaging/copilot/win32/${arch}
       to: copilot-gateway
       filter: ['**/*']
+    - from: resources/packaging/parakeet/win32/${arch}
+      to: parakeet-v3
+      filter:
+        - config.json
+        - vocab.txt
+        - decoder_joint-model.int8.onnx
+        - encoder-model.int8.onnx
+        - manifest.json
+        - PARADIGMEVE-ATTRIBUTION.txt
 
 nsis:
   include: scripts/windows-installer-acl.nsh

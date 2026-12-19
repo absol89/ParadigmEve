@@ -1,33 +1,31 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { copyFile, link, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { app } from 'electron';
+import parakeetManifest from '../../scripts/parakeet-bundle-manifest.json';
 
 const FREEFALL_REPO = 'walidboulanouar/freefall';
 const RELEASE_API = `https://api.github.com/repos/${FREEFALL_REPO}/releases/latest`;
-export const PARAKEET_REVISION = '676e7dfc730a954fba4463b3c03611ab513fa273';
-export const PARAKEET_MODEL = 'parakeet-tdt-0.6b-v3-int8';
-const PARAKEET_BASE = `https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/${PARAKEET_REVISION}/`;
+export const PARAKEET_REVISION = parakeetManifest.revision;
+export const PARAKEET_MODEL = parakeetManifest.model;
+const PARAKEET_BASE = 'https://huggingface.co/' + parakeetManifest.repository + '/resolve/' + PARAKEET_REVISION + '/';
 const MODEL_LICENSE = `NVIDIA Parakeet TDT 0.6B v3 — 25-language speech recognition model
 Original weights: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
 ONNX conversion by istupakov: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 Pinned model revision: ${PARAKEET_REVISION}
 License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 Full license: https://creativecommons.org/licenses/by/4.0/legalcode
-No model changes are made by ParadigmEve. These files are a separate optional
-user-initiated download, not part of the ParadigmEve application package.
+No model changes are made by ParadigmEve. Verified model files may be included
+in a Windows x64 installer and provisioned once into Freefall's separate per-user
+model cache. Other builds may require an optional user-initiated download.
 Freefall is independent MIT-licensed software: https://github.com/walidboulanouar/freefall
 `;
-export const PARAKEET_FILES = [
-  { name: 'config.json', size: 131, sha256: '7bca5613d27a6afbd685bc7fed04a216e75370c5e62db1d14dbd97bbdc8b29cd' },
-  { name: 'vocab.txt', size: 93939, sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d' },
-  { name: 'decoder_joint-model.int8.onnx', size: 18202004, sha256: 'eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70' },
-  { name: 'encoder-model.int8.onnx', size: 652183999, sha256: '6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09' }
-] as const;
+export const PARAKEET_FILES = parakeetManifest.files;
 
 export type FreefallPlatform = 'win32' | 'linux';
 export interface FreefallSetupStatus {
@@ -44,6 +42,12 @@ export interface FreefallRelease { version: string; tag: string; asset: Asset }
 const MAX_RELEASE_INFO = 256_000;
 let downloadBusy = false;
 let downloadAbort: AbortController | null = null;
+
+export type FreefallBundleProvisionResult = {
+  state: 'ready' | 'not-bundled';
+  path: string;
+  verifiedFiles: number;
+};
 
 export function freefallModelDirectory(home = os.homedir()): string {
   return path.join(home, '.freefall', 'models', PARAKEET_MODEL);
@@ -80,13 +84,91 @@ async function matchesFile(file: string, expected: { size: number; sha256: strin
   } catch { return false; }
 }
 
+export async function provisionBundledParakeet(
+  resourcesPath = process.resourcesPath,
+  home = os.homedir(),
+  platform = process.platform,
+  arch = process.arch
+): Promise<FreefallBundleProvisionResult> {
+  const modelPath = freefallModelDirectory(home);
+  if (platform !== 'win32' || arch !== 'x64') {
+    return { state: 'not-bundled', path: modelPath, verifiedFiles: 0 };
+  }
+  const bundlePath = path.join(resourcesPath, 'parakeet-v3');
+  let bundleStat;
+  try { bundleStat = await lstat(bundlePath); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { state: 'not-bundled', path: modelPath, verifiedFiles: 0 };
+    }
+    throw error;
+  }
+  if (!bundleStat.isDirectory() || bundleStat.isSymbolicLink()) {
+    throw new Error('PARAKEET_BUNDLE_DIRECTORY_INVALID');
+  }
+  return downloadExclusive(async () => {
+    for (const file of PARAKEET_FILES) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(file.name) ||
+          !Number.isSafeInteger(file.size) || file.size < 1 ||
+          !/^[a-f0-9]{64}$/.test(file.sha256)) {
+        throw new Error('PARAKEET_BUNDLE_MANIFEST_INVALID');
+      }
+      if (!await matchesFile(path.join(bundlePath, file.name), file)) {
+        throw new Error('PARAKEET_BUNDLE_HASH_MISMATCH:' + file.name);
+      }
+    }
+    await guardCacheDirectory(modelPath, path.resolve(home));
+    let verifiedFiles = 0;
+    for (const file of PARAKEET_FILES) {
+      const source = path.join(bundlePath, file.name);
+      const destination = path.join(modelPath, file.name);
+      if (await matchesFile(destination, file)) { verifiedFiles++; continue; }
+      try {
+        await lstat(destination);
+        throw new Error('PARAKEET_EXISTING_MODEL_CONFLICT:' + file.name);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      const stage = path.join(modelPath, '.parakeet-provision-' + randomUUID() + '.part');
+      try {
+        await copyFile(source, stage, fsConstants.COPYFILE_EXCL);
+        if (!await matchesFile(stage, file)) {
+          throw new Error('PARAKEET_PROVISION_HASH_MISMATCH:' + file.name);
+        }
+        try { await link(stage, destination); }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST' ||
+              !await matchesFile(destination, file)) throw error;
+        }
+      } finally { await rm(stage, { force: true }); }
+      verifiedFiles++;
+    }
+    const notice = path.join(modelPath, 'PARADIGMEVE-ATTRIBUTION.txt');
+    const stage = path.join(modelPath, '.parakeet-provision-' + randomUUID() + '.notice');
+    try {
+      await writeFile(stage, MODEL_LICENSE, { flag: 'wx', mode: 0o600 });
+      try { await link(stage, notice); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
+    } finally { await rm(stage, { force: true }); }
+    return { state: 'ready', path: modelPath, verifiedFiles };
+  });
+}
+
 export async function freefallSetupStatus(home = os.homedir(), platform = process.platform): Promise<FreefallSetupStatus> {
   const modelPath = freefallModelDirectory(home);
   const supported = (platform === 'win32' || platform === 'linux') && process.arch === 'x64';
-  const names = platform === 'win32' ? ['freefall-windows.exe', 'freefall-brain.exe'] : ['freefall-linux', 'freefall-brain'];
+  const names = platform === 'win32'
+    ? ['freefall.cmd', 'freefall-brain.cmd', 'freefall-windows.exe', 'freefall-brain.exe']
+    : ['freefall-linux', 'freefall-brain'];
   let executable: string | null = null;
   if (supported) {
-    for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    const installedDir = platform === 'win32' && process.env.ProgramFiles
+      ? path.join(process.env.ProgramFiles, 'Freefall') : null;
+    const locations = [...(process.env.PATH ?? '').split(path.delimiter).filter(Boolean),
+      ...(installedDir ? [installedDir] : [])];
+    for (const dir of locations) {
       for (const name of names) {
         const candidate = path.join(dir, name);
         if (await stat(candidate).then(s => s.isFile()).catch(() => false)) { executable = candidate; break; }
@@ -103,7 +185,7 @@ export async function freefallSetupStatus(home = os.homedir(), platform = proces
     model: exists.every(Boolean) ? 'ready' : present.some(Boolean) ? 'incomplete' : 'missing',
     modelPath,
     message: supported
-      ? 'Freefall is a separate preview app. The CLI detection checks PATH, not whether an installer ran.'
+      ? 'Freefall is a separate preview app. Detection checks PATH and the standard Windows installation folder; no external program is launched.'
       : 'External Freefall setup is currently offered only on Windows x64 and Linux x64.'
   };
 }
@@ -138,7 +220,9 @@ function approvedRedirect(raw: string): boolean {
   const h = url.hostname.toLowerCase();
   return ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
     'huggingface.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co',
-    'transfer.xethub.hf.co'].includes(h);
+    'cas-server.xethub.hf.co', 'cas-server.xethub-eu.hf.co',
+    'transfer.xethub.hf.co', 'transfer.xethub-eu.hf.co',
+    'us.aws.cdn.hf.co', 'us.gcp.cdn.hf.co'].includes(h);
 }
 async function fetchVerifiedUrl(raw: string, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Response> {
   let url = raw;

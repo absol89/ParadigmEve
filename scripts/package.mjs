@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -98,6 +98,19 @@ for (const arch of arches) {
   run(node, ['scripts/prepare-macos-desktop-helper.mjs', ...targetArgs]);
   run(node, ['scripts/prepare-transcription-runtime.mjs', ...targetArgs]);
   if (platform === 'win32') run(node, ['scripts/prepare-copilot-gateway.mjs', '--arch', arch]);
+  if (platform === 'win32' && arch === 'x64') {
+    run(node, ['scripts/prepare-parakeet-bundle.mjs', ...targetArgs]);
+  } else if (platform === 'win32') {
+    const emptyModelStage = path.join(root, 'resources', 'packaging', 'parakeet', 'win32', arch);
+    if (existsSync(emptyModelStage)) {
+      const info = lstatSync(emptyModelStage);
+      if (!info.isDirectory() || info.isSymbolicLink() || readdirSync(emptyModelStage).length > 0) {
+        throw new Error(`Unsupported Windows ${arch} cannot package Parakeet model resources`);
+      }
+    } else {
+      mkdirSync(emptyModelStage, { recursive: true });
+    }
+  }
 
   const builderArgs = [
     path.join('node_modules', 'electron-builder', 'out', 'cli', 'cli.js'),

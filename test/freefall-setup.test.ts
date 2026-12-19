@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -38,6 +38,27 @@ describe('optional Freefall C10 setup, without installing/executing external cod
     expect(result.model).toBe('missing');
     expect(result.supported).toBe(true);
     expect(result.modelPath).toBe(path.join(root, '.freefall', 'models', PARAKEET_MODEL));
+  });
+
+  it('recognizes the official Windows Freefall command entrypoint without launching it', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'eve-freefall-program-files-')); folders.push(root);
+    const executable = path.join(root, 'Freefall', 'freefall.cmd');
+    await mkdir(path.dirname(executable), { recursive: true });
+    await writeFile(executable, '@echo off\r\n');
+    const previousProgramFiles = process.env.ProgramFiles;
+    const previousPath = process.env.PATH;
+    try {
+      process.env.ProgramFiles = root;
+      process.env.PATH = '';
+      const state = await freefallSetupStatus(root, 'win32');
+      expect(state.executable).toBe(executable);
+      expect(state.model).toBe('missing');
+    } finally {
+      if (previousProgramFiles === undefined) delete process.env.ProgramFiles;
+      else process.env.ProgramFiles = previousProgramFiles;
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+    }
   });
 
   it('refuses forged or unsigned release metadata and unsupported platforms', () => {
@@ -82,5 +103,32 @@ describe('optional Freefall C10 setup, without installing/executing external cod
     await expect(downloadVerifiedFile(dst, 'https://github.com/walidboulanouar/freefall/releases/download/v0.3.0/Freefall-windows-x64.msi',
       { size: original.length, sha256: sha(original) }, redirect)).rejects.toThrow('FREEFALL_DOWNLOAD_HOST_REFUSED');
     expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('accepts only documented Hugging Face model delivery hosts after HTTPS redirects', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'eve-freefall-hf-cdn-')); folders.push(dir);
+    const payload = new Uint8Array(1400).fill(17);
+    const hosts = [
+      'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co',
+      'cas-server.xethub.hf.co', 'cas-server.xethub-eu.hf.co',
+      'transfer.xethub.hf.co', 'transfer.xethub-eu.hf.co',
+      'us.aws.cdn.hf.co', 'us.gcp.cdn.hf.co'
+    ];
+    for (const [index, host] of hosts.entries()) {
+      const destination = path.join(dir, `verified-${index}.onnx`);
+      const fetchImpl = vi.fn(async (url: RequestInfo | URL) =>
+        String(url).startsWith('https://huggingface.co/')
+          ? new Response(null, { status: 302, headers: { location: `https://${host}/model` } })
+          : new Response(payload, { status: 200 })) as unknown as typeof fetch;
+      await downloadVerifiedFile(destination, 'https://huggingface.co/verified/model',
+        { size: payload.length, sha256: sha(payload) }, fetchImpl);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(new Uint8Array(await readFile(destination))).toEqual(payload);
+    }
+    const forged = vi.fn(async () => new Response(null, { status: 302,
+      headers: { location: 'https://us.aws.cdn.hf.co.attacker.invalid/model' } })) as unknown as typeof fetch;
+    await expect(downloadVerifiedFile(path.join(dir, 'forged.onnx'), 'https://huggingface.co/verified/model',
+      { size: payload.length, sha256: sha(payload) }, forged)).rejects.toThrow('FREEFALL_DOWNLOAD_HOST_REFUSED');
+    expect(await readdir(dir)).toHaveLength(hosts.length);
   });
 });
