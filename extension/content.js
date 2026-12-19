@@ -9128,8 +9128,6 @@
     const source = job && job.stage === 'handoff-pending' ? job.sourceSend : null;
     if (!alive || !expectedConversationId || conversationId !== expectedConversationId ||
         CLF_DOM.conversationId() !== expectedConversationId || !source) return false;
-    // A writing pickup must not reload a live summary merely because its Send receipt arrived.
-    // Once generation and local work end, leave bounded recovery intact; neither state can resend.
     if (source.state === 'dispatched-unresolved' || source.state === 'sent') {
       return Boolean(CLF_DOM.generating() || pendingTools > 0);
     }

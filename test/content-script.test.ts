@@ -16346,8 +16346,6 @@ describe('the context meter and automatic compaction', () => {
       type: 'clf-resume-compaction',
       conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
     })).toEqual({ accepted: true });
-    // The durable receipt cannot disable live-stream protection; an ended stream still
-    // leaves bounded recovery available. Neither branch can re-send the source prompt.
     stopGenerating(live.document);
     live.hook.observe(); await settle();
     expect(await live.runtimeMessage({
