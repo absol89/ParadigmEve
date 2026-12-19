@@ -4,17 +4,34 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const opener = document.createElement('button');
   opener.className = 'btn';
   opener.type = 'button';
-  opener.textContent = 'Local Voice (test)';
-  opener.title = 'Experimental on-device conversation, no cloud fallback';
+  opener.textContent = 'FreeFall';
+  opener.title = 'Set up the independent Freefall voice-control app';
   document.querySelector('.app-topbar')?.append(opener);
 
   const dialog = document.createElement('dialog');
   dialog.className = 'plugin-dialog local-voice-lab';
-  dialog.setAttribute('aria-labelledby', 'localVoiceTitle');
+  dialog.setAttribute('aria-labelledby', 'freefallTitle');
   dialog.innerHTML = `
-    <div class="plugin-dialog-head"><h2 id="localVoiceTitle">Local Voice · experimental</h2>
-      <button class="btn" type="button" data-voice="close" aria-label="Close voice lab">Close</button></div>
+    <div class="plugin-dialog-head"><h2 id="freefallTitle">FreeFall</h2>
+      <button class="btn" type="button" data-voice="close" aria-label="Close FreeFall setup">Close</button></div>
     <div class="plugin-dialog-body">
+      <p class="muted">Set up the independent Freefall voice-control app here. Use Freefall's own speech recognition, optional spoken replies and desktop-control settings. Eve does not recreate or run its agent, and your Eve chat microphone stays separate.</p>
+      <section class="local-voice-external" aria-label="FreeFall setup">
+        <h3>FreeFall setup · Windows/Linux preview</h3>
+        <p class="muted">Freefall is a separate application. Eve can check its files and download its official installer, but never installs or launches it for you. Freefall asks separately for microphone, screen and computer-control permission; its provider may receive screenshots and voice.</p>
+        <p class="muted">Parakeet v3 supports 25 European languages. Download its ~670 MB INT8 model once into Freefall's standard local cache, with verified SHA-256 files and CC BY 4.0 attribution. Choose it in Freefall's own Voice settings after installing that app.</p>
+        <div class="local-voice-actions">
+          <button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
+          <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
+          <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
+          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel download</button>
+          <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
+        </div>
+        <p data-voice="freefallStatus" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing chat voice features.</p>
+      </section>
+      <details class="local-voice-legacy">
+        <summary>Older local voice experiments (advanced)</summary>
+        <p class="muted">Retained for compatibility and developer diagnostics; no longer Eve's primary standalone voice-control path. This legacy Whisper → local model → Supertonic test does not share Freefall's models, permissions or voice settings.</p>
       <p class="muted">Opt-in microphone. Audio stays local. Silence starts transcription; the local model replies; Supertonic speaks on CPU. No cloud fallback, automatic Eve actions or API key usage.</p>
       <p data-voice="setup" role="status" aria-live="polite">Local setup not checked yet.</p>
       <div class="local-voice-beta-row">
@@ -32,19 +49,6 @@ export function initLocalVoiceLab(openSettings: () => void): void {
         <button class="btn" type="button" data-voice="speaker">Test speakers (no LFM)</button>
       </div>
       <p class="muted">Ollama uses the endpoint and model already configured in Eve Settings, but only when the endpoint is local. Supertonic must be started separately at 127.0.0.1:7788.</p>
-      <section class="local-voice-external" aria-label="Optional Freefall setup">
-        <h3>Freefall voice control · optional external test</h3>
-        <p class="muted">Freefall is an independent Windows/Linux x64 preview app for speaking to a separate desktop-control agent (spoken replies depend on upstream platform support). Eve does not bundle, start or control it. Freefall's own setup asks separately for microphone, screen and computer-control permission; its provider may receive screenshots and voice. Eve's chat voice button and Whisper → local model → Supertonic test remain unchanged.</p>
-        <p class="muted">Parakeet v3 supports 25 European languages. Download its ~670 MB INT8 model once into Freefall's standard local cache, with verified SHA-256 files and CC BY 4.0 attribution. Choose it in Freefall's own Voice settings after installing that app. This does not switch Eve's transcription engine.</p>
-        <div class="local-voice-actions">
-          <button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
-          <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
-          <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
-          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel download</button>
-          <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
-        </div>
-        <p data-voice="freefallStatus" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing voice features.</p>
-      </section>
       <div class="local-voice-grid">
         <label>Conversation endpoint<select data-voice="provider"><option value="ollama">Ollama · local</option><option value="llamacpp">llama.cpp · local</option></select></label>
         <label>Conversation model<select data-voice="model"></select></label>
@@ -68,6 +72,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       <button class="btn" type="button" data-voice="copy">Copy spoken request for an Eve chat</button>
       <p class="muted">Local model replied</p><p data-voice="answer" class="local-voice-content"></p>
       <p data-voice="timing" class="muted" aria-live="polite">Model timing appears here after the first reply.</p>
+      </details>
     </div>`;
   document.body.append(dialog);
   const field = <T extends HTMLElement>(name: string): T => dialog.querySelector<T>(`[data-voice="${name}"]`)!;
@@ -494,5 +499,5 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     cancel();
     if (freefallDownloading) void window.api.freefallCancelDownload();
   });
-  opener.addEventListener('click', () => { dialog.showModal(); void refreshLocalSetup(); });
+  opener.addEventListener('click', () => { dialog.showModal(); void checkFreefall(); });
 }

@@ -12,6 +12,9 @@
 .local-voice-lab [data-voice="setup"] { border: 1px solid var(--line); border-radius: 7px; padding: 10px; line-height: 1.5; }
 .local-voice-lab .local-voice-external { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
 .local-voice-lab .local-voice-external h3 { margin: 0; font-size: 1rem; }
+.local-voice-lab .local-voice-legacy { border: 1px solid var(--line); border-radius: 7px; padding: 12px; }
+.local-voice-lab .local-voice-legacy[open] { display: grid; gap: 12px; }
+.local-voice-lab .local-voice-legacy summary { cursor: pointer; font-weight: 600; }
 .local-voice-lab [data-voice="freefallStatus"] { overflow-wrap: anywhere; }
 .local-voice-lab button:disabled { opacity: .55; cursor: not-allowed; }
 @media(max-width: 500px) { .local-voice-lab .local-voice-grid { grid-template-columns: 1fr; } }

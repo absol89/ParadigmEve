@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 
-describe('opt-in local voice lab setup and controls', () => {
-  it('uses configured Ollama model, checks readiness, and never starts the microphone by opening the dialog', async () => {
+describe('FreeFall setup and retained legacy voice diagnostics', () => {
+  it('opens FreeFall first without starting the old voice stack or microphone; legacy checks remain explicit', async () => {
     const dom = new JSDOM('<header class="app-topbar"></header><input id="ollamaWorkerEndpoint" />', { url: 'https://local.test/' });
     const oldWindow = globalThis.window;
     const oldDocument = globalThis.document;
@@ -40,7 +40,21 @@ describe('opt-in local voice lab setup and controls', () => {
     try {
       const { initLocalVoiceLab } = await import('../src/renderer/local-voice-lab.js');
       initLocalVoiceLab(openSettings);
-      dom.window.document.querySelector<HTMLButtonElement>('.app-topbar button')!.click();
+      const opener = dom.window.document.querySelector<HTMLButtonElement>('.app-topbar button')!;
+      expect(opener.textContent).toBe('FreeFall');
+      opener.click();
+      expect(dom.window.document.querySelector('#freefallTitle')?.textContent).toBe('FreeFall');
+      const external = dom.window.document.querySelector('.plugin-dialog-body > .local-voice-external');
+      const legacy = dom.window.document.querySelector<HTMLDetailsElement>('.local-voice-legacy')!;
+      expect(external).not.toBeNull();
+      expect(legacy.open).toBe(false);
+      await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="freefallStatus"]')?.textContent)
+        .toContain('Parakeet cache'));
+      expect(setup).not.toHaveBeenCalled();
+      expect(models).not.toHaveBeenCalled();
+      expect(dom.window.document.querySelector<HTMLButtonElement>('[data-voice="stopMic"]')!.disabled).toBe(true);
+      legacy.open = true;
+      dom.window.document.querySelector<HTMLButtonElement>('[data-voice="check"]')!.click();
       await vi.waitFor(() => expect(dom.window.document.querySelector('[data-voice="setup"]')?.textContent)
         .toContain('Supertonic is OFF'));
       await vi.waitFor(() => expect(dom.window.document.querySelector<HTMLSelectElement>('[data-voice="model"]')!.value)

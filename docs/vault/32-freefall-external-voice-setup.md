@@ -1,13 +1,18 @@
-# 32 — Freefall external voice setup for Local Voice (test), C10
+# 32 — FreeFall tab: independent external voice setup, C10
 
 Back to [Vault index](README.md).
 
 ## Separation of authority
 
-Eve's existing chat microphone button and the Local Voice (test) Whisper → local
-Ollama/llama.cpp → Supertonic pipeline remain unchanged. Freefall is a separate
+Eve's top-bar **FreeFall** tab supersedes the former **Local Voice (test)** tab.
+Its primary purpose is setting up an already-specialized independent application,
+not recreating voice chat, speakback or desktop control in Eve. The older
+Whisper → local Ollama/llama.cpp → Supertonic experiment is retained only
+behind a collapsed **Older local voice experiments (advanced)** disclosure;
+opening FreeFall checks external setup, not the old local Ollama/voice servers.
+Eve's separate chat microphone button remains unchanged. Freefall is a separate
 third-party application, **not an Eve tool/worker, embedded runtime or provider**.
-The Freefall section is an optional setup assistant on Windows x64/Linux x64:
+The FreeFall setup controls are an optional assistant on Windows x64/Linux x64:
 it can check for executables on PATH and, on direct human button clicks only,
 download the official latest stable Windows MSI or Linux AppImage. It never
 executes, installs, silently updates or configures Freefall, starts desktop

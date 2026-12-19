@@ -38,7 +38,7 @@ notices.push('='.repeat(80), 'Freefall — independent optional voice and comput
   'Source: https://github.com/walidboulanouar/freefall',
   'Copyright (c) 2026 Freefall contributors. License: MIT.',
   'The Freefall application, its agent, CLI and installers are NOT bundled in ParadigmEve.',
-  'The optional Local Voice (test) setup lets the user download a checksum-verified official release package separately.',
+  'Eve’s FreeFall tab (formerly Local Voice (test)) optionally downloads a checksum-verified official release package separately.',
   'The application must be installed, configured and permissioned by the user. No Freefall code was copied into Eve.',
   'License: https://github.com/walidboulanouar/freefall/blob/main/LICENSE',
   '', '='.repeat(80), 'NVIDIA Parakeet TDT 0.6B v3 — optional local speech recognition model',
