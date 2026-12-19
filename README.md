@@ -10,9 +10,9 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.5.0.md">2.5.0 release notes</a>
+  <a href="docs/release-notes/v2.5.1.md">2.5.1 release notes</a>
   &nbsp;·&nbsp;
-  <a href="docs/vault/29-2.5.1-workflows-and-self-tests.md">2.5.1 tested workflows (private source)</a>
+  <a href="docs/vault/29-2.5.1-workflows-and-self-tests.md">2.5.1 source-test evidence</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -27,13 +27,13 @@ ChatGPT, the Gemini app, Copilot and other AI assistants already do impressive w
 
 | Your work | What Eve adds |
 | --- | --- |
-| Editing a real project | Permission-scoped local files, patches, commands, builds, and test results in the same workflow. |
+| Editing a real project | Permission-scoped local files and patches; C9 disables model-launched commands and builds until process-tree containment is qualified. |
 | Working past one chat | Durable local sessions and Plans, reusable helper chats, recovery after restart, and **Compact & Resume** handoffs. |
 | Repeating work | Locally backed schedules, routines, saved context, and reviewable progress instead of relying on a chat reply as proof. |
 | Doing work on your own hardware | Local file operations, tests, and supported audio processing can run on your computer rather than invoking a separately billed cloud model for every operation. |
 | Using desktop software | Optional, separately permissioned screen, control, and clipboard tools, plus a broker for inspecting office formats and discovering available editors. |
 
-**What “unmetered local work” means:** reading files, running a local test, or doing local processing does not *itself* consume a separately metered OpenAI API inference call. Asking ChatGPT to plan, invoke tools, analyze results, or continue a conversation **still uses your actual ChatGPT account access and limits**. API-based services may charge separately, and local models consume your own hardware resources. Eve does not unlock unlimited ChatGPT messages, reasoning, context windows, models, or rate-limit exemptions.
+**What “unmetered local work” means:** reading approved files, or running separately authorized local processing where supported, does not *itself* consume a separately metered OpenAI API inference call. Eve's C9 model-facing shell remains disabled pending qualified containment, so this is not a promise of executable local tests. Asking ChatGPT to plan, invoke tools, analyze results, or continue a conversation **still uses your actual ChatGPT account access and limits**. API-based services may charge separately, and local models consume your own hardware resources. Eve does not unlock unlimited ChatGPT messages, reasoning, context windows, models, or rate-limit exemptions.
 
 ### Eve's names, in everyday language
 
@@ -59,7 +59,8 @@ These are existing product concepts, not promises of universal search, automatic
 | Get a goal moving | **Plans → Create** for a short checklist; mark individual items done, review Live versus Done, and archive deliberately. | Durable Plan/Thread state and source tests; a completed checkbox is not automatically an archived Plan. |
 | Return to the same work | **Archive**, local session recording, saved Pins and **Compact & Resume** when a supported long chat needs a fresh conversation. | Prior Windows use and continuation self-tests; current source-only no-refresh handoff repairs still need a live installed acceptance. |
 | Reuse helpful instructions | **Pins**, named **Threads**, and **Quilts** that group related Threads. Exact `%name` activates a Thread's standing prompt. | Generation-nine source tests create **12** defaults and protect personalized prompts; see the starter directory below. |
-| Work on your computer | Share folders, approve file/command tools, optionally enable native **Computer use** and review the actual changed files or test receipts. | Eve Core local tools exercised on Windows; macOS permissioned Desktop is conditional and Linux native Desktop tools are unavailable. |
+| Work on your computer | Share folders through the existing Workspace picker, approve file tools, optionally enable native **Computer use**, and review actual file changes. | Eve Core file tools exercised on Windows; C9 model-launched commands are disabled until physical process-tree containment is qualified. macOS Desktop is conditional; Linux native Desktop tools are unavailable. |
+| Plan a video or animate a scene | Use the promptless **`#videos` Concept** and Core `video routes` to discover choices, then create an approved `.af` scene or provide images from the explicitly chosen model. | A first-party Windows AF-compatible *source prototype* rendered and decoded 1920×1080 at 24, 30 and requested 60 fps. It is not bundled, not AI footage generation, and cannot be launched by models under C9. Actual video-provider/API access requires separate verification and authorization. |
 | Use the AI service you already have | Explicitly select a supported **ChatGPT**, **Gemini**, **OpenRouter**, **Copilot**, **Ollama**, or **llama.cpp** route. | Source tests exercise selection and permissions; provider identity, tools, entitlements and real replies must be checked per route. |
 | Talk, transcribe and return later | Use the composer microphone to put Whisper text in an **unsent draft**, or set a supported once/weekly **Schedule** routine. | Voice, scheduler and continuation self-tests; sleep/missed-run behavior is not a promise of 24/7 work. |
 
@@ -101,11 +102,12 @@ In our hands-on use, **GPT-5.6 Sol Medium and GPT-6 High workflows have seemed m
 
 ## What can you do with it?
 
-- **Finish software and file work:** inspect and edit approved project files, run terminal commands and tests, coordinate steps through Plans, and audit the actual results.
+- **Finish software and file work:** inspect and patch files under the folders you approved in Workspace, coordinate steps through Plans, and review actual results. Under C9, model-executed terminal commands, program launches, builds and tests are unavailable until a securely contained runner has been qualified; command approval alone does not provide confinement.
 - **Keep complicated tasks moving:** delegate separate pieces to reusable helper chats, preserve the main Eve conversation as coordinator, and pick up after a restart or a long-chat handoff.
 - **Choose how helpers work:** **ChatGPT workers** keep separately reviewable chats; **Native subagents** belong to an active ChatGPT Work parent. **OpenRouter**, **Ollama**, local **llama.cpp**, and experimental **Google Antigravity ACP** workers use explicitly configured runtimes and permissions. Task-scoped managers coordinate their own workers and return one report. Available workers depend on the chosen account and platform; unattended Native subagent execution is not generally accepted.
 - **Use an Ollama server across your tailnet:** Connect Eve's **Ollama endpoint** setting to a self-hosted server, discover the models it actually advertises, and choose one in the normal chat picker. Remote self-hosted inference is labeled separately from local Ollama and Ollama Cloud; changing servers requires fresh model selection and, where needed, conversation-history consent. This setting is different from the custom primary/fallback models for Goal/Loop.
 - **Use Microsoft Copilot separately:** Private Windows x64 development builds offer a CopilotEve gateway with its own **Microsoft Edge authorization profile**, Copilot Auto / Quick / Think choices, guarded Eve Core tool requests, and exact account/conversation continuity. Ordinary browser sign-in is not gateway authorization. Personal and work/school Microsoft accounts have different policies: classified work accounts may delegate only to locally configured Ollama or llama.cpp workers while the chat stays in Copilot (moved to another provider, it regains every worker), and unclassified accounts cannot delegate. The tested personal-account follow-up does not prove complete organizational support or every renewal scenario.
+- **Explore video routes without silently changing AI models:** `#videos` is a saved Concept for comparing storyboards, still-image assets, verified external video services and local motion graphics. Core's `video routes` tool is available to supported tool-capable orchestrators; an image-only model cannot run that tool by itself. A separate Windows AF-compatible renderer source has verified Full HD test output at **24/30/60 fps**, but no renderer/FFmpeg is packaged, and C9 prevents Eve from launching it. See [video pathways](docs/vault/31-video-creation-pathways.md).
 - **Try Gemini through Google's official CLI:** The private 2.4.8 line adds **Google Antigravity `agy` ACP**, configured separately from ChatGPT and Copilot. Interactive Gemini chat offers a user-chosen Google OAuth sign-in or Gemini API key, advertised model choices and verified thinking effort. Delegated Gemini coding workers instead require their **own Gemini API key**; these API calls may incur Google Cloud charges, separate from consumer subscriptions. Project editing requires approved folders and explicit permissions. Windows Gemini shell commands remain blocked without proven OS containment; Gemini OAuth and coding paths still need broader installed acceptance.
 - **Notice when ChatGPT itself needs you:** the Companion can detect a current-turn tool approval card even when ChatGPT has collapsed it under **Previous activity**, record the wait, and surface a native notification. Eve does not click or auto-approve the provider card, and disappearance alone is not proof of approval.
 - **Remember useful context on purpose:** save Pins in Threads, create reusable prompts in the `%instructions` category (invoke an individual one by its exact `%name`), group Threads into Quilts (`#name`), and review locally recorded conversation evidence.
@@ -140,17 +142,23 @@ The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supp
 
 ## Release status
 
-**2.5.1 private development source (December 19, 2026):** app and
-Companion 2.5.1, bridge 15. This line adds a Vite development-host
-security guard and the generation-nine `%gemini`/`%local` starter
-instructions, alongside ongoing Gemini routing, browser-handoff, provider,
-and security hardening in a **shared uncommitted worktree**. A previously
-installed **Windows x64 C3** candidate has narrower observed acceptance;
-later source changes are not in that installed candidate. Read
-[2.5.1 notes](docs/release-notes/v2.5.1.md) and
-[exact source-test evidence](docs/vault/29-2.5.1-workflows-and-self-tests.md).
-No C5 build, publication, cross-platform installation or feature-parity claim
-is established merely by this section.
+**2.5.1 release-integration source (December 19, 2026):** app and Chromium
+Companion are both **2.5.1**, with app/Companion **bridge protocol 15**.
+The optional Windows x64 CopilotEve gateway is a *separate* component: Eve
+requires **C28**, pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
+The pin and local packaging inputs were checked; live Microsoft authentication
+and packaged bytes require their own acceptance. This line includes the Vite
+development-host security guard, generation-nine `%gemini`/`%local` Threads,
+the C9 approved-folder permission foundation, and `#videos` route selection.
+Until a process-tree runner is qualified, model-facing shell, terminal, and
+video-render commands remain **disabled**, even when a folder and Command
+permission have been selected. Independently authored Windows AF-compatible
+renderer source has validated Full HD output at 24/30/60 fps in a developer
+harness, but neither a binary nor FFmpeg is in the installer. Read
+[the exact 2.5.1 limits](docs/release-notes/v2.5.1.md) and
+[source-test evidence](docs/vault/29-2.5.1-workflows-and-self-tests.md).
+A Git tag, GitHub CI pass, installer artifact, and installed acceptance are
+distinct steps; do not infer one from another.
 
 **2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
 
