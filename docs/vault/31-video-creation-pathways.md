@@ -25,8 +25,11 @@ are present, whether Command/Create permission allows their use, and which
 upstream native target is documented. Tool-registration availability is not
 proof that a local renderer, plugin, subscription or cloud API is ready.
 `routes` optionally accepts trusted absolute `af_path` and `ffmpeg_path`
-for executables outside PATH. These are existence checks, **not execution or
-identity verification**; use check/info/still and inspect output before MP4.
+for executables outside PATH **only after** a qualified approved-folder runner
+and Command permission become available. They are existence checks, **not
+execution or identity verification**. In the C9 branch the runner is not yet
+qualified; `routes` reports local command unavailability without probing custom
+binaries, and `check/info/still/sheet/render` remain disabled.
 
 | Actual platform | Motion graphics / local output | Generated footage | Editing / assembly |
 | --- | --- | --- | --- |
@@ -51,21 +54,28 @@ redistribution licence, do not vendor upstream Rattle source into Eve.
 
 ### Windows private compatibility experiment (not upstream AndrewFrames)
 
-A Windows `.exe` can be implemented independently from the **documented**
+A Windows `.exe` was implemented independently from the **documented**
 `.af` scene grammar using .NET Framework/GDI+ to draw raw RGB frames, with
 FFmpeg to encode an H.264 MP4. This is a separate **af-compatible subset**,
 not Rattle-compiled AndrewFrames, not the same performance/graphics engine,
 not automatically available on other OSes, and **not bundled** with Eve.
-Keep its original source, output binaries, provenance and any GPL-enabled
-FFmpeg installation outside the ParadigmEve repository and any public
-package until rights and distribution obligations are reviewed.
+Its **independently authored source** and developer-only build/acceptance tools
+are now tracked under `native/af-win-compat/` on the C9 branch. Keep compiled
+binaries, test outputs and any GPL-enabled FFmpeg installation outside the
+ParadigmEve repository until containment, installer and licensing checks pass.
 
 The initial private Windows prototype implements basic circle/ring/rectangle/
 text/keyframes, and explicitly refuses unsupported clip editing, sounds,
 particle effects, fonts, gradients and other advanced upstream features.
-When a user supplies that exact built `af.exe` and a trusted `ffmpeg.exe`,
-`video routes` can inspect their paths, `video check/info/still/sheet` can
-verify the scene, and `video render` may safely pipe raw frames to FFmpeg.
+Independent Windows testing verified genuine **1920×1080 H.264 clips at 24,
+30 and 60 frames/second**, with exact frame-byte and decoded-frame-count
+checks. Prefer 30 fps for ordinary motion graphics, 24 fps for cinematic
+content and use the 60 fps option when the user requests it. FPS indicates
+the saved frame rate, not guaranteed real-time render speed.
+When a user supplies a built `af.exe` and trusted `ffmpeg.exe`, developer
+tests can validate `check/info/still/sheet/render`; **Eve's C9 model-facing
+video commands cannot execute them** until the sandboxed approved-folder
+runner, single-use approvals and both child process trees are qualified.
 Always label output **Windows AF-compatible prototype** unless a separate
 actual upstream binary has been built and proven. Do not equate this local
 experiment with full renderer parity or Mac/Linux support.

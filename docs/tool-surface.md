@@ -29,30 +29,39 @@ checks the optional Setup checkbox. Linux masks Computer-use permissions off at 
 preserving stored choices for a config later reopened on Windows or macOS. Existing configs keep
 their explicit choices during upgrades; missing legacy permissions are not silently widened.
 
-With fresh defaults, ParadigmEve advertises `read`, `view_image`, `apply_patch`, `exec_command`,
-`write_stdin`, `session`, `pins`, and `agents`. Enabling file saving adds `download_artifact`.
-`find` is the search fallback for a snapshot where search is enabled and command execution is
-unavailable. Tool exposure is monotonic within a running connector instance, so a permission
-changed mid-conversation can leave a previously exposed name listed; its handler still enforces
-the current permission.
+With C9 fresh defaults, ParadigmEve advertises file reads, `view_image`, `apply_patch`,
+`find`, `video` route discovery, `session`, `pins` and enabled workers. Enabling file saving adds
+`download_artifact`. `exec_command` and `write_stdin` remain unavailable until an approved-folder
+process-tree runner is qualified; the historical Command toggle cannot enable them.
+Tool exposure is monotonic within a running connector instance, so a permission changed
+mid-conversation can leave a previously exposed name listed; its handler still enforces
+the current permission and C9's containment gate.
 
 ## ParadigmEve local tools
 
-### video — local motion graphics (conditional C8 source capability)
+### video — platform-aware choices and gated motion graphics (C9 source)
 
-The provider-neutral Core video tool creates a new AndrewFrames .af scene
-from model-authored text, checks it, produces PNG stills/contact sheets,
-and conditionally renders graphics-only H.264 MP4 through a user-installed
-AndrewFrames af executable and FFmpeg. Use action=status to inspect installed
-tools and retrieve the latest upstream main SHA; action=upstream fetches its
-current scene-format guide and exact project LICENSE if published.
-action=fetch_source checks out upstream main into a new approved folder
-outside Eve's and other Git worktrees. It never bundles, compiles or installs
-the renderer, and requires Create and Command permissions. A real Windows-capable af install is not yet
-qualified, and video clips, audio and effects cannot yet be muxed safely
-by this adapter. Both Read and Command capabilities are required, plus
-Create for output. Source/output files and referenced assets stay inside
-approved folders; no generated shell command is executed. See
+The provider-neutral Core `video {action:"routes"}` provides an **offline,
+read-only** platform/permission check plus conditional external-service choices;
+it never runs executables. `status` and `upstream` retrieve source metadata,
+and `create` writes a new .af scene only inside an approved folder with Create
+permission. `fetch_source`, `check`, `info`, `still`, `sheet` and `render` are
+**disabled in C9** until a qualified process-tree runner is integrated with
+the existing Workspace folder picker and one-shot command approval. A
+provider/ChatGPT approval by itself does not grant shell access.
+
+ChatGPT and supported tool-capable Ollama, llama.cpp, OpenRouter and Copilot text
+routes can inspect these choices through the same Core registrar. Image-producing
+models that cannot call tools need a separate, explicitly selected tool-capable
+orchestrator to save their images and request an authorized route; an image model
+does not become a video-generation provider merely because Core declares `video`.
+Provider credentials, billing, asset uploads and account changes are not inferred.
+
+Our separate first-party Windows AF-compatible C#/.NET source is staged in
+`native/af-win-compat/`. Its independent developer test produced real H.264
+MP4 at 1920×1080/24, 30 and 60 fps, but neither an upstream AndrewFrames
+binary nor FFmpeg is bundled. It is not automatically runnable by an Eve model
+while C9's command gate is off. See
 [Vault 30](vault/30-provider-neutral-video-andrewframes.md).
 
 ### `read`
@@ -82,7 +91,9 @@ Directory deletion and arbitrary binary writes are deliberately not hidden patch
 
 ### `exec_command`
 
-Runs a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
+Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.
+
+Previously ran a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
 shell on macOS/Linux. This permission is **not** confined to approved folders. Long-running
 commands return an opaque `session_id` that `write_stdin` can continue.
 
@@ -394,7 +405,7 @@ can keep observation available while disabling state-changing desktop actions.
   local file/task tools.
 - Read-only mode removes effective file-write, command, control and clipboard-write permissions
   without pretending the underlying configuration was changed.
-- Approved filesystem roots do not sandbox command execution or desktop control.
+- Approved filesystem roots do not sandbox desktop control or external tools. Eve-managed host commands remain unavailable until a qualified runner confines their entire process tree.
 - Tool results and validation errors are bounded; large structured or binary payloads must not
   grow without an explicit cap.
 

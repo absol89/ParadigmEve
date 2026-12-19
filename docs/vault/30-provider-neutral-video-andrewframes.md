@@ -60,6 +60,10 @@ The single Core tool is called video:
    a subset of the documented scene format. It must identify itself as an
    independent prototype, not as the upstream Rattle renderer. The executable
    and FFmpeg are never silently bundled or trusted from a basename alone.
+   **C9 intentionally disables direct video subprocesses** until a qualified
+   approved-folder runner is implemented. While unavailable, even an existing
+   `af_path` or `ffmpeg_path` cannot enable a model-originated renderer call;
+   the runtime fails closed despite a forged Command capability.
 2. action=status reports if af and ffmpeg are available locally via PATH
    or trusted absolute executable paths. PARADIGMEVE_AF_BIN and
    PARADIGMEVE_FFMPEG_BIN are optional environment settings, and attempts a
@@ -86,8 +90,10 @@ The single Core tool is called video:
    the scene and return bounded JSON.
 7. action=still requires a new .png output path and optional seconds;
    action=sheet renders 1–24 sample frames to a PNG contact sheet.
-8. action=render requires a new .mp4 output, af and FFmpeg.
-   For **graphics-only** scenes, Eve launches literal command arguments,
+8. action=render requires a new .mp4 output, af and FFmpeg, **and remains
+   disabled in C9** until the command runner owns process-tree containment
+   and single-use approval for both executables.
+   For **graphics-only** scenes, the dormant adapter launches literal command arguments,
    pipes bounded raw frames to FFmpeg without invoking a shell or evaluating
    the generated af ffmpeg command, and encodes H.264. Frame, pixel,
    output and execution-time limits apply.

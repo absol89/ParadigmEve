@@ -469,6 +469,7 @@ describe('explicit settings replace the published tool contract', () => {
   it.each(['finish', 'command', 'session'] as const)('withdraws %s from real endpoint publication after its setting is disabled', async kind => {
     const { startMcpServer } = await import('../src/main/mcp/server.js');
     const { effectiveCapabilities } = await import('../src/main/config.js');
+    const { CONTAINED_PROGRAMS_AVAILABLE } = await import('../src/shared/types.js');
     const { publishPluginSurface, pluginRefreshPublications, resetPluginRefreshForTests } = await import('../src/main/plugin-refresh.js');
     const initial = getConfig();
     await saveConfig({ ...initial, ui: { ...initial.ui, finishTool: true }, capabilities: { ...initial.capabilities, read: true } });
@@ -480,13 +481,21 @@ describe('explicit settings replace the published tool contract', () => {
     try {
       const before = snapshot();
       const tool = kind === 'finish' ? 'session_finish' : kind === 'command' ? 'exec_command' : kind;
-      expect(before.tools.map(row => row.name)).toContain(tool);
+      if (kind === 'command' && !CONTAINED_PROGRAMS_AVAILABLE) {
+        expect(before.tools.map(row => row.name)).not.toContain(tool);
+      } else {
+        expect(before.tools.map(row => row.name)).toContain(tool);
+      }
       const current = getConfig();
       const patch = { ...current, ...(kind === 'finish' ? { ui: { ...current.ui, finishTool: false } } : kind === 'command' ? { capabilities: { ...current.capabilities, command: false } } : { sessions: { ...current.sessions, record: false } }) };
       expect((await save(patch)).ok).toBe(true);
       const after = snapshot();
       expect(after.tools.map(row => row.name)).not.toContain(tool);
-      expect(after.schemaId).not.toBe(before.schemaId);
+      if (kind === 'command' && !CONTAINED_PROGRAMS_AVAILABLE) {
+        expect(after.schemaId).toBe(before.schemaId);
+      } else {
+        expect(after.schemaId).not.toBe(before.schemaId);
+      }
       const saved = getConfig();
       expect((await save({ ...saved, ui: { ...saved.ui, theme: 'dark' } })).ok).toBe(true);
       expect(snapshot().schemaId).toBe(after.schemaId);

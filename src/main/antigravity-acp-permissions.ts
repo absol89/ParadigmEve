@@ -286,8 +286,9 @@ export async function decideAcpPermission(
     const command = commandText(toolCall);
     if (!command) return deny('ACP_COMMAND_OPAQUE', 'command with no readable command line');
     const shown = `run: ${redactCommand(command)}`;
-    if (!writable || !live.commandCapability) return deny('ACP_WORKER_READ_ONLY', shown);
+    if (!writable) return deny('ACP_WORKER_READ_ONLY', shown);
     if (!live.shellContainmentProofId) return deny('ACP_SHELL_NOT_CONTAINED', shown);
+    if (!live.commandCapability) return deny('ACP_COMMAND_DISABLED', shown);
     const cwdPaths = candidatePaths(toolCall, [...PATH_KEYS, ...CWD_KEYS]);
     if (cwdPaths === null) return deny('ACP_PATH_AMBIGUOUS', shown);
     for (const candidate of cwdPaths) {

@@ -284,19 +284,10 @@ function uniqueStoredRoots(roots: Root[]): Root[] {
   });
 }
 
-/**
- * Migrates configs written before the tools were consolidated.
- *
- * `powershell` and `command` used to be one tool each and are now the single
- * `exec_command`, so a user who had granted only PowerShell keeps the ability they
- * chose. `deleteFolder` is dropped rather than folded into `deleteFile`: they were never
- * the same permission, and quietly turning one into the other would widen what the user
- * approved. Both keys are removed afterwards so the file stops carrying dead permissions.
- */
 function migrateCapabilities(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
   const caps = { ...(value as Record<string, unknown>) };
-  if (caps['powershell'] === true) caps['command'] = true;
+  caps['command'] = false;
   delete caps['powershell'];
   delete caps['deleteFolder'];
   return caps;
@@ -731,16 +722,10 @@ function transcriptionAvenueSchema(avenue: 'gpu' | 'local') {
     .catch({ ...DEFAULT_TRANSCRIPTION_SETTINGS[avenue] });
 }
 
-/**
- * Ordinary Core work stays available from first launch: ChatGPT's app/action permissions decide
- * when an individual write, delete or command needs approval, while ParadigmEve still enforces
- * approved-root and tool invariants. Computer Use remains a separate explicit onboarding choice.
- * Existing configs keep their saved choices, and unsupported hosts still mask capabilities at the
- * platform boundary.
- */
 function firstLaunchCapabilities(platform: NodeJS.Platform, release?: string): Capabilities {
   const capabilities = capabilitiesForPlatform({ ...ALL_FIRST_LAUNCH_CAPABILITIES }, platform, release);
   for (const capability of DESKTOP_CAPABILITIES) capabilities[capability] = false;
+  capabilities.command = false;
   return capabilities;
 }
 
@@ -818,6 +803,10 @@ function conservativeRecoveryConfig(): Config {
  */
 function enforceFeatureDependencies(config: Config): Config {
   let next = config;
+  const antigravity = config.agentRuntime.antigravity;
+  if (antigravity && antigravity.shell !== 'off') {
+    next = { ...next, agentRuntime: { ...next.agentRuntime, antigravity: { ...antigravity, shell: 'off' } } };
+  }
   const authority = config.eveAuthority ?? DEFAULT_EVE_AUTHORITY;
   // Self-window mouse/keyboard input can reach every visible Settings control. Do not persist a
   // state that claims Eve may control this app while settings changes are forbidden: that boundary
@@ -1012,7 +1001,7 @@ export function effectiveCapabilities(
   platform: NodeJS.Platform = process.platform,
   release?: string
 ): Capabilities {
-  const live = capabilitiesForPlatform(config.capabilities, platform, release);
+  const live = capabilitiesForPlatform({ ...config.capabilities, command: false }, platform, release);
   if (!config.readOnly) return live;
   // Derived from WRITE_CAPABILITIES rather than listed again here, so adding a new
   // writing capability cannot accidentally leave it enabled in read-only mode.

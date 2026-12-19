@@ -159,22 +159,13 @@ marked **source** is in the branch after C7, covered by offline tests
 - **What is and is not enforced.** Approved-folder editing is *policy
   control*: Eve refuses what the CLI asks to do outside the project and
   detects unapproved changes inside it. An edit the CLI performs outside
-  the project **without asking** is not prevented unless the shell
-  sandbox below is active. Do not describe Gemini editing as
-  OS-contained.
-- **Shell (source, opt-in).** **Gemini shell commands** is Off by default.
-  Contained wraps the whole CLI in an OS sandbox and proves it on this
-  computer with a negative probe (write inside the project must succeed;
-  writing or reading a sentinel in the user's home must fail) before
-  any command can be approved (`src/main/antigravity-containment.ts`).
-  Linux uses bubblewrap (`sudo apt install bubblewrap` — Eve never
-  installs it); macOS uses the built-in `sandbox-exec`. Windows has no
-  adapter, so commands stay refused there. Inside a proven sandbox only
-  recognised project commands are approved (`npm test`/`run`, test and
-  build tools, read-only git); network, package installs, publishing,
-  `git push`, chained or substituted shell and interpreters are still
-  refused, because a folder sandbox is not a network policy. Refused
-  commands are reported to Prime with credentials redacted.
+  the project **without asking** is not independently prevented by Eve's
+  permission-response adapter. Do not describe Gemini editing as OS-contained.
+- **Shell unavailable.** The Workspace Run programs gate applies to Gemini and other
+  Eve-managed command routes. The earlier opt-in is retired. The Linux/macOS
+  scaffolding is not a qualified approved-folder runner, and there is no Windows
+  backend. ACP denial is a provider tool policy, not proof the separate CLI process
+  is independently filesystem-contained.
 - **ACP client text reads (source).** Project-scoped workers now advertise
   `fs.readTextFile: true` and implement ACP `fs/read_text_file` through Eve's
   existing approved-root and canonical project validation, independent of
@@ -287,7 +278,7 @@ marked **source** is in the branch after C7, covered by offline tests
 | `ANTIGRAVITY_PROJECT_GRANT_REVOKED` | The approved folder was removed or moved after spawn. Re-approve it and create a new assignment. |
 | `ANTIGRAVITY_UNAPPROVED_CHANGE_OBSERVED` | The CLI changed project files Eve did not approve. Review the listed files; nothing was reverted. |
 | `ANTIGRAVITY_REQUIRED_MODE_UNAVAILABLE` | This CLI version does not offer the asking `default` mode. Use a CLI that does; Eve never runs coding sessions in `accept-edits`. |
-| Commands always refused with `ACP_SHELL_NOT_CONTAINED` | Expected on Windows. Use the project-scoped ACP file reader or native read/search for file discovery, not PowerShell `Test-Path`. On Linux install `bubblewrap`; on macOS check `/usr/bin/sandbox-exec`; then choose Contained under Gemini shell commands. |
+| Commands refused | Expected until a runner is qualified. Use ACP project file tools for file discovery. |
 | `agy` not recognized in PowerShell | Check `%LOCALAPPDATA%\agy\bin\agy.exe` by full path; fix PATH only if desired. |
 | `ANTIGRAVITY_OFFICIAL_CLI_PATH_REQUIRED` | Verify that the saved path ends in `agy.exe`, not the `bin` directory; C7 migration can repair the old default. |
 | `ANTIGRAVITY_CLI_NOT_INSTALLED`, trust or version error | Confirm real file, non-reparse path, Google LLC signature and CLI version; never disable signature checks to get a green test. |

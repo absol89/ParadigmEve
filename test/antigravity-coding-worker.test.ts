@@ -176,7 +176,7 @@ describe('native shell gate (P-04, gate 4)', () => {
     expect(await decideAcpPermission(run('npm test'), OPTIONS, grant(), OPEN)).toMatchObject({ allow: false, reason: 'ACP_SHELL_NOT_CONTAINED' });
     expect(await decideAcpPermission(run('npm test'), OPTIONS, grant('read-only'), contained)).toMatchObject({ allow: false, reason: 'ACP_WORKER_READ_ONLY' });
     expect(await decideAcpPermission(run('npm test'), OPTIONS, grant(), { ...contained, commandCapability: false }))
-      .toMatchObject({ allow: false, reason: 'ACP_WORKER_READ_ONLY' });
+      .toMatchObject({ allow: false, reason: 'ACP_COMMAND_DISABLED' });
     expect(await decideAcpPermission({ kind: 'execute', title: 'npm test' }, OPTIONS, grant(), contained))
       .toMatchObject({ allow: false, reason: 'ACP_COMMAND_OPAQUE' });
   });
@@ -690,7 +690,7 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
       .toThrow(/ANTIGRAVITY_PROJECT_REQUIRED/);
   });
 
-  it('approves a recognised command only with a containment proof, and records it (gate 4)', async () => {
+  it('denies worker shell even with a legacy opt-in and a mock containment adapter (gate 4)', async () => {
     await saveConfig({ ...getConfig(), agentRuntime: { ...getConfig().agentRuntime, antigravity: { executablePath: cli, shell: 'contained' } } });
     const { spawnInfo, runId } = spawnWorker('prime-acp-shell');
     const seen: { input?: AntigravityAcpRunInput; outcomes: string[] } = { outcomes: [] };
@@ -701,9 +701,9 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
         wrap: launch => ({ ...launch, command: '/usr/bin/bwrap', args: ['--', launch.command, ...launch.args], containment: 'bubblewrap:test' })
       })
     });
-    expect(seen.outcomes).toEqual(['once', 'no']);
-    expect(seen.input?.launch.containment).toBe('bubblewrap:test');
-    expect(workerInfo('worker-1', runId)?.result).toContain('Approved project commands: 1 (contained by bubblewrap)');
+    expect(seen.outcomes).toEqual(['no', 'no']);
+    expect(seen.input?.launch.containment).toBeUndefined();
+    expect(workerInfo('worker-1', runId)?.result).not.toContain('Approved project commands:');
   });
 
   it('fails a run whose receipt cannot be admitted before approval (T-18)', async () => {

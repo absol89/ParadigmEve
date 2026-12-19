@@ -47,7 +47,6 @@ export interface StarterThreadEntry {
  * can move forward without overwriting a prompt the user explicitly saved.
  */
 export const DEFAULT_THREAD_GENERATION = 10;
-/** Exact C8 starter bytes: migrate only this app-authored description, never an edited Concept. */
 const C8_VIDEOS_DESCRIPTION = [
   'Video routes: ChatGPT/plugins for scripts and images (Sora closed in 2026); HeyGen API for avatars/video, Runway for generative footage, CapCut for timeline editing, Claude for coded motion/artifacts, FFmpeg for local MP4. Choose assets, output folder and spending approval; verify plugin/API access.',
   'AndrewFrames: Core video status/upstream/fetch_source gets current source outside Eve Git. Build af separately, then create/check/still/sheet/render .af scenes with FFmpeg. Upstream has no project LICENSE or Windows af.exe; Rattle builds require Linux/Unix tooling. No bundled code or guaranteed direct access for all providers.',

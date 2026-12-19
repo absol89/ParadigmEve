@@ -70,7 +70,7 @@ describe('fresh-install acceptance state', () => {
       edit: true,
       move: true,
       deleteFile: true,
-      command: true,
+      command: false,
       saveArtifact: true,
       screen: false,
       control: false,
