@@ -18,12 +18,12 @@ import { buildWhisperVulkan } from './build-whisper-vulkan.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'transcription-engine');
-export function transcriptionRuntimeCacheDirectory(projectRoot, namespace = process.env.EVE_TRANSCRIPTION_CACHE_NAMESPACE ?? '') {
+export function transcriptionRuntimeCacheDirectory(projectRoot, namespace = '') {
   if (namespace && !/^[a-z0-9][a-z0-9-]{0,30}$/.test(namespace))
     throw new Error('Invalid EVE_TRANSCRIPTION_CACHE_NAMESPACE: use a short lowercase directory suffix.');
   return path.join(projectRoot, 'node_modules', '.cache', 'transcription-runtime' + (namespace ? '-' + namespace : ''));
 }
-const cache = transcriptionRuntimeCacheDirectory(root);
+const cache = transcriptionRuntimeCacheDirectory(root, process.env.EVE_TRANSCRIPTION_CACHE_NAMESPACE);
 const stagingRoot = path.join(root, 'resources', 'packaging', 'transcription');
 const PYTHON_VERSION = '3.14.7';
 const PYTHON_ASSET = `python-${PYTHON_VERSION}-embed-amd64.zip`;
