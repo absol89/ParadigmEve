@@ -4,7 +4,6 @@ import { rawPromises as fs } from './rawfs.js';
 import path from 'node:path';
 
 export type VideoAction = 'check' | 'info' | 'still' | 'sheet' | 'render';
-/** Local capability advice; a cloud route is never considered installed without provider proof. */
 export function videoRouteAdvice(input: {
   platform: NodeJS.Platform;
   arch: string;
