@@ -383,6 +383,14 @@ focus is requested. If any proof is missing or the user is typing/using Voice, B
 inactive. Automatic compaction and worker-startup tabs remain background-only. Tab selection
 is presentation, not proof of the destination's Send or an authority to retry it.
 
+Fresh **background** browser inputs, including Schedule-owned work, must not be
+created as inactive helper tabs inside a currently focused human/Prime Chrome
+window. The foreground-selection guard deliberately refuses to replace the tab
+the user is viewing; placing a fresh `eve-input` helper there would therefore
+strand an otherwise valid queued message until its pre-Send pickup timeout. Reuse
+an existing Eve Browser window only while that window is unfocused; otherwise
+create a separate app-owned unfocused background window. This placement rule does
+not weaken draft/Voice/focus protection and grants no Send authority by itself.
 Manual Force Send is not a shortcut around these continuation checkpoints: it only re-offers an
 eligible, untouched original user outbox row and still follows the exact current chat lineage.
 

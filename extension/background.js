@@ -2046,9 +2046,24 @@ async function createChatTab(url, background = false, active = !background) {
   return inBackgroundWindow(async () => {
     const tabs = await chrome.tabs.query({ url: CHATGPT_TAB_URLS });
     const existing = await existingChatWindow(tabs);
-    if (existing) {
+    // A background helper starts inactive. If the elected existing window is the
+    // human's focused window (most importantly Prime), putting the helper there
+    // creates a delivery deadlock: foregroundTabAllowsSelection() correctly
+    // refuses to replace the visible tab, so the fresh eve-input can never be
+    // activated/hydrated and eventually times out unclaimed. Keep the focus
+    // guard authoritative; place fresh background work in a separate app-owned
+    // unfocused window instead. An unfocused existing Eve Browser window remains
+    // reusable and no extra window is created in the normal background case.
+    if (existing && existing.focused !== true) {
       await rememberBackgroundWindow(existing.id);
       return chrome.tabs.create({ url, windowId: existing.id, active });
+    }
+    if (existing?.focused === true) {
+      const saved = await storedBackgroundWindow();
+      if (Number.isInteger(saved?.id) && saved.id !== existing.id && saved.focused !== true) {
+        await rememberBackgroundWindow(saved.id);
+        return chrome.tabs.create({ url, windowId: saved.id, active });
+      }
     }
     // Chrome forbids geometry together with minimized state. Establish a small,
     // unfocused restore size first, then minimize only this newly owned window.

@@ -1677,6 +1677,57 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.windows.create).not.toHaveBeenCalled();
     expect(h.create.mock.lastCall?.[0]).toMatchObject({ windowId: 3, active: false });
   });
+  it('never strands a fresh background input as an inactive tab in focused Prime', async () => {
+    const h = await worker([]);
+    h.tabs.push({ id: 90, windowId: 3, url: `https://chatgpt.com/c/${secondId}`, active: true });
+    h.setPrimeChatId(secondId);
+    h.windows.get.mockImplementation(async (id: number) => ({ id, focused: id === 3 }));
+
+    const helper = await h.createChatTab(`https://chatgpt.com/?eve-input=${firstId}#eve-input=${firstId}`, true);
+
+    expect(h.create).not.toHaveBeenCalledWith(expect.objectContaining({ windowId: 3 }));
+    expect(h.windows.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      url: `https://chatgpt.com/?eve-input=${firstId}#eve-input=${firstId}`,
+      type: 'normal',
+      focused: false
+    }));
+    expect(helper.windowId).toBe(80);
+    expect(h.windows.update).toHaveBeenCalledWith(80, { state: 'minimized', focused: false });
+    expect(h.tabs.find(row => row.id === 90)).toMatchObject({ windowId: 3, active: true });
+
+    const second = await h.createChatTab(`https://chatgpt.com/?eve-input=${thirdId}#eve-input=${thirdId}`, true);
+    expect(h.windows.create).toHaveBeenCalledTimes(1);
+    expect(second.windowId).toBe(80);
+    expect(h.create.mock.lastCall?.[0]).toMatchObject({ windowId: 80, active: false });
+  });
+  it('offers a fresh background input from a separate app window while Prime stays focused', async () => {
+    const h = await worker([{ id: firstId, conversationId: null }]);
+    h.tabs.push({ id: 90, windowId: 3, url: `https://chatgpt.com/c/${secondId}`, active: true });
+    h.setPrimeChatId(secondId);
+    h.windows.get.mockImplementation(async (id: number) => ({
+      id,
+      focused: id === 3,
+      state: id === 80 ? 'minimized' : 'normal'
+    }));
+    h.windows.create.mockImplementation(async ({ url }: { url: string }) => {
+      const tab: Tab = { id: 91, pendingUrl: url, windowId: 80, active: false };
+      h.tabs.push(tab);
+      setTimeout(() => {
+        tab.url = url;
+        delete tab.pendingUrl;
+        void h.authorizeDocument({ tab: { id: 91 }, documentId: 'schedule-fresh', frameId: 0, url }, { navigationEpoch: 1 });
+      }, 0);
+      return { id: 80, tabs: [tab] } as never;
+    });
+
+    await h.maintain();
+
+    await vi.waitFor(() => expect(h.sendMessage).toHaveBeenCalledWith(91, {
+      type: 'clf-desktop-input', id: firstId, conversationId: null
+    }));
+    expect(h.create).not.toHaveBeenCalledWith(expect.objectContaining({ windowId: 3 }));
+    expect(h.tabs.find(row => row.id === 90)).toMatchObject({ windowId: 3, active: true });
+  });
   it('coalesces simultaneous passes while Chrome has not returned the first created tab', async () => {
     const h = await worker([{ id: firstId, conversationId: null }, { id: secondId, conversationId: null }]);
     let release!: () => void;
