@@ -16345,17 +16345,16 @@ describe('the context meter and automatic compaction', () => {
     expect(await live.runtimeMessage({
       type: 'clf-resume-compaction',
       conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-    })).toEqual({ accepted: state === 'dispatched-unresolved' });
-    if (state === 'dispatched-unresolved') {
-      // A live dispatched handoff is protected, but an ended one still leaves the watchdog's
-      // existing bounded recovery available. Neither branch can re-send the source prompt.
-      stopGenerating(live.document);
-      live.hook.observe(); await settle();
-      expect(await live.runtimeMessage({
-        type: 'clf-resume-compaction',
-        conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-      })).toEqual({ accepted: false });
-    }
+    })).toEqual({ accepted: true });
+    // The durable receipt cannot disable live-stream protection; an ended stream still
+    // leaves bounded recovery available. Neither branch can re-send the source prompt.
+    stopGenerating(live.document);
+    live.hook.observe(); await settle();
+    expect(await live.runtimeMessage({
+      type: 'clf-resume-compaction',
+      conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    })).toEqual({ accepted: false });
+    expect(live.sent.some(message => message.type === 'compact' && message.sourceDispatch)).toBe(false);
   });
 
   it.each([[120_000, true], [8 * 60_000, false]] as const)(

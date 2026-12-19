@@ -9128,12 +9128,9 @@
     const source = job && job.stage === 'handoff-pending' ? job.sourceSend : null;
     if (!alive || !expectedConversationId || conversationId !== expectedConversationId ||
         CLF_DOM.conversationId() !== expectedConversationId || !source) return false;
-    // Installed c7 dogfood, 2026-10-23: the five-minute writing pickup reloaded the still-live
-    // handoff stream while it was preparing this very Compact & Resume brief. A dispatched source
-    // must never be sent again, but a responsive document can still acknowledge that its provider
-    // turn/local tool work is alive so background.js does not fall through to reload. Once that
-    // work is actually gone, decline and leave the existing bounded ended-turn recovery intact.
-    if (source.state === 'dispatched-unresolved') {
+    // A writing pickup must not reload a live summary merely because its Send receipt arrived.
+    // Once generation and local work end, leave bounded recovery intact; neither state can resend.
+    if (source.state === 'dispatched-unresolved' || source.state === 'sent') {
       return Boolean(CLF_DOM.generating() || pendingTools > 0);
     }
     if (source.state !== 'not-attempted' && source.state !== 'attempted-unresolved') return false;

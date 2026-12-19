@@ -860,7 +860,7 @@ Pickup budgets depend on phase: unsent 2m×5, writing 5m×3, opening 15m×3. The
 recovery of one obligation, not fresh compaction attempts. Re-observe the exact page before
 advancing its state.
 The writing pickup is **not** permission to reload a source whose recorded answer turn is
-still open. An assistant brief that looks complete in the session recording does not replace
+still open, including after its receipt advances from dispatched to sent. An assistant brief that looks complete in the session recording does not replace
 ChatGPT's terminal answer proof; without it, retain the awaiting-summary fence and preserve
 the page rather than destroying the live stream on a five-minute timer. Manual cancellation
 or exact later reconciliation remains possible without replaying the source Send.
