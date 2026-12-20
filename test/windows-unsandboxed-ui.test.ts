@@ -122,13 +122,17 @@ describe('Windows 10 unsandboxed mode IPC boundary', () => {
     expect(await setUnsandboxedAuto(true)).toMatchObject({ ok: false, error: 'UNSANDBOXED_PROGRAMS_UNAVAILABLE' });
 
     containedReady = true;
-    expect(await setUnsandboxed(true)).toMatchObject({ ok: false, error: 'UNSANDBOXED_PROGRAMS_UNAVAILABLE' });
     const win11State = await handlers.get('state:get')!(trustedEvent(), undefined) as any;
     expect(win11State.data).toMatchObject({
       containedProgramsAvailable: true,
-      unsandboxedProgramsAvailable: false
+      unsandboxedProgramsAvailable: true
     });
-
+    expect(await setUnsandboxed(true)).toMatchObject({ ok: true });
+    expect(getConfig()).toMatchObject({ containedProgramsAutoApprove: true, unsandboxedProgramsAutoApprove: false });
+    expect(await setUnsandboxedAuto(true)).toMatchObject({ ok: true });
+    expect(await setUnsandboxed(false)).toMatchObject({ ok: true });
+    expect(getConfig()).toMatchObject({ containedProgramsEnabled: true, containedProgramsAutoApprove: true,
+      unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false });
     containedReady = false;
     nativeConsent.mockResolvedValueOnce({ response: 0 });
     expect(await setUnsandboxed(true)).toMatchObject({ ok: false, error: 'UNSANDBOXED_PROGRAMS_CONSENT_NOT_GRANTED' });
@@ -189,7 +193,7 @@ describe('Windows 10 unsandboxed renderer labels and controls', () => {
     vi.resetModules();
   });
 
-  it('shows distinct unsandboxed labels without inheriting sandbox settings and keeps Win11 untouched', async () => {
+  it('shows positive host and auto switches and selects auto by mode', async () => {
     const html = await fs.readFile(path.join(process.cwd(), 'src', 'renderer', 'index.html'), 'utf8');
     dom = new JSDOM(html, { url: 'https://local.test/', pretendToBeVisual: true });
     const w = dom.window;
@@ -286,10 +290,10 @@ describe('Windows 10 unsandboxed renderer labels and controls', () => {
     const inputs = [...runGroup.querySelectorAll<HTMLInputElement>('input')];
     expect(inputs).toHaveLength(3);
     expect(inputs.map(input => [input.disabled, input.checked])).toEqual([[false, false], [false, false], [true, false]]);
-    expect(runGroup.querySelector('.group-count')?.textContent).toBe('Off (unsandboxed)');
-    expect(runGroup.textContent).toContain('Run programs (unsandboxed)');
-    expect(runGroup.textContent).toContain('runs Node programs as your Windows user and can read or change files outside approved folders');
-    expect(runGroup.textContent).toContain('Auto-approve unsandboxed programs (no popup)');
+    expect(runGroup.querySelector('.group-count')?.textContent).toBe('Off');
+    expect(runGroup.textContent).toContain('Run unsandboxed');
+    expect(runGroup.textContent).toContain('outside approved folders');
+    expect(runGroup.textContent).toContain('Auto-approve in approved folders');
     expect(w.document.getElementById('antigravityShell')).toBeNull();
 
     inputs[0]!.click();
@@ -304,6 +308,12 @@ describe('Windows 10 unsandboxed renderer labels and controls', () => {
     expect(runGroup.querySelector('.group-count')?.textContent).toBe('On (unsandboxed · auto)');
     expect(inputs.map(input => [input.disabled, input.checked])).toEqual([[false, true], [false, true], [false, true]]);
 
+    stateListener({ ...structuredClone(initialState), containedProgramsAvailable: true });
+    expect(inputs.map(input => input.checked)).toEqual([true, false, true]);
+    inputs[1]!.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(calls[2]).toEqual({ method: 'setUnsandboxedProgramsEnabled', enabled: true });
+    expect(inputs.map(input => input.checked)).toEqual([true, true, false]);
     stateListener({
       ...structuredClone(initialState),
       containedProgramsAvailable: true,
@@ -313,8 +323,8 @@ describe('Windows 10 unsandboxed renderer labels and controls', () => {
     expect(runGroup.querySelector('.group-count')?.textContent).toBe('On');
     expect(runGroup.textContent).toContain('Original files stay unchanged.');
     expect(runGroup.textContent).toContain('Auto-approve in approved folders');
-    expect(runGroup.textContent).not.toContain('Run programs (unsandboxed)');
-    expect(inputs.map(input => [input.disabled, input.checked])).toEqual([[false, true], [false, true], [false, false]]);
+    expect(runGroup.textContent).toContain('Run unsandboxed');
+    expect(inputs.map(input => [input.disabled, input.checked])).toEqual([[false, true], [true, false], [false, false]]);
 
     stateListener({
       ...structuredClone(initialState),

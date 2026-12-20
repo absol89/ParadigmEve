@@ -106,11 +106,11 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
   expect(runPrograms?.textContent).toContain('Auto-approve in approved folders');
   expect(w.document.getElementById('antigravityShell')).toBeNull();
   stateListener({ ...structuredClone(state), containedProgramsAvailable: true, config: { ...baseConfig, readOnly: false } });
-  expect(programChoices.map(input => input.disabled)).toEqual([false, false, true]);
+  expect(programChoices.map(input => input.disabled)).toEqual([false, true, true]);
   expect(runPrograms?.textContent).toContain('Original files stay unchanged.');
   stateListener({ ...structuredClone(state), containedProgramsAvailable: true,
     config: { ...baseConfig, readOnly: false, containedProgramsEnabled: true, containedProgramsAutoApprove: true } });
-  expect(programChoices.map(input => [input.disabled, input.checked])).toEqual([[false, true], [false, true], [false, true]]);
+  expect(programChoices.map(input => [input.disabled, input.checked])).toEqual([[false, true], [true, false], [false, true]]);
   stateListener(structuredClone(state));
 
   const recording = w.document.getElementById('sessRecord') as HTMLInputElement;

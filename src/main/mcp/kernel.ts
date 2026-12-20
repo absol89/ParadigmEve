@@ -108,6 +108,7 @@ import type { ContainedProgramToolRuntime } from './contained-program-tool.js';
 
 export interface ToolContext {
   containedProgramRuntime?: ContainedProgramToolRuntime;
+  projectCommandRuntime?: ContainedProgramToolRuntime;
   exposedFinishTool?: boolean;
   roots: Root[];
   /** Capabilities currently allowed by the live settings. */
@@ -589,7 +590,7 @@ async function dispatchTracked(
   // operations, without inventing page proof. Per-chat durable state such as update_plan must
   // still wait for the exact page/request join: installation ownership is not conversation
   // ownership, and must never make an unresolved Plan look current in Prime.
-  const containedProgram = name === 'run_program';
+  const containedProgram = name === 'run_program' || name === 'run_project_command';
   const programLaunch = containedProgram || name === 'provider_cli';
   const resolveProgramIdentity = !nested && programLaunch;
   const provisionalExactCaller = !nested && Boolean(context.caller.providerSessionAnchor) &&

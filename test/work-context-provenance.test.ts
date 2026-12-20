@@ -83,7 +83,7 @@ it('reports unproven attribution without manufacturing a conversation or provide
 });
 
 it.each(['contained', 'unsandboxed'] as const)('reports %s program execution independent of the host label', mode => {
-  const config = { ...defaultConfig(), containedProgramsEnabled: true, unsandboxedProgramsEnabled: true };
+  const config = { ...defaultConfig(), containedProgramsEnabled: true, unsandboxedProgramsEnabled: mode === 'unsandboxed' };
   const getConfig = vi.spyOn(configApi, 'getConfig').mockReturnValue(config);
   const authority = vi.fn(() => null);
   const ctx = {
@@ -100,6 +100,20 @@ it.each(['contained', 'unsandboxed'] as const)('reports %s program execution ind
     expect(readOnly.execution.tool).toBeNull();
     expect(readOnly.execution.runProgramEnabled).toBe(false);
   } finally { getConfig.mockRestore(); }
+});
+
+it('reports only the selected host tool and refuses to substitute a snapshot when it goes missing', () => {
+  const config = { ...defaultConfig(), containedProgramsEnabled: true, unsandboxedProgramsEnabled: true };
+  const spy = vi.spyOn(configApi, 'getConfig').mockReturnValue(config);
+  const ctx = { ...toolContext, roots: [{ name: 'project', path: '/fixtures/project' }],
+    containedProgramRuntime: { mode: () => 'contained' as const, authority: vi.fn(), execute: vi.fn() } };
+  try {
+    expect(workContext(ctx, 'win32').structuredContent).toMatchObject({ execution: { tool: null, runProgramEnabled: false } });
+    expect(workContext({ ...ctx, projectCommandRuntime: { mode: () => 'unsandboxed', authority: vi.fn(), execute: vi.fn() } },
+      'win32').structuredContent).toMatchObject({ execution: {
+        tool: 'run_project_command', programMode: 'unsandboxed', runProgramEnabled: false, shellEnabled: false
+      } });
+  } finally { spy.mockRestore(); }
 });
 
 it.each(['darwin', 'linux'] as const)('does not recommend a legacy shell without a runner on %s', platform => {

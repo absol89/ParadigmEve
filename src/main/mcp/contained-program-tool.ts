@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { projectArguments, projectInput, type ProjectProgram } from '../codex/windows-project-command.js';
 import { constants as fsConstants } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
@@ -24,7 +25,11 @@ const inputSchema = z.object({
   args: z.array(z.string().max(512).regex(/^[^\x00-\x1f\x7f]*$/u)).max(12)
 }).strict();
 
-type ProgramInput = z.output<typeof inputSchema>;
+const projectSchema = z.object({
+  workdir: inputSchema.shape.workdir,
+  program: z.enum(['git', 'npm']),
+  args: z.array(z.string().min(1).max(240)).min(1).max(10)
+}).strict();
 
 export interface ContainedProgramAppTurn {
   readonly signal: AbortSignal;
@@ -42,6 +47,7 @@ export interface ContainedProgramAuthority {
 }
 
 export interface ContainedProgramRequest {
+  readonly project?: ProjectProgram;
   readonly approvedRoot: string;
   readonly cwd: string;
   readonly cwdIdentity: string;
@@ -76,9 +82,9 @@ function sameOwner(a: CommandApprovalOwner, b: CommandApprovalOwner): boolean {
   return a.sessionId === b.sessionId && a.runId === b.runId && a.workerId === b.workerId;
 }
 
-async function resolveScope({ roots, managedRoots = [] }: ContainedProgramAuthority, workdir: string) {
+async function resolveScope({ roots, managedRoots = [] }: ContainedProgramAuthority, workdir: string, project?: ProjectProgram) {
   const name = workdir.slice(1).split('/', 1)[0]!;
-  if (RESERVED_ROOT_NAMES.has(name.toLowerCase()) || workdir === '/' + name) return null;
+  if (RESERVED_ROOT_NAMES.has(name.toLowerCase()) || (!project && workdir === '/' + name)) return null;
   try {
     const target = await resolvePath(roots, workdir);
     for (const managedRoot of managedRoots) {
@@ -130,17 +136,33 @@ async function adoptKeptOutputs(cwd: string, workdir: string, keep: readonly str
 export async function runContainedProgramTool(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_CONTAINED_PROGRAM: provide an approved virtual workdir, one Node script, explicit relative inputs and literal args.');
-  const input: ProgramInput = parsed.data;
+  const input = parsed.data;
   if (!input.inputs.includes(input.script) || new Set(input.inputs.map(file => file.toLowerCase())).size !== input.inputs.length) {
     return fail('INVALID_CONTAINED_INPUTS: list the script itself and each requested input exactly once.');
   }
+  return runScoped(runtime, input);
+}
+
+export async function runProjectCommand(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
+  const parsed = projectSchema.safeParse(raw);
+  if (!parsed.success) return fail('INVALID_PROJECT_COMMAND');
+  const { workdir, program, args } = parsed.data;
+  try { projectArguments(program, args); } catch { return fail('UNSUPPORTED_PROJECT_COMMAND'); }
+  return runScoped(runtime, { workdir, inputs: [projectInput(program)], args, project: program });
+}
+
+async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
+  workdir: string; inputs: string[]; args: string[]; keep?: string[];
+} & ({ script: string; project?: never } | { project: ProjectProgram; script?: never })): Promise<ToolResult> {
   const unsandboxed = runtime?.mode?.() === 'unsandboxed';
-  const start = runtime?.authority();
-  if (!runtime || !start || !start.owner.sessionId) {
+  if (input.project && !unsandboxed) return fail('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+  const initial = runtime?.authority();
+  if (!runtime || !initial || !initial.owner.sessionId) {
     return fail(unsandboxed
       ? 'UNSANDBOXED_PROGRAMS_UNAVAILABLE: unsandboxed program execution is off, read-only, has no approved folder, or lacks a proven caller.'
       : 'CONTAINED_PROGRAMS_UNAVAILABLE: no live qualified runner, enabled permission or proven caller.');
   }
+  const start = { ...initial, owner: Object.freeze({ ...initial.owner }) };
   if (start.appTurn && runtime.mode?.() !== 'contained') {
     return fail('CONTAINED_PROGRAMS_UNAVAILABLE: app chat requires a verified contained backend.');
   }
@@ -152,7 +174,8 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
     const names = [...input.inputs, ...keep].map(name => name.toLowerCase());
     if (new Set(names).size !== names.length) return fail('INVALID_KEEP: name each new file once, and not as an input.');
   }
-  const scope = await resolveScope(start, input.workdir);
+  const scope = await resolveScope(start, input.workdir, input.project);
+  if (input.project && !scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select an approved project.');
   if (!scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select a child of an ordinary approved folder.');
   if (keep) {
     for (const name of keep) {
@@ -170,7 +193,7 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
   const stillAuthorized = async () => {
     const live = currentAuthority();
     if (!live) return false;
-    const currentScope = await resolveScope(live, input.workdir);
+    const currentScope = await resolveScope(live, input.workdir, input.project);
     if (live.appTurn && (!currentScope || !await live.appTurn.revalidate().catch(() => false))) return false;
     return Boolean(currentAuthority() && currentScope && currentScope.approvedRoot === scope.approvedRoot &&
       currentScope.cwd === scope.cwd && currentScope.grantName === scope.grantName &&
@@ -189,8 +212,9 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
       virtualWorkdir: input.workdir,
       files: Object.freeze([...input.inputs]),
       ...(keep ? { keep: Object.freeze([...keep]) } : {}),
-      argv: Object.freeze([input.script, ...input.args]) as ContainedProgramRequest['argv'],
-      owner: Object.freeze({ ...start.owner })
+      ...(input.project ? { project: input.project } : {}),
+      argv: Object.freeze(input.project ? input.args : [input.script, ...input.args]) as ContainedProgramRequest['argv'],
+      owner: start.owner
     }), stillAuthorized, start.appTurn);
     if (result.status === 'approval-details-too-long') {
       return fail('PROGRAM_APPROVAL_DETAILS_TOO_LONG: shorten the arguments or use a shorter project path so the complete approval can be displayed.');
@@ -208,8 +232,8 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
         staging: 'direct',
         workdir: input.workdir,
         exitCode: result.exitCode,
-        stdout: result.stdout.slice(0, 32000),
-        stderr: result.stderr.slice(0, 32000),
+        stdout: input.project === 'npm' ? result.stdout.slice(-32000) : result.stdout.slice(0, 32000),
+        stderr: input.project === 'npm' ? result.stderr.slice(-32000) : result.stderr.slice(0, 32000),
         originalWrites: true
       }));
     }
@@ -228,6 +252,14 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
       ? 'UNSANDBOXED_PROGRAM_FAILED: the unsandboxed runner did not complete successfully.'
       : 'CONTAINED_PROGRAM_FAILED: the qualified runner did not complete successfully. No host fallback was attempted.');
   }
+}
+
+export function registerProjectCommand(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {
+  reg.register('run_project_command', {
+    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use a virtual workdir at the approved project top level and literal args. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. No shell or path overrides. Local build scripts and hooks are not OS-confined and may access files outside approved folders and the network as the Windows user. Native Run once may be required.',
+    inputSchema: projectSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, input => runProjectCommand(live(), input));
 }
 
 export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {

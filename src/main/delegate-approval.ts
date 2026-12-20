@@ -7,9 +7,10 @@ export function runProgramsEnabled(config: Config): boolean {
 }
 
 export function runProgramsAutoApprove(config: Config): boolean {
-  return !config.readOnly && (
-    (config.containedProgramsEnabled === true && config.containedProgramsAutoApprove === true) ||
-    (config.unsandboxedProgramsEnabled === true && config.unsandboxedProgramsAutoApprove === true));
+  const host = config.unsandboxedProgramsEnabled === true;
+  const containedAuto = config.containedProgramsEnabled === true && config.containedProgramsAutoApprove === true;
+  return !config.readOnly && ((host && config.unsandboxedProgramsAutoApprove === true) ||
+    (containedAuto && (!host || process.platform !== 'win32')));
 }
 
 export async function confirmDelegateCommand(request: { worker: string; command: string; project: string; sandboxed: boolean }): Promise<boolean> {

@@ -973,9 +973,11 @@ void app.whenReady().then(async () => {
   catch (error) { logWarn(`Pet library unavailable: ${error instanceof Error ? error.message : String(error)}`); }
   const programExecution = await initializeWindowsProgramExecution(process.resourcesPath, userData, { packaged: app.isPackaged });
   if (programExecution.mode === 'contained') {
-    setContainedProgramRuntime(createAppContainedProgramRuntime(() => programExecution.backend, currentChatProgramAuthority));
+    setContainedProgramRuntime(createAppContainedProgramRuntime(() => programExecution.backend, currentChatProgramAuthority),
+      programExecution.host ? createAppUnsandboxedProgramRuntime(() => programExecution.host) : null);
   } else if (programExecution.mode === 'unsandboxed-available') {
-    setContainedProgramRuntime(createAppUnsandboxedProgramRuntime(() => programExecution.backend));
+    const host = createAppUnsandboxedProgramRuntime(() => programExecution.backend);
+    setContainedProgramRuntime(host, host);
     logInfo(`program execution: Eve sandbox ${programExecution.reason}; explicit opt-in Windows unsandboxed mode is available (off by default)`);
   } else if (programExecution.reason === 'integrity-failed') {
     logWarn('program execution: Eve sandbox integrity verification failed; program execution stays disabled');
@@ -989,7 +991,7 @@ void app.whenReady().then(async () => {
     archiveRuntime,
     syncTray,
     () => programExecution.mode === 'contained',
-    () => programExecution.mode === 'unsandboxed-available'
+    () => programExecution.mode === 'unsandboxed-available' || (programExecution.mode === 'contained' && !!programExecution.host)
   );
   // A running, already-authorized Copilot gateway keeps its sign-in renewed while this computer is
   // awake. This never starts the gateway, sends a chat or opens a sign-in window.

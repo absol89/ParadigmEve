@@ -56,7 +56,8 @@ export function nativeCommandDetail(request: NativeApprovalRequest, inputFiles?:
     `Network: ${request.network === 'denied' ? 'Blocked' : 'Allowed for this run'}`
   ];
   if (request.unsandboxed) {
-    lines.push('Unsandboxed: runs as your Windows user and can read or change files outside approved folders.');
+    lines.push('Unsandboxed: runs as your Windows user and can read or change files outside approved folders.',
+      'Local build scripts and hooks are not OS-confined.');
   }
   if (run) {
     lines.push(`Prompt on standard input: ${run.promptCharacters} characters, SHA-256 ${run.promptSha256.slice(0, 16)}`,

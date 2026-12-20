@@ -21,7 +21,7 @@ const REQUIRED_FILES = [
 ] as const;
 
 export type WindowsProgramExecutionInit =
-  | { readonly mode: 'contained'; readonly backend: QualifiedSnapshotBackend }
+  | { readonly mode: 'contained'; readonly backend: QualifiedSnapshotBackend; readonly host: UnsandboxedProgramBackend | null }
   | {
       readonly mode: 'unsandboxed-available';
       readonly backend: UnsandboxedProgramBackend;
@@ -194,6 +194,7 @@ export async function initializeWindowsProgramExecution(
     }
     return {
       mode: 'contained',
+      host: await createUnsandboxed().catch(() => null),
       backend: Object.freeze({ ...native, executable, executableIdentity, policyFingerprint: 'mxc-1.3.0-psec-offline-node-snapshot-v1' })
     };
   } catch (error) {

@@ -714,7 +714,7 @@ function containedProgramsReady(): boolean {
 }
 
 function unsandboxedProgramsReady(): boolean {
-  try { return !containedProgramsReady() && readUnsandboxedProgramsReadiness() === true; }
+  try { return readUnsandboxedProgramsReadiness() === true; }
   catch { return false; }
 }
 
@@ -984,7 +984,8 @@ export function registerIpc(
       if (enabled && (!containedProgramsReady() || config.readOnly || config.roots.length === 0)) {
         throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
       }
-      return { ...config, containedProgramsEnabled: enabled, containedProgramsAutoApprove: enabled && config.containedProgramsAutoApprove === true };
+      return { ...config, containedProgramsEnabled: enabled, containedProgramsAutoApprove: enabled && config.containedProgramsAutoApprove === true,
+        ...(!enabled ? { unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false } : {}) };
     });
     await applySettings();
     return buildState();
@@ -1014,9 +1015,9 @@ export function registerIpc(
         type: 'warning',
         title: 'ParadigmEve: Windows host execution',
         message: autoApprove ? 'Allow Windows host programs without asking each time?' : 'Allow Windows host programs?',
-        detail: 'These programs run as your Windows user. They can read and change files outside approved folders and access the network.' +
+        detail: 'Git, npm, local build scripts and hooks are not OS-confined. They run as your Windows user and can read and change files outside approved folders and access the network.' +
           (autoApprove ? ' Future eligible runs won’t ask for approval.' : ' Eve will ask before each run unless you enable auto-approve separately.'),
-        buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Enable Run programs'],
+        buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Run unsandboxed'],
         defaultId: 0,
         cancelId: 0,
         noLink: true
@@ -1031,15 +1032,16 @@ export function registerIpc(
 
   handle('settings:setUnsandboxedProgramsEnabled', async payload => {
     const enabled = z.boolean().parse(payload);
-    if (enabled && !getConfig().unsandboxedProgramsEnabled) await confirmUnsandboxedPrograms(false);
+    const current = getConfig();
+    if (enabled && !current.unsandboxedProgramsEnabled) await confirmUnsandboxedPrograms(false);
     await updateConfig(config => {
-      if (enabled && (!unsandboxedProgramsReady() || config.readOnly || config.roots.length === 0)) {
+      if (enabled && (config !== current || !unsandboxedProgramsReady() || config.readOnly || config.roots.length === 0)) {
         throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       }
       return {
         ...config,
         unsandboxedProgramsEnabled: enabled,
-        unsandboxedProgramsAutoApprove: enabled && config.unsandboxedProgramsAutoApprove === true
+        unsandboxedProgramsAutoApprove: enabled && config.unsandboxedProgramsEnabled === true && config.unsandboxedProgramsAutoApprove === true
       };
     });
     await applySettings();
@@ -1048,9 +1050,10 @@ export function registerIpc(
 
   handle('settings:setUnsandboxedProgramsAutoApprove', async payload => {
     const enabled = z.boolean().parse(payload);
-    if (enabled && !getConfig().unsandboxedProgramsAutoApprove) await confirmUnsandboxedPrograms(true);
+    const current = getConfig();
+    if (enabled && !current.unsandboxedProgramsAutoApprove) await confirmUnsandboxedPrograms(true);
     await updateConfig(config => {
-      if (enabled && (!unsandboxedProgramsReady() || !config.unsandboxedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
+      if (enabled && (config !== current || !unsandboxedProgramsReady() || !config.unsandboxedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
         throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       }
       return { ...config, unsandboxedProgramsAutoApprove: enabled };

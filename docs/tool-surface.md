@@ -105,6 +105,28 @@ Each invocation requires a native Run once decision identifying the output recip
 The chat's local-only and provider-disclosure rules still apply. Workers, delegated
 chats, Gemini, Goal and Loop receive no program authority through this route.
 
+On Windows 11, selecting **Run unsandboxed** disables this snapshot tool. On Windows 10 without
+a sandbox, the opt-in direct Node runner uses the same script and inputs contract without `keep`.
+It runs as the Windows user and can change original files.
+
+### `run_project_command`
+
+Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
+virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
+The directory may itself be the approved root. Supply literal arguments only.
+
+- `git` accepts `status [--short]`, `diff [--cached] [--stat]`, `add -- file...` (up to eight literal
+  relative paths) and `commit -m message`. The project must have its own ordinary `.git/config`.
+  System and global Git configuration are disabled. A commit may require a project-local identity.
+- `npm` accepts `run build`, `run test`, `run typecheck`, `run verify:privacy` and
+  `["run","candidate","--","c1"]` with a positive candidate number of up to four digits.
+  The script must exist in the working directory's package.json. Builds have a one-hour limit
+  and return the last 32,000 characters of each output stream.
+
+Local build scripts and hooks run without OS confinement. They can use the network and access other
+files as the Windows user. Unless host **Auto-approve in approved folders** is on, each call needs a
+native **Run once** decision. Respect **Deny**. Never repeat a command whose completion was withheld.
+
 ### `exec_command`
 
 Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.

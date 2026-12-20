@@ -303,20 +303,29 @@ isolated offline snapshot copies through `contained-program-runtime.ts`, governe
 new files in `keep`; the approval shows the names. After a zero exit Eve reads them from the sandbox scratch
 folder (regular, single-link files, 2 MB each, 4 MB total) before the snapshot is deleted, rechecks the grant,
 and creates them in the working folder with an exclusive create that never replaces a file. See ADR 0007.
-Only on a confirmed Windows 10 client
-with an absent or unsupported sandbox and no integrity failure may Eve offer an explicitly
-opted-in, distinctly labeled Windows unsandboxed mode (`unsandboxedProgramsEnabled` and
-`unsandboxedProgramsAutoApprove`, both off by default, never inheriting sandbox-only settings).
-Windows 11 does not fall back to host execution. Failed sandbox integrity is never treated as a
-missing backend and stays unavailable. Unsandboxed
-mode explains in settings, tool metadata, and native approvals that programs run as the Windows
-user outside approved folders with network access; turning Run programs off denies all calls, On
-with Auto-approve off shows a native exact-command one-time popup for every admitted call, and On
-with Auto-approve on skips the per-command popup while preserving exact Prime identity, entrypoint
-admission, file-digest revalidation, and live revocation. Antigravity sandbox and trust controls
-remain separate and unchanged. The native dialog uses its own temporary, topmost OS window; it does not
-require the Eve window to exist or a notification to be clicked first. The desktop compositor may
-restrict window stacking. The dialog does not grant capabilities on platforms without a qualified runner.
+
+**Run unsandboxed** requires native consent and a separately verified Windows job guard. On Windows 11
+Eve qualifies the host only after the snapshot probe succeeds. With the switch off, the existing
+Run programs permission governs the sandbox. With it on, Prime can use `run_project_command` and
+snapshot requests are refused. No request switches backends. On confirmed Windows 10 with an absent
+or unsupported sandbox, the switch also governs the existing direct Node `run_program` route.
+Off allows neither route there. Failed sandbox integrity disables both. A missing host guard never
+redirects a host command to the sandbox.
+
+**Auto-approve in approved folders** controls the selected mode. Both host flags
+(`unsandboxedProgramsEnabled` and `unsandboxedProgramsAutoApprove`) default off. Enabling host auto
+requires separate consent. Disabling host clears host auto and preserves the sandbox settings.
+Without host auto, the native topmost Run once / Deny dialog shows the executable, literal arguments,
+working folder, grant and Windows user risk. It requires no click on a prior notification.
+
+Only exact Prime may issue a project command in an ordinary approved root or its project subdirectory.
+The job guard pins the executable, directory chain and project input through completion. Git uses the
+pinned Git for Windows image with its four installation links and a local `.git/config`. npm uses pinned
+Node, the installed `npm-cli.js` and a local `package.json` defining the requested script. The guard checks
+the operation and argument grammar again. Both routes retain the approval binding, live revocation,
+job lifetime and nonce-bound completion receipt. Project scripts, Git hooks and their descendants can
+read or change files outside approved folders and use the network with the Windows user's permissions.
+The job controls lifetime only. See [tool arguments](../tool-surface.md#run_project_command).
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The

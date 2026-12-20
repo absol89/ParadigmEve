@@ -34,7 +34,7 @@ export function createAppContainedProgramRuntime(
 ) {
   function authority(): ContainedProgramAuthority | null {
     const config = getConfig();
-    if (config.readOnly || !config.containedProgramsEnabled || !config.roots.length) return null;
+    if (config.readOnly || !config.containedProgramsEnabled || config.unsandboxedProgramsEnabled || !config.roots.length) return null;
     if (currentCall()?.caller.appChatPrincipal) {
       const chat = chatAuthority?.();
       if (!config.sessions.record || !chat?.appTurn || chat.appTurn.signal.aborted ||

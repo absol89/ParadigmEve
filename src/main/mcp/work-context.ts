@@ -39,12 +39,14 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   const history = ctx.sessionTools ?? config.sessions.record;
   const workers = ctx.agentTools ?? config.multiAgent.enabled;
   const roots = ctx.roots.map(root => `/${root.name}`);
+  const host = config.unsandboxedProgramsEnabled === true;
+  const projectEnabled = host && !!ctx.projectCommandRuntime && !ctx.readOnly && !config.readOnly && roots.length !== 0;
   const programMode = ctx.containedProgramRuntime ? ctx.containedProgramRuntime.mode?.() ?? 'contained' : null;
   const programEnabled = programMode !== null && !ctx.readOnly && !config.readOnly && roots.length !== 0 &&
-    (programMode === 'unsandboxed' ? config.unsandboxedProgramsEnabled : config.containedProgramsEnabled);
+    (programMode === 'unsandboxed' ? host : !host && config.containedProgramsEnabled);
   const execution = {
-    tool: programEnabled ? 'run_program' : caps.command ? 'exec_command' : null,
-    programMode,
+    tool: projectEnabled ? 'run_project_command' : programEnabled ? 'run_program' : caps.command ? 'exec_command' : null,
+    programMode: projectEnabled ? 'unsandboxed' : programMode,
     runProgramEnabled: programEnabled,
     shellEnabled: caps.command
   };
@@ -58,7 +60,10 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   if (caps.saveArtifact) steps.push(
     'For an attached/generated file, use download_artifact with its native file value and an approved destination; report the successful saved path.'
   );
-  if (execution.tool === 'run_program') steps.push(
+  if (projectEnabled) steps.push(
+    'Only exact Prime can use run_project_command for approved Git and npm operations with a virtual project workdir and literal args. Local scripts and hooks run as the Windows user outside OS confinement. No shell text.'
+  );
+  if (programEnabled) steps.push(
     'Use run_program only if exposed in this conversation. It takes one Node script, a virtual workdir inside an approved folder, explicit relative inputs including the script, and literal args. Do not send PowerShell, CMD or Bash text. Caller identity, target and approval are checked on each call.',
     programMode === 'unsandboxed' ? 'This opted-in runner uses your Windows account and can access files outside approved folders and the network.' :
       'This runner uses an isolated offline copy. It does not write back to the original files.'
@@ -66,7 +71,7 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   else if (execution.tool === 'exec_command') steps.push(
     'Use exec_command only if exposed in this conversation, with an explicit workdir and the tool’s declared shell. Continue any returned process with write_stdin under the same proven session; inspect completion before reporting success.'
   );
-  else steps.push(
+  else if (!projectEnabled) steps.push(
     'No execution tool is enabled for this environment. Use approved file tools. Do not substitute exec_command, browser actions or another shell based on the OS.'
   );
   if (caps.screen) steps.push(platform === 'win32'

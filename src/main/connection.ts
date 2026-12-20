@@ -25,12 +25,15 @@ import { pluginManager } from './plugins/manager.js';
 let endpoint: McpEndpoint | null = null;
 let containedProgramRuntime: ContainedProgramToolRuntime | null = null;
 
-export function setContainedProgramRuntime(runtime: ContainedProgramToolRuntime): void {
+let projectCommandRuntime: ContainedProgramToolRuntime | null = null;
+
+export function setContainedProgramRuntime(runtime: ContainedProgramToolRuntime, project: ContainedProgramToolRuntime | null = null): void {
+  projectCommandRuntime = project;
   containedProgramRuntime = runtime;
 }
 
 export function getContainedProgramRuntime(): ContainedProgramToolRuntime | null {
-  return containedProgramRuntime?.mode?.() === 'contained' ? containedProgramRuntime : null;
+  return containedProgramRuntime?.mode?.() === 'contained' && !getConfig().unsandboxedProgramsEnabled ? containedProgramRuntime : null;
 }
 /** The primary ParadigmEve tunnel. Also the only new-user tunnel. */
 let tunnel: TunnelHandle | null = null;
@@ -271,7 +274,8 @@ async function connectImpl(): Promise<void> {
         caps: effectiveCapabilities(live),
         readOnly: live.readOnly,
         privacyScreenshots: live.ui.privacyScreenshots,
-        ...(containedProgramRuntime ? { containedProgramRuntime } : {})
+        ...(containedProgramRuntime ? { containedProgramRuntime } : {}),
+        ...(projectCommandRuntime ? { projectCommandRuntime } : {})
       };
     });
     if (shutdownRequested || generation !== connectionGeneration) {

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { gitExe, gitSha, npmSha, projectArguments, type ProjectProgram } from './windows-project-command.js';
 import { createCommandApprovalCoordinator, type CommandAdmission } from './command-approval-coordinator.js';
 import type { CommandApprovalBinding, CommandApprovalRequest } from './command-approval.js';
 import { nativeCommandDetail, type NativeApprovalRequest } from './command-approval-native.js';
@@ -52,7 +53,7 @@ function validKept(keep: readonly string[] | undefined, kept: unknown, notKept: 
 export interface PreparedUnsandboxedProgram {
   binding: object;
   preview: {
-    program: 'node';
+    program: 'node' | ProjectProgram;
     argv: readonly string[];
     approvedRoot: string;
     cwd: string;
@@ -66,7 +67,7 @@ export interface UnsandboxedProgramBackend {
   readonly executable: string;
   readonly executableIdentity: string;
   readonly policyFingerprint: string;
-  prepare(command: Pick<ContainedProgramRequest, 'approvedRoot' | 'cwd' | 'files' | 'argv'> & { signal: AbortSignal }): Promise<PreparedUnsandboxedProgram>;
+  prepare(command: Pick<ContainedProgramRequest, 'approvedRoot' | 'cwd' | 'files' | 'argv' | 'project'> & { signal: AbortSignal }): Promise<PreparedUnsandboxedProgram>;
   dispatch(binding: object, options: { signal: AbortSignal; beforeLaunch: () => Promise<boolean> }): Promise<{
     staging: 'direct';
     exitCode: number;
@@ -105,7 +106,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
     authority: () => deps.backend() ? deps.authority() : null,
     async execute(command, stillAuthorized, appTurn): Promise<ContainedProgramResult> {
       const backend = deps.backend();
-      if (active || !backend || appTurn?.signal.aborted ||
+      if (active || !backend || command.project || appTurn?.signal.aborted ||
           (appTurn && !appTurn.outputRecipient.trim())) return { status: 'unavailable' };
       const run = new AbortController();
       const signal = appTurn ? AbortSignal.any([run.signal, appTurn.signal]) : run.signal;
@@ -222,7 +223,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
         const lease = await backend.prepare({ ...command, signal: run.signal });
         prepared = lease;
         const { preview } = lease;
-        if (preview.program !== 'node' || preview.originalWrites !== true ||
+        if (preview.program !== (command.project ?? 'node') || preview.originalWrites !== true ||
             preview.approvedRoot !== command.approvedRoot || preview.cwd !== command.cwd ||
             preview.argv.length !== command.argv.length || !preview.argv.every((arg, index) => arg === command.argv[index]) ||
             preview.inputDigests.length !== command.files.length ||
@@ -231,10 +232,13 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
           return { status: 'unavailable' };
         }
 
-        const argv: [string, ...string[]] = [backend.executable, path.join(command.cwd, command.argv[0]), ...command.argv.slice(1)];
+        const git = command.project === 'git';
+        const argv: [string, ...string[]] = command.project
+          ? [git ? gitExe : backend.executable, ...projectArguments(command.project, command.argv)]
+          : [backend.executable, path.join(command.cwd, command.argv[0]), ...command.argv.slice(1)];
         const revision = randomUUID();
         const fingerprint = createHash('sha256').update(JSON.stringify([
-          backend.policyFingerprint, preview.inputDigests
+          backend.policyFingerprint, preview.program, preview.inputDigests, command.project === 'npm' ? npmSha : null
         ])).digest('hex');
         autoPolicy = deps.autoApprove?.() === true;
         const binding: CommandApprovalBinding = {
@@ -249,7 +253,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
         const approvals = createCommandApprovalCoordinator({
           resolveLive: async () => await authorized() ? {
             binding,
-            executableIdentity: backend.executableIdentity,
+            executableIdentity: git ? gitSha : backend.executableIdentity,
             network: 'allowed',
             autoApproveScope: autoPolicy ? 'explicit-unsandboxed-user-opt-in' : null
           } : null,
@@ -259,8 +263,8 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
         const outcome: CommandAdmission<ReturnType<UnsandboxedProgramBackend['dispatch']>> =
           await approvals.submit({ argv, cwd: command.cwd, initialInput: null }, run.signal);
         if (!outcome.ok) return { status: outcome.reason };
-        const result = await outcome.dispatched;
-        if (!await authorized()) return { status: 'changed-or-expired' };
+        const result = await outcome.dispatched.catch(() => null);
+        if (!result || !await authorized()) return { status: 'result-withheld' };
         if (result.staging !== 'direct' || result.originalWrites !== true || !Number.isInteger(result.exitCode)) {
           return { status: 'unavailable' };
         }
