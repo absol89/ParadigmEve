@@ -1,6 +1,5 @@
 import { GEMINI_EFFORT_STEPS, type GeminiEffort } from '../shared/session.js';
 
-// Prefer Helium, then Neon; use Hydrogen only if neither is advertised.
 const WORKER_MODEL_FAMILIES = ['gemini-helium', 'gemini-4-neon', 'gemini-4-hydrogen'] as const;
 const WORKER_MODEL_PATTERN = /^([a-z0-9][a-z0-9._-]{0,79}?)(?:-(low|medium|high|xhigh))?$/i;
 
