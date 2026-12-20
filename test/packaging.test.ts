@@ -587,6 +587,7 @@ describe('cross-platform packaging targets', () => {
     const beforeQuitMutation = main.indexOf('quitting = true;', beforeQuit);
     const windowAllClosed = main.indexOf("app.on('window-all-closed', () => {");
     const windowAllOwner = main.indexOf('if (!ownsAppRuntime(hasSingleInstanceLock)) return;', windowAllClosed);
+    const approvalOwnerClose = main.indexOf('if (isClosingNativeApprovalOwner()) return;', windowAllClosed);
     const windowAllConfig = main.indexOf('getConfig().ui.minimizeToTray', windowAllClosed);
     const willQuit = main.indexOf("app.on('will-quit', (event) => {");
     const willQuitOwner = main.indexOf('if (!ownsAppRuntime(hasSingleInstanceLock)) return;', willQuit);
@@ -595,7 +596,8 @@ describe('cross-platform packaging targets', () => {
     expect(beforeQuitOwner).toBeGreaterThan(beforeQuit);
     expect(beforeQuitOwner).toBeLessThan(beforeQuitMutation);
     expect(windowAllOwner).toBeGreaterThan(windowAllClosed);
-    expect(windowAllOwner).toBeLessThan(windowAllConfig);
+    expect(approvalOwnerClose).toBeGreaterThan(windowAllOwner);
+    expect(approvalOwnerClose).toBeLessThan(windowAllConfig);
     expect(willQuitOwner).toBeGreaterThan(willQuit);
     expect(willQuitOwner).toBeLessThan(preventDefault);
   });

@@ -14,7 +14,6 @@ import {
   type UnsandboxedProgramBackend
 } from './contained-program-runtime.js';
 import { createElectronCommandApprovalPresenter } from './command-approval-native.js';
-import type { BrowserWindow } from 'electron';
 
 function exactPrimeSession(): string | null {
   const caller = currentCall()?.caller;
@@ -31,7 +30,6 @@ function exactPrimeSession(): string | null {
 
 export function createAppContainedProgramRuntime(
   backend: () => QualifiedSnapshotBackend | null,
-  activeWindow: () => BrowserWindow | null,
   chatAuthority?: () => ContainedProgramAuthority | null
 ) {
   function authority(): ContainedProgramAuthority | null {
@@ -59,15 +57,14 @@ export function createAppContainedProgramRuntime(
       authority() && getConfig().containedProgramsAutoApprove === true),
     decideNative: createElectronCommandApprovalPresenter(owner => {
       const live = authority()?.owner;
-      return live && live.sessionId === owner.sessionId && live.runId === owner.runId &&
-        live.workerId === owner.workerId ? activeWindow() : null;
+      return Boolean(live && live.sessionId === owner.sessionId && live.runId === owner.runId &&
+        live.workerId === owner.workerId);
     })
   });
 }
 
 export function createAppUnsandboxedProgramRuntime(
   backend: () => UnsandboxedProgramBackend | null,
-  activeWindow: () => BrowserWindow | null,
   decideNative?: Parameters<typeof createUnsandboxedProgramRuntime>[0]['decideNative']
 ) {
   function authority(): ContainedProgramAuthority | null {
@@ -87,6 +84,6 @@ export function createAppUnsandboxedProgramRuntime(
     backend,
     autoApprove: () => Boolean(authority() && getConfig().unsandboxedProgramsAutoApprove === true),
     decideNative: decideNative ?? createElectronCommandApprovalPresenter(owner =>
-      authority()?.owner.sessionId === owner.sessionId ? activeWindow() : null)
+      authority()?.owner.sessionId === owner.sessionId)
   });
 }

@@ -16,6 +16,7 @@ vi.mock('../src/main/eve-access.js', () => ({
   sharedEveOwnerForCurrentCall: () => fixture.sharedOwner
 }));
 
+import * as configApi from '../src/main/config.js';
 import { defaultConfig, initConfigPath, saveConfig } from '../src/main/config.js';
 import { emptyEvidence, runInCallContext, type CallContext } from '../src/main/mcp/call-context.js';
 import { workContext } from '../src/main/mcp/work-context.js';
@@ -79,4 +80,30 @@ it('reports unproven attribution without manufacturing a conversation or provide
     sessionId: null, chatgptApproval: 'external_to_eve'
   });
   expect(context).not.toHaveProperty('conversationId');
+});
+
+it.each(['contained', 'unsandboxed'] as const)('reports %s program execution independent of the host label', mode => {
+  const config = { ...defaultConfig(), containedProgramsEnabled: true, unsandboxedProgramsEnabled: true };
+  const getConfig = vi.spyOn(configApi, 'getConfig').mockReturnValue(config);
+  const authority = vi.fn(() => null);
+  const ctx = {
+    ...toolContext, roots: [{ name: 'projects', path: '/fixtures/projects' }],
+    containedProgramRuntime: { mode: () => mode, authority, execute: vi.fn() }
+  };
+  try {
+    const active = workContext(ctx, 'win32').structuredContent as Record<string, any>;
+    expect(active.capabilities.command).toBe(false);
+    expect(active.execution).toEqual({ tool: 'run_program', programMode: mode, runProgramEnabled: true, shellEnabled: false });
+    expect(active.nextSteps.join(' ')).toContain('Do not send PowerShell, CMD or Bash text');
+    expect(authority).not.toHaveBeenCalled();
+    const readOnly = workContext({ ...ctx, readOnly: true }, 'win32').structuredContent as Record<string, any>;
+    expect(readOnly.execution.tool).toBeNull();
+    expect(readOnly.execution.runProgramEnabled).toBe(false);
+  } finally { getConfig.mockRestore(); }
+});
+
+it.each(['darwin', 'linux'] as const)('does not recommend a legacy shell without a runner on %s', platform => {
+  const context = workContext(toolContext, platform).structuredContent as Record<string, any>;
+  expect(context.execution).toEqual({ tool: null, programMode: null, runProgramEnabled: false, shellEnabled: false });
+  expect(context.nextSteps.join(' ')).toContain('Do not substitute exec_command');
 });

@@ -4,7 +4,7 @@ import { hostPlatformInfo } from '../platform.js';
 import { currentCall } from './call-context.js';
 import { guard, type SurfaceRegistrar, type ToolContext, type ToolResult } from './kernel.js';
 import { toolDeclaration } from './tool-declarations.js';
-import { CONTAINED_PROGRAMS_AVAILABLE, DEFAULT_CORE_CONNECTOR_NAME } from '../../shared/types.js';
+import { DEFAULT_CORE_CONNECTOR_NAME } from '../../shared/types.js';
 import { sharedEveOwnerForCurrentCall } from '../eve-access.js';
 
 /** Also returned by a tool: MCP initialization instructions need not reach a direct web chat. */
@@ -39,6 +39,15 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   const history = ctx.sessionTools ?? config.sessions.record;
   const workers = ctx.agentTools ?? config.multiAgent.enabled;
   const roots = ctx.roots.map(root => `/${root.name}`);
+  const programMode = ctx.containedProgramRuntime ? ctx.containedProgramRuntime.mode?.() ?? 'contained' : null;
+  const programEnabled = programMode !== null && !ctx.readOnly && !config.readOnly && roots.length !== 0 &&
+    (programMode === 'unsandboxed' ? config.unsandboxedProgramsEnabled : config.containedProgramsEnabled);
+  const execution = {
+    tool: programEnabled ? 'run_program' : caps.command ? 'exec_command' : null,
+    programMode,
+    runProgramEnabled: programEnabled,
+    shellEnabled: caps.command
+  };
   const steps: string[] = [];
   if (caps.read || caps.browse || caps.metadata) steps.push(
     'Use read with an explicit approved root to find the requested project, then read its applicable AGENTS.md. Do not guess which nested folder is the project.'
@@ -49,11 +58,16 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   if (caps.saveArtifact) steps.push(
     'For an attached/generated file, use download_artifact with its native file value and an approved destination; report the successful saved path.'
   );
-  if (caps.command) steps.push(
-    'Use exec_command with explicit workdir for commands, tests and Git. Continue any returned process with write_stdin under the same proven session; inspect completion before reporting success.'
+  if (execution.tool === 'run_program') steps.push(
+    'Use run_program only if exposed in this conversation. It takes one Node script, a virtual workdir inside an approved folder, explicit relative inputs including the script, and literal args. Do not send PowerShell, CMD or Bash text. Caller identity, target and approval are checked on each call.',
+    programMode === 'unsandboxed' ? 'This opted-in runner uses your Windows account and can access files outside approved folders and the network.' :
+      'This runner uses an isolated offline copy. It does not write back to the original files.'
   );
-  if (!CONTAINED_PROGRAMS_AVAILABLE) steps.push(
-    'Agent commands and terminal input are unavailable in this build because Eve has no qualified approved-folder runner. Use approved file tools instead; provider approval and Computer Use do not grant command access.'
+  else if (execution.tool === 'exec_command') steps.push(
+    'Use exec_command only if exposed in this conversation, with an explicit workdir and the tool’s declared shell. Continue any returned process with write_stdin under the same proven session; inspect completion before reporting success.'
+  );
+  else steps.push(
+    'No execution tool is enabled for this environment. Use approved file tools. Do not substitute exec_command, browser actions or another shell based on the OS.'
   );
   if (caps.screen) steps.push(platform === 'win32'
     ? 'For Computer Use, call list_windows or list_apps, inspect the exact returned window with get_window_state, then use only enabled input tools and refresh the observation.'
@@ -87,6 +101,7 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
       installation: '/paradigmeve'
     },
     capabilities: caps,
+    execution,
     recordingEnabled: history,
     workersEnabled: workers,
     callerIdentity: exact ? 'proven' : shared ? 'shared-eve' : 'unproven',

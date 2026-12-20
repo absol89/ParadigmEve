@@ -1,4 +1,4 @@
-import type { BrowserWindow, MessageBoxOptions } from 'electron';
+import type { MessageBoxOptions } from 'electron';
 import type { CommandApprovalOwner, CommandApprovalRequest } from './command-approval.js';
 import { logInfo } from '../logger.js';
 
@@ -115,52 +115,37 @@ export function createNativeCommandApprovalPresenter<Window>(deps: NativeApprova
   };
 }
 
+let closingApprovalOwner = false;
+export function isClosingNativeApprovalOwner(): boolean {
+  return closingApprovalOwner;
+}
+
 export function createElectronCommandApprovalPresenter(
-  resolveWindow: (owner: CommandApprovalOwner) => BrowserWindow | null
+  isOwnerCurrent: (owner: CommandApprovalOwner) => boolean
 ) {
   return createNativeCommandApprovalPresenter({
-    resolveWindow,
-    isWindowLive: window => !window.isDestroyed(),
-    report: event => logInfo(`program approval dialog: ${event}`),
-    showMessageBox: async (window, options, isCurrent) => {
-      const { dialog, Notification } = await import('electron');
+    resolveWindow: owner => isOwnerCurrent(owner) ? owner : null,
+    isWindowLive: isOwnerCurrent,
+    report: event => logInfo('program approval dialog: ' + event),
+    showMessageBox: async (_owner, options, isCurrent) => {
+      const { BaseWindow, dialog } = await import('electron');
       if (!isCurrent()) return { response: 0 };
-      const background = !window.isFocused();
-      if (!window.isVisible() && !window.isMinimized()) window.showInactive();
-      if (!isCurrent()) return { response: 0 };
-      const pending = dialog.showMessageBox(window, options);
-      let notice: InstanceType<typeof Notification> | undefined;
-      let settled = false;
-      const closeNotice = () => {
-        try { notice?.close(); } catch { logInfo('program approval notification: close failed'); }
-      };
-      options.signal?.addEventListener('abort', closeNotice, { once: true });
+      // The exact caller owns the decision; the main renderer does not own delivery.
+      // Use a transient native owner with no web content even when Eve is tray-only.
+      const ownerWindow = new BaseWindow({
+        width: 1, height: 1, show: false, frame: false, skipTaskbar: true,
+        alwaysOnTop: true, opacity: 0, resizable: false
+      });
       try {
-        if (background && isCurrent() && Notification.isSupported()) {
-          notice = new Notification({
-            timeoutType: 'never',
-            title: 'ParadigmEve needs your approval',
-            body: 'Click to review the pending program request in ParadigmEve.'
-          });
-          notice.on('click', () => {
-            if (settled || !isCurrent()) return;
-            if (window.isMinimized()) window.restore();
-            window.show();
-            window.focus();
-          });
-          notice.on('show', () => logInfo('program approval notification: shown'));
-          notice.on('failed', () => logInfo('program approval notification: delivery failed'));
-          notice.show();
-        }
-      } catch {
-        logInfo('program approval notification: unavailable');
-      }
-      try {
-        return await pending;
+        ownerWindow.showInactive();
+        if (!isCurrent()) return { response: 0 };
+        return await dialog.showMessageBox(ownerWindow, options);
       } finally {
-        settled = true;
-        options.signal?.removeEventListener('abort', closeNotice);
-        closeNotice();
+        if (!ownerWindow.isDestroyed()) {
+          closingApprovalOwner = true;
+          try { ownerWindow.destroy(); }
+          finally { closingApprovalOwner = false; }
+        }
       }
     }
   });

@@ -374,7 +374,7 @@ describe('endpoint hardening', () => {
       executable: 'C:/Trusted/node.exe', executableIdentity: 'test-node-pin',
       policyFingerprint: 'test-offline-identity', prepare, dispatch, discard: async () => {}
     };
-    ctx.containedProgramRuntime = createAppContainedProgramRuntime(() => backend, () => null);
+    ctx.containedProgramRuntime = createAppContainedProgramRuntime(() => backend);
     const meta = { 'openai/session': 'provider-program-session', 'openai/subject': 'provider-program-subject' };
     const makeCall = (requestId: string, name: string) => rawPost(endpoint.urls.core, JSON.stringify({
       jsonrpc: '2.0', id: nextId++, method: 'tools/call',
@@ -449,10 +449,10 @@ describe('endpoint hardening', () => {
       mode: 'unsandboxed', policyFingerprint: 'test-windows-direct', prepare, dispatch, discard: async () => {}
     };
     const choices: Array<(choice: 'allow_once' | 'deny') => void> = [];
-    const decide = vi.fn<NonNullable<Parameters<typeof createAppUnsandboxedProgramRuntime>[2]>>(
+    const decide = vi.fn<NonNullable<Parameters<typeof createAppUnsandboxedProgramRuntime>[1]>>(
       async () => new Promise<'allow_once' | 'deny'>(resolve => choices.push(resolve))
     );
-    ctx.containedProgramRuntime = createAppUnsandboxedProgramRuntime(() => backend, () => null, decide);
+    ctx.containedProgramRuntime = createAppUnsandboxedProgramRuntime(() => backend, decide);
     const call = (step: string, workdir: string) => {
       const requestId = 'wfr_windows_approval_c2_' + step;
       observeRequestCorrelation({ requestId, conversationId, sessionId: sessionId!,

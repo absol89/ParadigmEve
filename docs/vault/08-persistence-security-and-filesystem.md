@@ -310,7 +310,9 @@ user outside approved folders with network access; turning Run programs off deni
 with Auto-approve off shows a native exact-command one-time popup for every admitted call, and On
 with Auto-approve on skips the per-command popup while preserving exact Prime identity, entrypoint
 admission, file-digest revalidation, and live revocation. Antigravity sandbox and trust controls
-remain separate and unchanged.
+remain separate and unchanged. The native dialog uses its own temporary, topmost OS window; it does not
+require the Eve window to exist or a notification to be clicked first. The desktop compositor may
+restrict window stacking. The dialog does not grant capabilities on platforms without a qualified runner.
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The

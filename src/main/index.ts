@@ -17,6 +17,7 @@ import { currentChatProgramAuthority, stopAllLocalTurns } from './session/ollama
 import { connect, disconnect, getStatus, onStatusChange, setContainedProgramRuntime, shutdownConnection } from './connection.js';
 import { registerIpc } from './ipc.js';
 import { createAppContainedProgramRuntime, createAppUnsandboxedProgramRuntime } from './codex/contained-program-app.js';
+import { isClosingNativeApprovalOwner } from './codex/command-approval-native.js';
 import { initializeWindowsProgramExecution } from './codex/windows-contained-programs.js';
 import { takeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
 import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
@@ -972,9 +973,9 @@ void app.whenReady().then(async () => {
   catch (error) { logWarn(`Pet library unavailable: ${error instanceof Error ? error.message : String(error)}`); }
   const programExecution = await initializeWindowsProgramExecution(process.resourcesPath, userData, { packaged: app.isPackaged });
   if (programExecution.mode === 'contained') {
-    setContainedProgramRuntime(createAppContainedProgramRuntime(() => programExecution.backend, () => window, currentChatProgramAuthority));
+    setContainedProgramRuntime(createAppContainedProgramRuntime(() => programExecution.backend, currentChatProgramAuthority));
   } else if (programExecution.mode === 'unsandboxed-available') {
-    setContainedProgramRuntime(createAppUnsandboxedProgramRuntime(() => programExecution.backend, () => window));
+    setContainedProgramRuntime(createAppUnsandboxedProgramRuntime(() => programExecution.backend));
     logInfo(`program execution: Eve sandbox ${programExecution.reason}; explicit opt-in Windows unsandboxed mode is available (off by default)`);
   } else if (programExecution.reason === 'integrity-failed') {
     logWarn('program execution: Eve sandbox integrity verification failed; program execution stays disabled');
@@ -1292,6 +1293,7 @@ app.on('before-quit', () => {
 
 app.on('window-all-closed', () => {
   if (!ownsAppRuntime(hasSingleInstanceLock)) return;
+  if (isClosingNativeApprovalOwner()) return;
   // macOS convention: closing the last window is not quitting the application. The Dock/menu
   // bar stay alive and `activate` recreates it. Windows/Linux retain the explicit close-to-tray
   // preference; Cmd+Q / app.quit bypasses this event and still enters the shutdown sequence.

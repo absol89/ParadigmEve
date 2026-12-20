@@ -20,7 +20,9 @@ const approval = vi.hoisted(() =>
   vi.fn<(_window: unknown, options: import('electron').MessageBoxOptions) => Promise<{ response: number }>>());
 vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: Handler) => handlers.set(name, handler), removeHandler: (name: string) => handlers.delete(name) },
-  BrowserWindow: class {}, clipboard: {}, dialog: { showMessageBox: approval },
+  BrowserWindow: class {},
+  BaseWindow: class { showInactive() {} isDestroyed() { return false; } destroy() {} },
+  clipboard: {}, dialog: { showMessageBox: approval },
   Notification: { isSupported: () => false },
   shell: {}, nativeTheme: { themeSource: 'system' },
   app: { getPath: () => '', getVersion: () => '0.0.0', getAppPath: () => process.cwd(), isPackaged: false },
@@ -549,7 +551,7 @@ async function containedChat(cleanup: (fn: () => Promise<void>) => void) {
     }),
     discard: vi.fn(async () => {})
   };
-  const runtime = createAppContainedProgramRuntime(() => backend, () => rendererWindow as never, currentChatProgramAuthority);
+  const runtime = createAppContainedProgramRuntime(() => backend, currentChatProgramAuthority);
   const installed = vi.spyOn(connection, 'getContainedProgramRuntime').mockReturnValue(runtime);
   approval.mockReset().mockResolvedValue({ response: 1 });
   cleanup(async () => {

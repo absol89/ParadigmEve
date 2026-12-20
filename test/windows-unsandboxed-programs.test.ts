@@ -528,7 +528,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       readOnly: false,
       sessionTools: false,
       agentTools: false,
-      containedProgramRuntime: createAppUnsandboxedProgramRuntime(() => backend, () => null, decideNative)
+      containedProgramRuntime: createAppUnsandboxedProgramRuntime(() => backend, decideNative)
     };
 
     const meta = { 'openai/session': 'win10-session', 'openai/subject': 'win10-subject' };
@@ -673,7 +673,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
         dispatch: snapshotDispatch,
         discard: async () => {}
       };
-      ctx.containedProgramRuntime = createAppContainedProgramRuntime(() => win11Backend, () => null);
+      ctx.containedProgramRuntime = createAppContainedProgramRuntime(() => win11Backend);
       await endpoint.stop();
       forgetExposedSurface();
       endpoint = await startMcpServer(() => ctx);
