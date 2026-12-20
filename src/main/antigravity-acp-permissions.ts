@@ -110,10 +110,17 @@ export function commandText(toolCall: Record<string, unknown>): string | null {
   return null;
 }
 
+function isGrantVirtualPath(grant: AcpProjectGrant, candidate: string): boolean {
+  const first = /^\/([^/\\]+)(?:\/|$)/.exec(candidate)?.[1];
+  return !!first && (process.platform === 'win32' ? first.toLowerCase() === grant.rootName.toLowerCase() : first === grant.rootName);
+}
+
 export async function resolveGrantPath(grant: AcpProjectGrant, candidate: string): Promise<{ real: string } | { refused: string }> {
   if (!path.isAbsolute(candidate) || /^\\\\[?.]\\/.test(candidate)) return { refused: 'ACP_PATH_NOT_ABSOLUTE_LOCAL' };
   if (candidate.split(/[\\/]+/).includes('..')) return { refused: 'ACP_PATH_TRAVERSAL' };
-  if (!isContained(grant.projectReal, path.resolve(candidate))) return { refused: 'ACP_PATH_OUTSIDE_PROJECT' };
+  if (!isContained(grant.projectReal, path.resolve(candidate)) && !isGrantVirtualPath(grant, candidate)) {
+    return { refused: 'ACP_PATH_OUTSIDE_PROJECT' };
+  }
   const root: Root = { name: grant.rootName, path: grant.rootPath } as Root;
   try {
     const resolved = await resolvePath([root], candidate, { allowMissing: true });

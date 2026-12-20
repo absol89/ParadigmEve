@@ -1215,7 +1215,7 @@ describe('model-facing surfaces', () => {
     // ledger, not a new worker executor or an API-backed hosted-child tool.
     // Debug builds also
     // expose one narrow authenticated `lan` peer-messaging primitive that is deliberately separate from agents.
-    expect(coreTools).toHaveLength(IS_WINDOWS ? 42 : process.platform === 'darwin' ? 29 : 27);
+    expect(coreTools).toHaveLength(IS_WINDOWS ? 43 : process.platform === 'darwin' ? 30 : 28);
     expect(desktopTools).toHaveLength(IS_WINDOWS ? 16 : 3);
     expect(coreTools.map(tool => tool.name)).toContain('pins');
     expect(coreTools.map(tool => tool.name)).toContain('schedule');
@@ -1247,7 +1247,7 @@ describe('model-facing surfaces', () => {
     // install_provider/provider_tools/edit). That is deliberate discovery cost in exchange for
     // keeping all thirteen ArtCraft apps' own tool sets off Core. Exact heartbeat
     // housekeeping adds one bounded direct-call lifecycle schema to the Core budget.
-    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 54_000 : 54_500);
+    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 54_800 : 55_300);
     expect(desktopBytes, `desktop tools/list is ${desktopBytes} bytes`).toBeLessThan(IS_WINDOWS ? 10_500 : 11_000);
 
     // Per tool as well as per surface, so one schema cannot quietly eat the whole budget

@@ -1005,7 +1005,9 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
       antigravity: {
         executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim(),
         shell: 'off'
-      }
+      },
+      codex: { model: $<HTMLInputElement>('codexCliModel').value.trim() },
+      claude: { model: $<HTMLInputElement>('claudeCliModel').value.trim() }
     },
     capabilities,
     readOnly,
@@ -1616,7 +1618,6 @@ function apply(next: AppState): void {
     config.multiAgent.enabled,
     previousState?.config.multiAgent.enabled
   );
-  $('experimentalWorkerControls').hidden = BUILD_FLAVOR !== 'debug';
   applyValue($<HTMLSelectElement>('heartbeatExecutionMode'),
     config.multiAgent.heartbeatMode ?? 'off', previousState?.config.multiAgent.heartbeatMode ?? 'off');
   applyValue($<HTMLSelectElement>('workerAccess'),
@@ -1664,6 +1665,13 @@ function apply(next: AppState): void {
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? '',
     (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? ''
   );
+  for (const provider of ['codex', 'claude'] as const) {
+    applyValue(
+      $<HTMLInputElement>(provider + 'CliModel'),
+      (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? '',
+      (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? ''
+    );
+  }
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
   const hasAntigravityKey = next.hasAntigravityKey;

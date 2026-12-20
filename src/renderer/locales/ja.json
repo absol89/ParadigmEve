@@ -2436,5 +2436,11 @@
   "On (unsandboxed · auto)": "オン（サンドボックスなし・自動）",
   "On (unsandboxed)": "オン（サンドボックスなし）",
   "Off (unsandboxed)": "オフ（サンドボックスなし）",
-  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Windows のドライラン前にポート 8766 を空けてください。任意の Freefall HTTP MCP を含め、使用中のサービスは停止してください。コピー可能な freefall-windows コマンドをターミナルで実行します。--brain のポートが空いていれば、インストール済みクライアントが同梱の brain を起動して所有元を検証します。brain を別途事前起動すると、この所有権確認と名前を指定したホスト型サービスのみに限定する既定設定が省略されます。"
+  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Windows のドライラン前にポート 8766 を空けてください。任意の Freefall HTTP MCP を含め、使用中のサービスは停止してください。コピー可能な freefall-windows コマンドをターミナルで実行します。--brain のポートが空いていれば、インストール済みクライアントが同梱の brain を起動して所有元を検証します。brain を別途事前起動すると、この所有権確認と名前を指定したホスト型サービスのみに限定する既定設定が省略されます。",
+  "Codex CLI model for Eve": "Eve 用の Codex CLI モデル",
+  "Exact Codex CLI model ID, for example gpt-6.3-astra. Empty turns Codex runs off. Every run is read-only and needs your approval.": "Codex CLI の正確なモデル ID（例: gpt-6.3-astra）。空欄の場合、Codex の実行はオフになります。各実行は読み取り専用で、承認が必要です。",
+  "Codex runs off": "Codex の実行はオフ",
+  "Claude Code model for Eve": "Eve 用の Claude Code モデル",
+  "Exact Claude Code model ID, for example claude-opus-5-5. Empty turns Claude Code runs off. Every run is read-only and needs your approval.": "Claude Code の正確なモデル ID（例: claude-opus-5-5）。空欄の場合、Claude Code の実行はオフになります。各実行は読み取り専用で、承認が必要です。",
+  "Claude Code runs off": "Claude Code の実行はオフ"
 }

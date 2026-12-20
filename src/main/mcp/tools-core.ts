@@ -1766,7 +1766,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .max(80)
                 .optional()
                 .describe(
-                  'Account model ID or alias; omit for app settings (Antigravity: Helium first).'
+                  'Account model ID or alias; omit for app settings (Antigravity: Neon, Helium, Hydrogen).'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)

@@ -26,20 +26,17 @@ describe('agent execution backend contract', () => {
 
   it('uses one exact backend capability matrix for debug, dev, and shipping', () => {
     expect(agentBackendsForBuild('debug')).toEqual(['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp']);
-    expect(agentBackendsForBuild('dev')).toEqual(['gpt-work', 'ollama', 'openrouter', 'custom']);
-    expect(agentBackendsForBuild('shipping')).toEqual(['gpt-work', 'ollama', 'openrouter']);
-    expect(agentBackendAvailableInBuild('gpt-chat', 'debug')).toBe(true);
-    expect(agentBackendAvailableInBuild('gpt-chat', 'dev')).toBe(false);
-    expect(agentBackendAvailableInBuild('custom', 'dev')).toBe(true);
-    expect(agentBackendAvailableInBuild('custom', 'shipping')).toBe(false);
-    expect(agentBackendAvailableInBuild('antigravity', 'debug')).toBe(true);
-    expect(agentBackendAvailableInBuild('antigravity', 'dev')).toBe(false);
+    expect(agentBackendsForBuild('dev')).toEqual(agentBackendsForBuild('debug'));
+    expect(agentBackendsForBuild('shipping')).toEqual(agentBackendsForBuild('debug'));
+    for (const flavor of ['debug', 'dev', 'shipping'] as const) {
+      expect(agentBackendAvailableInBuild('gpt-chat', flavor)).toBe(true);
+      expect(agentBackendAvailableInBuild('antigravity', flavor)).toBe(true);
+      expect(agentBackendAvailableInBuild('llamacpp', flavor)).toBe(true);
+    }
   });
 
-  it('defaults debug to GPT Chat and non-debug builds to GPT Work', () => {
-    expect(defaultAgentExecutionSettings('debug')).toEqual({ orchestrator: 'gpt-chat', worker: 'gpt-chat' });
-    expect(defaultAgentExecutionSettings('dev')).toEqual({ orchestrator: 'gpt-work', worker: 'gpt-work' });
-    expect(defaultAgentExecutionSettings('shipping')).toEqual({ orchestrator: 'gpt-work', worker: 'gpt-work' });
+  it('defaults every build to GPT Chat, the one worker executor that runs out of the box', () => {
+    expect(defaultAgentExecutionSettings()).toEqual({ orchestrator: 'gpt-chat', worker: 'gpt-chat' });
   });
 
   it('keeps build support separate from runtime readiness', () => {
@@ -86,19 +83,7 @@ describe('agent execution backend contract', () => {
     });
   });
 
-  it('refuses a backend excluded from the compiled flavor before executor readiness matters', () => {
-    expect(agentBackendExecutionStatus('gpt-chat', 'shipping')).toMatchObject({
-      backend: 'gpt-chat',
-      support: 'unsupported',
-      readiness: 'unavailable',
-      reason: 'backend-excluded-by-build-flavor',
-      detail: expect.stringContaining('shipping')
-    });
-    expect(agentBackendExecutionStatus('custom', 'shipping')).toMatchObject({
-      reason: 'backend-excluded-by-build-flavor'
-    });
-    expect(agentBackendExecutionStatus('antigravity', 'shipping')).toMatchObject({
-      reason: 'backend-excluded-by-build-flavor'
-    });
+  it('offers GPT Chat workers in shipping builds too', () => {
+    expect(agentBackendExecutionStatus('gpt-chat', 'shipping')).toMatchObject({ support: 'supported', reason: null });
   });
 });

@@ -185,7 +185,7 @@ it('creates thirteen default Threads, including the promptless #videos Concept, 
   expect(codex).toMatchObject({
     state: 'pinned',
     collectionIds: [eve.id],
-    prompt: expect.stringContaining('codex.cmd exec --sandbox read-only')
+    prompt: expect.stringContaining('`provider_cli` action `run` with provider `codex`')
   });
   expect(codex.prompt).toContain('exact selected thread identity');
   expect(copilot).toMatchObject({
@@ -1497,9 +1497,11 @@ it('ships the %codex starter at generation 8 with exact model and Desktop identi
   const codex = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'codex')!;
   expect(codex).toMatchObject({ title: 'codex', introducedIn: 8 });
   expect(codex.quiltNames).toEqual(['Eve']);
-  expect(codex.prompt).toContain('codex.cmd login status');
-  expect(codex.prompt).toContain('codex.cmd exec --sandbox read-only');
-  expect(codex.prompt).toContain('verified exact CLI model ID');
+  expect(codex.prompt).toContain('`provider_cli` action `status` provider `codex`');
+  expect(codex.prompt).toContain('read-only sandbox');
+  expect(codex.prompt).toContain('never guess one');
+  expect(codex.prompt).toContain('never start the same packet twice');
+  expect(codex.supersededPromptSha256).toContain('64f9a4944383a1d540db4589358409cb35a48cc066bf0ac894cadf69e66cc47e');
   expect(codex.prompt).toContain('Codex Desktop app is a separate route');
   expect(codex.prompt).toContain('Do not replay an uncertain send');
 });
@@ -1507,11 +1509,11 @@ it('ships the %codex starter at generation 8 with exact model and Desktop identi
 it.each([
   ['claude', 'winget install Anthropic.ClaudeCode'],
   ['codex', 'npm install -g @openai/codex']
-])('ships PATH, install and bounded desktop readback guidance for %s', (starterId, install) => {
+])('ships provider_cli, install and bounded desktop readback guidance for %s', (starterId, install) => {
   const thread = DEFAULT_THREAD_DEFINITIONS.find(entry => entry.starterId === starterId)!;
   expect(thread.prompt).toContain(install);
-  expect(thread.prompt).toContain('Get-Command ' + starterId + ' -All');
-  expect(thread.prompt).toContain('Eve-approved provider launcher only');
+  expect(thread.prompt).toContain('`provider_cli` action `status` provider `' + starterId + '`');
+  expect(thread.prompt).toContain('Never use a shell alias, PATH lookup');
   expect(thread.prompt).toContain('own Copy or Export');
   expect(thread.prompt).toContain('mark the result partial');
   expect(thread.prompt).not.toContain('exec_command');
@@ -1547,7 +1549,7 @@ it('ships generation-nine %local with cross-platform read-only checks and choice
 
 it('ships a generic %claude starter that reaches Claude by CLI, shared file or the Claude app', () => {
   const claude = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'claude')!;
-  expect(claude.prompt).toContain('claude -p');
+  expect(claude.prompt).toContain('`provider_cli` action `run` with provider `claude`');
   expect(claude.prompt).toContain('A shared file');
   expect(claude.prompt).toContain('claude.ai');
   expect(claude.prompt).toContain('SUPERSEDED DOES NOT MEAN SAFE TO CLOSE');
@@ -1555,21 +1557,17 @@ it('ships a generic %claude starter that reaches Claude by CLI, shared file or t
   expect(claude.prompt).toContain('exact conversation identity is authoritative');
   // A starter ships to every installation: nothing tied to one installation or one release batch.
   expect(claude.prompt).not.toMatch(/\b2\.\d+\.\d+\b|Eva\b|batch|clear-to-merge/);
-  // %claude is the mechanism, not a template: find the real Claude Code (Claude Desktop's own
-  // binary is not on PATH), stop on a CLI that is not signed in, carry a full work packet and
-  // prove delivery and attribution with a request tag. No remembered UI element numbers.
-  expect(claude.prompt).toContain('%APPDATA%\\Claude\\claude-code');
-  expect(claude.prompt).toContain('Not logged in');
+  expect(claude.prompt).toContain('loggedIn false');
   expect(claude.prompt).toContain('WORK PACKET');
   expect(claude.prompt).toMatch(/PE-REQ-<8 hex>/);
-  expect(claude.prompt).toContain('"is_error": false');
+  expect(claude.prompt).toContain('model_verified true');
   expect(claude.prompt).not.toMatch(/element 83/);
-  expect(claude.prompt).toMatch(/Never silently accept[^\n]*use `--dangerously-skip-permissions`/);
-  expect(claude.prompt).toContain('claude auth status');
-  expect(claude.prompt).toContain('verified exact model ID');
+  expect(claude.prompt).toContain('never guess one or accept the CLI default');
+  expect(claude.prompt).toContain('only Read, Grep and Glob');
+  expect(claude.prompt).not.toContain('--dangerously-skip-permissions');
   expect(claude.prompt).toContain('model requires credits');
   // Earlier shipped prompts are kept only as fingerprints, so untouched copies still upgrade.
-  expect(claude.supersededPromptSha256).toHaveLength(4);
+  expect(claude.supersededPromptSha256).toHaveLength(5);
   expect(claude.supersededPromptSha256).toContain('945ca3f6fc1bac44093bcdd9625b59105a5488dec9da32aee32a4720ea9098f5');
   expect(claude.supersededPrompts).toBeUndefined();
 });

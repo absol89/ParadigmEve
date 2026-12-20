@@ -3,7 +3,8 @@ import path from 'node:path';
 import { createCommandApprovalCoordinator, type CommandAdmission } from './command-approval-coordinator.js';
 import type { CommandApprovalBinding, CommandApprovalRequest } from './command-approval.js';
 import { nativeCommandDetail, type NativeApprovalRequest } from './command-approval-native.js';
-import type { ContainedProgramRequest, ContainedProgramResult, ContainedProgramToolRuntime } from '../mcp/contained-program-tool.js';
+import { MAX_KEPT_FILE_BYTES, MAX_KEPT_TOTAL_BYTES, type ContainedProgramRequest, type ContainedProgramResult, type ContainedProgramToolRuntime,
+  type KeptOutput, type NotKeptOutput } from '../mcp/contained-program-tool.js';
 
 export interface PreparedProgramSnapshot {
   binding: object;
@@ -21,15 +22,31 @@ export interface QualifiedSnapshotBackend {
   readonly executable: string;
   readonly executableIdentity: string;
   readonly policyFingerprint: string;
-  prepare(command: Pick<ContainedProgramRequest, 'approvedRoot' | 'cwd' | 'files' | 'argv'> & { signal: AbortSignal }): Promise<PreparedProgramSnapshot>;
+  prepare(command: Pick<ContainedProgramRequest, 'approvedRoot' | 'cwd' | 'files' | 'argv' | 'keep'> & { signal: AbortSignal }): Promise<PreparedProgramSnapshot>;
   dispatch(binding: object, options: { signal: AbortSignal; beforeLaunch: () => Promise<boolean> }): Promise<{
     staging: 'copy';
     exitCode: number;
     stdout: string;
     stderr: string;
     originalWrites: false;
+    kept?: readonly KeptOutput[];
+    notKept?: readonly NotKeptOutput[];
   }>;
   discard(binding: object): Promise<void>;
+}
+
+function validKept(keep: readonly string[] | undefined, kept: unknown, notKept: unknown): boolean {
+  if (!keep) return kept === undefined && notKept === undefined;
+  if (!Array.isArray(kept) || !Array.isArray(notKept)) return false;
+  const names = [...kept, ...notKept].map(item => (item as { name?: unknown })?.name);
+  if (new Set(names).size !== names.length || !names.every(name => typeof name === 'string' && keep.includes(name))) return false;
+  let total = 0;
+  for (const item of kept as KeptOutput[]) {
+    if (!(item.bytes instanceof Uint8Array) || item.bytes.byteLength > MAX_KEPT_FILE_BYTES || !/^[a-f0-9]{64}$/i.test(item.sha256) ||
+        createHash('sha256').update(item.bytes).digest('hex') !== item.sha256.toLowerCase()) return false;
+    total += item.bytes.byteLength;
+  }
+  return total <= MAX_KEPT_TOTAL_BYTES;
 }
 
 export interface PreparedUnsandboxedProgram {
@@ -129,7 +146,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
         const argv: [string, ...string[]] = [backend.executable, ...command.argv];
         const revision = randomUUID();
         const fingerprint = createHash('sha256').update(JSON.stringify([
-          backend.policyFingerprint, preview.stagedInputDigests,
+          backend.policyFingerprint, preview.stagedInputDigests, command.keep ?? null,
           ...(appTurn ? [appTurn.outputRecipient] : [])
         ])).digest('hex');
         autoPolicy = automatic();
@@ -139,7 +156,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
               owner: command.owner, argv, initialInput: null, cwd: command.cwd,
               cwdIdentity: command.cwdIdentity,
               root: { grantId: command.grantName, canonicalPath: command.approvedRoot, identity: command.rootIdentity, revision },
-              policy: { backend: 'Windows MXC · offline snapshot', fingerprint }
+              policy: { backend: command.keep ? `Windows MXC · offline snapshot · keeps new files: ${command.keep.join(', ')}` : 'Windows MXC · offline snapshot', fingerprint }
             },
             executableIdentity: backend.executableIdentity,
             network: 'denied',
@@ -161,11 +178,13 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
         await discard();
         if (!result || result.staging !== 'copy' || result.originalWrites !== false ||
             !Number.isSafeInteger(result.exitCode) || typeof result.stdout !== 'string' ||
-            typeof result.stderr !== 'string' || !await authorized().catch(() => false)) {
+            typeof result.stderr !== 'string' || !validKept(command.keep, result.kept, result.notKept) ||
+            !await authorized().catch(() => false)) {
           return { status: 'result-withheld' };
         }
         return { status: 'finished', staging: 'copy', exitCode: result.exitCode,
-          stdout: result.stdout, stderr: result.stderr, originalWrites: false };
+          stdout: result.stdout, stderr: result.stderr, originalWrites: false,
+          ...(command.keep ? { kept: result.kept, notKept: result.notKept } : {}) };
       } finally {
         clearInterval(guard);
         run.abort();
@@ -183,7 +202,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
     authority: () => deps.backend() ? deps.authority() : null,
     async execute(command, stillAuthorized): Promise<ContainedProgramResult> {
       const backend = deps.backend();
-      if (active || !backend) return { status: 'unavailable' };
+      if (active || !backend || command.keep) return { status: 'unavailable' };
       const run = new AbortController();
       active = run;
       let prepared: PreparedUnsandboxedProgram | null = null;

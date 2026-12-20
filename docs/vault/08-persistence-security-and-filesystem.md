@@ -299,7 +299,11 @@ expose the unredacted command payload in progress/status rows.
 
 On Windows 11 x64 with intact MXC/PSEC assets and a passing readiness probe, `run_program` runs
 isolated offline snapshot copies through `contained-program-runtime.ts`, governed by
-`containedProgramsEnabled` and `containedProgramsAutoApprove`. Only on a confirmed Windows 10 client
+`containedProgramsEnabled` and `containedProgramsAutoApprove`. A Prime run with live Create may name up to four
+new files in `keep`; the approval shows the names. After a zero exit Eve reads them from the sandbox scratch
+folder (regular, single-link files, 2 MB each, 4 MB total) before the snapshot is deleted, rechecks the grant,
+and creates them in the working folder with an exclusive create that never replaces a file. See ADR 0007.
+Only on a confirmed Windows 10 client
 with an absent or unsupported sandbox and no integrity failure may Eve offer an explicitly
 opted-in, distinctly labeled Windows unsandboxed mode (`unsandboxedProgramsEnabled` and
 `unsandboxedProgramsAutoApprove`, both off by default, never inheriting sandbox-only settings).

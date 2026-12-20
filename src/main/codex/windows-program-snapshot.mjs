@@ -9,7 +9,7 @@ const NODE_SHA256='D702DAA815EABBFF763C7D3808E235CF031CF2CA70211B56847BC72F51E24
 const QUALIFIED_NODE='C:\\Program Files\\nodejs\\node.exe';
 const GUARD_SHA='277496EC94A9AF33922F04A231B8FF3B5F650F5E76909DC4DA7C1FB25066411F';
 const SYSTEM_DIR='C:\\Windows';
-const MAX_BYTES=12_000_000, MAX_FILE_BYTES=2_000_000, MAX_LOG_BYTES=96_000;
+const MAX_BYTES=12_000_000, MAX_FILE_BYTES=2_000_000, MAX_LOG_BYTES=96_000, MAX_KEPT=4, MAX_KEPT_BYTES=4_000_000;
 const BLOCKED_UI=['canBlockClipboardRead','canBlockClipboardWrite','canBlockInputInjection','canBlockInputMethodChanges','canBlockExternalUiObjects','canBlockGlobalUiNamespace','canBlockDesktopSwitching','canBlockLogoffOrShutdown','canBlockSystemParameterChanges','canBlockDisplaySettingsChanges'];
 const requireOk=(ok,msg)=>{if(!ok)throw Error(msg)};
 const ci=p=>p.toLowerCase();
@@ -61,6 +61,24 @@ function readWithDeadline(child,signal,ms,ignoreOutput=false){
 }
 function launch(exe,argv,opts){return spawn(exe,argv,{...opts,shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});}
 
+export async function collectKept(scratch,names,exitCode){
+ const kept=[],notKept=[];
+ let total=0;
+ for(const name of names){
+  if(exitCode!==0){notKept.push({name,reason:'program-failed'});continue}
+  const file=path.join(scratch,name);
+  const st=await lstat(file).catch(()=>null);
+  if(!st){notKept.push({name,reason:'missing'});continue}
+  if(!st.isFile()||st.nlink!==1){notKept.push({name,reason:'not-a-file'});continue}
+  if(st.size>MAX_FILE_BYTES||total+st.size>MAX_KEPT_BYTES){notKept.push({name,reason:'too-large'});continue}
+  const bytes=await readFile(file);
+  if(bytes.length!==st.size||bytes.length>MAX_FILE_BYTES||total+bytes.length>MAX_KEPT_BYTES){notKept.push({name,reason:'too-large'});continue}
+  total+=bytes.length;
+  kept.push(Object.freeze({name,bytes:new Uint8Array(bytes),sha256:hash(bytes).toLowerCase()}));
+ }
+ return {kept:Object.freeze(kept),notKept:Object.freeze(notKept)};
+}
+
 export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}) {
  requireOk(process.platform==='win32','Windows-only backend');
  const base=await canonical(stageBase), trusted=await canonical(trustedToolDirectory);
@@ -105,7 +123,7 @@ export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}
   await rm(owner,{recursive:true,force:true,maxRetries:12,retryDelay:200});
  }
 
- async function prepare({approvedRoot,cwd,files,argv,signal}){
+ async function prepare({approvedRoot,cwd,files,argv,signal,keep}){
   signal?.throwIfAborted();
   const root=await canonical(approvedRoot),selected=await canonical(cwd);
   requireOk(inside(root,selected),'Approved root must contain selected cwd');
@@ -115,6 +133,8 @@ export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}
   requireOk(/\.(?:mjs|cjs|js)$/i.test(script),'Node entry must be an explicit input script; flags/options cannot be the entry');
   const names=files.map(rel);
   requireOk(new Set(names.map(ci)).size===names.length&&names.includes(script),'Missing explicit entry or duplicate input');
+  const kept=keep===undefined?null:Object.freeze(keep.map(rel));
+  if(kept)requireOk(kept.length>=1&&kept.length<=MAX_KEPT&&kept.every(n=>!n.includes('/'))&&new Set([...names,...kept].map(ci)).size===names.length+kept.length,'Invalid kept file selection');
   const sources=names.map(n=>path.join(selected,n));
   for(const p of sources)requireOk(inside(selected,p),'Input outside selected cwd');
   const owner=await mkdtemp(path.join(base,'eve-mxc-snapshot-'));
@@ -136,7 +156,7 @@ export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}
    }finally{await pin.release();}
    const binding=Object.freeze({});
    const preview=Object.freeze({program:'node',argv:Object.freeze([...typedArgs]),approvedRoot:root,cwd:selected,stagedInputDigests:Object.freeze(digests),originalWrites:false});
-   grants.set(binding,{owner,stage,scratch,preview,until:Date.now()+120000});
+   grants.set(binding,{owner,stage,scratch,preview,kept,until:Date.now()+120000});
    return {binding,preview};
   }catch(e){await deleteOwn(owner);throw e;}
  }
@@ -186,7 +206,8 @@ export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}
    const result=await go([cfg]);
    barrier.assertAlive();
    signal?.throwIfAborted();
-   return {...result,originalWrites:false,staging:'copy'};
+   const outputs=g.kept?await collectKept(scratch,g.kept,result.exitCode):null;
+   return {...result,originalWrites:false,staging:'copy',...(outputs??{})};
   }finally{
    if(barrier)await barrier.release();
    await deleteOwn(g.owner);

@@ -1622,6 +1622,10 @@ var CLF_DOM = (() => {
       if (!/^start new chat$/i.test((button.textContent || '').replace(/\s+/g, ' ').trim())) return null;
       if (!displayed(button) || onKeptPage(button) || button.getClientRects().length === 0 ||
           button.closest(`${OWN_SURFACES}, .markdown, [data-message-author-role], [hidden], [inert], [aria-hidden="true"]`)) return null;
+      for (let parent = button; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return null;
+      }
       const label = (button.innerText || button.textContent || '').replace(/\s+/g, ' ').trim();
       let node = button.parentElement;
       for (let up = 0; node && up < 6 && node !== document.body; up++, node = node.parentElement) {
@@ -3259,12 +3263,41 @@ var CLF_DOM = (() => {
     // link itself moved outside both <header> and [role="banner"]. Do not bind navigation to
     // either wrapper. Instead reject quoted/transcript links and hidden kept pages, then require
     // one visible provider link to this exact Project. Ambiguity still fails closed.
-    const projectLinks = () => [...document.querySelectorAll('a[href]')].filter(link =>
-      !link.closest(`${OWN_SURFACES}, ${TURN}`) && composerCssVisible(link) &&
-      new URL(link.href, location.href).origin === location.origin &&
-      projectHomeId(new URL(link.href, location.href).pathname) === entry.id);
+    const available = node => !node.closest(`${OWN_SURFACES}, ${TURN}, [hidden], [aria-hidden="true"], [inert], [aria-disabled="true"]`) &&
+      composerCssVisible(node);
+    const unique = controls => ({ control: controls.length === 1 ? controls[0] : null, count: controls.length });
+    const projectControl = () => {
+      const links = [...document.querySelectorAll('a[href]')].filter(link =>
+        available(link) && new URL(link.href, location.href).origin === location.origin &&
+        projectHomeId(new URL(link.href, location.href).pathname) === entry.id);
+      if (links.length) return unique(links);
+      const rowSelector = '[data-app-action-sidebar-project-row][data-sidebar-project-mode="chatgpt"][role="button"]';
+      const rows = [...document.querySelectorAll(rowSelector)].filter(row =>
+        available(row) && row.getAttribute('data-app-action-sidebar-project-id') === entry.id);
+      if (rows.length !== 1) return { control: null, count: rows.length };
+      const row = rows[0], label = row.getAttribute('data-app-action-sidebar-project-label')?.trim();
+      return unique([...row.querySelectorAll('button[type="button"][data-uniform][aria-label]:not([aria-haspopup]):not([aria-expanded]):not([aria-controls]):not([aria-pressed])')].filter(button => {
+        const name = button.getAttribute('aria-label')?.trim();
+        return button.closest(rowSelector) === row && available(button) && !button.disabled &&
+          label && name && name !== label && name.includes(label);
+      }));
+    };
+    const revealSidebar = () => {
+      const toggles = [...document.querySelectorAll('button[data-testid="open-sidebar-button"][aria-expanded="false"]')]
+        .filter(node => available(node) && node.getClientRects().length > 0 && !node.disabled);
+      if (toggles.length !== 1) return false;
+      toggles[0].click();
+      return true;
+    };
+    const collapsedProjectsControl = () => {
+      const sections = [...document.querySelectorAll('[data-app-action-sidebar-section][data-app-action-sidebar-section-heading="Projects"][data-app-action-sidebar-section-collapsed="true"]')].filter(available);
+      if (sections.length !== 1) return null;
+      return unique([...sections[0].querySelectorAll('button[data-app-action-sidebar-section-toggle][aria-expanded="false"]')]
+        .filter(button => available(button) && !button.disabled)).control;
+    };
     return new Promise(resolve => {
       let clicked = false, done = false, lastObservation = 'source-not-ready';
+      let sidebarOpened = false, projectsOpened = false;
       // Where the source chat was when the link was clicked, and how many times its own route
       // rewrite has since taken that click away.
       let clickedPath = '', reclicks = 0;
@@ -3307,12 +3340,12 @@ var CLF_DOM = (() => {
           // Compact & resume attempts in a Project). The source route changing under the click is
           // that drop, so the same single link is clicked again.
           if (location.pathname !== clickedPath && reclicks < PROJECT_RECLICKS) {
-            const links = projectLinks();
-            if (links.length === 1) {
+            const { control } = projectControl();
+            if (control) {
               reclicks++;
               clickedPath = location.pathname;
               lastObservation = 'source-route-rewritten';
-              links[0].click();
+              control.click();
               return check();
             }
           }
@@ -3328,9 +3361,14 @@ var CLF_DOM = (() => {
           lastObservation = 'source-not-ready';
           return;
         }
-        const links = projectLinks();
-        if (links.length !== 1) {
-          lastObservation = 'candidate-count-' + links.length;
+        const { control, count } = projectControl();
+        if (!control) {
+          lastObservation = 'candidate-count-' + count;
+          if (count === 0) {
+            if (!sidebarOpened && revealSidebar()) { sidebarOpened = true; return check(); }
+            const toggle = !projectsOpened && collapsedProjectsControl();
+            if (toggle) { projectsOpened = true; toggle.click(); return check(); }
+          }
           return;
         }
         clicked = true;
@@ -3344,7 +3382,7 @@ var CLF_DOM = (() => {
           () => finish(false, 'transition-timeout:last=' + lastObservation),
           PROJECT_TRANSITION_MS
         );
-        links[0].click();
+        control.click();
         check();
       };
       const observer = new MutationObserver(check);

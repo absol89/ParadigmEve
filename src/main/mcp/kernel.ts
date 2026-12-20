@@ -590,7 +590,8 @@ async function dispatchTracked(
   // still wait for the exact page/request join: installation ownership is not conversation
   // ownership, and must never make an unresolved Plan look current in Prime.
   const containedProgram = name === 'run_program';
-  const resolveProgramIdentity = !nested && containedProgram;
+  const programLaunch = containedProgram || name === 'provider_cli';
+  const resolveProgramIdentity = !nested && programLaunch;
   const provisionalExactCaller = !nested && Boolean(context.caller.providerSessionAnchor) &&
     (name === 'work_context' || name === 'move_eve_here');
   let exactProofMissing = false;
@@ -600,7 +601,7 @@ async function dispatchTracked(
     if (direct) setCallerConversation(context, direct.conversationId);
     else exactProofMissing = true;
   }
-  const installationPrimeEligible = name !== 'update_plan' && !containedProgram;
+  const installationPrimeEligible = name !== 'update_plan' && !programLaunch;
   if (!context.caller.conversationId && !nested && installationPrimeEligible) {
     const owner = unattributedPrimeForCurrentCall(context.caller);
     if (owner) {
@@ -861,6 +862,8 @@ async function dispatchTracked(
   const invokeHandler = async (): Promise<ToolResult> => {
     if (exactProofMissing) return fail(containedProgram
       ? 'CONTAINED_PROGRAMS_UNAVAILABLE: no exact Companion proof arrived for this request.'
+      : name === 'provider_cli'
+      ? 'PROVIDER_CLI_UNAVAILABLE: no exact Companion proof arrived for this request. Nothing was launched.'
       : 'CALLER_IDENTITY_REQUIRED: no exact Companion proof arrived for this request. No tool was run.');
     if (primeFallback && (unattributedPrimeForCurrentCall(context.caller) !== context.caller.conversationId ||
         (await findSessionByConversation(context.caller.conversationId!, { requireUnique: true }))?.id !== context.caller.sessionId)) {

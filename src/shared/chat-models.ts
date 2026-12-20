@@ -17,8 +17,8 @@ const CHATGPT_SOL_COMPAT_IDS = new Set([
 /** GPT-6 Pro is Astra. Compare exact picker names/slugs, never arbitrary substring matches. */
 export function isAstraModel(model: string | null | undefined, effort?: ReasoningEffort): boolean {
   const normalized = (model ?? '').trim().toLowerCase().replace(/\s+/g, '-');
-  return /^(?:astra|gpt-?6(?:\.0)?-pro|gpt-?6-astra)$/.test(normalized) ||
-    (/^(?:gpt-?)?6(?:\.0)?$/.test(normalized) && effort === 'pro');
+  return /^(?:astra|gpt-?6(?:[.-]\d{1,2})?-(?:pro|astra))$/.test(normalized) ||
+    (/^(?:gpt-?)?6(?:[.-]\d{1,2})?$/.test(normalized) && effort === 'pro');
 }
 export type ChatModelOption = { id: string; label: string; efforts: ReasoningEffort[]; aliases?: string[] };
 
@@ -113,3 +113,7 @@ export type ChatModelCatalog = {
   nativeDefault?: boolean;
   error?: string;
 };
+
+export function catalogDeniesUnlisted(catalog: ChatModelCatalog): boolean {
+  return catalog.state === 'ready' && !catalog.error && catalog.models.length > 0;
+}

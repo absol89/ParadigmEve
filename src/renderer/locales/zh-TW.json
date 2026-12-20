@@ -2436,5 +2436,11 @@
   "On (unsandboxed · auto)": "已開啟（無沙箱 · 自動）",
   "On (unsandboxed)": "已開啟（無沙箱）",
   "Off (unsandboxed)": "已關閉（無沙箱）",
-  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "在 Windows 模擬執行前，請確保連接埠 8766 未被占用。停止所有已使用該連接埠的服務，包括選用的 Freefall HTTP MCP。在終端機執行可複製的 freefall-windows 指令：當 --brain 位址空閒時，已安裝的用戶端會啟動並驗證內建的 brain。事先另外啟動 brain 會略過此擁有權驗證，以及預設僅允許已命名託管服務的限制。"
+  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "在 Windows 模擬執行前，請確保連接埠 8766 未被占用。停止所有已使用該連接埠的服務，包括選用的 Freefall HTTP MCP。在終端機執行可複製的 freefall-windows 指令：當 --brain 位址空閒時，已安裝的用戶端會啟動並驗證內建的 brain。事先另外啟動 brain 會略過此擁有權驗證，以及預設僅允許已命名託管服務的限制。",
+  "Codex CLI model for Eve": "Eve 使用的 Codex CLI 模型",
+  "Exact Codex CLI model ID, for example gpt-6.3-astra. Empty turns Codex runs off. Every run is read-only and needs your approval.": "Codex CLI 的確切模型 ID，例如 gpt-6.3-astra。留空則關閉 Codex 執行。每次執行皆為唯讀，且需要核准。",
+  "Codex runs off": "Codex 執行已關閉",
+  "Claude Code model for Eve": "Eve 使用的 Claude Code 模型",
+  "Exact Claude Code model ID, for example claude-opus-5-5. Empty turns Claude Code runs off. Every run is read-only and needs your approval.": "Claude Code 的確切模型 ID，例如 claude-opus-5-5。留空則關閉 Claude Code 執行。每次執行皆為唯讀，且需要核准。",
+  "Claude Code runs off": "Claude Code 執行已關閉"
 }

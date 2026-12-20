@@ -94,7 +94,9 @@ Directory deletion and arbitrary binary writes are deliberately not hidden patch
 Runs one Node script in an offline snapshot of explicitly selected files. The strict input
 contains `workdir`, `script`, `inputs` and `args`. The virtual working directory must be a
 child of an approved folder. Include the relative script name exactly once in `inputs`.
-Arguments are literal strings. Original files stay unchanged.
+Arguments are literal strings. Original files stay unchanged. To keep files the program makes, list 1-4 new flat
+file names in `keep` and write them under `process.env.EVE_PROGRAM_SCRATCH`. After a zero exit Eve copies them into
+the working folder (2 MB each, 4 MB total, never replacing a file) and reports `kept` and `notKept`.
 
 Eligible recorded direct chats can use the qualified runner with Microsoft Copilot,
 OpenRouter models whose catalog explicitly supports tools, and on-device Ollama or

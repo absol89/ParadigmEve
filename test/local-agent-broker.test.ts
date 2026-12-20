@@ -416,7 +416,7 @@ describe('broker-owned local worker principal', () => {
     expect(snapshotSwarm()).toBeNull();
     expect(() => spawn({
       caller: { conversationId: 'prime-antigravity-model-override' },
-      workers: [{ task: 'one', model: 'gemini-something' }]
+      workers: [{ task: 'one', model: 'Gemini Something!' }]
     })).toThrow(/ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED/);
 
     const browser = vi.fn();

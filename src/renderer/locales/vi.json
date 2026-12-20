@@ -2436,5 +2436,11 @@
   "On (unsandboxed · auto)": "Bật (không cách ly · tự động)",
   "On (unsandboxed)": "Bật (không cách ly)",
   "Off (unsandboxed)": "Tắt (không cách ly)",
-  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Trước khi chạy thử trên Windows, hãy để cổng 8766 trống. Dừng mọi dịch vụ đang dùng cổng này, kể cả Freefall HTTP MCP tùy chọn. Chạy lệnh freefall-windows có thể sao chép trong terminal: khi địa chỉ --brain còn trống, ứng dụng đã cài đặt sẽ khởi động brain đi kèm và xác minh quyền sở hữu. Khởi động brain riêng từ trước sẽ bỏ qua bước xác minh này và các mặc định chỉ cho phép dịch vụ lưu trữ được nêu tên."
+  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Trước khi chạy thử trên Windows, hãy để cổng 8766 trống. Dừng mọi dịch vụ đang dùng cổng này, kể cả Freefall HTTP MCP tùy chọn. Chạy lệnh freefall-windows có thể sao chép trong terminal: khi địa chỉ --brain còn trống, ứng dụng đã cài đặt sẽ khởi động brain đi kèm và xác minh quyền sở hữu. Khởi động brain riêng từ trước sẽ bỏ qua bước xác minh này và các mặc định chỉ cho phép dịch vụ lưu trữ được nêu tên.",
+  "Codex CLI model for Eve": "Mô hình Codex CLI cho Eve",
+  "Exact Codex CLI model ID, for example gpt-6.3-astra. Empty turns Codex runs off. Every run is read-only and needs your approval.": "ID mô hình chính xác cho Codex CLI, ví dụ gpt-6.3-astra. Để trống sẽ tắt các lần chạy Codex. Mỗi lần chạy chỉ đọc và cần được phê duyệt.",
+  "Codex runs off": "Đã tắt các lần chạy Codex",
+  "Claude Code model for Eve": "Mô hình Claude Code cho Eve",
+  "Exact Claude Code model ID, for example claude-opus-5-5. Empty turns Claude Code runs off. Every run is read-only and needs your approval.": "ID mô hình chính xác cho Claude Code, ví dụ claude-opus-5-5. Để trống sẽ tắt các lần chạy Claude Code. Mỗi lần chạy chỉ đọc và cần được phê duyệt.",
+  "Claude Code runs off": "Đã tắt các lần chạy Claude Code"
 }

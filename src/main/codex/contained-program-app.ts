@@ -1,5 +1,5 @@
 import { currentAgentConversationId } from '../agent-identity.js';
-import { getConfig } from '../config.js';
+import { effectiveCapabilities, getConfig } from '../config.js';
 import { currentCall } from '../mcp/call-context.js';
 import type { ContainedProgramAuthority } from '../mcp/contained-program-tool.js';
 import { inboundToolEvidence, inboundRequestId } from '../mcp/inbound.js';
@@ -15,7 +15,7 @@ import {
 } from './contained-program-runtime.js';
 import { createElectronCommandApprovalPresenter } from './command-approval-native.js';
 
-function exactPrimeSession(): string | null {
+export function exactPrimeSession(): string | null {
   const caller = currentCall()?.caller;
   const prime = currentAgentConversationId();
   if (!caller?.requestId || !prime || isChatBlocked(prime) || caller.conversationId !== prime || caller.attributionSource ||
@@ -47,7 +47,8 @@ export function createAppContainedProgramRuntime(
       generation: config,
       roots: config.roots,
       managedRoots: selfMaintenanceRoots(),
-      owner: { sessionId, runId: null, workerId: null }
+      owner: { sessionId, runId: null, workerId: null },
+      create: effectiveCapabilities(config).create !== false
     };
   }
   return createContainedProgramRuntime({

@@ -1,18 +1,26 @@
 import path from 'node:path';
-import { realpath, stat } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Root } from '../../shared/types.js';
 import { RESERVED_ROOT_NAMES, resolvePath, resolveRoot } from '../sandbox.js';
 import type { CommandApprovalOwner } from '../codex/command-approval.js';
 import { fail, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 
+export const MAX_KEPT_FILES = 4;
+export const MAX_KEPT_FILE_BYTES = 2_000_000;
+export const MAX_KEPT_TOTAL_BYTES = 4_000_000;
+
 const relativeName = /^[a-z0-9_][a-z0-9_. -]{0,119}(?:\/[a-z0-9_][a-z0-9_. -]{0,119})*$/i;
 const validName = (name: string) => relativeName.test(name) && name.split('/').every(part => !/[. ]$/.test(part));
 const snapshotFile = z.string().min(1).max(400).refine(validName);
+const keptFile = z.string().min(1).max(100).refine(name => validName(name) && !name.includes('/') &&
+  /\.(?:mjs|cjs|js|json|ts|txt|md)$/i.test(name) && !/^(?:aux|prn|con|nul|com\d|lpt\d|credentials|secrets?|tokens?|package|tsconfig)\./i.test(name));
 const inputSchema = z.object({
   workdir: z.string().min(2).max(500).refine(path => path.startsWith('/') && validName(path.slice(1))),
   script: snapshotFile.refine(file => /\.(?:[cm]?js)$/i.test(file)),
   inputs: z.array(snapshotFile).min(1).max(48),
+  keep: z.array(keptFile).min(1).max(MAX_KEPT_FILES).optional(),
   args: z.array(z.string().max(512).regex(/^[^\x00-\x1f\x7f]*$/u)).max(12)
 }).strict();
 
@@ -30,6 +38,7 @@ export interface ContainedProgramAuthority {
   roots: readonly Root[];
   managedRoots?: readonly Root[];
   appTurn?: ContainedProgramAppTurn;
+  create?: boolean;
 }
 
 export interface ContainedProgramRequest {
@@ -40,15 +49,19 @@ export interface ContainedProgramRequest {
   readonly virtualWorkdir: string;
   readonly grantName: string;
   readonly files: readonly string[];
+  readonly keep?: readonly string[];
   readonly argv: readonly [script: string, ...args: string[]];
   readonly owner: CommandApprovalOwner;
 }
 
 export type ContainedProgramResult =
-  | { status: 'finished'; staging?: 'copy'; exitCode: number; stdout: string; stderr: string; originalWrites: false }
+  | { status: 'finished'; staging?: 'copy'; exitCode: number; stdout: string; stderr: string; originalWrites: false; kept?: readonly KeptOutput[]; notKept?: readonly NotKeptOutput[] }
   | { status: 'finished'; staging: 'direct'; exitCode: number; stdout: string; stderr: string; originalWrites: true }
   | { status: 'result-withheld' }
   | { status: 'denied' | 'changed-or-expired' | 'unavailable' | 'approval-details-too-long' };
+
+export interface KeptOutput { readonly name: string; readonly bytes: Uint8Array; readonly sha256: string }
+export interface NotKeptOutput { readonly name: string; readonly reason: 'missing' | 'not-a-file' | 'too-large' | 'program-failed' | 'exists' | 'write-failed' }
 
 export interface ContainedProgramToolRuntime {
   mode?: () => 'contained' | 'unsandboxed';
@@ -89,6 +102,31 @@ async function resolveScope({ roots, managedRoots = [] }: ContainedProgramAuthor
   }
 }
 
+async function adoptKeptOutputs(cwd: string, workdir: string, keep: readonly string[], kept: readonly KeptOutput[],
+  notKept: readonly NotKeptOutput[], stillAuthorized: () => Promise<boolean>) {
+  const done: { file: string; bytes: number; sha256: string }[] = [];
+  const refused: { file: string; reason: NotKeptOutput['reason'] }[] = notKept
+    .filter(item => keep.includes(item.name)).map(item => ({ file: workdir + '/' + item.name, reason: item.reason }));
+  for (const output of kept) {
+    if (!keep.includes(output.name) || done.some(item => item.file.endsWith('/' + output.name))) continue;
+    const file = workdir + '/' + output.name;
+    if (!await stillAuthorized()) { refused.push({ file, reason: 'write-failed' }); continue; }
+    try {
+      const handle = await open(path.join(cwd, output.name),
+        fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0), 0o644);
+      try { await handle.writeFile(output.bytes); } finally { await handle.close(); }
+      done.push({ file, bytes: output.bytes.byteLength, sha256: output.sha256 });
+    } catch (error) {
+      refused.push({ file, reason: (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'exists' : 'write-failed' });
+    }
+  }
+  for (const name of keep) {
+    const file = workdir + '/' + name;
+    if (!done.some(item => item.file === file) && !refused.some(item => item.file === file)) refused.push({ file, reason: 'missing' });
+  }
+  return { kept: done, notKept: refused };
+}
+
 export async function runContainedProgramTool(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_CONTAINED_PROGRAM: provide an approved virtual workdir, one Node script, explicit relative inputs and literal args.');
@@ -106,8 +144,23 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
   if (start.appTurn && runtime.mode?.() !== 'contained') {
     return fail('CONTAINED_PROGRAMS_UNAVAILABLE: app chat requires a verified contained backend.');
   }
+  const keep = input.keep;
+  if (keep) {
+    if (unsandboxed || start.appTurn || start.create !== true) {
+      return fail('KEEP_UNAVAILABLE: keeping new files needs the Eve sandbox, a Prime caller and the Create permission.');
+    }
+    const names = [...input.inputs, ...keep].map(name => name.toLowerCase());
+    if (new Set(names).size !== names.length) return fail('INVALID_KEEP: name each new file once, and not as an input.');
+  }
   const scope = await resolveScope(start, input.workdir);
   if (!scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select a child of an ordinary approved folder.');
+  if (keep) {
+    for (const name of keep) {
+      if (await lstat(path.join(scope.cwd, name)).then(() => true, () => false)) {
+        return fail(`KEEP_TARGET_EXISTS: ${input.workdir}/${name} already exists. Nothing was launched.`);
+      }
+    }
+  }
 
   const currentAuthority = () => {
     const live = runtime.authority();
@@ -135,6 +188,7 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
       grantName: scope.grantName,
       virtualWorkdir: input.workdir,
       files: Object.freeze([...input.inputs]),
+      ...(keep ? { keep: Object.freeze([...keep]) } : {}),
       argv: Object.freeze([input.script, ...input.args]) as ContainedProgramRequest['argv'],
       owner: Object.freeze({ ...start.owner })
     }), stillAuthorized, start.appTurn);
@@ -159,13 +213,15 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
         originalWrites: true
       }));
     }
+    const adopted = keep ? await adoptKeptOutputs(scope.cwd, input.workdir, keep, result.kept ?? [], result.notKept ?? [], stillAuthorized) : null;
     return ok(JSON.stringify({
       staging: 'copy',
       workdir: input.workdir,
       exitCode: result.exitCode,
       stdout: result.stdout.slice(0, 32000),
       stderr: result.stderr.slice(0, 32000),
-      originalWrites: false
+      originalWrites: Boolean(adopted?.kept.length),
+      ...(adopted ?? {})
     }));
   } catch {
     return fail(unsandboxed
@@ -179,7 +235,7 @@ export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => 
   reg.register('run_program', {
     description: unsandboxed
       ? 'Run one Node script directly in a child of an approved folder in explicitly opted-in Windows unsandboxed mode (Eve sandbox is unavailable on this computer). Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
-      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified. No shell text, interactive terminal, package installs or implicit network.',
+      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network.',
     inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: unsandboxed, idempotentHint: false, openWorldHint: unsandboxed }
   }, async input => {

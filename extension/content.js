@@ -11095,7 +11095,7 @@
         return void (await fail('the Project entry no longer matches the source conversation; nothing was sent'));
       }
       if (!(await CLF_DOM.enterProject(projectEntry, () => alive && !attempt?.cancelled))) {
-        return void (await fail('ChatGPT could not open the source Project through its native link; nothing was sent'));
+        return void (await fail('ChatGPT could not open the source Project; nothing was sent'));
       }
       // The provider's own SPA link consumes the opening URL. Carry this claimed command
       // onto the proven Project route, then fence every later await to that navigation epoch.

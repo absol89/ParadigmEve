@@ -2436,5 +2436,11 @@
   "On (unsandboxed · auto)": "Zapnuto (bez izolace · automaticky)",
   "On (unsandboxed)": "Zapnuto (bez izolace)",
   "Off (unsandboxed)": "Vypnuto (bez izolace)",
-  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Před zkušebním spuštěním ve Windows uvolněte port 8766. Zastavte všechny služby, které jej používají, včetně volitelné služby Freefall HTTP MCP. V terminálu spusťte kopírovatelný příkaz freefall-windows: pokud je --brain volný, nainstalovaný klient spustí přibalený brain a ověří jeho vlastnictví. Samostatné předběžné spuštění brainu tuto kontrolu i výchozí omezení pouze na pojmenované hostované služby obchází."
+  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Před zkušebním spuštěním ve Windows uvolněte port 8766. Zastavte všechny služby, které jej používají, včetně volitelné služby Freefall HTTP MCP. V terminálu spusťte kopírovatelný příkaz freefall-windows: pokud je --brain volný, nainstalovaný klient spustí přibalený brain a ověří jeho vlastnictví. Samostatné předběžné spuštění brainu tuto kontrolu i výchozí omezení pouze na pojmenované hostované služby obchází.",
+  "Codex CLI model for Eve": "Model Codex CLI pro Eve",
+  "Exact Codex CLI model ID, for example gpt-6.3-astra. Empty turns Codex runs off. Every run is read-only and needs your approval.": "Přesné ID modelu pro Codex CLI, například gpt-6.3-astra. Prázdné pole vypne spouštění Codex. Každé spuštění je jen pro čtení a vyžaduje schválení.",
+  "Codex runs off": "Spouštění Codex vypnuto",
+  "Claude Code model for Eve": "Model Claude Code pro Eve",
+  "Exact Claude Code model ID, for example claude-opus-5-5. Empty turns Claude Code runs off. Every run is read-only and needs your approval.": "Přesné ID modelu pro Claude Code, například claude-opus-5-5. Prázdné pole vypne spouštění Claude Code. Každé spuštění je jen pro čtení a vyžaduje schválení.",
+  "Claude Code runs off": "Spouštění Claude Code vypnuto"
 }

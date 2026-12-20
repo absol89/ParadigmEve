@@ -32,14 +32,15 @@ export interface UsageFormula {
 // Sources are linked next to the editable formula and in usage-model-attribution.md.
 export const DEFAULT_USAGE_FORMULA: UsageFormula = {
   divisor: 2, multiplier: 1.2,
-  rates: { 'gpt-5.6': 0.4, 'gpt-5.6-sol': 0.4, 'gpt-5.6-terra': 0.2, 'gpt-5.6-luna': 0.02, 'gpt-6-astra': 1, 'gpt-6-pro': 1, 'gpt-5.5': 0.5 }
+  rates: { 'gpt-5.6': 0.4, 'gpt-5.6-sol': 0.4, 'gpt-5.6-terra': 0.2, 'gpt-5.6-luna': 0.02, 'gpt-6-astra': 1, 'gpt-6-pro': 1, 'gpt-6.3-astra': 0.4, 'gpt-5.5': 0.5 }
 };
 // Exact historical/provider identities only. This is a reporting projection, not
 // account availability or browser selection authority. Effort remains independent.
 const usageAliases: Readonly<Record<string, string>> = {
   '5.6': 'gpt-5.6-sol', 'gpt-5.6': 'gpt-5.6-sol', 'gpt-5-6': 'gpt-5.6-sol',
   'gpt-5-6-thinking': 'gpt-5.6-sol', 'gpt-5-6-pro': 'gpt-5.6-sol',
-  '6': 'gpt-6-astra', 'gpt-6-pro': 'gpt-6-astra'
+  '6': 'gpt-6-astra', 'gpt-6-pro': 'gpt-6-astra',
+  '6.3': 'gpt-6.3-astra', 'gpt-6.3': 'gpt-6.3-astra', 'gpt-6-3': 'gpt-6.3-astra', 'gpt-6-3-astra': 'gpt-6.3-astra', 'gpt-6.3-pro': 'gpt-6.3-astra', 'gpt-6-3-pro': 'gpt-6.3-astra'
 };
 export function usageModel(model: string): string { return Object.hasOwn(usageAliases, model) ? usageAliases[model]! : model; }
 /** Group the display while retaining each raw source for its exact manual rate. */

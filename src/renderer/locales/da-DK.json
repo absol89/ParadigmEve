@@ -2436,5 +2436,11 @@
   "On (unsandboxed · auto)": "Til (uden sandkasse · automatisk)",
   "On (unsandboxed)": "Til (uden sandkasse)",
   "Off (unsandboxed)": "Fra (uden sandkasse)",
-  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Hold port 8766 ledig før Windows-prøvekørslen. Stop alle tjenester, der allerede bruger den, inklusive valgfri Freefall HTTP MCP. Kør den kopierbare freefall-windows-kommando i en terminal: Når --brain er ledig, starter den installerede klient sin medfølgende brain og bekræfter ejerskabet. Hvis brain startes separat på forhånd, omgås kontrollen og standardindstillingerne, som kun tillader navngivne hostede tjenester."
+  "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Hold port 8766 ledig før Windows-prøvekørslen. Stop alle tjenester, der allerede bruger den, inklusive valgfri Freefall HTTP MCP. Kør den kopierbare freefall-windows-kommando i en terminal: Når --brain er ledig, starter den installerede klient sin medfølgende brain og bekræfter ejerskabet. Hvis brain startes separat på forhånd, omgås kontrollen og standardindstillingerne, som kun tillader navngivne hostede tjenester.",
+  "Codex CLI model for Eve": "Codex CLI-model til Eve",
+  "Exact Codex CLI model ID, for example gpt-6.3-astra. Empty turns Codex runs off. Every run is read-only and needs your approval.": "Præcist model-id til Codex CLI, for eksempel gpt-6.3-astra. Tomt felt slår Codex-kørsler fra. Hver kørsel er skrivebeskyttet og kræver godkendelse.",
+  "Codex runs off": "Codex-kørsler er slået fra",
+  "Claude Code model for Eve": "Claude Code-model til Eve",
+  "Exact Claude Code model ID, for example claude-opus-5-5. Empty turns Claude Code runs off. Every run is read-only and needs your approval.": "Præcist model-id til Claude Code, for eksempel claude-opus-5-5. Tomt felt slår Claude Code-kørsler fra. Hver kørsel er skrivebeskyttet og kræver godkendelse.",
+  "Claude Code runs off": "Claude Code-kørsler er slået fra"
 }

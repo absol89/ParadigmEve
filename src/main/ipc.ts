@@ -99,7 +99,7 @@ import {
   type Config
 } from '../shared/types.js';
 import { MAX_GOAL_SYSTEM_PROMPT_CHARS } from '../shared/goal.js';
-import { AGENT_BACKEND_IDS } from '../shared/agent-backends.js';
+import { AGENT_BACKEND_IDS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
 import { applySettings, connect, disconnect, getStatus, onStatusChange } from './connection.js';
 import {
   effectiveCapabilities,
@@ -275,7 +275,9 @@ const settingsPatch = z.object({
       executablePath: z.string().max(4096),
       shell: z.enum(['off', 'contained']).optional(),
       authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional()
-    }).strict().optional()
+    }).strict().optional(),
+    codex: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional(),
+    claude: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -511,7 +513,14 @@ function mergeSettings(
           base.agentRuntime?.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
           wanted.agentRuntime.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key'
         )
-      }
+      },
+      ...Object.fromEntries((['codex', 'claude'] as const).map(provider => [provider, {
+        model: pick(
+          current.agentRuntime[provider]?.model ?? '',
+          base.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? '',
+          wanted.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? ''
+        )
+      }]))
     } : current.agentRuntime,
     mcp: wanted.mcp ? {
       connectorName: pick(

@@ -443,9 +443,9 @@ browser-backed worker executor. Ollama is implemented as a worker-only, one-shot
 requires an explicit valid endpoint and model, the broker issues exact run/worker authority, the
 bounded model/tool loop uses only the authorized Core surface, and the final result returns to Prime.
 Ollama workers are terminal after one bounded task and are not revived from a fabricated transcript
-after completion or restart. GPT Work and custom remain unavailable as agent executors. Fresh debug config defaults Prime/Worker to GPT Chat; fresh
-dev/shipping config defaults them to GPT Work so a build is never born with an excluded default.
-The debug-only worker execution experiment uses `multiAgent.workerRuntime` (`chatgpt` control or
+after completion or restart. GPT Work and custom remain unavailable as agent executors. Since 2.5.3 every build offers the same backends and
+fresh config defaults Prime/Worker to GPT Chat. Only extra diagnostic logging and the LAN group stay debug-only.
+The worker execution setting uses `multiAgent.workerRuntime` (`chatgpt` control or
 `api`) and an explicitly enabled `experimentalApiWorkers` provider/model selection. An absent
 mode retains the existing `execution.worker` setting for migrated installs. API mode reuses the
 existing one-shot Ollama/OpenRouter execution principal, Core permissions and durable broker;
