@@ -260,31 +260,12 @@ describe('a session row', () => {
   });
 });
 
-describe('timeline Pin placement', () => {
-  it('puts user-message Pins on the right and Eve-message Pins on the left', () => {
-    // The Pin has a fit-content width, so it must participate as a block-level flex box for an
-    // auto side margin to move it across the timeline row. `inline-flex` would leave auto margins
-    // at zero, which is why the user-message Pin stayed on the left in the live UI.
-    expect(rule('.timeline-pin-action')).toContain('display: flex');
-    expect(rule('.ev-user_message .timeline-pin-action')).toContain('margin-left: auto');
-    expect(rule('.ev-assistant_message .timeline-pin-action')).toContain('margin-right: auto');
-  });
-
-  it('orders same-send attachments, Pin, then text instead of putting Pin below the message', () => {
-    const placementStart = chatSource.indexOf('function placeMessagePinAction(');
-    const rowStart = chatSource.indexOf('function eventRow(', placementStart);
-    const placement = chatSource.slice(placementStart, rowStart);
-
-    expect(placement).toContain("child.classList.contains('message-attachments')");
-    expect(placement).toContain('attachments.after(action);');
-    expect(placement).toContain("child.classList.contains('msg')");
-    expect(placement).toContain('messageBody.insertBefore(action, messageText);');
-    expect(chatSource).toContain("event.kind === 'user_message' || event.kind === 'assistant_message'");
-    expect(chatSource).toContain('placeMessagePinAction(content, pinAction);');
-    expect(chatSource).toContain("event.kind !== 'user_message' && event.kind !== 'assistant_message'");
-    // User message Pins already carry the exact same-send image locator into the one Pin draft.
-    expect(chatSource).toContain('const image = pinImageRefForMessage(event);');
-    expect(chatSource).toContain('...(image ? { image } : {})');
+describe('timeline message footer alignment', () => {
+  it('aligns the shared Copy and Pin row left for Eve and right for the user', () => {
+    expect(rule('.chat-message-actions')).toContain('display: flex');
+    expect(rule('.chat-message-actions')).toContain('justify-content: flex-start');
+    expect(rule('.chat-message-actions.is-right')).toContain('justify-content: flex-end');
+    expect(rule('.chat-message-actions.is-right')).toContain('width: 100%');
   });
 });
 
