@@ -471,6 +471,43 @@ describe('endpoint hardening', () => {
     }
   });
 
+  it('waits for the direct Companion proof before using a provisional provider owner in work_context', async () => {
+    const anchor = 'wfr_status_provisional_anchor';
+    const requestId = 'wfr_status_provisional_direct';
+    const conversationId = 'conv-status-provisional';
+    const sessionId = 'session-status-provisional';
+    const meta = { 'openai/session': 'provider-status-session', 'openai/subject': 'provider-status-subject' };
+    const call = (id: string, name: string, args: object) => rawPost(endpoint.urls.core, JSON.stringify({
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call',
+      params: { name, arguments: args, _meta: meta }
+    }), { 'x-request-id': `${id}/hop`, 'x-openai-session': meta['openai/session'],
+      'x-openai-subject': meta['openai/subject'] });
+    const observe = (id: string, tool: string) => observeRequestCorrelation({
+      requestId: id, conversationId, sessionId, tool,
+      messageId: 'message-' + id, observedAt: Date.now()
+    });
+
+    observe(anchor, 'read');
+    expect((await call(anchor, 'read', { paths: ['/workspace/src/app.ts'] })).status).toBe(200);
+    let completed = false;
+    const pending = call(requestId, 'work_context', {}).then(reply => {
+      completed = true;
+      return reply;
+    });
+    await vi.waitFor(() => expect(requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchor));
+    expect(completed).toBe(false);
+    observe('wfr_status_provisional_unrelated', 'work_context');
+    expect(requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchor);
+    observe(requestId, 'work_context');
+    const reply = await pending;
+    const response = decode(reply);
+    expect(response.result?.isError, reply.text).not.toBe(true);
+    expect(response.result?.structuredContent).toMatchObject({
+      callerIdentity: 'proven', conversationId, sessionId,
+      callerProof: { kind: 'exact_companion', requestId }
+    });
+  });
+
   it('does not expose native paths from uncommon filesystem errors', () => {
     const error = Object.assign(new Error(`ELOOP: too many symbolic links, realpath '${approved}\\loop\\file.txt'`), {
       code: 'ELOOP',

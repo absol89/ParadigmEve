@@ -591,12 +591,17 @@ async function dispatchTracked(
   // ownership, and must never make an unresolved Plan look current in Prime.
   const containedProgram = name === 'run_program';
   const resolveProgramIdentity = !nested && containedProgram;
-  let programProofMissing = false;
-  if (resolveProgramIdentity && requestId && inboundToolEvidence() &&
+  // Status checks and Prime transfers must not run on a provisional provider owner
+  // while the same request's Companion proof is still arriving. Keep the delivery
+  // fence for other calls and never treat inherited proof as exact.
+  const provisionalExactCaller = !nested && Boolean(context.caller.providerSessionAnchor) &&
+    (name === 'work_context' || name === 'move_eve_here');
+  let exactProofMissing = false;
+  if ((resolveProgramIdentity || provisionalExactCaller) && requestId && inboundToolEvidence() &&
       (!context.caller.conversationId || context.caller.providerSessionAnchor)) {
     const direct = await awaitRequestCorrelation(requestId, IDENTITY_EVIDENCE_MS, { directOnly: true });
     if (direct) setCallerConversation(context, direct.conversationId);
-    else programProofMissing = true;
+    else exactProofMissing = true;
   }
   const installationPrimeEligible = name !== 'update_plan' && !containedProgram;
   if (!context.caller.conversationId && !nested && installationPrimeEligible) {
@@ -857,7 +862,9 @@ async function dispatchTracked(
   let handlerRan = false;
   markTiming('identity');
   const invokeHandler = async (): Promise<ToolResult> => {
-    if (programProofMissing) return fail('CONTAINED_PROGRAMS_UNAVAILABLE: no exact Companion proof arrived for this request.');
+    if (exactProofMissing) return fail(containedProgram
+      ? 'CONTAINED_PROGRAMS_UNAVAILABLE: no exact Companion proof arrived for this request.'
+      : 'CALLER_IDENTITY_REQUIRED: no exact Companion proof arrived for this request. No tool was run.');
     if (primeFallback && (unattributedPrimeForCurrentCall(context.caller) !== context.caller.conversationId ||
         (await findSessionByConversation(context.caller.conversationId!, { requireUnique: true }))?.id !== context.caller.sessionId)) {
       return fail('PRIME_OWNER_CHANGED: Prime ownership or the unattributed-call setting changed before execution. No local tool was run.');
