@@ -68,8 +68,6 @@ function required(relative) {
   return target;
 }
 
-// Protect both loose resources and the app archive. A future packaging rule must not
-// silently put the ~670 MB optional model back into any flavor or target.
 const parakeetPayload = /(?:^|[/\\])(?:parakeet-v3|parakeet-tdt-0\.6b-v3-int8(?:-[a-f\d]+\.zip)?|decoder_joint-model\.int8\.onnx|encoder-model\.int8\.onnx)(?:[/\\]|$)/i;
 const looseEntries = readdirSync(resourcesDir, { recursive: true, withFileTypes: true })
   .map((entry) => path.relative(resourcesDir, path.join(entry.parentPath, entry.name)));

@@ -373,7 +373,6 @@ export function observeRequestCorrelations(
   return results;
 }
 
-/** Look up request ownership; a direct lookup excludes provider-session derivations. */
 export function requestCorrelation(
   requestId: string | null | undefined, options: { directOnly?: boolean } = {}
 ): RequestCorrelation | null {
@@ -540,8 +539,6 @@ export async function awaitRequestCorrelation(requestId: string | null | undefin
     if (timer) clearTimeout(timer);
     if (options.directOnly && performance.now() > deadline) return null;
     const proof = requestCorrelation(requestId, options);
-    // A provider alias can wake the registry, but a direct-only caller must
-    // keep waiting within the original deadline for the very same request.
     if (proof || !options.directOnly) return proof;
   }
 }

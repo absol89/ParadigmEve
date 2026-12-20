@@ -85,8 +85,6 @@ describe('request correlation ownership', () => {
     const requestId = 'wfr-direct-late';
     const pending = awaitRequestCorrelation(requestId, 20, { directOnly: true });
 
-    // The timer fired, but dispatch has not resumed. A fresh exact proof can
-    // help a later call, never resurrect the one whose wait already expired.
     vi.advanceTimersByTime(21);
     observeRequestCorrelation({ requestId, conversationId: 'conv-late-direct',
       sessionId: 'session-late-direct', messageId: 'message-late-direct', tool: '', observedAt: 1 });

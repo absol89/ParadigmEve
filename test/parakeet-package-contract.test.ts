@@ -44,7 +44,6 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     const smoke = (...flags: string[]) => spawnSync(process.execPath, [
       'scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch, '--root', root, ...flags
     ], { encoding: 'utf8', windowsHide: true });
-    // The rest of the smoke remains active; this fixture intentionally omits the native runtime.
     await createPackage(contents, asar);
     const slim = smoke();
     expect(slim.stdout).toContain('Verified no Parakeet model payload');
@@ -61,7 +60,6 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     expect(loose.stderr).toContain('must not contain the separate Parakeet release asset: Parakeet-V3');
     rmdirSync(payload);
 
-    // Check an ASAR entry even when stored under a different directory name.
     writeFileSync(path.join(contents, 'encoder-model.int8.onnx'), 'fixture');
     await createPackage(contents, asar);
     const archived = smoke();

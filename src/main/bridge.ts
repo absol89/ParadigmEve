@@ -2618,8 +2618,6 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // The browser can see a provider request id just before local MCP ingress observes the
     // corresponding HTTP request. Keep that sighting pending instead of either trusting a
     // browser-only id or throwing it away. The extension retries while the turn is live.
-    // Provider-session aliases can attribute other tools, but are not browser proof.
-    // Do not ACK one as direct evidence or discard the exact sighting that can upgrade it.
     const direct = (requestId: string) => requestCorrelation(requestId, { directOnly: true });
     const pending = requestIds.filter((requestId) =>
       !blocked.has(requestId) && direct(requestId) === null && !hasInboundToolRequest(requestId));

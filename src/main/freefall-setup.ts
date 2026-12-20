@@ -19,8 +19,6 @@ export const PARAKEET_ARCHIVE = {
   sha256: 'cf183266c1eb4e30ffc95fb1137b802fa50cc3e8c3e3d0455faf9415fc6af19a'
 } as const;
 
-// Byte offsets in the one pinned, stored ZIP. Never interpret a filename, size,
-// compression method or path from an untrusted ZIP header or central directory.
 const PARAKEET_OFFSETS: Readonly<Record<string, number>> = {
   'config.json': 41,
   'vocab.txt': 211,
@@ -278,8 +276,6 @@ async function importPinnedParakeet(archivePath: string, home: string, folder: s
       throw new Error('PARAKEET_ARCHIVE_HASH_MISMATCH');
     }
 
-    // Only publish fully verified files; even a concurrent change to the selected
-    // file after the archive hash cannot inject different model bytes.
     for (const file of [...entries, PARAKEET_NOTICE]) {
       signal.throwIfAborted();
       const stage = path.join(folder, '.parakeet-import-' + randomUUID() + '.part');
@@ -310,7 +306,6 @@ async function importPinnedParakeet(archivePath: string, home: string, folder: s
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         if (file === PARAKEET_NOTICE) {
-          // A prior installer may have written a different valid attribution.
           const existing = await lstat(target);
           if (!existing.isFile() || existing.isSymbolicLink()) throw error;
         } else if (!await matchesFile(target, file, signal)) {

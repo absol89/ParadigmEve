@@ -592,7 +592,6 @@ async function dispatchTracked(
   const containedProgram = name === 'run_program';
   const resolveProgramIdentity = !nested && containedProgram;
   let programProofMissing = false;
-  // Do not reopen this security-sensitive wait in the generic caller lookups.
   if (resolveProgramIdentity && requestId && inboundToolEvidence() &&
       (!context.caller.conversationId || context.caller.providerSessionAnchor)) {
     const direct = await awaitRequestCorrelation(requestId, IDENTITY_EVIDENCE_MS, { directOnly: true });
