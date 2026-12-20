@@ -47,6 +47,7 @@ export interface ContainedProgramRequest {
 export type ContainedProgramResult =
   | { status: 'finished'; staging?: 'copy'; exitCode: number; stdout: string; stderr: string; originalWrites: false }
   | { status: 'finished'; staging: 'direct'; exitCode: number; stdout: string; stderr: string; originalWrites: true }
+  | { status: 'result-withheld' }
   | { status: 'denied' | 'changed-or-expired' | 'unavailable' | 'approval-details-too-long' };
 
 export interface ContainedProgramToolRuntime {
@@ -140,11 +141,12 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
     if (result.status === 'approval-details-too-long') {
       return fail('PROGRAM_APPROVAL_DETAILS_TOO_LONG: shorten the arguments or use a shorter project path so the complete approval can be displayed.');
     }
+    if (result.status === 'result-withheld' ||
+        (result.status === 'finished' && (result.originalWrites !== unsandboxed || !await stillAuthorized()))) {
+      return fail('CONTAINED_PROGRAM_RESULT_WITHHELD: completion or authority could not be verified. Do not repeat the operation.');
+    }
     if (result.status !== 'finished') {
       return fail('CONTAINED_PROGRAM_NOT_RUN: ' + result.status);
-    }
-    if (((start.appTurn || unsandboxed) && !await stillAuthorized()) || result.originalWrites !== unsandboxed) {
-      return fail('CONTAINED_PROGRAM_RESULT_WITHHELD: authority changed after execution. Do not repeat the operation.');
     }
     if (result.originalWrites === true) {
       return ok(JSON.stringify({

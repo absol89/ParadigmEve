@@ -9,7 +9,7 @@ export function prepareCandidateEnvironment(env, withGpu) {
   else delete env.EVE_PACKAGE_VULKAN;
 }
 
-export function runCandidateBuildPhases({ step, checkGateway, hasElectron, skipVerify, dryRun = false, dirty }) {
+export function runCandidateBuildPhases({ step, checkGateway, hasElectron, skipVerify, dryRun = false, dirty, localMainCandidate = false }) {
   if (dryRun) return null;
   checkGateway();
   step('Companion version preflight', 'node scripts/verify-companion-build.mjs');
@@ -17,6 +17,6 @@ export function runCandidateBuildPhases({ step, checkGateway, hasElectron, skipV
   if (!skipVerify) step('candidate contracts', 'npm run test:candidate-contracts');
   if (!hasElectron()) step('electron', 'node node_modules/electron/install.js');
   const verifySeconds = skipVerify ? null : step('verify', 'npm run verify:ci');
-  const packageSeconds = step('package', `node scripts/package.mjs --platform win32 --arch x64${dirty ? ' --allow-uncheckpointed' : ''}`);
+  const packageSeconds = step('package', `node scripts/package.mjs --platform win32 --arch x64${dirty ? ' --allow-uncheckpointed' : localMainCandidate ? ' --local-main-candidate' : ''}`);
   return { verifySeconds, packageSeconds };
 }

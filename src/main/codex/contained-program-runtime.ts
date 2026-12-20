@@ -94,6 +94,12 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
       const signal = appTurn ? AbortSignal.any([run.signal, appTurn.signal]) : run.signal;
       active = run;
       let prepared: PreparedProgramSnapshot | null = null;
+      const discard = async () => {
+        if (!prepared) return;
+        const { binding } = prepared;
+        prepared = null;
+        await backend.discard(binding);
+      };
       let watching = false;
       let autoPolicy: boolean | undefined;
       const automatic = () => !appTurn && deps.autoApprove?.() === true;
@@ -152,14 +158,18 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
           await approvals.submit({ argv, cwd: command.cwd, initialInput: null }, signal);
         if (!outcome.ok) return { status: outcome.reason };
         const result = await outcome.dispatched;
-        if (result.staging !== 'copy' || result.originalWrites !== false || !Number.isInteger(result.exitCode)) {
-          return { status: 'unavailable' };
+        await discard();
+        if (!result || result.staging !== 'copy' || result.originalWrites !== false ||
+            !Number.isSafeInteger(result.exitCode) || typeof result.stdout !== 'string' ||
+            typeof result.stderr !== 'string' || !await authorized().catch(() => false)) {
+          return { status: 'result-withheld' };
         }
-        return { status: 'finished', exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, originalWrites: false };
+        return { status: 'finished', staging: 'copy', exitCode: result.exitCode,
+          stdout: result.stdout, stderr: result.stderr, originalWrites: false };
       } finally {
         clearInterval(guard);
         run.abort();
-        try { if (prepared) await backend.discard(prepared.binding); }
+        try { await discard(); }
         finally { active = null; }
       }
     }

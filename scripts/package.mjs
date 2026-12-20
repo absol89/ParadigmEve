@@ -55,12 +55,13 @@ if (platform === 'win32' && arches.includes('x64')) {
 const dirOnly = args.includes('--dir');
 const flavor = normalizeBuildFlavor(value('flavor', process.env[BUILD_FLAVOR_ENV]));
 const allowUncheckpointed = args.includes('--allow-uncheckpointed');
-const provenance = assertPackageGitProvenance({ root, allowUncheckpointed });
+const localMainCandidate = args.includes('--local-main-candidate');
+const provenance = assertPackageGitProvenance({ root, allowUncheckpointed, localMainCandidate });
 acquirePackagingLock(root, { version: provenance.version, branch: provenance.branch });
 if (allowUncheckpointed) {
   process.stderr.write(`WARNING: packaging uncheckpointed development state for ${provenance.version}; do not present this artifact as release provenance.\n`);
 } else {
-  process.stdout.write(`Packaging Git checkpoint ${provenance.commit} on ${provenance.branch || `v${provenance.version}`}.\n`);
+  process.stdout.write(`Packaging ${localMainCandidate ? 'local candidate' : 'Git checkpoint'} ${provenance.commit} on ${provenance.branch || `v${provenance.version}`}.\n`);
 }
 const preparedBuild = await buildEnvironmentForFlavor(flavor, { cwd: root });
 if (preparedBuild.repository) {

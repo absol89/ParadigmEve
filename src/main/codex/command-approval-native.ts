@@ -1,5 +1,6 @@
 import type { BrowserWindow, MessageBoxOptions } from 'electron';
 import type { CommandApprovalOwner, CommandApprovalRequest } from './command-approval.js';
+import { logInfo } from '../logger.js';
 
 export type NativeApprovalRequest = CommandApprovalRequest & {
   readonly network: 'denied' | 'allowed';
@@ -11,7 +12,8 @@ type NativeAnswer = 'allow_once' | 'deny';
 interface NativeApprovalDependencies<Window> {
   resolveWindow(owner: CommandApprovalOwner): Window | null;
   isWindowLive(window: Window): boolean;
-  showMessageBox(window: Window, options: MessageBoxOptions): Promise<{ response: number }>;
+  showMessageBox(window: Window, options: MessageBoxOptions, isCurrent: () => boolean): Promise<{ response: number }>;
+  report?(event: 'no-window' | 'invalid-details' | 'requested' | 'dismissed' | 'cancelled' | 'dialog-error'): void;
   now?: () => number;
 }
 
@@ -65,19 +67,28 @@ export function createNativeCommandApprovalPresenter<Window>(deps: NativeApprova
       if (signal.aborted || !Number.isFinite(remaining) || remaining <= 0) return 'deny';
       const owner = request.binding.owner;
       const window = deps.resolveWindow(owner);
-      if (window === null || !deps.isWindowLive(window)) return 'deny';
+      if (window === null || !deps.isWindowLive(window)) {
+        deps.report?.('no-window');
+        return 'deny';
+      }
       const detail = nativeCommandDetail(request, inputFiles);
-      if (detail === null) return 'deny';
+      if (detail === null) {
+        deps.report?.('invalid-details');
+        return 'deny';
+      }
       const dialogSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.ceil(Math.min(remaining, 120_000)))]);
+      const isCurrent = () => !dialogSignal.aborted && now() < request.expiresAt &&
+        deps.isWindowLive(window) && deps.resolveWindow(owner) === window;
       const answer = await new Promise<NativeAnswer>(resolve => {
-        const deny = () => resolve('deny');
+        const deny = () => { deps.report?.('cancelled'); resolve('deny'); };
         if (dialogSignal.aborted) {
           deny();
           return;
         }
         dialogSignal.addEventListener('abort', deny, { once: true });
         void Promise.resolve().then(async () => {
-          if (dialogSignal.aborted || !deps.isWindowLive(window) || deps.resolveWindow(owner) !== window) return 'deny';
+          if (!isCurrent()) return 'deny';
+          deps.report?.('requested');
           const { response } = await deps.showMessageBox(window, {
             title: request.unsandboxed ? 'ParadigmEve unsandboxed command approval' : 'ParadigmEve command approval',
             message: request.unsandboxed ? 'Allow this exact unsandboxed command once?' : 'Allow this exact command once?',
@@ -89,10 +100,13 @@ export function createNativeCommandApprovalPresenter<Window>(deps: NativeApprova
             normalizeAccessKeys: false,
             detail,
             signal: dialogSignal
-          });
-          return response === 1 && !dialogSignal.aborted && now() < request.expiresAt &&
-            deps.isWindowLive(window) && deps.resolveWindow(owner) === window ? 'allow_once' : 'deny';
-        }).then(resolve, deny).finally(() => dialogSignal.removeEventListener('abort', deny));
+          }, isCurrent);
+          if (!isCurrent()) return 'deny';
+          if (response === 1) return 'allow_once';
+          deps.report?.('dismissed');
+          return 'deny';
+        }).then(resolve, () => { deps.report?.('dialog-error'); resolve('deny'); })
+          .finally(() => dialogSignal.removeEventListener('abort', deny));
       });
       return answer;
     } catch {
@@ -107,10 +121,47 @@ export function createElectronCommandApprovalPresenter(
   return createNativeCommandApprovalPresenter({
     resolveWindow,
     isWindowLive: window => !window.isDestroyed(),
-    showMessageBox: async (window, options) => {
-      const { dialog } = await import('electron');
-      if (options.signal?.aborted || window.isDestroyed()) return { response: 0 };
-      return dialog.showMessageBox(window, options);
+    report: event => logInfo(`program approval dialog: ${event}`),
+    showMessageBox: async (window, options, isCurrent) => {
+      const { dialog, Notification } = await import('electron');
+      if (!isCurrent()) return { response: 0 };
+      const background = !window.isFocused();
+      if (!window.isVisible() && !window.isMinimized()) window.showInactive();
+      if (!isCurrent()) return { response: 0 };
+      const pending = dialog.showMessageBox(window, options);
+      let notice: InstanceType<typeof Notification> | undefined;
+      let settled = false;
+      const closeNotice = () => {
+        try { notice?.close(); } catch { logInfo('program approval notification: close failed'); }
+      };
+      options.signal?.addEventListener('abort', closeNotice, { once: true });
+      try {
+        if (background && isCurrent() && Notification.isSupported()) {
+          notice = new Notification({
+            timeoutType: 'never',
+            title: 'ParadigmEve needs your approval',
+            body: 'Click to review the pending program request in ParadigmEve.'
+          });
+          notice.on('click', () => {
+            if (settled || !isCurrent()) return;
+            if (window.isMinimized()) window.restore();
+            window.show();
+            window.focus();
+          });
+          notice.on('show', () => logInfo('program approval notification: shown'));
+          notice.on('failed', () => logInfo('program approval notification: delivery failed'));
+          notice.show();
+        }
+      } catch {
+        logInfo('program approval notification: unavailable');
+      }
+      try {
+        return await pending;
+      } finally {
+        settled = true;
+        options.signal?.removeEventListener('abort', closeNotice);
+        closeNotice();
+      }
     }
   });
 }

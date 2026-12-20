@@ -21,6 +21,7 @@ const approval = vi.hoisted(() =>
 vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: Handler) => handlers.set(name, handler), removeHandler: (name: string) => handlers.delete(name) },
   BrowserWindow: class {}, clipboard: {}, dialog: { showMessageBox: approval },
+  Notification: { isSupported: () => false },
   shell: {}, nativeTheme: { themeSource: 'system' },
   app: { getPath: () => '', getVersion: () => '0.0.0', getAppPath: () => process.cwd(), isPackaged: false },
   safeStorage: {
@@ -70,7 +71,12 @@ const { makeTempDir, removeTempDir } = await import('./helpers.js');
 let directory: string;
 let bearer: string;
 const rendererWebContents = { send: vi.fn() };
-const rendererWindow = { isDestroyed: () => false, webContents: rendererWebContents };
+const rendererWindow = {
+  isDestroyed: () => false,
+  isFocused: () => true,
+  isVisible: () => true,
+  webContents: rendererWebContents,
+};
 const rendererEvent = { sender: rendererWebContents };
 
 // ---------------------------------------------------------------- fake Ollama

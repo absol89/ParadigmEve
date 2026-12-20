@@ -23,8 +23,8 @@ import { effectiveCapabilities, defaultConfig, getConfig, initConfigPath, saveCo
 import { forgetExposedSurface, lastRequestAt, onMcpRequestSeen, selfTestHeaders, startMcpServer, tunnelProbeHeaders, type McpEndpoint } from '../src/main/mcp/server.js';
 import { lastToolCallAt, onMcpToolCallSeen, type ToolContext } from '../src/main/mcp/tools.js';
 import { friendlyError, supersededRefusal } from '../src/main/mcp/kernel.js';
-import { createAppContainedProgramRuntime } from '../src/main/codex/contained-program-app.js';
-import type { QualifiedSnapshotBackend } from '../src/main/codex/contained-program-runtime.js';
+import { createAppContainedProgramRuntime, createAppUnsandboxedProgramRuntime } from '../src/main/codex/contained-program-app.js';
+import type { QualifiedSnapshotBackend, UnsandboxedProgramBackend } from '../src/main/codex/contained-program-runtime.js';
 import { sessionForConversation } from '../src/main/session/recorder.js';
 import { SURFACE_LIST, surfaceDefinition, type SurfaceId } from '../src/main/mcp/surfaces.js';
 import {
@@ -428,6 +428,71 @@ describe('endpoint hardening', () => {
       await saveConfig(previous);
     }
   }, 10_000);
+
+  it('holds a proven Windows program call for native choice and refuses an unapproved workdir before notifying', async () => {
+    const conversationId = 'conv-windows-approval-c2';
+    const sessionId = await sessionForConversation(conversationId);
+    const previous = getConfig();
+    const dispatch = vi.fn<UnsandboxedProgramBackend['dispatch']>(async (_lease, { beforeLaunch }) => {
+      expect(await beforeLaunch()).toBe(true);
+      return { staging: 'direct', originalWrites: true, exitCode: 0, stdout: 'APPROVAL_SMOKE_OK', stderr: '' };
+    });
+    const prepare = vi.fn<UnsandboxedProgramBackend['prepare']>(async request => ({
+      binding: {},
+      preview: {
+        program: 'node', argv: request.argv, approvedRoot: request.approvedRoot, cwd: request.cwd,
+        inputDigests: request.files.map(relativePath => ({ relativePath, sha256: 'a'.repeat(64) })), originalWrites: true
+      }
+    }));
+    const backend: UnsandboxedProgramBackend = {
+      executable: 'C:/Trusted/node.exe', executableIdentity: 'test-node-pin',
+      mode: 'unsandboxed', policyFingerprint: 'test-windows-direct', prepare, dispatch, discard: async () => {}
+    };
+    const choices: Array<(choice: 'allow_once' | 'deny') => void> = [];
+    const decide = vi.fn<NonNullable<Parameters<typeof createAppUnsandboxedProgramRuntime>[2]>>(
+      async () => new Promise<'allow_once' | 'deny'>(resolve => choices.push(resolve))
+    );
+    ctx.containedProgramRuntime = createAppUnsandboxedProgramRuntime(() => backend, () => null, decide);
+    const call = (step: string, workdir: string) => {
+      const requestId = 'wfr_windows_approval_c2_' + step;
+      observeRequestCorrelation({ requestId, conversationId, sessionId: sessionId!,
+        messageId: 'message-' + step, tool: 'run_program', observedAt: Date.now() });
+      return rawPost(endpoint.urls.core, JSON.stringify({
+        jsonrpc: '2.0', id: nextId++, method: 'tools/call',
+        params: { name: 'run_program', arguments: { workdir, script: 'smoke.cjs', inputs: ['smoke.cjs'], args: [] } }
+      }), { 'x-request-id': requestId + '/hop' });
+    };
+    try {
+      restoreAgentIdentity({ version: 1, conversationId });
+      await saveConfig({ ...previous, readOnly: false, roots: ctx.roots,
+        unsandboxedProgramsEnabled: true, unsandboxedProgramsAutoApprove: false });
+      await endpoint.stop();
+      forgetExposedSurface();
+      endpoint = await startMcpServer(() => ctx);
+      expect((await call('outside', '/unapproved/src')).text).toContain('UNAPPROVED_PROGRAM_DIRECTORY');
+      expect(prepare).not.toHaveBeenCalled();
+      expect(decide).not.toHaveBeenCalled();
+      const refused = call('deny', '/workspace/src');
+      await vi.waitFor(() => expect(choices).toHaveLength(1));
+      expect(dispatch).not.toHaveBeenCalled();
+      choices[0]!('deny');
+      expect((await refused).text).toContain('CONTAINED_PROGRAM_NOT_RUN: denied');
+      expect(dispatch).not.toHaveBeenCalled();
+      const finished = vi.fn();
+      const allowed = call('allow', '/workspace/src').then(value => { finished(); return value; });
+      await vi.waitFor(() => expect(choices).toHaveLength(2));
+      expect(finished).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
+      choices[1]!('allow_once');
+      expect((await allowed).text).toContain('APPROVAL_SMOKE_OK');
+      expect(dispatch).toHaveBeenCalledOnce();
+    } finally {
+      for (const choose of choices) choose('deny');
+      delete ctx.containedProgramRuntime;
+      resetAgentIdentityForTests();
+      await saveConfig(previous);
+    }
+  });
 
   it('waits for late exact Companion proof in work_context even when account-wide unattributed calls are allowed', async () => {
     const previous = getConfig();

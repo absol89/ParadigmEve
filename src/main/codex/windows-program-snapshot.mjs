@@ -184,6 +184,8 @@ export async function createWindowsSnapshotNode({stageBase,trustedToolDirectory}
     requireOk(allowed===true,'Live scope revoked before launch');
    }
    const result=await go([cfg]);
+   barrier.assertAlive();
+   signal?.throwIfAborted();
    return {...result,originalWrites:false,staging:'copy'};
   }finally{
    if(barrier)await barrier.release();

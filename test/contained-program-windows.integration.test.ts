@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { createWindowsSnapshotNode } from '../src/main/codex/windows-program-snapshot.mjs';
 import { expect, it } from 'vitest';
 import { createContainedProgramRuntime, type QualifiedSnapshotBackend } from '../src/main/codex/contained-program-runtime.js';
 import { runContainedProgramTool } from '../src/main/mcp/contained-program-tool.js';
@@ -27,11 +27,7 @@ it.runIf(process.platform === 'win32' && Boolean(fixture))('integrates the Eve c
     ].join('\n');
     await writeFile(outside, 'test only');
     await writeFile(entry, script);
-    const module = createRequire(import.meta.url)(path.join(fixture!, 'snapshot-node.mjs')) as {
-      createWindowsSnapshotNode: (input: { stageBase: string; trustedToolDirectory: string }) =>
-        Promise<Pick<QualifiedSnapshotBackend, 'prepare' | 'dispatch' | 'discard'>>
-    };
-    const native = await module.createWindowsSnapshotNode({ stageBase: staged, trustedToolDirectory: fixture! });
+    const native = await createWindowsSnapshotNode({ stageBase: staged, trustedToolDirectory: fixture! });
     const generation = {};
     let mode: 'allow' | 'deny' | 'revoke' = 'allow';
     let live = true;

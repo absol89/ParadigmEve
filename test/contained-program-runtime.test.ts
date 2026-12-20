@@ -64,6 +64,20 @@ describe('Eve approval-to-runner broker', () => {
     expect(f.backend.discard).toHaveBeenCalledOnce();
   });
 
+  it.each(['owner', 'policy'] as const)('withholds output when %s changes after launch', async change => {
+    const f = await fixture();
+    f.backend.discard.mockImplementationOnce(async () => {
+      if (change === 'owner') f.setState(null);
+      else f.setAuto(true);
+    });
+    const result = await runContainedProgramTool(f.runtime, args);
+    expect(f.reachedProgram).toHaveBeenCalledOnce();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining('CONTAINED_PROGRAM_RESULT_WITHHELD') });
+    expect(JSON.stringify(result)).not.toContain('contained');
+  });
+
   it('discards the snapshot without dispatching when native approval denies it', async () => {
     const f = await fixture();
     f.nativeDecision.mockResolvedValue('deny');

@@ -94,7 +94,8 @@ const { verifySeconds, packageSeconds } = runCandidateBuildPhases({
   },
   hasElectron: () => existsSync(path.join(root, 'node_modules', 'electron', 'dist', 'LICENSE')),
   skipVerify: flags['skip-verify'],
-  dirty: dirty.length !== 0
+  dirty: dirty.length !== 0,
+  localMainCandidate: branch === 'main' && dirty.length === 0
 });
 
 const exe = 'ParadigmEve-Windows-x64-debug.exe';

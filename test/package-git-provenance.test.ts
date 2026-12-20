@@ -35,6 +35,28 @@ describe('package Git provenance', () => {
     });
   });
 
+  it('permits a private main candidate only from a clean local checkpoint', () => {
+    const root = fixture('main');
+    const originalCI = process.env.CI;
+    const originalActions = process.env.GITHUB_ACTIONS;
+    try {
+      delete process.env.CI;
+      delete process.env.GITHUB_ACTIONS;
+      expect(assertPackageGitProvenance({ root, localMainCandidate: true })).toMatchObject({ branch: 'main', dirty: false });
+      expect(() => assertPackageGitProvenance({ root })).toThrow(/does not match Git release provenance/);
+      expect(() => assertPackageGitProvenance({ root, localMainCandidate: true, allowUncheckpointed: true })).toThrow(/requires main/);
+      expect(() => assertPackageGitProvenance({ root: fixture(), localMainCandidate: true })).toThrow(/requires main/);
+      process.env.CI = 'true';
+      expect(() => assertPackageGitProvenance({ root, localMainCandidate: true })).toThrow(/non-CI/);
+      delete process.env.CI;
+      writeFileSync(path.join(root, 'work-in-progress.txt'), 'development only');
+      expect(() => assertPackageGitProvenance({ root, localMainCandidate: true })).toThrow(/requires a clean checkpoint/);
+    } finally {
+      if (originalCI === undefined) delete process.env.CI; else process.env.CI = originalCI;
+      if (originalActions === undefined) delete process.env.GITHUB_ACTIONS; else process.env.GITHUB_ACTIONS = originalActions;
+    }
+  });
+
   it('rejects stale release branches and dirty cumulative state', () => {
     const stale = fixture('release/2.2.0-free-regressions');
     expect(() => assertPackageGitProvenance({ root: stale })).toThrow(/does not match Git release provenance/);

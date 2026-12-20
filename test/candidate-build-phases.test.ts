@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { candidateStepFailure, prepareCandidateEnvironment, runCandidateBuildPhases } from '../scripts/candidate-build-phases.mjs';
 
-function exercise({ failAt = '', dryRun = false, skipVerify = false, electron = false, dirty = false } = {}) {
+function exercise({ failAt = '', dryRun = false, skipVerify = false, electron = false, dirty = false, localMainCandidate = false } = {}) {
   const calls: string[] = [];
   const commands: string[] = [];
   const record = (stage: string) => {
@@ -10,7 +10,7 @@ function exercise({ failAt = '', dryRun = false, skipVerify = false, electron = 
     return 3;
   };
   const exec = () => runCandidateBuildPhases({
-    dryRun, skipVerify, dirty,
+    dryRun, skipVerify, dirty, localMainCandidate,
     checkGateway: () => record('gateway'),
     hasElectron: () => electron,
     step: (stage: string, command: string) => { commands.push(command); return record(stage); }
@@ -50,6 +50,13 @@ describe('candidate build ordering and refusal', () => {
     const { exec, calls } = exercise({ dryRun: true, skipVerify });
     expect(exec()).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  it('passes the private main option without removing clean checkpoint checks', () => {
+    const { exec, commands } = exercise({ localMainCandidate: true });
+    exec();
+    expect(commands.at(-1)).toContain('--local-main-candidate');
+    expect(commands.at(-1)).not.toContain('--allow-uncheckpointed');
   });
 
   it('reports spawn errors, signals and process failures distinctly', () => {

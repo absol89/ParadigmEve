@@ -161,6 +161,7 @@ if (process.platform === 'linux' && app.isPackaged && app.commandLine.hasSwitch(
 // Windows resolves the previous lowercase spelling to the same directory, so existing data stays
 // in place while every path we publish from this process uses the product's canonical casing.
 if (process.platform === 'win32') {
+  app.setAppUserModelId('com.paradigmeve.app');
   app.setPath('userData', path.join(app.getPath('appData'), 'ParadigmEve'));
 }
 

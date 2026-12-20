@@ -247,7 +247,7 @@ The application must be installed, configured and permissioned by the user. No F
 License: https://github.com/walidboulanouar/freefall/blob/main/LICENSE
 
 ================================================================================
-NVIDIA Parakeet TDT 0.6B v3 — optional local speech recognition model
+NVIDIA Parakeet TDT 0.6B v3 - optional local speech recognition model
 Original model: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
 ONNX conversion: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 Freefall-compatible pinned revision: 676e7dfc730a954fba4463b3c03611ab513fa273

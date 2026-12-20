@@ -1918,7 +1918,25 @@ function paintInputReceipt(row: HTMLElement, item: ReturnType<typeof timelineIte
   receipt.parentElement?.classList.toggle('has-input-receipt', !receipt.hidden);
 }
 
-function eventBody(event: SessionEvent, context?: { id: string; current: () => boolean }): HTMLElement {
+function messageActionsFooter(message: string | null, side: 'left' | 'right', pin: HTMLButtonElement | null): HTMLElement {
+  const footer = el('div', 'chat-message-actions is-' + side);
+  if (message !== null) {
+    const status = el('span', 'sr-only');
+    status.setAttribute('role', 'status');
+    const copy = dockAction(() => t("Copy"), 'i-copy', async () => {
+      status.textContent = '';
+      if (!await run(api.writeClipboard(message))) return;
+      const label = t("Copied ✓");
+      status.textContent = label;
+      toast(label);
+    });
+    footer.append(copy, status);
+  }
+  if (pin) footer.append(pin);
+  return footer;
+}
+
+function eventBody(event: SessionEvent, context?: { id: string; current: () => boolean }, pin: HTMLButtonElement | null = null): HTMLElement {
   switch (event.kind) {
     case 'session_start':
       return el('p', 'meta', () => t("Session started — {0}", [event.title]));
@@ -1954,6 +1972,7 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
         receipt.append(icon(event.inputDelivery === 'offered' ? 'i-clock' : 'i-check'));
         box.append(receipt);
       }
+      if (userText.trim() || pin) box.append(messageActionsFooter(userText.trim() ? userText : null, 'right', pin));
       if (assets.length && (context?.id || selectedId)) {
         const id = context?.id ?? selectedId!, generation = selectionGeneration;
         void (async () => {
@@ -1981,9 +2000,12 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
             : event.final ? t("Ollama · {0}", [event.provider.model]) : t("Ollama · {0} (partial)", [event.provider.model])
         : event.final ? 'ChatGPT' : t("ChatGPT (partial)")));
       // A GPT-6 reply can first arrive as only a reference to its words; never show the pointer as them.
-      box.append(isUnresolvedContentReference(event.message.text)
+      const unresolved = isUnresolvedContentReference(event.message.text);
+      box.append(unresolved
         ? el('p', 'meta', () => t("Waiting for ChatGPT's reply text. So far ChatGPT has only sent a reference to it."))
         : renderedMarkdown(event.message.text, event.renderedHtml));
+      const copyable = event.final && !unresolved && event.message.text.trim();
+      if (copyable || pin) box.append(messageActionsFooter(copyable ? event.message.text : null, 'left', pin));
       return box;
     }
     case 'native_image': {
@@ -2100,25 +2122,6 @@ function eventBody(event: SessionEvent, context?: { id: string; current: () => b
   }
 }
 
-/**
- * Keep a message Pin visually inside the authored send:
- * attachment/image block -> Pin -> message text.
- *
- * This is structural rather than absolute positioning, so an image-only send naturally leaves
- * Pin directly below the image. It also applies to any future assistant message attachment block
- * that uses the same message-attachments surface.
- */
-function placeMessagePinAction(messageBody: HTMLElement, action: HTMLButtonElement): void {
-  const attachments = [...messageBody.children].find(child => child.classList.contains('message-attachments'));
-  if (attachments) {
-    attachments.after(action);
-    return;
-  }
-  const messageText = [...messageBody.children].find(child => child.classList.contains('msg'));
-  if (messageText) messageBody.insertBefore(action, messageText);
-  else messageBody.append(action);
-}
-
 function eventRow(event: SessionEvent): HTMLElement {
   const row = el('div', `ev ev-${event.kind}`);
   row.dataset.eventSeq = String(event.seq);
@@ -2131,13 +2134,9 @@ function eventRow(event: SessionEvent): HTMLElement {
     body.append(el('span', 'chip', event.agent));
   }
   const pinAction = pinActionForEvent(event);
-  const content = eventBody(event);
-  if (pinAction && (event.kind === 'user_message' || event.kind === 'assistant_message')) {
-    placeMessagePinAction(content, pinAction);
-  }
-  body.append(content);
-  // Non-message Pin actions keep their existing placement below the event body.
-  if (pinAction && event.kind !== 'user_message' && event.kind !== 'assistant_message') body.append(pinAction);
+  const isMessage = event.kind === 'user_message' || event.kind === 'assistant_message';
+  body.append(eventBody(event, undefined, isMessage ? pinAction : null));
+  if (pinAction && !isMessage) body.append(pinAction);
   // A refused call from a chat Compact & Resume already replaced is not a placement failure:
   // its request id proved exactly which chat it came from, and that chat's stopped turn simply
   // kept calling from OpenAI's side. Say so beside the row, or a full Unattributed bucket of

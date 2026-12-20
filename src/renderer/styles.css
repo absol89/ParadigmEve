@@ -2284,6 +2284,11 @@ input[readonly] {
 .said { padding: 8px 0; border-radius: 0; background: transparent; }
 
 .said.is-user { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding: 0; margin: 4px 0 4px auto; max-width: 82%; width: fit-content; }
+.chat-message-actions { display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin-top: 4px; }
+.chat-message-actions.is-right { justify-content: flex-end; width: 100%; margin-top: 0; }
+.chat-message-actions .dock-action { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 5px; background: transparent; color: var(--soft); border: 0; border-radius: 7px; cursor: pointer; }
+.chat-message-actions .dock-action:hover, .chat-message-actions .dock-action:focus-visible { color: var(--ink); background: var(--hover); }
+.chat-message-actions .dock-action .ico { width: 16px; height: 16px; }
 .user-message-text, .pending-message-text { max-width: 100%; padding: 16px 20px; border-radius: 20px; background: var(--hover); }
 
 .said b {
@@ -2314,8 +2319,6 @@ input[readonly] {
 .timeline-pin-action:hover:not(:disabled), .timeline-pin-action.is-pinned { background: var(--hover); color: var(--ink); }
 .timeline-pin-action.is-pinned { color: var(--green); }
 .timeline-pin-action:disabled { cursor: default; opacity: .6; }
-.ev-user_message .timeline-pin-action { margin-left: auto; }
-.ev-assistant_message .timeline-pin-action { margin-right: auto; margin-bottom: 6px; }
 .ev.is-pin-source-target {
   border-radius: var(--r-sm);
   outline: 2px solid var(--accent);

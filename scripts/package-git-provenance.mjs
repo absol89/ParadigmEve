@@ -17,7 +17,7 @@ function branchCarriesVersion(branch, version) {
   return new RegExp(`(?:^|[/_-])${escaped}(?:$|[/_-])`).test(branch);
 }
 
-export function assertPackageGitProvenance({ root, allowUncheckpointed = false }) {
+export function assertPackageGitProvenance({ root, allowUncheckpointed = false, localMainCandidate = false }) {
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   const version = String(pkg.version ?? '').trim();
   if (!version) throw new Error('package.json has no version; refusing to package without release identity.');
@@ -37,6 +37,9 @@ export function assertPackageGitProvenance({ root, allowUncheckpointed = false }
   const exactVersionTag = tags.includes(version) || tags.includes(`v${version}`);
   const branchMatches = branch ? branchCarriesVersion(branch, version) : exactVersionTag;
 
+  if (localMainCandidate && (branch !== 'main' || allowUncheckpointed || process.env.CI || process.env.GITHUB_ACTIONS)) {
+    throw new Error('A local main candidate requires main, strict clean-checkpoint checks, and a non-CI build.');
+  }
   if (!allowUncheckpointed) {
     if (status) {
       throw new Error('Packaging requires a clean checkpoint. Commit the settled cumulative release tree first, or use --allow-uncheckpointed only for an explicitly non-release development package.');
@@ -44,7 +47,7 @@ export function assertPackageGitProvenance({ root, allowUncheckpointed = false }
     if (!releaseNotesTracked) {
       throw new Error(`${releaseNotes} is not tracked by Git. Track the current release notes before packaging.`);
     }
-    if (!branchMatches) {
+    if (!branchMatches && !localMainCandidate) {
       const location = branch ? `branch ${branch}` : `detached HEAD (${tags.join(', ') || 'no exact tag'})`;
       throw new Error(`Package version ${version} does not match Git release provenance at ${location}. Use a target-version branch or exact ${version} (or v${version}) tag before packaging.`);
     }

@@ -117,3 +117,44 @@ describe('app-owned native command approval presenter', () => {
     finish({ response: 1 });
   });
 });
+
+describe('background Windows approval delivery', () => {
+  it('raises Eva only on a live notice click and requires the separate dialog decision', async () => {
+    const { EventEmitter } = await import('node:events');
+    const notice = Object.assign(new EventEmitter(), { show: vi.fn(), close: vi.fn() });
+    let finish!: (value: { response: number }) => void;
+    const showMessageBox = vi.fn(() => new Promise<{ response: number }>(resolve => { finish = resolve; }));
+    vi.doMock('electron', () => ({
+      dialog: { showMessageBox },
+      Notification: Object.assign(function () { return notice; }, { isSupported: () => true })
+    }));
+    try {
+      const { createElectronCommandApprovalPresenter } = await import('../src/main/codex/command-approval-native.js');
+      const window = {
+        isDestroyed: () => false, isFocused: () => false, isVisible: () => false, isMinimized: () => false,
+        showInactive: vi.fn(), restore: vi.fn(), show: vi.fn(), focus: vi.fn()
+      };
+      const present = createElectronCommandApprovalPresenter(() => window as unknown as import('electron').BrowserWindow);
+      const controller = new AbortController();
+      const pending = present({ ...request(), expiresAt: performance.now() + 10_000 }, controller.signal);
+      const settled = vi.fn();
+      void pending.then(settled);
+      await vi.waitFor(() => expect(notice.show).toHaveBeenCalledOnce());
+      expect(window.showInactive).toHaveBeenCalledOnce();
+      expect(window.focus).not.toHaveBeenCalled();
+      notice.emit('click');
+      expect(window.focus).toHaveBeenCalledOnce();
+      await Promise.resolve();
+      expect(settled).not.toHaveBeenCalled();
+      controller.abort();
+      expect(await pending).toBe('deny');
+      expect(notice.close).toHaveBeenCalled();
+      notice.emit('click');
+      expect(window.focus).toHaveBeenCalledOnce();
+      finish({ response: 1 });
+      expect(await pending).toBe('deny');
+    } finally {
+      vi.doUnmock('electron');
+    }
+  });
+});

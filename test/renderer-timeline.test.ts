@@ -490,6 +490,44 @@ it('keeps queue edits during refresh and allows only one pending save, retaining
   expect(w.document.body.textContent).toContain('Could not save this task');
 });
 
+it('puts Copy before Pin in aligned message footers and copies only the message text', async () => {
+  const user = '  My exact message\nwith a second line.';
+  const reply = '**Reply**\n\n```js\n1 + 1\n```';
+  const events: SessionEvent[] = [
+    { seq: 1, time: T0, source: 'extension', kind: 'user_message', messageId: 'copy-user',
+      authoredText: user, message: text('Stored framing, not the user text') },
+    { seq: 2, time: T0 + 1, source: 'extension', kind: 'assistant_message', messageId: 'copy-reply',
+      final: true, state: 'final', message: text(reply) },
+    { seq: 3, time: T0 + 2, source: 'extension', kind: 'turn_end', turnId: 'copy-turn', outcome: 'completed' },
+    { seq: 4, time: T0 + 3, source: 'extension', kind: 'assistant_message', messageId: 'copy-pointer',
+      final: true, state: 'final', message: text('::chatgpt-content-reference{id="example"}') }
+  ];
+  const { w, live } = await boot(events);
+  const writeClipboard = vi.fn(async () => ({ ok: true, data: true }));
+  (w as any).api.writeClipboard = writeClipboard;
+  const userRow = w.document.querySelector('[data-event-seq="1"]')!;
+  const replyRow = w.document.querySelector('[data-event-seq="2"]')!;
+  const right = userRow.querySelector('.chat-message-actions.is-right')!;
+  const left = replyRow.querySelector('.chat-message-actions.is-left')!;
+  expect(right.previousElementSibling?.classList.contains('user-message-text')).toBe(true);
+  expect(replyRow.querySelector('.said')?.lastElementChild).toBe(left);
+  expect(w.document.querySelector('[data-event-seq="3"] .chat-message-actions')).toBeNull();
+  expect(w.document.querySelector('[data-event-seq="4"] .chat-message-actions button[aria-label="Copy"]')).toBeNull();
+  for (const footer of [right, left]) {
+    const buttons = [...footer.querySelectorAll('button')];
+    expect(buttons).toHaveLength(2);
+    const [button, pin] = buttons;
+    expect(button.getAttribute('aria-label')).toBe('Copy');
+    expect(pin.classList.contains('timeline-pin-action')).toBe(true);
+    expect(footer.parentElement?.querySelectorAll('.timeline-pin-action')).toHaveLength(1);
+    button.click();
+    await settle();
+    expect(footer.querySelector('[role="status"]')?.textContent).toBe('Copied ✓');
+  }
+  expect(writeClipboard.mock.calls).toEqual([[user], [reply]]);
+  expect(live.sent).toEqual([]);
+});
+
 it('shows ordinary after-turn messages in the task dock until actual delivery', async () => {
   const { w, live, append } = await boot([]);
   for (const [index, label] of ['Next task', 'Following task'].entries()) live.inputs.push({
@@ -520,8 +558,8 @@ it.each([
   const attachments = w.document.querySelector('.message-attachments')!;
   expect(attachments.tagName).toBe('DIV');
   expect(attachments.querySelector('summary')).toBeNull();
-  expect(attachments.nextElementSibling?.classList.contains('timeline-pin-action')).toBe(true);
-  expect(attachments.nextElementSibling?.nextElementSibling?.classList.contains('user-message-text')).toBe(true);
+  expect(attachments.nextElementSibling?.classList.contains('user-message-text')).toBe(true);
+  expect(attachments.nextElementSibling?.nextElementSibling?.querySelector('.timeline-pin-action')).not.toBeNull();
   await settle();
   expect(getImage).toHaveBeenCalledWith(summary([]).id, assetId);
   expect(attachments.querySelector('img')?.getAttribute('src')).toBe(dataUrl);
@@ -638,8 +676,8 @@ it('uses the same separate image row for pending and recorded native attachments
   await app.append([{ seq: 1, time: T0, source: 'app', kind: 'user_message', messageId: 'native-image',
     inputId: 'image-input', message: text('whats that'), attachments: [attachment] }]);
   const recorded = app.w.document.querySelector('.said.is-user')!;
-  expect(recorded.querySelector('.message-attachments')?.nextElementSibling?.classList.contains('timeline-pin-action')).toBe(true);
-  expect(recorded.querySelector('.message-attachments')?.nextElementSibling?.nextElementSibling?.classList.contains('user-message-text')).toBe(true);
+  expect(recorded.querySelector('.message-attachments')?.nextElementSibling?.classList.contains('user-message-text')).toBe(true);
+  expect(recorded.querySelector('.user-message-text')?.nextElementSibling?.querySelector('.timeline-pin-action')).not.toBeNull();
   expect(recorded.querySelector('.message-attachments > img')?.getAttribute('alt')).toBe('meme.png');
   expect(recorded.querySelector('.composer-image')).toBeNull();
 });
