@@ -13,4 +13,5 @@ export function runCandidateBuildPhases(options: {
   skipVerify?: boolean;
   dryRun?: boolean;
   dirty?: boolean;
+  localMainCandidate?: boolean;
 }): { verifySeconds: number | null; packageSeconds: number } | null;

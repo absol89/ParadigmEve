@@ -1504,6 +1504,19 @@ it('ships the %codex starter at generation 8 with exact model and Desktop identi
   expect(codex.prompt).toContain('Do not replay an uncertain send');
 });
 
+it.each([
+  ['claude', 'winget install Anthropic.ClaudeCode'],
+  ['codex', 'npm install -g @openai/codex']
+])('ships PATH, install and bounded desktop readback guidance for %s', (starterId, install) => {
+  const thread = DEFAULT_THREAD_DEFINITIONS.find(entry => entry.starterId === starterId)!;
+  expect(thread.prompt).toContain(install);
+  expect(thread.prompt).toContain('Get-Command ' + starterId + ' -All');
+  expect(thread.prompt).toContain('Eve-approved provider launcher only');
+  expect(thread.prompt).toContain('own Copy or Export');
+  expect(thread.prompt).toContain('mark the result partial');
+  expect(thread.prompt).not.toContain('exec_command');
+});
+
 it('ships generation-nine %gemini as conditional provider setup, never a fake Nano Banana connection', () => {
   const gemini = DEFAULT_THREAD_DEFINITIONS.find(thread => thread.starterId === 'gemini')!;
   expect(DEFAULT_THREAD_GENERATION).toBe(10);
@@ -1556,7 +1569,7 @@ it('ships a generic %claude starter that reaches Claude by CLI, shared file or t
   expect(claude.prompt).toContain('verified exact model ID');
   expect(claude.prompt).toContain('model requires credits');
   // Earlier shipped prompts are kept only as fingerprints, so untouched copies still upgrade.
-  expect(claude.supersededPromptSha256).toHaveLength(3);
+  expect(claude.supersededPromptSha256).toHaveLength(4);
   expect(claude.supersededPromptSha256).toContain('945ca3f6fc1bac44093bcdd9625b59105a5488dec9da32aee32a4720ea9098f5');
   expect(claude.supersededPrompts).toBeUndefined();
 });

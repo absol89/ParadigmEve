@@ -516,7 +516,8 @@ it('puts Copy before Pin in aligned message footers and copies only the message 
   for (const footer of [right, left]) {
     const buttons = [...footer.querySelectorAll('button')];
     expect(buttons).toHaveLength(2);
-    const [button, pin] = buttons;
+    const button = buttons[0]!;
+    const pin = buttons[1]!;
     expect(button.getAttribute('aria-label')).toBe('Copy');
     expect(pin.classList.contains('timeline-pin-action')).toBe(true);
     expect(footer.parentElement?.querySelectorAll('.timeline-pin-action')).toHaveLength(1);
