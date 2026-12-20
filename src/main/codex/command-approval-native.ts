@@ -130,8 +130,6 @@ export function createElectronCommandApprovalPresenter(
     showMessageBox: async (_owner, options, isCurrent) => {
       const { BaseWindow, dialog } = await import('electron');
       if (!isCurrent()) return { response: 0 };
-      // The exact caller owns the decision; the main renderer does not own delivery.
-      // Use a transient native owner with no web content even when Eve is tray-only.
       const ownerWindow = new BaseWindow({
         width: 1, height: 1, show: false, frame: false, skipTaskbar: true,
         alwaysOnTop: true, opacity: 0, resizable: false
