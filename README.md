@@ -147,7 +147,11 @@ See the [setup reference](docs/setup.md) for connection instructions and [2.5.0 
 
 **Local chat recording is on by default** to support continuity, review, and auditability. You can turn it off in **Workspace → Permissions** or beside **Rebuild archive** and **Open Archive Browser**; Setup and Settings also point to this control. With recording off, Eve stops storing **new** local session messages and tool history, and recording-dependent features such as Goal/Loop are unavailable. It **does not erase** earlier sessions, archive copies, Pins, Plans, app logs, separate outputs, or ChatGPT's own history. Local storage is not a blanket privacy guarantee; review what you save. [Archive and retention details](docs/vault/08-persistence-security-and-filesystem.md).
 
-Files require approved folders, and Computer Use is a separate, desktop-wide opt-in. **Run programs** is unavailable until Eve has a qualified runner for approved folders; an older setting does not re-enable unrestricted shell commands. Separately installed agents and external plugins have their own permissions. Protect important files with backups and verify tool receipts. [Security details](SECURITY.md).
+Files require approved folders, and Computer Use is a separate, desktop-wide opt-in. Separately installed agents and external plugins have their own permissions. [Security details](SECURITY.md).
+
+**Run programs:** Use `run_program`, not `exec_command` or `write_stdin`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified runner executes an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. For a qualified caller, leaving auto-approve off requires a one-time native approval. Neither option restores the old host shell.
+
+**Provider support:** C11-r2 passed the live auto-approval smoke test on Windows x64 for Prime ChatGPT through the paired Companion. That proof is tied to the exact request and conversation. Gemini Orchestrator, Copilot, OpenRouter, Ollama/llama.cpp, delegated workers, and Goal/Loop are not covered by this result. A provider must expose the typed tool and prove its own active caller and approved scope before it can run anything; if it cannot, the request stays blocked. Eve does not switch providers or silently fall back to a shell.
 
 The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supported Chrome/Chromium, Edge, or Brave browser. **Copilot** uses its own Microsoft account and Windows gateway, never ChatGPT credentials; personal and organizational routes have different worker limits. **Gemini** uses the official third-party CLI, with separate interactive Google OAuth and Gemini API-key worker paths. Worker file grants do **not** make approved folders an operating-system sandbox, and the CLI runs as your OS user. Provider rules, quotas and feature availability apply independently; the code uses official supported interfaces but is **not certified or endorsed** by Google or Microsoft. Windows x64 has the most installed validation; other platforms have narrower evidence.
 
@@ -160,10 +164,10 @@ requires **C28**, pinned to source commit `7e5509054d90ec1260325cb262605cd20c51b
 The pin and local packaging inputs were checked; live Microsoft authentication
 and packaged bytes require their own acceptance. This line includes the Vite
 development-host security guard, generation-nine `%gemini`/`%local` Threads,
-the C9 approved-folder permission foundation, and `#videos` route selection.
-Until a process-tree runner is qualified, model-facing shell, terminal, and
-video-render commands remain **disabled**, even when a folder and Command
-permission have been selected. Independently authored Windows AF-compatible
+the approved-folder program-execution boundary, and `#videos` route selection.
+The C11-r2 private Windows x64 candidate has passed one live Prime `run_program`
+smoke test. Raw model-facing shell, terminal input, and program-backed video
+render routes remain disabled. Independently authored Windows AF-compatible
 renderer source has validated Full HD output at 24/30/60 fps in a developer
 harness, but neither a binary nor FFmpeg is in the installer. Read
 [the exact 2.5.1 limits](docs/release-notes/v2.5.1.md) and
