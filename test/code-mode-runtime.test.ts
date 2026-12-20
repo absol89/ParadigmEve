@@ -5,7 +5,9 @@ import type { ToolResult } from '../src/main/mcp/kernel.js';
 
 const result = (value: string): ToolResult => ({ content: [{ type: 'text', text: value }] });
 const tools = [{ name: 'lookup', description: 'Fixture lookup returning a normal MCP result.' }];
-const limits = { ...CODE_MODE_LIMITS, wallMs: 2000, cpuMs: 100 };
+// Only the CPU-limit test uses a tiny budget: a busy CI runner can preempt
+// a QuickJS slice, and the worker counts elapsed time spent in that slice.
+const limits = { ...CODE_MODE_LIMITS, wallMs: 2000 };
 const rendered = (value: ToolResult) => JSON.stringify(value.content);
 
 it('runs concurrent tools, keeps intermediates private, and returns only explicit filtered output', async () => {
@@ -71,10 +73,7 @@ it('reports already dispatched inputs when an unsupported timer stops a Desktop 
     await new Promise(resolve => setTimeout(resolve, 1));
     await sky.press_key({window:{id:1,app:'fixture'},key:'Return'});
   `, ['press_key', 'type_text'].map(name => ({ name, description: 'fixture' })), invoke,
-  // This case is about side-effect reporting after an unsupported timer, not the CPU ceiling.
-  // Under a saturated full suite the worker can be descheduled inside a measured QuickJS slice,
-  // so the fixture's deliberately tiny 100 ms CPU budget can stop it before the third input.
-  { ...limits, cpuMs: 1_000 }, { windowsDesktop: true });
+  limits, { windowsDesktop: true });
   expect(output.isError).toBe(true);
   expect(invoke).toHaveBeenCalledTimes(3);
   expect(rendered(output)).toContain('3 tool calls already dispatched');
@@ -96,7 +95,7 @@ it('has no host authority or state shared with the next invocation', async () =>
 
 it('bounds CPU, unresolved promises, memory, output and call admission', async () => {
   const invoke = vi.fn(async () => result('yes'));
-  expect(rendered(await runCodeMode('while(true) {}', [], invoke, limits))).toContain('CPU_LIMIT');
+  expect(rendered(await runCodeMode('while(true) {}', [], invoke, { ...limits, cpuMs: 100 }))).toContain('CPU_LIMIT');
   expect(rendered(await runCodeMode('await new Promise(()=>{})', [], invoke, { ...limits, wallMs: 250 }))).toContain('TIME_LIMIT');
   expect((await runCodeMode('const a=[]; while(true) a.push(new Array(50000).fill("x"));', [], invoke, { ...limits, cpuMs: 1000, memoryBytes: 2 * 1024 * 1024 })).isError).toBe(true);
   expect(rendered(await runCodeMode('text("x".repeat(10000))', [], invoke, { ...limits, textBytes: 100 }))).toContain('OUTPUT_LIMIT');
