@@ -13,6 +13,12 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.5.2] - FreeFall release correction
+
+- Ships the FreeFall tab and the 33-language interface from the updated source. The published 2.5.1 installers were built from an earlier commit and showed the older Local Voice test.
+- On Windows x64 and Linux x64, **Download Parakeet v3** fetches the verified archive from the 2.5.1 release, extracts it directly into Freefall's cache, and reuses an existing verified copy. No manual unzip or bundled model.
+- See the [2.5.2 release notes](docs/release-notes/v2.5.2.md).
+
 ## [2.5.1] - FreeFall voice setup, 33 interface languages and private Knowledge (2026-12-19)
 
 - **FreeFall setup on Windows and Linux:** Freefall is a separate open-source app for local speech recognition, optional spoken replies, and optional desktop control. Eve's **FreeFall** tab checks readiness and offers a user-initiated, integrity-checked installer download and a separate Parakeet v3 INT8 model download. Eve installers keep the model separate; FreeFall checks for a verified cache and offers a one-time download or offline ZIP import. Freefall itself remains separate and is not launched by Eve. Eve's chat mic still dictates into the current unsent draft. The older voice experiments are tucked under **Advanced**.

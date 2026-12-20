@@ -12,7 +12,7 @@ afterEach(async () => {
 const args = { workdir: '/project/child', script: 'probe.mjs', inputs: ['probe.mjs'], args: ['--literal', 'two words'] };
 
 async function fixture() {
-  const base = await mkdtemp(path.join(tmpdir(), 'eve-contained-program-route-'));
+  const base = await mkdtemp(path.join(await realpath(tmpdir()), 'eve-contained-program-route-'));
   temp.push(base);
   const approved = path.join(base, 'approved');
   const child = path.join(approved, 'child');

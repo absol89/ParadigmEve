@@ -10,7 +10,7 @@ let workspace: string;
 let appdata: string;
 
 beforeEach(async () => {
-  fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'eve-knowledge-'));
+  fixture = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'eve-knowledge-'));
   workspace = path.join(fixture, 'workspace');
   appdata = path.join(fixture, 'userData');
   await fs.mkdir(workspace);

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { listPackage } from '@electron/asar';
+import { extractFile, listPackage } from '@electron/asar';
 import path from 'node:path';
 import process from 'node:process';
 import { RIPGREP, TUNNEL_CLIENT } from './packaging-versions.mjs';
@@ -71,11 +71,23 @@ function required(relative) {
 const parakeetPayload = /(?:^|[/\\])(?:parakeet-v3|parakeet-tdt-0\.6b-v3-int8(?:-[a-f\d]+\.zip)?|decoder_joint-model\.int8\.onnx|encoder-model\.int8\.onnx)(?:[/\\]|$)/i;
 const looseEntries = readdirSync(resourcesDir, { recursive: true, withFileTypes: true })
   .map((entry) => path.relative(resourcesDir, path.join(entry.parentPath, entry.name)));
-const modelEntry = [...looseEntries, ...listPackage(required('app.asar'))].find((entry) => parakeetPayload.test(entry));
+const appArchive = required('app.asar');
+const appEntries = listPackage(appArchive);
+const modelEntry = [...looseEntries, ...appEntries].find((entry) => parakeetPayload.test(entry));
 if (modelEntry) {
   throw new Error('Packaged app must not contain the separate Parakeet release asset: ' + modelEntry);
 }
 process.stdout.write('Verified no Parakeet model payload in packaged resources or app.asar.\n');
+
+const rendererIndex = extractFile(appArchive, 'out/renderer/index.html').toString('utf8');
+const rendererSources = Array.from(rendererIndex.matchAll(/<script\b[^>]*\bsrc=["'](?:\.\/)?(assets\/[^"']+\.js)["']/g),
+  ([, asset]) => extractFile(appArchive, 'out/renderer/' + asset).toString('utf8'));
+if (!rendererSources.some(source => ['freefallTitle', 'freefallCheck', 'parakeetDownload',
+  'parakeetImport', 'freefallCancel', 'freefallCopy'].every(control => source.includes(control)))) {
+  throw new Error('Packaged renderer is missing the FreeFall setup controls.');
+}
+process.stdout.write('Verified FreeFall setup controls are present in the packaged renderer.\n');
+
 
 const containedResources = path.join(resourcesDir, 'contained-programs');
 const expectContained = process.argv.includes('--require-contained-programs');

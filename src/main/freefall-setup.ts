@@ -81,9 +81,9 @@ async function matchesFile(file: string, expected: { size: number; sha256: strin
   } catch { signal?.throwIfAborted(); return false; }
 }
 
-export async function freefallSetupStatus(home = os.homedir(), platform = process.platform): Promise<FreefallSetupStatus> {
+export async function freefallSetupStatus(home = os.homedir(), platform = process.platform, arch = process.arch): Promise<FreefallSetupStatus> {
   const modelPath = freefallModelDirectory(home);
-  const supported = (platform === 'win32' || platform === 'linux') && process.arch === 'x64';
+  const supported = (platform === 'win32' || platform === 'linux') && arch === 'x64';
   const names = platform === 'win32'
     ? ['freefall.cmd', 'freefall-brain.cmd', 'freefall-windows.exe', 'freefall-brain.exe']
     : ['freefall-linux', 'freefall-brain'];
@@ -204,9 +204,10 @@ export function cancelFreefallDownload(): boolean {
 }
 
 export async function fetchLatestFreefall(fetchImpl: typeof fetch = fetch,
-  platform = process.platform, arch = process.arch): Promise<FreefallRelease> {
+  platform = process.platform, arch = process.arch, signal?: AbortSignal): Promise<FreefallRelease> {
   platformAsset(platform, arch);
-  const response = await fetchImpl(RELEASE_API, { redirect: 'error', signal: AbortSignal.timeout(12_000),
+  const timeout = AbortSignal.timeout(12_000);
+  const response = await fetchImpl(RELEASE_API, { redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ParadigmEve-voice-setup' } });
   if (!response.ok) throw new Error(`FREEFALL_RELEASE_HTTP_${response.status}`);
   const length = Number(response.headers.get('content-length'));
@@ -220,7 +221,8 @@ export async function downloadLatestFreefall(fetchImpl: typeof fetch = fetch,
   platform = process.platform, arch = process.arch,
   userData = app.getPath('userData')): Promise<FreefallDownloadResult> {
   return downloadExclusive(async signal => {
-    const release = await fetchLatestFreefall(fetchImpl, platform, arch);
+    const release = await fetchLatestFreefall(fetchImpl, platform, arch, signal);
+    signal.throwIfAborted();
     const folder = path.join(userData, 'external-setup', 'freefall', release.version);
     await guardCacheDirectory(folder, path.resolve(userData));
     const destination = path.join(folder, release.asset.name);
@@ -319,10 +321,10 @@ async function importPinnedParakeet(archivePath: string, home: string, folder: s
   }
 }
 
-async function setupParakeet(home: string, platform: string,
+async function setupParakeet(home: string, platform: string, arch: string,
   getArchive: (signal: AbortSignal, folder: string, use: (file: string) => Promise<void>) => Promise<boolean>
 ): Promise<ParakeetSetupResult | null> {
-  platformAsset(platform, process.arch);
+  platformAsset(platform, arch);
   return downloadExclusive(async userSignal => {
     const signal = AbortSignal.any([userSignal, AbortSignal.timeout(900_000)]);
     const folder = freefallModelDirectory(home);
@@ -336,8 +338,8 @@ async function setupParakeet(home: string, platform: string,
 }
 
 export async function downloadParakeetV3(fetchImpl: typeof fetch = fetch,
-  home = os.homedir(), platform = process.platform): Promise<ParakeetSetupResult> {
-  const result = await setupParakeet(home, platform, async (signal, folder, use) => {
+  home = os.homedir(), platform = process.platform, arch = process.arch): Promise<ParakeetSetupResult> {
+  const result = await setupParakeet(home, platform, arch, async (signal, folder, use) => {
     const archive = path.join(folder, '.parakeet-download-' + randomUUID() + '.zip');
     try {
       await downloadVerifiedFile(archive, PARAKEET_ARCHIVE.url, PARAKEET_ARCHIVE, fetchImpl, signal);
@@ -350,8 +352,8 @@ export async function downloadParakeetV3(fetchImpl: typeof fetch = fetch,
 }
 
 export async function importParakeetV3(chooseArchive: () => Promise<string | null>,
-  home = os.homedir(), platform = process.platform): Promise<ParakeetSetupResult | null> {
-  return setupParakeet(home, platform, async (signal, _folder, use) => {
+  home = os.homedir(), platform = process.platform, arch = process.arch): Promise<ParakeetSetupResult | null> {
+  return setupParakeet(home, platform, arch, async (signal, _folder, use) => {
     const archive = await chooseArchive();
     signal.throwIfAborted();
     if (!archive) return false;

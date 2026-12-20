@@ -106,6 +106,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const status = field<HTMLParagraphElement>('status');
   const setupStatus = field<HTMLParagraphElement>('setup');
   const freefallStatus = field<HTMLParagraphElement>('freefallStatus');
+  const freefallCheckButton = field<HTMLButtonElement>('freefallCheck');
   const freefallDownloadButton = field<HTMLButtonElement>('freefallDownload');
   const parakeetDownloadButton = field<HTMLButtonElement>('parakeetDownload');
   const parakeetImportButton = field<HTMLButtonElement>('parakeetImport');
@@ -141,7 +142,18 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   let modelRefresh = 0;
   let platoEnabled = false;
   let freefallDownloading = false;
+  let freefallSupported: boolean | undefined;
+  let freefallStatusEpoch = 0;
   let externalPath = '';
+  const syncFreefallControls = (): void => {
+    const blocked = freefallDownloading || freefallSupported === false;
+    freefallCheckButton.disabled = freefallDownloading;
+    freefallDownloadButton.disabled = blocked;
+    parakeetDownloadButton.disabled = blocked;
+    parakeetImportButton.disabled = blocked;
+    freefallCancelButton.disabled = !freefallDownloading;
+    freefallCopyButton.disabled = freefallDownloading || !externalPath;
+  };
 
   const decimal = (value: number, digits: number): string => value.toLocaleString(document.documentElement.lang || undefined,
     { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -208,10 +220,14 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   };
 
   const checkFreefall = async (): Promise<void> => {
-    const response = await window.api.freefallStatus();
-    if (!dialog.open) return;
+    const epoch = ++freefallStatusEpoch;
+    const response = await window.api.freefallStatus().catch((error: unknown) =>
+      ({ ok: false as const, error: String(error) }));
+    if (!dialog.open || epoch !== freefallStatusEpoch) return;
     if (!response.ok) { setMessage(freefallStatus, () => t('Freefall setup check failed: {0}', [response.error])); return; }
     const s = response.data;
+    freefallSupported = s.supported;
+    syncFreefallControls();
     const modelState = () => s.model === 'ready' ? t('Ready') : s.model === 'incomplete' ? t('Incomplete') : t('Missing');
     setMessage(freefallStatus, () => !s.supported
       ? (s.message === 'External Freefall setup is currently offered only on Windows x64 and Linux x64.'
@@ -221,12 +237,10 @@ export function initLocalVoiceLab(openSettings: () => void): void {
         : t('Freefall CLI: not detected on PATH (may be installed elsewhere). Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath]));
   };
   const prepareExternal = async (kind: 'freefall' | 'parakeet' | 'parakeet-import'): Promise<void> => {
-    if (freefallDownloading) return;
+    if (freefallDownloading || freefallSupported === false) return;
+    ++freefallStatusEpoch;
     freefallDownloading = true;
-    freefallDownloadButton.disabled = true;
-    parakeetDownloadButton.disabled = true;
-    parakeetImportButton.disabled = true;
-    freefallCancelButton.disabled = false;
+    syncFreefallControls();
     setMessage(freefallStatus, () => kind === 'freefall'
       ? t('Downloading the latest verified Freefall release package. It will NOT be installed or executed.')
       : kind === 'parakeet-import'
@@ -243,7 +257,6 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       const data = result.data;
       if (!data) { await checkFreefall(); return; }
       externalPath = data.path;
-      freefallCopyButton.disabled = false;
       setMessage(freefallStatus, () => kind === 'freefall'
         ? t("Freefall {0} downloaded with SHA-256 verification to {1}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.", ['version' in data ? data.version : '', data.path])
         : t('Parakeet v3 files verified in {0}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.', [data.path]));
@@ -251,10 +264,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       if (dialog.open) setMessage(freefallStatus, () => t('External setup failed: {0}', [(error as Error).message]));
     } finally {
       freefallDownloading = false;
-      freefallDownloadButton.disabled = false;
-      parakeetDownloadButton.disabled = false;
-      parakeetImportButton.disabled = false;
-      freefallCancelButton.disabled = true;
+      syncFreefallControls();
     }
   };
 
@@ -508,7 +518,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     const copied = await window.api.writeClipboard(text);
     note(() => copied.ok && copied.data ? t('Copied. Paste into the Eve chat you choose; nothing was sent.') : t('Could not copy the request.'));
   });
-  field<HTMLButtonElement>('freefallCheck').addEventListener('click', () => { void checkFreefall(); });
+  freefallCheckButton.addEventListener('click', () => { void checkFreefall(); });
   freefallDownloadButton.addEventListener('click', () => { void prepareExternal('freefall'); });
   parakeetDownloadButton.addEventListener('click', () => { void prepareExternal('parakeet'); });
   parakeetImportButton.addEventListener('click', () => { void prepareExternal('parakeet-import'); });
@@ -516,9 +526,10 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   freefallCopyButton.addEventListener('click', async () => {
     const path = externalPath;
     if (!path) return;
-    const result = await window.api.writeClipboard(path);
-    if (dialog.open) {
-      setMessage(freefallStatus, () => result.ok && result.data
+    const epoch = ++freefallStatusEpoch;
+    const copied = await window.api.writeClipboard(path).then(result => result.ok && result.data, () => false);
+    if (dialog.open && epoch === freefallStatusEpoch) {
+      setMessage(freefallStatus, () => copied
         ? t('Copied path: {0}', [path]) : t('Could not copy the path.'));
     }
   });
@@ -547,6 +558,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   field<HTMLButtonElement>('stop').addEventListener('click', cancel);
   field<HTMLButtonElement>('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    ++freefallStatusEpoch;
     cancel();
     if (freefallDownloading) void window.api.freefallCancelDownload();
   });

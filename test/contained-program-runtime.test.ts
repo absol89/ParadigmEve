@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ afterEach(async () => {
 const args = { workdir: '/project/child', script: 'probe.mjs', inputs: ['probe.mjs'], args: ['two words'] };
 
 async function fixture() {
-  const base = await mkdtemp(path.join(tmpdir(), 'eve-contained-program-runtime-'));
+  const base = await mkdtemp(path.join(await realpath(tmpdir()), 'eve-contained-program-runtime-'));
   temp.push(base);
   const approved = path.join(base, 'approved');
   const child = path.join(approved, 'child');

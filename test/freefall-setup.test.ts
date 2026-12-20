@@ -34,7 +34,7 @@ describe('optional Freefall C10 setup, without installing/executing external cod
 
   it('reports absent model/CLI without fetching a release or launching programs', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'eve-freefall-test-')); folders.push(root);
-    const result = await freefallSetupStatus(root, 'linux');
+    const result = await freefallSetupStatus(root, 'linux', 'x64');
     expect(result.model).toBe('missing');
     expect(result.supported).toBe(true);
     expect(result.modelPath).toBe(path.join(root, '.freefall', 'models', PARAKEET_MODEL));
@@ -50,7 +50,7 @@ describe('optional Freefall C10 setup, without installing/executing external cod
     try {
       process.env.ProgramFiles = root;
       process.env.PATH = '';
-      const state = await freefallSetupStatus(root, 'win32');
+      const state = await freefallSetupStatus(root, 'win32', 'x64');
       expect(state.executable).toBe(executable);
       expect(state.model).toBe('missing');
     } finally {
@@ -88,6 +88,20 @@ describe('optional Freefall C10 setup, without installing/executing external cod
     expect(second.path).toBe(first.path);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(cancelFreefallDownload()).toBe(false);
+  });
+
+  it('cancels the installer action while release metadata is still loading', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'eve-freefall-cancel-')); folders.push(dir);
+    const fetchImpl = vi.fn((_url: RequestInfo | URL, options?: RequestInit): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+      }));
+    const operation = downloadLatestFreefall(fetchImpl, 'win32', 'x64', dir);
+    expect(cancelFreefallDownload()).toBe(true);
+    await expect(operation).rejects.toThrow('cancelled');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cancelFreefallDownload()).toBe(false);
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it('does not expose a failed payload: hash mismatch and dangerous redirect both fail closed', async () => {
