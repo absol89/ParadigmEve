@@ -20,16 +20,50 @@ export function initLocalVoiceLab(openSettings: () => void): void {
       <section class="local-voice-external" aria-label="FreeFall setup">
         <h3>FreeFall setup · Windows/Linux preview</h3>
         <p class="muted">Freefall is a separate application. Eve can check its files and download its official installer, but never installs or launches it for you. Freefall asks separately for microphone, screen and computer-control permission; its provider may receive screenshots and voice.</p>
-        <p class="muted">Parakeet v3 supports 25 European languages. Download its ~670 MB INT8 model once into Freefall's standard local cache, with verified SHA-256 files and CC BY 4.0 attribution. Choose it in Freefall's own Voice settings after installing that app.</p>
-        <div class="local-voice-actions">
-          <button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
-          <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
-          <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
-          <button class="btn" type="button" data-voice="parakeetImport">Import Parakeet v3 archive</button>
-          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel</button>
-          <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
+        <div class="freefall-step">
+          <h4>1. Planner credentials</h4>
+          <p class="muted">Freefall needs its own planner configuration. Eve can show whether an OpenRouter key is encrypted in Settings; this does not give the key to Freefall.</p>
+          <div class="local-voice-actions"><button class="btn" type="button" data-voice="freefallSettings">Open OpenRouter settings</button>
+            <button class="btn" type="button" data-voice="freefallKeyCopy">Copy result</button></div>
+          <p data-voice="freefallKeyResult" role="status">OpenRouter credential not checked.</p>
+          <p class="muted">If no key is saved, open Settings and enter it there. The Freefall brain needs a separate, explicitly authorized process-only environment; no credential transfer is available here.</p>
+          <p data-voice="freefallKeyCopyFeedback" class="muted" aria-live="polite"></p>
         </div>
-        <p data-voice="freefallStatus" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing chat voice features.</p>
+        <div class="freefall-step">
+          <h4>2. Check installation and OS guide</h4>
+          <div class="local-voice-actions"><button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
+            <a data-voice="freefallReadme" class="btn" href="#" target="_blank" rel="noopener noreferrer" hidden>Official Freefall README for this OS</a>
+            <button class="btn" type="button" data-voice="freefallCheckCopy">Copy result</button></div>
+          <p data-voice="freefallCheckResult" role="status">Check Freefall files</p>
+          <p class="muted" data-voice="freefallWindowsInstallHint">If Freefall is missing, download its installer below, install it yourself and check again.</p>
+          <p data-voice="freefallCheckCopyFeedback" class="muted" aria-live="polite"></p>
+        </div>
+        <div class="freefall-step">
+          <h4>3. Download or import optional files</h4>
+          <p class="muted">Parakeet v3 supports 25 European languages. Download its ~670 MB INT8 model once into Freefall's standard local cache, with verified SHA-256 files and CC BY 4.0 attribution. Choose it in Freefall's own Voice settings after installing that app.</p>
+          <div class="local-voice-actions">
+            <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
+            <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
+            <button class="btn" type="button" data-voice="parakeetImport">Import Parakeet v3 archive</button>
+            <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel download</button>
+            <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
+            <button class="btn" type="button" data-voice="freefallDownloadCopy">Copy result</button>
+          </div>
+          <p data-voice="freefallDownloadResult" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing chat voice features.</p>
+          <p class="muted">If a download fails, retry or import the pinned archive. A verified model cache does not prove that the local speech runtime works.</p>
+          <p data-voice="freefallDownloadCopyFeedback" class="muted" aria-live="polite"></p>
+        </div>
+        <div class="freefall-step" data-voice="freefallPreview">
+          <h4>4. Prepare a typed dry-run preview</h4>
+          <p class="muted">Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.</p>
+          <p class="muted">The example below is text to copy, never executed by Eve. Open Notepad first; --private notepad limits capture to that app. Double Esc stops a Freefall session.</p>
+          <p data-voice="freefallCommand" class="freefall-command" role="status"></p>
+          <div class="local-voice-actions"><button class="btn" type="button" data-voice="freefallCommandCopy">Copy typed dry-run command</button>
+            <button class="btn" type="button" data-voice="freefallSessionCopy">Copy result</button></div>
+          <p data-voice="freefallSessionResult" role="status">The Windows preview plans typed tasks in dry-run mode; it does not click or type. Speech runtime has not been verified. After Freefall verifies its runtime and Parakeet cache, select parakeet:v3 for a separate session in Freefall. No voice hotkey is assumed.</p>
+          <p data-voice="freefallSessionCopyFeedback" class="muted" aria-live="polite"></p>
+        </div>
+        <p data-voice="freefallStatus" hidden>No external download was requested. You can continue using Eve's existing chat voice features.</p>
       </section>
       <details class="local-voice-legacy">
         <summary>Older local voice experiments (advanced)</summary>
@@ -112,6 +146,14 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const parakeetImportButton = field<HTMLButtonElement>('parakeetImport');
   const freefallCancelButton = field<HTMLButtonElement>('freefallCancel');
   const freefallCopyButton = field<HTMLButtonElement>('freefallCopy');
+  const freefallKeyResult = field<HTMLParagraphElement>('freefallKeyResult');
+  const freefallCheckResult = field<HTMLParagraphElement>('freefallCheckResult');
+  const freefallDownloadResult = field<HTMLParagraphElement>('freefallDownloadResult');
+  const freefallSessionResult = field<HTMLParagraphElement>('freefallSessionResult');
+  const freefallCommand = field<HTMLParagraphElement>('freefallCommand');
+  const freefallPreview = field<HTMLElement>('freefallPreview');
+  const freefallReadme = field<HTMLAnchorElement>('freefallReadme');
+  const freefallCommandCopy = field<HTMLButtonElement>('freefallCommandCopy');
   const timingStatus = field<HTMLParagraphElement>('timing');
   const plato = field<HTMLButtonElement>('plato');
   const microphone = field<HTMLButtonElement>('mic');
@@ -143,16 +185,38 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   let platoEnabled = false;
   let freefallDownloading = false;
   let freefallSupported: boolean | undefined;
+  let freefallPlatform: 'win32' | 'linux' | null = null;
+  let freefallModelReady = false;
   let freefallStatusEpoch = 0;
+  let freefallKeyEpoch = 0;
   let externalPath = '';
   const syncFreefallControls = (): void => {
     const blocked = freefallDownloading || freefallSupported === false;
     freefallCheckButton.disabled = freefallDownloading;
-    freefallDownloadButton.disabled = blocked;
+    freefallDownloadButton.hidden = freefallPlatform !== 'win32';
+    field<HTMLElement>('freefallWindowsInstallHint').hidden = freefallPlatform !== 'win32';
+    freefallDownloadButton.disabled = freefallDownloading || freefallPlatform !== 'win32';
     parakeetDownloadButton.disabled = blocked;
     parakeetImportButton.disabled = blocked;
     freefallCancelButton.disabled = !freefallDownloading;
     freefallCopyButton.disabled = freefallDownloading || !externalPath;
+    field<HTMLButtonElement>('freefallSettings').disabled = freefallDownloading;
+    field<HTMLButtonElement>('settings').disabled = freefallDownloading;
+  };
+  const renderFreefallSession = (): void => {
+    freefallPreview.hidden = freefallPlatform !== 'win32';
+    const command = freefallPlatform === 'win32'
+      ? 'freefall-windows --brain ws://127.0.0.1:8766/v1/session --mode dry-run --private notepad --text "Describe what is visible"'
+      : '';
+    freefallCommandCopy.disabled = !command;
+    setMessage(freefallCommand, () => command || t('Check Freefall files'));
+    setMessage(freefallSessionResult, () => freefallModelReady
+      ? t('Parakeet cache verified. Freefall speech runtime is not verified; check its speech-model status before opting into --stt parakeet:v3 for a separate session. The typed dry-run command does not enable speech.')
+      : t('The Windows preview plans typed tasks in dry-run mode; it does not click or type. Speech runtime has not been verified. After Freefall verifies its runtime and Parakeet cache, select parakeet:v3 for a separate session in Freefall. No voice hotkey is assumed.'));
+  };
+  const writeFreefallDownload = (render: () => string): void => {
+    setMessage(freefallStatus, render);
+    setMessage(freefallDownloadResult, render);
   };
 
   const decimal = (value: number, digits: number): string => value.toLocaleString(document.documentElement.lang || undefined,
@@ -221,27 +285,51 @@ export function initLocalVoiceLab(openSettings: () => void): void {
 
   const checkFreefall = async (): Promise<void> => {
     const epoch = ++freefallStatusEpoch;
+    setMessage(freefallCheckResult, () => t('Checking…'));
     const response = await window.api.freefallStatus().catch((error: unknown) =>
       ({ ok: false as const, error: String(error) }));
     if (!dialog.open || epoch !== freefallStatusEpoch) return;
-    if (!response.ok) { setMessage(freefallStatus, () => t('Freefall setup check failed: {0}', [response.error])); return; }
+    if (!response.ok) {
+      freefallSupported = undefined;
+      freefallPlatform = null;
+      freefallModelReady = false;
+      freefallReadme.hidden = true;
+      freefallReadme.removeAttribute('href');
+      renderFreefallSession();
+      syncFreefallControls();
+      setMessage(freefallCheckResult, () => t('Freefall setup check failed: {0}', [response.error]));
+      setMessage(freefallStatus, () => t('Freefall setup check failed: {0}', [response.error]));
+      return;
+    }
     const s = response.data;
     freefallSupported = s.supported;
+    freefallPlatform = s.supported && (s.platform === 'win32' || s.platform === 'linux') ? s.platform : null;
+    freefallModelReady = s.supported && s.model === 'ready';
+    const readme = freefallPlatform === 'win32'
+      ? 'https://github.com/walidboulanouar/freefall/blob/v0.3.0/clients/windows/README.md'
+      : freefallPlatform === 'linux'
+        ? 'https://github.com/walidboulanouar/freefall/blob/v0.3.0/README.md' : '';
+    freefallReadme.hidden = !readme;
+    if (readme) freefallReadme.href = readme;
+    else freefallReadme.removeAttribute('href');
+    renderFreefallSession();
     syncFreefallControls();
     const modelState = () => s.model === 'ready' ? t('Ready') : s.model === 'incomplete' ? t('Incomplete') : t('Missing');
-    setMessage(freefallStatus, () => !s.supported
+    const result = () => !s.supported
       ? (s.message === 'External Freefall setup is currently offered only on Windows x64 and Linux x64.'
         ? t('External Freefall setup is currently offered only on Windows x64 and Linux x64.') : s.message)
       : s.executable
         ? t('Freefall CLI: detected on PATH. Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath])
-        : t('Freefall CLI: not detected on PATH (may be installed elsewhere). Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath]));
+        : t('Freefall CLI: not detected on PATH (may be installed elsewhere). Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath]);
+    setMessage(freefallCheckResult, result);
+    setMessage(freefallStatus, result);
   };
   const prepareExternal = async (kind: 'freefall' | 'parakeet' | 'parakeet-import'): Promise<void> => {
-    if (freefallDownloading || freefallSupported === false) return;
+    if (freefallDownloading || freefallSupported === false || (kind === 'freefall' && freefallPlatform !== 'win32')) return;
     ++freefallStatusEpoch;
     freefallDownloading = true;
     syncFreefallControls();
-    setMessage(freefallStatus, () => kind === 'freefall'
+    writeFreefallDownload(() => kind === 'freefall'
       ? t('Downloading the latest verified Freefall release package. It will NOT be installed or executed.')
       : kind === 'parakeet-import'
         ? t('Checking…')
@@ -253,15 +341,23 @@ export function initLocalVoiceLab(openSettings: () => void): void {
           ? await window.api.freefallImportParakeet()
           : await window.api.freefallDownloadParakeet();
       if (!dialog.open) return;
-      if (!result.ok) { setMessage(freefallStatus, () => t('External download stopped: {0}', [result.error])); return; }
+      if (!result.ok) { writeFreefallDownload(() => t('External download stopped: {0}', [result.error])); return; }
       const data = result.data;
-      if (!data) { await checkFreefall(); return; }
+      if (!data) {
+        writeFreefallDownload(() => t('No external download was requested. You can continue using Eve\'s existing chat voice features.'));
+        await checkFreefall();
+        return;
+      }
       externalPath = data.path;
-      setMessage(freefallStatus, () => kind === 'freefall'
+      writeFreefallDownload(() => kind === 'freefall'
         ? t("Freefall {0} downloaded with SHA-256 verification to {1}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.", ['version' in data ? data.version : '', data.path])
         : t('Parakeet v3 files verified in {0}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.', [data.path]));
+      if (kind !== 'freefall') {
+        freefallModelReady = true;
+        renderFreefallSession();
+      }
     } catch (error) {
-      if (dialog.open) setMessage(freefallStatus, () => t('External setup failed: {0}', [(error as Error).message]));
+      if (dialog.open) writeFreefallDownload(() => t('External setup failed: {0}', [(error as Error).message]));
     } finally {
       freefallDownloading = false;
       syncFreefallControls();
@@ -518,6 +614,44 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     const copied = await window.api.writeClipboard(text);
     note(() => copied.ok && copied.data ? t('Copied. Paste into the Eve chat you choose; nothing was sent.') : t('Could not copy the request.'));
   });
+  const checkFreefallKey = async (): Promise<void> => {
+    const epoch = ++freefallKeyEpoch;
+    setMessage(freefallKeyResult, () => t('Checking…'));
+    try {
+      const state = await window.api.getState();
+      if (!dialog.open || epoch !== freefallKeyEpoch) return;
+      if (!state.ok) { setMessage(freefallKeyResult, () => t('Freefall setup check failed: {0}', [state.error])); return; }
+      setMessage(freefallKeyResult, () => state.data.hasGoalKey
+        ? t('OpenRouter credential is present in Eve encrypted storage. It has not been shared with Freefall.')
+        : t('No OpenRouter credential saved in Eve. Add one in Settings, or choose another planner in Freefall.'));
+    } catch (error) {
+      if (dialog.open && epoch === freefallKeyEpoch) {
+        setMessage(freefallKeyResult, () => t('Freefall setup check failed: {0}', [String(error)]));
+      }
+    }
+  };
+  field<HTMLButtonElement>('freefallSettings').addEventListener('click', () => {
+    if (freefallDownloading) return;
+    dialog.close();
+    openSettings();
+    document.getElementById('goalKeyField')?.scrollIntoView({ block: 'center' });
+  });
+  const copyFreefallResult = (button: string, value: () => string, feedback: string): void => {
+    field<HTMLButtonElement>(button).addEventListener('click', async () => {
+      const copy = value().trim();
+      if (!copy) return;
+      const result = await window.api.writeClipboard(copy).then(response => response.ok && response.data, () => false);
+      setMessage(field<HTMLParagraphElement>(feedback), () => result
+        ? t('Copied to clipboard.') : t('Could not copy this result.'));
+    });
+  };
+  copyFreefallResult('freefallKeyCopy', () => freefallKeyResult.textContent ?? '', 'freefallKeyCopyFeedback');
+  copyFreefallResult('freefallCheckCopy', () => freefallCheckResult.textContent ?? '', 'freefallCheckCopyFeedback');
+  copyFreefallResult('freefallDownloadCopy', () => freefallDownloadResult.textContent ?? '', 'freefallDownloadCopyFeedback');
+  copyFreefallResult('freefallSessionCopy', () => freefallSessionResult.textContent ?? '', 'freefallSessionCopyFeedback');
+  copyFreefallResult('freefallCommandCopy', () => freefallCommand.textContent ?? '', 'freefallSessionCopyFeedback');
+  renderFreefallSession();
+  syncFreefallControls();
   freefallCheckButton.addEventListener('click', () => { void checkFreefall(); });
   freefallDownloadButton.addEventListener('click', () => { void prepareExternal('freefall'); });
   parakeetDownloadButton.addEventListener('click', () => { void prepareExternal('parakeet'); });
@@ -550,6 +684,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   check.addEventListener('click', () => { void refreshLocalSetup(); });
   refresh.addEventListener('click', () => { void refreshModels(); });
   field<HTMLButtonElement>('settings').addEventListener('click', () => {
+    if (freefallDownloading) return;
     dialog.close();
     openSettings();
     document.getElementById('ollamaWorkerEndpoint')?.scrollIntoView({ block: 'center' });
@@ -559,8 +694,9 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   field<HTMLButtonElement>('close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     ++freefallStatusEpoch;
+    ++freefallKeyEpoch;
     cancel();
     if (freefallDownloading) void window.api.freefallCancelDownload();
   });
-  opener.addEventListener('click', () => { dialog.showModal(); void checkFreefall(); });
+  opener.addEventListener('click', () => { dialog.showModal(); void checkFreefall(); void checkFreefallKey(); });
 }

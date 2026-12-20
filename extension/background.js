@@ -20,7 +20,7 @@
  * record the app has not accepted yet.
  */
 
-const PORTS = [8765, 8766, 8767, 8768, 8769];
+const PORTS = [18765, 18766, 18767, 18768, 18769];
 const HELLO_TIMEOUT_MS = 1200;
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Short page-owned failure codes, never arbitrary prompt, card or provider text. */
@@ -43,15 +43,6 @@ const MODEL_REQUEST_TIMEOUT_MS = 190_000;
 const TIMED_OUT = 'the app took too long to answer';
 /** Bumped only when the request/response shape changes; the app compares it. */
 const BRIDGE_PROTOCOL = 15;
-/**
- * Local product identity, distinct from the inherited bridge protocol marker.
- *
- * An old Chat On Steroids app and ParadigmEve may legitimately be running together, each on
- * one of the same five loopback discovery ports. Accepting only `app: chat-on-steroids` made
- * the ParadigmEve Companion bind whichever process answered first. That left the popup green
- * while ParadigmEve itself received no page/request identity. The app now publishes this
- * product id in /hello; require it before a port becomes ours.
- */
 const BRIDGE_PRODUCT = 'paradigmeve';
 
 /**
@@ -284,11 +275,15 @@ function load() {
 
 async function loadOnce() {
   const stored = await chrome.storage.local.get(['port', 'token', 'disconnected', 'deferredRevivals', 'commandAckOutbox', 'inputOpenings', 'desktopInputTabs', 'stopOpenings']);
-  port = typeof stored.port === 'number' ? stored.port : null;
+  const cachedPort = stored.port;
+  port = PORTS.includes(cachedPort) ? cachedPort : null;
   token = typeof stored.token === 'string' ? stored.token : null;
   // Deliberately in `local` rather than `session`: a choice to disconnect that a browser
   // restart undoes is not a choice, it is a delay.
   disconnected = stored.disconnected === true;
+  if (cachedPort !== undefined && cachedPort !== null && port === null) {
+    await chrome.storage.local.set({ port: null });
+  }
   deferredRevivals = Array.isArray(stored.deferredRevivals) ? stored.deferredRevivals.slice(-100) : [];
   stored.inputOpenings = { ...(stored.desktopInputTabs || {}), ...(stored.inputOpenings || {}) };
   inputOpenings = stored.inputOpenings && typeof stored.inputOpenings === 'object' && !Array.isArray(stored.inputOpenings)
@@ -1013,6 +1008,7 @@ function clearRetryIfIdle() {
 }
 
 async function hello(candidate) {
+  if (!PORTS.includes(candidate)) return null;
   try {
     const response = await fetchBounded(`http://127.0.0.1:${candidate}/hello`, {
       cache: 'no-store',
@@ -1085,7 +1081,7 @@ function versionHeaders() {
  */
 async function discover(force = false) {
   await load();
-  if (port !== null && !force) {
+  if (port !== null && PORTS.includes(port) && !force) {
     if (Date.now() - portCheckedAt < PORT_TRUST_MS) return { port, paired: token !== null, compatible: portCompatible !== false, version: appVersion, bridge: appProtocol };
     const body = await hello(port);
     if (body) {
@@ -3281,7 +3277,7 @@ function closeWakeSocket() {
   if (previous) previous.close();
 }
 function connectWakeSocket() {
-  if (!token || disconnected || !port || typeof WebSocket === 'undefined') return;
+  if (!token || disconnected || !PORTS.includes(port) || typeof WebSocket === 'undefined') return;
   const url = `ws://127.0.0.1:${port}/wake`;
   if (wakeSocket?.url === url && wakeSocket.readyState <= 1) return;
   closeWakeSocket();

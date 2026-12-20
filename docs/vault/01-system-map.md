@@ -18,7 +18,7 @@ flowchart LR
     IPC --> M[Main process]
 
     C <--> X[Companion extension]
-    X <--> B[Loopback browser bridge\n127.0.0.1:8765-8769]
+    X <--> B[Loopback browser bridge\n127.0.0.1:18765-18769]
     B --> M
 
     C <--> T[OpenAI / other tunnel]

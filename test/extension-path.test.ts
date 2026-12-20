@@ -63,6 +63,17 @@ it('materializes a packaged extension into a stable per-user folder', async () =
   expect(companionBuild(first)).toMatch(/^9\.9\.9 build [0-9a-f]{12}$/);
   expect(companionBuild(first)).not.toBe(firstBuild);
 
+  const beforePermissionChange = companionBuild(first);
+  const upgradedHosts = ['https://chatgpt.com/*', ...[18765, 18766, 18767, 18768, 18769]
+    .map(port => `http://127.0.0.1:${port}/*`)];
+  await fs.writeFile(path.join(bundled, 'manifest.json'), JSON.stringify({
+    version: '9.9.9', host_permissions: upgradedHosts
+  }));
+  expect(extensionDir()).toBe(first);
+  expect(JSON.parse(await fs.readFile(path.join(first!, 'manifest.json'), 'utf8')))
+    .toMatchObject({ version: '9.9.9', host_permissions: upgradedHosts });
+  expect(companionBuild(first)).not.toBe(beforePermissionChange);
+
   // Once a complete stable copy exists, later package damage must not make the Finder/Chrome
   // path disappear. The source is used to refresh; the stable copy is what the user loaded.
   await fs.rm(path.join(bundled, 'manifest.json'));

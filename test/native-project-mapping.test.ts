@@ -224,7 +224,7 @@ function serviceWorker(initial: Tab[] = []) {
   };
   const context = vm.createContext({
     chrome: {
-      storage: { local: store({ port: 8765, token: 'test-pairing' }), session: store({}) },
+      storage: { local: store({ port: 18765, token: 'test-pairing' }), session: store({}) },
       windows: { get: async (id: number) => ({ id }), create: async ({ url }: { url: string }) => ({ id: 80, tabs: [await makeTab({ url, windowId: 80 } as Tab)] }), update: () => {} },
       tabs: {
         query: async () => [...tabs],

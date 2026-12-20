@@ -299,7 +299,7 @@ function Signal-Recovery([int]$Attempt) {
 }
 
 function Test-RecoveryReady {
-  foreach ($port in 8765..8769) {
+  foreach ($port in 18765..18769) {
     try {
       $reply = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/recovery" -TimeoutSec 2
       if ($reply.StatusCode -ne 200) { continue }

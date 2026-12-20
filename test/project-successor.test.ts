@@ -238,7 +238,7 @@ describe('the chat the extension creates beside its source', () => {
     };
     const context = vm.createContext({
       chrome: {
-        storage: { local: store({ port: 8765, token: 'test-pairing' }), session: store({}) },
+        storage: { local: store({ port: 18765, token: 'test-pairing' }), session: store({}) },
         windows: {
           get: async (id: number) => ({ id }),
           // The minimized window a background worker chat is created in, with its first tab.

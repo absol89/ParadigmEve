@@ -163,7 +163,7 @@ beforeAll(async () => {
   const baseConfig = defaultConfig();
   await saveConfig({ ...baseConfig, sessions: { ...baseConfig.sessions, record: true } });
   const port = await startBridge();
-  expect(port, 'no loopback port in 8765-8769 was free').not.toBeNull();
+  expect(port, 'no isolated loopback port was free').not.toBeNull();
   base = `http://127.0.0.1:${port}`;
 });
 

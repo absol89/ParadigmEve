@@ -92,7 +92,10 @@ describe('extension release metadata', () => {
     // platform.openai.com is only for opt-in automatic Guided setup (the tunnel and API key steps
     // in background.js runSetupAutomation); nothing else runs there.
     expect(hosts.every(host => /^https:\/\/(?:chatgpt\.com|chat\.openai\.com|platform\.openai\.com)\//.test(host) ||
-      /^http:\/\/127\.0\.0\.1:876[5-9]\//.test(host))).toBe(true);
+      /^http:\/\/127\.0\.0\.1:1876[5-9]\//.test(host))).toBe(true);
+    expect(hosts.filter(host => host.startsWith('http://127.0.0.1:'))).toEqual(
+      [18765, 18766, 18767, 18768, 18769].map(port => `http://127.0.0.1:${port}/*`)
+    );
   });
 
   /**
@@ -800,7 +803,7 @@ describe('missing linked Project page handout', () => {
   ] as const)('%s is %s', async (_name, tabId, url, reported, expected) => {
     const posted: unknown[] = [];
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token',
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token',
         inputOpenings: { [id]: { tab: 1, stage: 'ready', project } } }),
       session: new FakeStorageArea(),
       tabsGet: async () => ({ id: tabId, url }),
@@ -824,7 +827,7 @@ describe('bounded pre-Send failure diagnostics', () => {
     const chat = '6adb3318-5500-83eb-afe8-d70d1bd49d1f';
     const id = 'ffffffff-1111-4222-8333-444444444444';
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }), session: new FakeStorageArea(),
       tabsGet: async () => ({ id: 1, url: `https://chatgpt.com/c/${chat}` }),
       fetch: async (input, init: any = {}) => {
         const route = new URL(input).pathname;
@@ -850,7 +853,7 @@ describe('accepted helper tab cleanup', () => {
       let url = `https://chatgpt.com/c/${helper}`;
       let pinned = outcome === 'pinned';
       const worker = loadWorker({
-        local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session: new FakeStorageArea(),
+        local: new FakeStorageArea({ port: 18765, token: 'paired-token' }), session: new FakeStorageArea(),
         tabsGet: async () => ({ id: 1, url, pinned }),
         tabsSendMessage: async (_id, message) => {
           if (message.type !== 'clf-tab-close-check') return { ok: true };
@@ -887,7 +890,7 @@ describe('accepted helper tab cleanup', () => {
  * too: this worker asks on the maintenance alarm it already runs, and reloads the exact tab.
  */
 describe('exact chat recovery from a fresh Chrome tab scan', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const OTHER = '11111111-2222-4333-8444-555555555555';
 
@@ -1404,7 +1407,7 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
 
     expect(pairCalls).toBe(1);
     expect(asked).toEqual(['status']);
-    expect(local.data.port).toBe(8765);
+    expect(local.data.port).toBe(18765);
     expect(local.data.token).toBe('recovered-token');
     expect(local.data.disconnected).toBe(false);
   });
@@ -1498,7 +1501,7 @@ describe('exact chat recovery from a fresh Chrome tab scan', () => {
 });
 
 describe('post-install Companion document proof', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
 
   it('reloads a Companion still running an older same-version build once it is idle, and never a current one', async () => {
     // Dogfood 2026-09-26: Chrome kept executing the previous 2.2.4 debug build's page code after
@@ -1606,7 +1609,7 @@ describe('post-install Companion document proof', () => {
 });
 
 describe('active agent tab discard protection', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
   it('protects the exact live chat and restores only the tab policy it changed', async () => {
@@ -1771,7 +1774,7 @@ describe('app-owned retained tab pool', () => {
   async function budget(options: { safe?: (tab: number) => boolean; changed?: number; keep?: number; recent?: number; protectDuplicate?: boolean; reverseActivity?: boolean; retired?: boolean; idle?: boolean; ordinary?: number; pinned?: number } = {}) {
     const tabs = [1, 2, 3, 4, 5, 6].map(n => ({ id: n, windowId: n === 5 ? 9 : 7, url: `https://chatgpt.com/c/${id(n === 4 ? 3 : n)}`, active: n === 5, pinned: n === options.pinned, lastAccessed: n === options.recent ? Date.now() : 0 }));
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea({ tabDocuments: Object.fromEntries(tabs.map(tab => [tab.id, `doc-${tab.id}`])), tabEpochs: Object.fromEntries(tabs.map(tab => [tab.id, 0])) }),
       fetch: async input => response(200, new URL(input).pathname === '/hello' ? { app: 'chat-on-steroids', paired: true } : {
         ok: true, repairs: [], tabsToKeepOpen: options.keep ?? 2, retiredConversations: options.retired ? [id(2), id(5)] : [],
@@ -1846,7 +1849,7 @@ describe('app-owned retained tab pool', () => {
     let keeperLeft = false;
     const removed = () => new Set(worker.tabsRemove.mock.calls.map(call => call[0] as number));
     const worker: ReturnType<typeof loadWorker> = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea({
         tabDocuments: { 1: 'doc-1', 2: 'doc-2' }, tabEpochs: { 1: 0, 2: 0 }, tabConversations: { 1: owner, 2: owner }
       }),
@@ -1887,7 +1890,7 @@ describe('app-owned retained tab pool', () => {
 });
 
 describe('worker settings authority', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
   it('reports the browser-owned tab route to the exact fresh command document', async () => {
@@ -2082,9 +2085,9 @@ describe('worker settings authority', () => {
 
     expect(redeemed).toMatchObject({ ok: true, command: { id: 'cmd-transport-contract', type: 'resume' } });
     expect(calls.filter(call => call.path === '/commands/redeem')).toEqual([
-      { origin: 'http://127.0.0.1:8765', path: '/commands/redeem', method: 'POST' }
+      { origin: 'http://127.0.0.1:18765', path: '/commands/redeem', method: 'POST' }
     ]);
-    expect(calls.every(call => call.origin === 'http://127.0.0.1:8765')).toBe(true);
+    expect(calls.every(call => call.origin === 'http://127.0.0.1:18765')).toBe(true);
     expect(backgroundSource).not.toContain('/backend-api/f/conversation/resume');
   });
 
@@ -2834,7 +2837,7 @@ describe('worker settings authority', () => {
  * could not open — which is the only thing that runs while no ChatGPT page exists.
  */
 describe('extension command delivery', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
 
   it('redeems only the command id the page was opened for', async () => {
     const local = new FakeStorageArea(paired);
@@ -3024,7 +3027,7 @@ describe('extension command delivery', () => {
   });
 
   it('provisions itself silently on the first call and retries with the new token', async () => {
-    const local = new FakeStorageArea({ port: 8765 });
+    const local = new FakeStorageArea({ port: 18765 });
     const session = new FakeStorageArea();
     const seen: Array<{ path: string; auth: unknown }> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -3050,7 +3053,7 @@ describe('extension command delivery', () => {
   });
 
   it('re-provisions once when the app no longer recognises the stored token', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'stale-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'stale-token' });
     const session = new FakeStorageArea();
     const tokens: Array<unknown> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -3086,7 +3089,7 @@ describe('extension command delivery', () => {
  * that document instead.
  */
 describe('extension revival delivery', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
   const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const PRIME = '11111111-2222-4333-8444-555555555555';
   const revival = { id: 'cmd-wake', conversationId: CHAT };
@@ -3332,7 +3335,7 @@ describe('extension observation journal', () => {
   it('delivers another chat and its Goal while a slow chat holds one slot, without overlapping same-chat batches', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let releaseA!: () => void;
     let releaseB!: () => void;
@@ -3391,7 +3394,7 @@ describe('extension observation journal', () => {
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
     const c = '33333333-4444-5555-6666-777777777777';
     const d = '44444444-5555-6666-7777-888888888888';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -3433,7 +3436,7 @@ describe('extension observation journal', () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
     const c = '33333333-4444-5555-6666-777777777777';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -3460,7 +3463,7 @@ describe('extension observation journal', () => {
   });
 
   it('does not permanently settle a worker command merely because its bootstrap message was sent', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3477,7 +3480,7 @@ describe('extension observation journal', () => {
   });
 
   it('preserves the observation journal on a 426 protocol mismatch', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3509,7 +3512,7 @@ describe('extension observation journal', () => {
   it('keeps only the newest unsent snapshot of a streaming answer, so its drafts cannot evict real messages', async () => {
     // Live 2026-09-27: while the app restarted, a streaming Compact & Resume brief journalled a
     // full snapshot per revision, filled the 4 MB budget and evicted three real assistant messages.
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3539,7 +3542,7 @@ describe('extension observation journal', () => {
   });
 
   it('keeps one retry alarm while work remains instead of resetting it on every failure', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let healthy = false;
     const fetch = vi.fn(async (input: string) => {
@@ -3572,7 +3575,7 @@ describe('extension observation journal', () => {
   });
 
   it('durably retries a lost command ACK after the service worker restarts', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const firstFetch = vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -3621,7 +3624,7 @@ describe('extension observation journal', () => {
   it('keeps a resume ACK durable when the loopback request times out', async () => {
     vi.useFakeTimers();
     try {
-      const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+      const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
       const session = new FakeStorageArea();
       const fetch = vi.fn((input: string, init: Record<string, any> = {}) => {
         const url = new URL(input);
@@ -3662,7 +3665,7 @@ describe('extension observation journal', () => {
     const entry = { kind: 'input', id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
       owner: '42:document:0', conversationId: '22222222-3333-4444-5555-666666666666',
       messageId: 'native-user-id', queuedAt: Date.now() };
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token', commandAckOutbox: [entry] });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token', commandAckOutbox: [entry] });
     const session = new FakeStorageArea();
     let ready = false;
     const fetch = vi.fn(async (input: string) => {
@@ -3683,7 +3686,7 @@ describe('extension observation journal', () => {
   });
 
   it('keeps a fresh command page journal behind its pending ACK after the route gets an id', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let ackHealthy = false;
     const postedEvents: Array<Record<string, unknown>> = [];
@@ -3880,7 +3883,7 @@ describe('extension observation journal', () => {
   });
 
   it('drains each conversation separately so navigation cannot file chat A observations into chat B', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const posted: Array<{ conversationId: string; events: Array<{ text?: string }> }> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -3914,7 +3917,7 @@ describe('extension observation journal', () => {
 
   it('delivers the triggering conversation journal before asking the app for a Goal draft', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let acceptEvents = false;
     const order: string[] = [];
@@ -3975,7 +3978,7 @@ describe('extension observation journal', () => {
 
   it('carries the browser tab identity through Goal activity, draft and acknowledgement', async () => {
     const conversationId = '22222222-3333-4444-5555-666666666666';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const seen: Array<{ route: string; client: string | null }> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4007,7 +4010,7 @@ describe('extension observation journal', () => {
 
   it('selects only the exact owned Goal tab without activating Chrome or opening a duplicate', async () => {
     const conversationId = '22222222-3333-4444-5555-666666666666';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const owned = { id: 73, windowId: 9, active: true, url: `https://chatgpt.com/c/${conversationId}` };
     const worker = loadWorker({
@@ -4044,7 +4047,7 @@ describe('extension observation journal', () => {
     const owned = { id: 73, windowId: 9, active: false, url: `https://chatgpt.com/c/${conversationId}` };
     const foreground = { id: 74, windowId: 9, active: true, url: 'https://chatgpt.com/' };
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea(),
       tabsGet: async () => owned,
       tabsQuery: async () => [foreground],
@@ -4073,7 +4076,7 @@ describe('extension observation journal', () => {
       return response(200, { ok: true });
     });
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea(), fetch, tabsGet: async () => owned
     });
     await worker.registerTab(73);
@@ -4086,7 +4089,7 @@ describe('extension observation journal', () => {
     expect(worker.tabsCreate).not.toHaveBeenCalled();
 
     const mismatched = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea(), fetch,
       tabsGet: async () => ({ id: 73, windowId: 9, url: `https://chatgpt.com/c/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee` })
     });
@@ -4100,7 +4103,7 @@ describe('extension observation journal', () => {
 
   it('refuses a Goal draft while the triggering transcript is still not deliverable', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     let drafts = 0;
     const fetch = vi.fn(async (input: string) => {
@@ -4153,7 +4156,7 @@ describe('extension observation journal', () => {
   });
 
   it('closes a conversation only when its final browser tab is actually gone', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4187,7 +4190,7 @@ describe('extension observation journal', () => {
   });
 
   it('publishes a zero ChatGPT-tab census immediately when an id-less root tab closes', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const statusBodies: Array<Record<string, unknown>> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4213,7 +4216,7 @@ describe('extension observation journal', () => {
   });
 
   it('omits the ChatGPT-tab census when Chrome cannot provide a snapshot', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const statusBodies: Array<Record<string, unknown>> = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4246,7 +4249,7 @@ describe('extension observation journal', () => {
       const closed: string[] = [];
       let completed = false;
       const worker = loadWorker({
-        local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session,
+        local: new FakeStorageArea({ port: 18765, token: 'paired-token' }), session,
         tabsGet: async () => ({ id: 12, status: completed && mode !== 'still-loading' ? 'complete' : 'loading',
           ...(mode === 'same-chat' ? { url: `https://chatgpt.com/c/${conversationId}` } : {}),
           ...(mode === 'pending-chat' ? { pendingUrl: `https://chatgpt.com/c/${conversationId}` } : {}) }),
@@ -4278,7 +4281,7 @@ describe('extension observation journal', () => {
     const closed: string[] = [];
     let finishQuery!: (tabs: []) => void;
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session,
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }), session,
       tabsGet: async () => ({ id: 12, status: 'complete' }),
       tabsQuery: () => new Promise((resolve) => { finishQuery = resolve; }),
       fetch: async (input, init = {}) => {
@@ -4304,7 +4307,7 @@ describe('extension observation journal', () => {
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }), session,
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }), session,
       tabsGet: async () => ({ id: 12, status: 'loading',
         url: `https://chatgpt.com/c/${conversationId}`, pendingUrl: 'https://example.com/away' }),
       fetch: async (input, init = {}) => {
@@ -4321,7 +4324,7 @@ describe('extension observation journal', () => {
   });
 
   it('closes a conversation when its tab survives but navigates away from ChatGPT', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4358,7 +4361,7 @@ describe('extension observation journal', () => {
    * not the chat's own is the chat leaving; its own URL is the ambiguous reload it always was.
    */
   it('closes a conversation when its tab does a full navigation to another ChatGPT URL', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4387,7 +4390,7 @@ describe('extension observation journal', () => {
 
   it('lets terminal navigation beat a delayed message from the dying document', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea({ tabConversations: { '12': conversationId } });
     // Force both handlers through the same cold-worker load window. The browser event is
     // delivered first; stale content IPC arrives while storage is still resolving.
@@ -4420,7 +4423,7 @@ describe('extension observation journal', () => {
   it('rejects the old document after an external round trip and lets only the new document own the tab', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4452,7 +4455,7 @@ describe('extension observation journal', () => {
   it('tombstones a direct ChatGPT document navigation before the replacement document registers', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const calls: string[] = [];
     const fetch = vi.fn(async (input: string) => {
@@ -4491,7 +4494,7 @@ describe('extension observation journal', () => {
   it('does not let the dying document revoke its terminal lease while Chrome is still navigating', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
     const b = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const calls: string[] = [];
     const target = `https://chatgpt.com/c/${b}`;
@@ -4525,7 +4528,7 @@ describe('extension observation journal', () => {
 
   it('reopens a speculative terminal lease once Chrome proves the original document is settled', async () => {
     const a = '11111111-2222-3333-4444-555555555555';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const calls: string[] = [];
     const fetch = vi.fn(async (input: string) => {
@@ -4556,7 +4559,7 @@ describe('extension observation journal', () => {
 
   it('blocks the dying reload document without closing the same conversation', async () => {
     const conversationId = '11111111-2222-3333-4444-555555555555';
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const closed: string[] = [];
     const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
@@ -4703,7 +4706,7 @@ describe('extension observation journal', () => {
   });
 
   it('replaces a single unhalvable 413 observation with an explicit durable gap', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const session = new FakeStorageArea();
     const received: any[] = [];
     let rejected = false;
@@ -4812,7 +4815,7 @@ describe('extension connection', () => {
     const fetch = vi.fn(async (input: string) => {
       const url = new URL(input);
       calls.push(`${url.port}${url.pathname}`);
-      if (url.port === '8765' && url.pathname === '/hello') {
+      if (url.port === '18765' && url.pathname === '/hello') {
         // Exact live repro: an older local CoS app can still answer the inherited ancestry
         // marker first. It must not become Eve's bridge merely because it owns the lower port.
         return {
@@ -4830,10 +4833,10 @@ describe('extension connection', () => {
           }
         };
       }
-      if (url.port === '8766' && url.pathname === '/hello') {
+      if (url.port === '18766' && url.pathname === '/hello') {
         return response(200, { app: 'chat-on-steroids', paired: false });
       }
-      if (url.port === '8766' && url.pathname === '/pair') {
+      if (url.port === '18766' && url.pathname === '/pair') {
         return response(200, { token: 'paradigmeve-token' });
       }
       return response(404, {});
@@ -4841,12 +4844,122 @@ describe('extension connection', () => {
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch });
 
     expect(await worker.send({ type: 'status' })).toMatchObject({ connected: true, paired: true });
-    expect(local.data.port).toBe(8766);
+    expect(local.data.port).toBe(18766);
     expect(local.data.token).toBe('paradigmeve-token');
-    expect(calls).toContain('8765/hello');
-    expect(calls).toContain('8766/hello');
-    expect(calls).toContain('8766/pair');
-    expect(calls).not.toContain('8765/pair');
+    expect(calls).toContain('18765/hello');
+    expect(calls).toContain('18766/hello');
+    expect(calls).toContain('18766/pair');
+    expect(calls).not.toContain('18765/pair');
+  });
+
+  it('discards a legacy cached port without losing the token or contacting that old range', async () => {
+    const local = new FakeStorageArea({
+      port: 8765, token: 'existing-eve-token', disconnected: false,
+      preservedUserPreference: 'keep'
+    });
+    const calls: Array<{ port: number; path: string; auth: unknown }> = [];
+    const fetch = vi.fn(async (input: string, init: Record<string, unknown> = {}) => {
+      const url = new URL(input);
+      const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+      calls.push({ port: Number(url.port), path: url.pathname, auth });
+      if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+      if (url.pathname === '/commands/redeem') return response(200, { command: null });
+      return response(404, {});
+    });
+    const worker = loadWorker({ local, session: new FakeStorageArea(), fetch });
+
+    expect(await worker.send({ type: 'status' })).toMatchObject({
+      connected: true, paired: true, port: 18765, disconnected: false
+    });
+    const marked = 'https://chatgpt.com/?clf=legacy-cache';
+    expect(await worker.registerTab(47, 'migrated-document', marked)).toMatchObject({ ok: true });
+    expect((await worker.send(
+      { type: 'redeem', id: 'legacy-cache', client: 'page-1' },
+      47, 'migrated-document', marked
+    )).ok).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every(call => call.port >= 18765 && call.port <= 18769)).toBe(true);
+    expect(calls.filter(call => call.path === '/commands/redeem')).toEqual([
+      { port: 18765, path: '/commands/redeem', auth: 'Bearer existing-eve-token' }
+    ]);
+    expect(calls.some(call => call.path === '/pair')).toBe(false);
+    expect(local.data).toMatchObject({
+      port: 18765, token: 'existing-eve-token', disconnected: false, preservedUserPreference: 'keep'
+    });
+  });
+
+  it('never sends legacy credentials to retired ports when Eve is unavailable', async () => {
+    const calls: string[] = [];
+    const local = new FakeStorageArea({ port: 8769, token: 'keep-offline-token', disconnected: false });
+    const worker = loadWorker({
+      local, session: new FakeStorageArea(),
+      fetch: async (input: string) => {
+        calls.push(input);
+        return response(503, {});
+      }
+    });
+
+    expect(await worker.send({ type: 'status' })).toMatchObject({
+      connected: false, port: null, paired: true
+    });
+    expect(calls.length).toBe(5);
+    expect(calls.every(input => {
+      const url = new URL(input);
+      return Number(url.port) >= 18765 && Number(url.port) <= 18769 && url.pathname === '/hello';
+    })).toBe(true);
+    expect(local.data.port).toBeNull();
+    expect(local.data.token).toBe('keep-offline-token');
+    expect(local.data.disconnected).toBe(false);
+  });
+
+  it('keeps an explicit disconnect through a cached-port migration', async () => {
+    const calls: string[] = [];
+    const local = new FakeStorageArea({ port: 8767, token: null, disconnected: true });
+    const worker = loadWorker({
+      local, session: new FakeStorageArea(),
+      fetch: async (input: string) => {
+        calls.push(input);
+        return response(200, { app: 'chat-on-steroids', paired: false });
+      }
+    });
+    expect(await worker.send({ type: 'status' })).toMatchObject({
+      connected: true, port: 18765, paired: false, disconnected: true
+    });
+    expect(calls.every(input => new URL(input).port === '18765')).toBe(true);
+    expect(calls.every(input => new URL(input).pathname === '/hello')).toBe(true);
+    expect(local.data.disconnected).toBe(true);
+    expect(local.data.token).toBeNull();
+  });
+
+  it('re-pairs a migrated token only after the new Eve endpoint rejects it', async () => {
+    const calls: Array<{ port: string; path: string; auth: unknown }> = [];
+    const local = new FakeStorageArea({ port: 8766, token: 'outdated-token' });
+    const worker = loadWorker({
+      local, session: new FakeStorageArea(),
+      fetch: async (input: string, init: Record<string, unknown> = {}) => {
+        const url = new URL(input);
+        const auth = (init.headers as Record<string, string> | undefined)?.authorization;
+        calls.push({ port: url.port, path: url.pathname, auth });
+        if (url.pathname === '/hello') return response(200, { app: 'chat-on-steroids', paired: true });
+        if (url.pathname === '/pair') return response(200, { token: 'renewed-eve-token' });
+        if (url.pathname === '/commands/redeem') return auth === 'Bearer renewed-eve-token'
+          ? response(200, { command: null }) : response(401, { error: 'unauthorised' });
+        return response(404, {});
+      }
+    });
+
+    const marked = 'https://chatgpt.com/?clf=migrated-token';
+    expect(await worker.registerTab(47, 'migrated-token-document', marked)).toMatchObject({ ok: true });
+    expect((await worker.send(
+      { type: 'redeem', id: 'migrated-token', client: 'page-1' },
+      47, 'migrated-token-document', marked
+    )).ok).toBe(true);
+    expect(calls.every(call => call.port === '18765')).toBe(true);
+    expect(calls.filter(call => call.path === '/commands/redeem').map(call => call.auth)).toEqual([
+      'Bearer outdated-token', 'Bearer renewed-eve-token'
+    ]);
+    expect(calls.filter(call => call.path === '/pair')).toHaveLength(1);
+    expect(local.data).toMatchObject({ port: 18765, token: 'renewed-eve-token', disconnected: false });
   });
 
   /**
@@ -4874,7 +4987,7 @@ describe('extension connection', () => {
       return response(404, {});
     });
     const worker = loadWorker({
-      local: new FakeStorageArea({ port: 8765, token: 'paired-token' }),
+      local: new FakeStorageArea({ port: 18765, token: 'paired-token' }),
       session: new FakeStorageArea(),
       fetch
     });
@@ -4902,7 +5015,7 @@ describe('extension connection', () => {
 
   it('does not re-ask where the app is before every single request', async () => {
     const server = app();
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch: server.fetch });
 
     for (let n = 0; n < 5; n++) {
@@ -4951,7 +5064,7 @@ describe('extension connection', () => {
       if (url.pathname === '/activity') return response(401, { error: 'browser_disconnected' });
       return response(404, {});
     });
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch });
 
     const activity = await worker.send({
@@ -4983,7 +5096,7 @@ describe('extension connection', () => {
       }
       return response(404, {});
     });
-    const local = new FakeStorageArea({ port: 8765, token: 'old-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'old-token' });
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch });
 
     expect(await worker.send({ type: 'status' })).toMatchObject({
@@ -5066,7 +5179,7 @@ describe('extension connection', () => {
   });
 
   it('forces an immediate overwrite in known and newly discovered ChatGPT tabs', async () => {
-    const local = new FakeStorageArea({ port: 8765, token: 'paired-token' });
+    const local = new FakeStorageArea({ port: 18765, token: 'paired-token' });
     const worker = loadWorker({ local, session: new FakeStorageArea(), fetch: app().fetch });
     await worker.send({ type: 'bind', conversationId: '11111111-2222-3333-4444-555555555555' }, 11);
     await worker.send({ type: 'bind', conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }, 12);
@@ -5118,7 +5231,7 @@ describe('the overlay stylesheet', () => {
  * tests pin — the deadline, and what a deadline is allowed to mean.
  */
 describe('the goal opening, which waits on a model', () => {
-  const paired = { port: 8765, token: 'paired-token' };
+  const paired = { port: 18765, token: 'paired-token' };
 
   /** A worker whose `/goal/open` never answers on its own, and the signal it was handed. */
   function hangingApp() {
