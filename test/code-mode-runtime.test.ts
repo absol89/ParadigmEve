@@ -5,8 +5,6 @@ import type { ToolResult } from '../src/main/mcp/kernel.js';
 
 const result = (value: string): ToolResult => ({ content: [{ type: 'text', text: value }] });
 const tools = [{ name: 'lookup', description: 'Fixture lookup returning a normal MCP result.' }];
-// Only the CPU-limit test uses a tiny budget: a busy CI runner can preempt
-// a QuickJS slice, and the worker counts elapsed time spent in that slice.
 const limits = { ...CODE_MODE_LIMITS, wallMs: 2000 };
 const rendered = (value: ToolResult) => JSON.stringify(value.content);
 

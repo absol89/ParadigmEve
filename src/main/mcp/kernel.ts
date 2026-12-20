@@ -591,9 +591,6 @@ async function dispatchTracked(
   // ownership, and must never make an unresolved Plan look current in Prime.
   const containedProgram = name === 'run_program';
   const resolveProgramIdentity = !nested && containedProgram;
-  // Status checks and Prime transfers must not run on a provisional provider owner
-  // while the same request's Companion proof is still arriving. Keep the delivery
-  // fence for other calls and never treat inherited proof as exact.
   const provisionalExactCaller = !nested && Boolean(context.caller.providerSessionAnchor) &&
     (name === 'work_context' || name === 'move_eve_here');
   let exactProofMissing = false;
