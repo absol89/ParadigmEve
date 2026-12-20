@@ -79,9 +79,9 @@ if (modelEntry) {
 }
 process.stdout.write('Verified no Parakeet model payload in packaged resources or app.asar.\n');
 
-const rendererIndex = extractFile(appArchive, 'out/renderer/index.html').toString('utf8');
+const rendererIndex = extractFile(appArchive, path.join('out', 'renderer', 'index.html')).toString('utf8');
 const rendererSources = Array.from(rendererIndex.matchAll(/<script\b[^>]*\bsrc=["'](?:\.\/)?(assets\/[^"']+\.js)["']/g),
-  ([, asset]) => extractFile(appArchive, 'out/renderer/' + asset).toString('utf8'));
+  ([, asset]) => extractFile(appArchive, path.join('out', 'renderer', asset)).toString('utf8'));
 if (!rendererSources.some(source => ['freefallTitle', 'freefallCheck', 'parakeetDownload',
   'parakeetImport', 'freefallCancel', 'freefallCopy'].every(control => source.includes(control)))) {
   throw new Error('Packaged renderer is missing the FreeFall setup controls.');

@@ -49,7 +49,19 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     expect(slim.stdout).toContain('Verified no Parakeet model payload');
     expect(slim.status).not.toBe(0);
     expect(slim.stderr).not.toContain('must not contain the separate Parakeet release asset');
-    expect(smoke('--require-contained-programs').stderr).toContain(platform === 'win32' && arch === 'x64'
+    expect(slim.stderr).toContain(path.join('out', 'renderer', 'index.html'));
+    const renderer = path.join(contents, 'out', 'renderer');
+    mkdirSync(path.join(renderer, 'assets'), { recursive: true });
+    writeFileSync(path.join(renderer, 'index.html'), '<script type="module" src="./assets/index.js"></script>');
+    writeFileSync(path.join(renderer, 'assets', 'index.js'), 'freefallTitle freefallCheck parakeetDownload');
+    await createPackage(contents, asar);
+    expect(smoke().stderr).toContain('Packaged renderer is missing the FreeFall setup controls.');
+    writeFileSync(path.join(renderer, 'assets', 'index.js'),
+      'freefallTitle freefallCheck parakeetDownload parakeetImport freefallCancel freefallCopy');
+    await createPackage(contents, asar);
+    const completeRenderer = smoke('--require-contained-programs');
+    expect(completeRenderer.stdout).toContain('Verified FreeFall setup controls');
+    expect(completeRenderer.stderr).toContain(platform === 'win32' && arch === 'x64'
       ? 'Required contained-program resources are missing'
       : 'Contained-program resources are qualified only for Windows x64');
 
