@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { constants as fsConstants } from 'node:fs';
-import { copyFile, link, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -13,19 +12,25 @@ const FREEFALL_REPO = 'walidboulanouar/freefall';
 const RELEASE_API = `https://api.github.com/repos/${FREEFALL_REPO}/releases/latest`;
 export const PARAKEET_REVISION = parakeetManifest.revision;
 export const PARAKEET_MODEL = parakeetManifest.model;
-const PARAKEET_BASE = 'https://huggingface.co/' + parakeetManifest.repository + '/resolve/' + PARAKEET_REVISION + '/';
-const MODEL_LICENSE = `NVIDIA Parakeet TDT 0.6B v3 — 25-language speech recognition model
-Original weights: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
-ONNX conversion by istupakov: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
-Pinned model revision: ${PARAKEET_REVISION}
-License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-Full license: https://creativecommons.org/licenses/by/4.0/legalcode
-No model changes are made by ParadigmEve. Verified model files may be included
-in a Windows x64 installer and provisioned once into Freefall's separate per-user
-model cache. Other builds may require an optional user-initiated download.
-Freefall is independent MIT-licensed software: https://github.com/walidboulanouar/freefall
-`;
 export const PARAKEET_FILES = parakeetManifest.files;
+export const PARAKEET_ARCHIVE = {
+  url: 'https://github.com/absol89/ParadigmEve/releases/download/v2.5.1/parakeet-tdt-0.6b-v3-int8-676e7dfc.zip',
+  size: 670482185,
+  sha256: 'cf183266c1eb4e30ffc95fb1137b802fa50cc3e8c3e3d0455faf9415fc6af19a'
+} as const;
+
+// Byte offsets in the one pinned, stored ZIP. Never interpret a filename, size,
+// compression method or path from an untrusted ZIP header or central directory.
+const PARAKEET_OFFSETS: Readonly<Record<string, number>> = {
+  'config.json': 41,
+  'vocab.txt': 211,
+  'decoder_joint-model.int8.onnx': 94209,
+  'encoder-model.int8.onnx': 18296266
+};
+type ParakeetEntry = { name: string; offset: number; size: number; sha256: string };
+const PARAKEET_NOTICE: ParakeetEntry = { name: 'PARADIGMEVE-ATTRIBUTION.txt', offset: 670481181,
+  size: 594, sha256: '10527136f11c86f9c9fcd4bf90bb1883a23cb2c0f621265a391a263b76d924a8' };
+export interface ParakeetSetupResult { path: string; bytes: number }
 
 export type FreefallPlatform = 'win32' | 'linux';
 export interface FreefallSetupStatus {
@@ -42,12 +47,6 @@ export interface FreefallRelease { version: string; tag: string; asset: Asset }
 const MAX_RELEASE_INFO = 256_000;
 let downloadBusy = false;
 let downloadAbort: AbortController | null = null;
-
-export type FreefallBundleProvisionResult = {
-  state: 'ready' | 'not-bundled';
-  path: string;
-  verifiedFiles: number;
-};
 
 export function freefallModelDirectory(home = os.homedir()): string {
   return path.join(home, '.freefall', 'models', PARAKEET_MODEL);
@@ -71,89 +70,17 @@ async function guardCacheDirectory(folder: string, anchor: string): Promise<void
   }
 }
 
-async function fileDigest(file: string): Promise<string> {
+async function fileDigest(file: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  for await (const chunk of createReadStream(file, { signal })) hash.update(chunk as Buffer);
   return hash.digest('hex');
 }
-async function matchesFile(file: string, expected: { size: number; sha256: string }): Promise<boolean> {
+async function matchesFile(file: string, expected: { size: number; sha256: string }, signal?: AbortSignal): Promise<boolean> {
   try {
     const info = await lstat(file);
     return info.isFile() && !info.isSymbolicLink() && info.size === expected.size &&
-      await fileDigest(file) === expected.sha256;
-  } catch { return false; }
-}
-
-export async function provisionBundledParakeet(
-  resourcesPath = process.resourcesPath,
-  home = os.homedir(),
-  platform = process.platform,
-  arch = process.arch
-): Promise<FreefallBundleProvisionResult> {
-  const modelPath = freefallModelDirectory(home);
-  if (platform !== 'win32' || arch !== 'x64') {
-    return { state: 'not-bundled', path: modelPath, verifiedFiles: 0 };
-  }
-  const bundlePath = path.join(resourcesPath, 'parakeet-v3');
-  let bundleStat;
-  try { bundleStat = await lstat(bundlePath); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { state: 'not-bundled', path: modelPath, verifiedFiles: 0 };
-    }
-    throw error;
-  }
-  if (!bundleStat.isDirectory() || bundleStat.isSymbolicLink()) {
-    throw new Error('PARAKEET_BUNDLE_DIRECTORY_INVALID');
-  }
-  return downloadExclusive(async () => {
-    for (const file of PARAKEET_FILES) {
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(file.name) ||
-          !Number.isSafeInteger(file.size) || file.size < 1 ||
-          !/^[a-f0-9]{64}$/.test(file.sha256)) {
-        throw new Error('PARAKEET_BUNDLE_MANIFEST_INVALID');
-      }
-      if (!await matchesFile(path.join(bundlePath, file.name), file)) {
-        throw new Error('PARAKEET_BUNDLE_HASH_MISMATCH:' + file.name);
-      }
-    }
-    await guardCacheDirectory(modelPath, path.resolve(home));
-    let verifiedFiles = 0;
-    for (const file of PARAKEET_FILES) {
-      const source = path.join(bundlePath, file.name);
-      const destination = path.join(modelPath, file.name);
-      if (await matchesFile(destination, file)) { verifiedFiles++; continue; }
-      try {
-        await lstat(destination);
-        throw new Error('PARAKEET_EXISTING_MODEL_CONFLICT:' + file.name);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
-      const stage = path.join(modelPath, '.parakeet-provision-' + randomUUID() + '.part');
-      try {
-        await copyFile(source, stage, fsConstants.COPYFILE_EXCL);
-        if (!await matchesFile(stage, file)) {
-          throw new Error('PARAKEET_PROVISION_HASH_MISMATCH:' + file.name);
-        }
-        try { await link(stage, destination); }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'EEXIST' ||
-              !await matchesFile(destination, file)) throw error;
-        }
-      } finally { await rm(stage, { force: true }); }
-      verifiedFiles++;
-    }
-    const notice = path.join(modelPath, 'PARADIGMEVE-ATTRIBUTION.txt');
-    const stage = path.join(modelPath, '.parakeet-provision-' + randomUUID() + '.notice');
-    try {
-      await writeFile(stage, MODEL_LICENSE, { flag: 'wx', mode: 0o600 });
-      try { await link(stage, notice); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
-    } finally { await rm(stage, { force: true }); }
-    return { state: 'ready', path: modelPath, verifiedFiles };
-  });
+      await fileDigest(file, signal) === expected.sha256;
+  } catch { signal?.throwIfAborted(); return false; }
 }
 
 export async function freefallSetupStatus(home = os.homedir(), platform = process.platform): Promise<FreefallSetupStatus> {
@@ -217,12 +144,8 @@ export function selectFreefallRelease(body: unknown, platform = process.platform
 function approvedRedirect(raw: string): boolean {
   const url = new URL(raw);
   if (url.protocol !== 'https:' || url.username || url.password) return false;
-  const h = url.hostname.toLowerCase();
-  return ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
-    'huggingface.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co',
-    'cas-server.xethub.hf.co', 'cas-server.xethub-eu.hf.co',
-    'transfer.xethub.hf.co', 'transfer.xethub-eu.hf.co',
-    'us.aws.cdn.hf.co', 'us.gcp.cdn.hf.co'].includes(h);
+  if (url.port) return false;
+  return ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname.toLowerCase());
 }
 async function fetchVerifiedUrl(raw: string, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Response> {
   let url = raw;
@@ -310,23 +233,134 @@ export async function downloadLatestFreefall(fetchImpl: typeof fetch = fetch,
   });
 }
 
-export async function downloadParakeetV3(fetchImpl: typeof fetch = fetch,
-  home = os.homedir(), platform = process.platform): Promise<{ path: string; bytes: number }> {
-  if (platform !== 'win32' && platform !== 'linux') throw new Error('FREEFALL_PLATFORM_UNSUPPORTED');
-  return downloadExclusive(async signal => {
+async function missingParakeetFiles(folder: string, signal: AbortSignal) {
+  const missing: ParakeetEntry[] = [];
+  for (const file of PARAKEET_FILES) {
+    signal.throwIfAborted();
+    const destination = path.join(folder, file.name);
+    if (await matchesFile(destination, file, signal)) continue;
+    if (await lstat(destination).then(() => true, error => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    })) throw new Error('PARAKEET_EXISTING_MODEL_CONFLICT:' + file.name);
+    const offset = PARAKEET_OFFSETS[file.name];
+    if (offset === undefined) throw new Error('PARAKEET_ARCHIVE_LAYOUT_INVALID');
+    missing.push({ ...file, offset });
+  }
+  return missing;
+}
+
+async function importPinnedParakeet(archivePath: string, home: string, folder: string,
+  entries: ParakeetEntry[], signal: AbortSignal): Promise<void> {
+  const selected = await lstat(archivePath);
+  if (!selected.isFile() || selected.isSymbolicLink() || selected.size !== PARAKEET_ARCHIVE.size) {
+    throw new Error('PARAKEET_ARCHIVE_SIZE_MISMATCH');
+  }
+  const archive = await open(archivePath, 'r');
+  const staged: Array<{ file: ParakeetEntry; stage: string }> = [];
+  try {
+    const actual = await archive.stat();
+    if (!actual.isFile() || actual.size !== PARAKEET_ARCHIVE.size ||
+        actual.dev !== selected.dev || actual.ino !== selected.ino) {
+      throw new Error('PARAKEET_ARCHIVE_CHANGED');
+    }
+    const hash = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    for (let position = 0; position < PARAKEET_ARCHIVE.size;) {
+      signal.throwIfAborted();
+      const { bytesRead } = await archive.read(buffer, 0,
+        Math.min(buffer.length, PARAKEET_ARCHIVE.size - position), position);
+      if (!bytesRead) throw new Error('PARAKEET_ARCHIVE_SIZE_MISMATCH');
+      hash.update(buffer.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+    if (hash.digest('hex') !== PARAKEET_ARCHIVE.sha256 || (await archive.stat()).size !== PARAKEET_ARCHIVE.size) {
+      throw new Error('PARAKEET_ARCHIVE_HASH_MISMATCH');
+    }
+
+    // Only publish fully verified files; even a concurrent change to the selected
+    // file after the archive hash cannot inject different model bytes.
+    for (const file of [...entries, PARAKEET_NOTICE]) {
+      signal.throwIfAborted();
+      const stage = path.join(folder, '.parakeet-import-' + randomUUID() + '.part');
+      const output = await open(stage, 'wx', 0o600);
+      staged.push({ file, stage });
+      try {
+        const digest = createHash('sha256');
+        for (let copied = 0; copied < file.size;) {
+          signal.throwIfAborted();
+          const { bytesRead } = await archive.read(buffer, 0,
+            Math.min(buffer.length, file.size - copied), file.offset + copied);
+          if (!bytesRead) throw new Error('PARAKEET_ARCHIVE_ENTRY_MISMATCH:' + file.name);
+          const data = buffer.subarray(0, bytesRead);
+          digest.update(data);
+          await output.writeFile(data);
+          copied += bytesRead;
+        }
+        if (digest.digest('hex') !== file.sha256) {
+          throw new Error('PARAKEET_ARCHIVE_ENTRY_MISMATCH:' + file.name);
+        }
+      } finally { await output.close(); }
+    }
+    for (const { file, stage } of staged) {
+      signal.throwIfAborted();
+      await guardCacheDirectory(folder, path.resolve(home));
+      const target = path.join(folder, file.name);
+      try { await link(stage, target); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if (file === PARAKEET_NOTICE) {
+          // A prior installer may have written a different valid attribution.
+          const existing = await lstat(target);
+          if (!existing.isFile() || existing.isSymbolicLink()) throw error;
+        } else if (!await matchesFile(target, file, signal)) {
+          throw new Error('PARAKEET_EXISTING_MODEL_CONFLICT:' + file.name);
+        }
+      }
+    }
+  } finally {
+    await archive.close();
+    for (const { stage } of staged) await rm(stage, { force: true });
+  }
+}
+
+async function setupParakeet(home: string, platform: string,
+  getArchive: (signal: AbortSignal, folder: string, use: (file: string) => Promise<void>) => Promise<boolean>
+): Promise<ParakeetSetupResult | null> {
+  platformAsset(platform, process.arch);
+  return downloadExclusive(async userSignal => {
+    const signal = AbortSignal.any([userSignal, AbortSignal.timeout(900_000)]);
     const folder = freefallModelDirectory(home);
     await guardCacheDirectory(folder, path.resolve(home));
-    for (const file of PARAKEET_FILES) {
-      if (signal.aborted) throw new Error('FREEFALL_DOWNLOAD_CANCELLED');
-      await downloadVerifiedFile(path.join(folder, file.name), PARAKEET_BASE + file.name,
-        file, fetchImpl, signal);
-    }
-    const notice = path.join(folder, 'PARADIGMEVE-ATTRIBUTION.txt');
-    const staging = `${notice}.${randomUUID()}.part`;
+    const missing = await missingParakeetFiles(folder, signal);
+    const result = { path: folder, bytes: PARAKEET_FILES.reduce((n, file) => n + file.size, 0) };
+    if (!missing.length) return result;
+    return await getArchive(signal, folder, archive => importPinnedParakeet(archive, home, folder, missing, signal))
+      ? result : null;
+  });
+}
+
+export async function downloadParakeetV3(fetchImpl: typeof fetch = fetch,
+  home = os.homedir(), platform = process.platform): Promise<ParakeetSetupResult> {
+  const result = await setupParakeet(home, platform, async (signal, folder, use) => {
+    const archive = path.join(folder, '.parakeet-download-' + randomUUID() + '.zip');
     try {
-      await writeFile(staging, MODEL_LICENSE, { flag: 'wx', mode: 0o600 });
-      await rename(staging, notice);
-    } finally { await rm(staging, { force: true }).catch(() => undefined); }
-    return { path: folder, bytes: PARAKEET_FILES.reduce((n, file) => n + file.size, 0) };
+      await downloadVerifiedFile(archive, PARAKEET_ARCHIVE.url, PARAKEET_ARCHIVE, fetchImpl, signal);
+      await use(archive);
+      return true;
+    } finally { await rm(archive, { force: true }); }
+  });
+  if (!result) throw new Error('PARAKEET_DOWNLOAD_CANCELLED');
+  return result;
+}
+
+export async function importParakeetV3(chooseArchive: () => Promise<string | null>,
+  home = os.homedir(), platform = process.platform): Promise<ParakeetSetupResult | null> {
+  return setupParakeet(home, platform, async (signal, _folder, use) => {
+    const archive = await chooseArchive();
+    signal.throwIfAborted();
+    if (!archive) return false;
+    await use(archive);
+    return true;
   });
 }

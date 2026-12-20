@@ -40,6 +40,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install pinned Electron runtime
+        run: node node_modules/electron/install.js
+
       - name: Verify
         run: npm run verify:ci
 
@@ -76,6 +79,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install pinned Electron runtime
+        run: node node_modules/electron/install.js
 
       - name: Confirm the locale reaches Node
         run: node -e "const l=Intl.DateTimeFormat().resolvedOptions().locale; console.log(l); if(!l.startsWith('sv')) process.exit(1)"

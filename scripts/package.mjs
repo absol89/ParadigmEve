@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -83,6 +83,14 @@ function run(command, commandArgs, env = process.env) {
 }
 
 const node = process.execPath;
+const containedStage = path.join(root, 'build', 'contained-programs', 'x64');
+const requireContained = platform === 'win32' && arches.includes('x64') &&
+  (process.env.EVE_REQUIRE_CONTAINED_PROGRAMS === '1' || existsSync(containedStage));
+if (requireContained) {
+  run(node, ['scripts/verify-contained-programs-package.mjs', containedStage]);
+} else if (platform === 'win32' && arches.includes('x64')) {
+  process.stdout.write('No qualified contained-program resources staged; this package leaves Run programs unavailable.\n');
+}
 run(node, ['scripts/verify-companion-build.mjs']);
 run(node, ['scripts/audit-locales.mjs', '--strict']);
 run(node, ['scripts/generate-third-party-notices.mjs']);
@@ -98,19 +106,6 @@ for (const arch of arches) {
   run(node, ['scripts/prepare-macos-desktop-helper.mjs', ...targetArgs]);
   run(node, ['scripts/prepare-transcription-runtime.mjs', ...targetArgs]);
   if (platform === 'win32') run(node, ['scripts/prepare-copilot-gateway.mjs', '--arch', arch]);
-  if (platform === 'win32' && arch === 'x64') {
-    run(node, ['scripts/prepare-parakeet-bundle.mjs', ...targetArgs]);
-  } else if (platform === 'win32') {
-    const emptyModelStage = path.join(root, 'resources', 'packaging', 'parakeet', 'win32', arch);
-    if (existsSync(emptyModelStage)) {
-      const info = lstatSync(emptyModelStage);
-      if (!info.isDirectory() || info.isSymbolicLink() || readdirSync(emptyModelStage).length > 0) {
-        throw new Error(`Unsupported Windows ${arch} cannot package Parakeet model resources`);
-      }
-    } else {
-      mkdirSync(emptyModelStage, { recursive: true });
-    }
-  }
 
   const builderArgs = [
     path.join('node_modules', 'electron-builder', 'out', 'cli', 'cli.js'),
@@ -125,7 +120,9 @@ for (const arch of arches) {
     COS_PACKAGE_ARCH: arch,
     [ARTIFACT_FLAVOR_SUFFIX_ENV]: artifactSuffix
   });
-  run(node, ['scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch]);
+  const smokeArgs = ['scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch];
+  if (requireContained && arch === 'x64') smokeArgs.push('--require-contained-programs');
+  run(node, smokeArgs);
   if (platform === 'win32' && !dirOnly) {
     run(node, [
       'scripts/smoke-windows-installer-vault.mjs',

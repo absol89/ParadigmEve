@@ -19,7 +19,6 @@ import { registerIpc } from './ipc.js';
 import { createAppContainedProgramRuntime } from './codex/contained-program-app.js';
 import { initializeWindowsContainedPrograms } from './codex/windows-contained-programs.js';
 import { takeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
-import { provisionBundledParakeet } from './freefall-setup.js';
 import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
 import { getChatModels, restoreChatModels, startChatModelDiscovery } from './chat-models.js';
 import { flushLogBeforeExit, initLogFile, logError, logInfo, logWarn, snapshotLogOnCrash } from './logger.js';
@@ -773,14 +772,6 @@ void app.whenReady().then(async () => {
   // Commands on a computer without Node get Eve's own Node 24 as `node` (last on their PATH).
   configureBundledNode(path.join(userData, 'runtime', 'node'));
   initLogFile(path.join(userData, 'app.log'));
-  if (app.isPackaged && process.platform === 'win32' && process.arch === 'x64') {
-    void provisionBundledParakeet(process.resourcesPath).then((result) => {
-      if (result.state === 'ready') logInfo('Parakeet v3 model provisioned in the user Freefall cache.');
-      else logWarn('No bundled Parakeet model was found; Freefall setup can offer an optional verified download.');
-    }).catch((error) => {
-      logWarn('Bundled Parakeet provisioning failed: ' + (error instanceof Error ? error.message : String(error)));
-    });
-  }
   process.on('uncaughtExceptionMonitor', (error, origin) => {
     snapshotLogOnCrash(`${origin}: ${error.stack ?? error.message}`);
   });

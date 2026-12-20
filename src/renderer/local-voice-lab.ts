@@ -25,7 +25,8 @@ export function initLocalVoiceLab(openSettings: () => void): void {
           <button class="btn" type="button" data-voice="freefallCheck">Check Freefall files</button>
           <button class="btn" type="button" data-voice="freefallDownload">Download latest Freefall</button>
           <button class="btn" type="button" data-voice="parakeetDownload">Download Parakeet v3</button>
-          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel download</button>
+          <button class="btn" type="button" data-voice="parakeetImport">Import Parakeet v3 archive</button>
+          <button class="btn" type="button" data-voice="freefallCancel" disabled>Cancel</button>
           <button class="btn" type="button" data-voice="freefallCopy" disabled>Copy download path</button>
         </div>
         <p data-voice="freefallStatus" role="status" aria-live="polite">No external download was requested. You can continue using Eve's existing chat voice features.</p>
@@ -107,6 +108,7 @@ export function initLocalVoiceLab(openSettings: () => void): void {
   const freefallStatus = field<HTMLParagraphElement>('freefallStatus');
   const freefallDownloadButton = field<HTMLButtonElement>('freefallDownload');
   const parakeetDownloadButton = field<HTMLButtonElement>('parakeetDownload');
+  const parakeetImportButton = field<HTMLButtonElement>('parakeetImport');
   const freefallCancelButton = field<HTMLButtonElement>('freefallCancel');
   const freefallCopyButton = field<HTMLButtonElement>('freefallCopy');
   const timingStatus = field<HTMLParagraphElement>('timing');
@@ -218,32 +220,40 @@ export function initLocalVoiceLab(openSettings: () => void): void {
         ? t('Freefall CLI: detected on PATH. Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath])
         : t('Freefall CLI: not detected on PATH (may be installed elsewhere). Parakeet cache: {0}. Model location: {1}. Downloads are opt-in.', [modelState(), s.modelPath]));
   };
-  const downloadExternal = async (kind: 'freefall' | 'parakeet'): Promise<void> => {
+  const prepareExternal = async (kind: 'freefall' | 'parakeet' | 'parakeet-import'): Promise<void> => {
     if (freefallDownloading) return;
     freefallDownloading = true;
     freefallDownloadButton.disabled = true;
     parakeetDownloadButton.disabled = true;
+    parakeetImportButton.disabled = true;
     freefallCancelButton.disabled = false;
     setMessage(freefallStatus, () => kind === 'freefall'
       ? t('Downloading the latest verified Freefall release package. It will NOT be installed or executed.')
-      : t('Downloading Parakeet v3 model files into Freefall’s user cache, verifying every SHA-256. No microphone or desktop access is activated.'));
+      : kind === 'parakeet-import'
+        ? t('Checking…')
+        : t('Downloading Parakeet v3 model files into Freefall’s user cache, verifying every SHA-256. No microphone or desktop access is activated.'));
     try {
       const result = kind === 'freefall'
         ? await window.api.freefallDownload()
-        : await window.api.freefallDownloadParakeet();
+        : kind === 'parakeet-import'
+          ? await window.api.freefallImportParakeet()
+          : await window.api.freefallDownloadParakeet();
       if (!dialog.open) return;
       if (!result.ok) { setMessage(freefallStatus, () => t('External download stopped: {0}', [result.error])); return; }
-      externalPath = result.data.path;
+      const data = result.data;
+      if (!data) { await checkFreefall(); return; }
+      externalPath = data.path;
       freefallCopyButton.disabled = false;
       setMessage(freefallStatus, () => kind === 'freefall'
-        ? t("Freefall {0} downloaded with SHA-256 verification to {1}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.", ['version' in result.data ? result.data.version : '', result.data.path])
-        : t('Parakeet v3 files verified in {0}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.', [result.data.path]));
+        ? t("Freefall {0} downloaded with SHA-256 verification to {1}. Install it yourself and review Freefall's own permission prompts. Nothing was launched.", ['version' in data ? data.version : '', data.path])
+        : t('Parakeet v3 files verified in {0}. Select Parakeet v3 in Freefall Voice settings; no change to Eve chat transcription.', [data.path]));
     } catch (error) {
       if (dialog.open) setMessage(freefallStatus, () => t('External setup failed: {0}', [(error as Error).message]));
     } finally {
       freefallDownloading = false;
       freefallDownloadButton.disabled = false;
       parakeetDownloadButton.disabled = false;
+      parakeetImportButton.disabled = false;
       freefallCancelButton.disabled = true;
     }
   };
@@ -499,8 +509,9 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     note(() => copied.ok && copied.data ? t('Copied. Paste into the Eve chat you choose; nothing was sent.') : t('Could not copy the request.'));
   });
   field<HTMLButtonElement>('freefallCheck').addEventListener('click', () => { void checkFreefall(); });
-  freefallDownloadButton.addEventListener('click', () => { void downloadExternal('freefall'); });
-  parakeetDownloadButton.addEventListener('click', () => { void downloadExternal('parakeet'); });
+  freefallDownloadButton.addEventListener('click', () => { void prepareExternal('freefall'); });
+  parakeetDownloadButton.addEventListener('click', () => { void prepareExternal('parakeet'); });
+  parakeetImportButton.addEventListener('click', () => { void prepareExternal('parakeet-import'); });
   freefallCancelButton.addEventListener('click', () => { void window.api.freefallCancelDownload(); });
   freefallCopyButton.addEventListener('click', async () => {
     const path = externalPath;

@@ -205,6 +205,7 @@ const api = {
   freefallStatus: () => call<import('../main/freefall-setup.js').FreefallSetupStatus>('freefall:status'),
   freefallDownload: () => call<import('../main/freefall-setup.js').FreefallDownloadResult>('freefall:downloadLatest'),
   freefallDownloadParakeet: () => call<{ path: string; bytes: number }>('freefall:downloadParakeet'),
+  freefallImportParakeet: () => call<{ path: string; bytes: number } | null>('freefall:importParakeet'),
   freefallCancelDownload: () => call<boolean>('freefall:cancelDownload'),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>

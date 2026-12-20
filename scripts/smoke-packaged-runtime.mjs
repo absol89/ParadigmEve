@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { createReadStream, existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { listPackage } from '@electron/asar';
 import path from 'node:path';
 import process from 'node:process';
 import { RIPGREP, TUNNEL_CLIENT } from './packaging-versions.mjs';
@@ -67,6 +68,30 @@ function required(relative) {
   return target;
 }
 
+// Protect both loose resources and the app archive. A future packaging rule must not
+// silently put the ~670 MB optional model back into any flavor or target.
+const parakeetPayload = /(?:^|[/\\])(?:parakeet-v3|parakeet-tdt-0\.6b-v3-int8(?:-[a-f\d]+\.zip)?|decoder_joint-model\.int8\.onnx|encoder-model\.int8\.onnx)(?:[/\\]|$)/i;
+const looseEntries = readdirSync(resourcesDir, { recursive: true, withFileTypes: true })
+  .map((entry) => path.relative(resourcesDir, path.join(entry.parentPath, entry.name)));
+const modelEntry = [...looseEntries, ...listPackage(required('app.asar'))].find((entry) => parakeetPayload.test(entry));
+if (modelEntry) {
+  throw new Error('Packaged app must not contain the separate Parakeet release asset: ' + modelEntry);
+}
+process.stdout.write('Verified no Parakeet model payload in packaged resources or app.asar.\n');
+
+const containedResources = path.join(resourcesDir, 'contained-programs');
+const expectContained = process.argv.includes('--require-contained-programs');
+const hasContained = existsSync(containedResources);
+if ((expectContained || hasContained) && (targetPlatform !== 'win32' || targetArch !== 'x64')) {
+  throw new Error('Contained-program resources are qualified only for Windows x64.');
+}
+if (expectContained && !hasContained) throw new Error('Required contained-program resources are missing.');
+if (hasContained) {
+  const verify = spawnSync(process.execPath, [path.join(repository, 'scripts', 'verify-contained-programs-package.mjs'),
+    containedResources], { stdio: 'inherit', windowsHide: true });
+  if (verify.error || verify.status !== 0) throw verify.error ?? new Error('Contained-program package verification failed.');
+}
+
 for (const relative of [
   'app.asar',
   'LICENSE',
@@ -125,71 +150,6 @@ if (targetPlatform === 'win32' && targetArch === 'x64') {
 
 if (targetPlatform === 'win32' && targetArch !== 'x64' && existsSync(path.join(resourcesDir, 'copilot-gateway', 'CopilotEveGateway.exe'))) {
   throw new Error('Windows ' + targetArch + ' must not ship the x64 CopilotEve gateway');
-}
-
-const parakeetDir = path.join(resourcesDir, 'parakeet-v3');
-const parakeetNames = [
-  'config.json', 'vocab.txt', 'decoder_joint-model.int8.onnx', 'encoder-model.int8.onnx'
-];
-if (targetPlatform === 'win32' && targetArch === 'x64') {
-  const sourceManifestFile = path.join(repository, 'scripts', 'parakeet-bundle-manifest.json');
-  const sourceManifest = readFileSync(sourceManifestFile);
-  if (!readFileSync(required('parakeet-v3/manifest.json')).equals(sourceManifest)) {
-    throw new Error('Packaged Parakeet manifest differs from the tracked source');
-  }
-  const manifest = JSON.parse(sourceManifest.toString('utf8'));
-  if (manifest.model !== 'parakeet-tdt-0.6b-v3-int8'
-      || manifest.repository !== 'istupakov/parakeet-tdt-0.6b-v3-onnx'
-      || manifest.revision !== '676e7dfc730a954fba4463b3c03611ab513fa273'
-      || typeof manifest.license !== 'string' || !/CC[\s-]*BY[\s-]*4\.0/i.test(manifest.license)
-      || !Array.isArray(manifest.files) || manifest.files.length !== parakeetNames.length) {
-    throw new Error('Packaged Parakeet model provenance or license is invalid');
-  }
-  const actualNames = readdirSync(parakeetDir).sort();
-  const expectedNames = [...parakeetNames, 'manifest.json', 'PARADIGMEVE-ATTRIBUTION.txt'].sort();
-  if (JSON.stringify(actualNames) !== JSON.stringify(expectedNames)
-      || JSON.stringify(manifest.files.map((file) => file.name).sort()) !== JSON.stringify([...parakeetNames].sort())) {
-    throw new Error('Packaged Parakeet files differ from the pinned four-model-file manifest');
-  }
-  let totalBytes = 0;
-  for (const file of manifest.files) {
-    if (!Number.isSafeInteger(file.size) || file.size <= 0 || !/^[a-f0-9]{64}$/.test(file.sha256)) {
-      throw new Error('Invalid size or SHA-256 in pinned Parakeet manifest: ' + file.name);
-    }
-    const modelFile = required(`parakeet-v3/${file.name}`);
-    const info = lstatSync(modelFile);
-    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.size) {
-      throw new Error('Packaged Parakeet file is not a regular file of expected size: ' + file.name);
-    }
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(modelFile)) hash.update(chunk);
-    if (hash.digest('hex') !== file.sha256) {
-      throw new Error('Packaged Parakeet SHA-256 mismatch: ' + file.name);
-    }
-    totalBytes += info.size;
-  }
-  if (totalBytes !== 670_480_073) {
-    throw new Error('Packaged Parakeet total model bytes differ from the pinned release');
-  }
-  const attribution = readFileSync(required('parakeet-v3/PARADIGMEVE-ATTRIBUTION.txt'), 'utf8');
-  for (const phrase of [
-    'NVIDIA', 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
-    'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx',
-    manifest.revision, 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/legalcode'
-  ]) {
-    if (!attribution.includes(phrase)) throw new Error('Packaged Parakeet attribution missing: ' + phrase);
-  }
-  if (/not part of the ParadigmEve application package|separate optional\s+user-initiated download/i.test(attribution)) {
-    throw new Error('Packaged Parakeet attribution incorrectly describes a download-only model');
-  }
-  const thirdPartyNotices = readFileSync(required('THIRD-PARTY-NOTICES.txt'), 'utf8');
-  if (!thirdPartyNotices.includes('Parakeet TDT 0.6B v3') || !thirdPartyNotices.includes('CC BY 4.0')
-      || !thirdPartyNotices.includes('Windows x64 installers include the pinned')) {
-    throw new Error('Packaged third-party notices omit the bundled Parakeet model or license');
-  }
-  process.stdout.write('Verified Windows x64 bundled Parakeet INT8 ONNX model: four SHA-256 hashes, 670480073 bytes and CC BY 4.0 attribution.\n');
-} else if (existsSync(parakeetDir) && readdirSync(parakeetDir).length > 0) {
-  throw new Error(`Unsupported ${targetPlatform}-${targetArch} package must not ship Parakeet model resources`);
 }
 
 const sourceVaultDir = path.join(repository, 'docs', 'vault');

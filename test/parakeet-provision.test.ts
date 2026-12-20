@@ -1,80 +1,108 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
-vi.mock('electron', () => ({ app: { getPath: () => path.join(os.tmpdir(), 'eve-parakeet-provision-test') } }));
-vi.mock('../scripts/parakeet-bundle-manifest.json', () => ({ default: {
-  repository: 'istupakov/parakeet-tdt-0.6b-v3-onnx',
-  revision: '676e7dfc730a954fba4463b3c03611ab513fa273',
-  model: 'parakeet-tdt-0.6b-v3-int8', license: 'CC-BY-4.0',
-  files: [{ name: 'encoder-model.int8.onnx', size: 1,
-    sha256: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb' }]
-} }));
+vi.mock('electron', () => ({ app: { getPath: () => path.join(os.tmpdir(), 'eve-freefall-setup-test') } }));
+const { PARAKEET_ARCHIVE, cancelFreefallDownload, downloadParakeetV3, freefallModelDirectory,
+  freefallSetupStatus, importParakeetV3 } = await import('../src/main/freefall-setup.js');
 
-const { freefallModelDirectory, freefallSetupStatus, provisionBundledParakeet } =
-  await import('../src/main/freefall-setup.js');
-
-const temporary: string[] = [];
-async function fixture() {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'eve-parakeet-provision-'));
-  temporary.push(root);
-  const home = path.join(root, 'home');
-  const resources = path.join(root, 'resources');
-  const bundle = path.join(resources, 'parakeet-v3');
-  await mkdir(home, { recursive: true });
-  await mkdir(bundle, { recursive: true });
-  await writeFile(path.join(bundle, 'encoder-model.int8.onnx'), 'a');
-  return { root, home, resources, bundle, cache: freefallModelDirectory(home) };
+const homes: string[] = [];
+async function newHome() {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'eve-parakeet-import-'));
+  homes.push(home);
+  return home;
 }
-afterEach(async () => {
-  await Promise.all(temporary.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
+afterEach(async () => { await Promise.all(homes.splice(0).map(home => rm(home, { force: true, recursive: true }))); });
+
+it('rejects a wrong-size offline archive without publishing any files', async () => {
+  const home = await newHome();
+  const archive = path.join(home, 'bad.zip');
+  await writeFile(archive, 'not a ZIP');
+  await expect(importParakeetV3(async () => archive, home, 'win32')).rejects.toThrow('PARAKEET_ARCHIVE_SIZE_MISMATCH');
+  expect(await readdir(freefallModelDirectory(home))).toEqual([]);
 });
 
-describe('offline bundled Parakeet provisioning', () => {
-  it('provisions an authenticated file, attribution, and idempotently reuses the same cache', async () => {
-    const f = await fixture();
-    const first = await provisionBundledParakeet(f.resources, f.home, 'win32', 'x64');
-    expect(first).toEqual({ state: 'ready', path: f.cache, verifiedFiles: 1 });
-    expect(await readFile(path.join(f.cache, 'encoder-model.int8.onnx'), 'utf8')).toBe('a');
-    expect(await readFile(path.join(f.cache, 'PARADIGMEVE-ATTRIBUTION.txt'), 'utf8')).toContain('CC BY 4.0');
-    expect((await freefallSetupStatus(f.home, 'win32')).model).toBe('ready');
-    const again = await provisionBundledParakeet(f.resources, f.home, 'win32', 'x64');
-    expect(again).toEqual(first);
-    expect((await readdir(f.cache)).sort()).toEqual(['PARADIGMEVE-ATTRIBUTION.txt', 'encoder-model.int8.onnx']);
-  });
-
-  it('does not provision on unsupported platforms or when the signed bundle is absent', async () => {
-    const f = await fixture();
-    expect((await provisionBundledParakeet(f.resources, f.home, 'linux', 'x64')).state).toBe('not-bundled');
-    await rm(f.bundle, { recursive: true });
-    expect((await provisionBundledParakeet(f.resources, f.home, 'win32', 'x64')).state).toBe('not-bundled');
-    expect((await freefallSetupStatus(f.home, 'win32')).model).toBe('missing');
-  });
-
-  it('fails closed when the installer model is corrupted or replaced with a link', async () => {
-    const f = await fixture();
-    await writeFile(path.join(f.bundle, 'encoder-model.int8.onnx'), 'b');
-    await expect(provisionBundledParakeet(f.resources, f.home, 'win32', 'x64'))
-      .rejects.toThrow('PARAKEET_BUNDLE_HASH_MISMATCH');
-    expect((await freefallSetupStatus(f.home, 'win32')).model).toBe('missing');
-    const other = path.join(f.root, 'outside');
-    await mkdir(other);
-    await rm(f.bundle, { recursive: true });
-    await symlink(other, f.bundle, process.platform === 'win32' ? 'junction' : 'dir');
-    await expect(provisionBundledParakeet(f.resources, f.home, 'win32', 'x64'))
-      .rejects.toThrow('PARAKEET_BUNDLE_DIRECTORY_INVALID');
-    expect((await freefallSetupStatus(f.home, 'win32')).model).toBe('missing');
-  });
-
-  it('never overwrites mismatching user model data', async () => {
-    const f = await fixture();
-    await mkdir(f.cache, { recursive: true });
-    const existing = path.join(f.cache, 'encoder-model.int8.onnx');
-    await writeFile(existing, 'user-custom-model');
-    await expect(provisionBundledParakeet(f.resources, f.home, 'win32', 'x64'))
-      .rejects.toThrow('PARAKEET_EXISTING_MODEL_CONFLICT');
-    expect(await readFile(existing, 'utf8')).toBe('user-custom-model');
-    expect((await readdir(f.cache))).toEqual(['encoder-model.int8.onnx']);
-  });
+it('cancels the picker without writing a model and releases the shared busy gate', async () => {
+  const home = await newHome();
+  let resolve!: (value: string | null) => void;
+  let entered!: () => void;
+  const pickerOpen = new Promise<void>(ready => { entered = ready; });
+  const result = importParakeetV3(() => {
+    entered();
+    return new Promise(done => { resolve = done; });
+  }, home, 'win32');
+  await pickerOpen;
+  await expect(downloadParakeetV3(vi.fn(), home, 'win32')).rejects.toThrow('FREEFALL_DOWNLOAD_ALREADY_RUNNING');
+  resolve(null);
+  await expect(result).resolves.toBeNull();
+  expect(cancelFreefallDownload()).toBe(false);
+  expect(await readdir(freefallModelDirectory(home))).toEqual([]);
 });
+
+it('fails a bad download from the exact release URL and cleans staging, with no fallback', async () => {
+  const home = await newHome();
+  const fetchImpl = vi.fn(async () => new Response('short ZIP'));
+  await expect(downloadParakeetV3(fetchImpl, home, 'win32')).rejects.toThrow('FREEFALL_DOWNLOAD_HASH_MISMATCH');
+  expect(fetchImpl.mock.calls).toHaveLength(1);
+  expect(fetchImpl).toHaveBeenCalledWith(PARAKEET_ARCHIVE.url, expect.objectContaining({ redirect: 'manual' }));
+  expect(await readdir(freefallModelDirectory(home))).toEqual([]);
+});
+
+it('does not replace mismatched files already owned by the user', async () => {
+  const home = await newHome();
+  const folder = freefallModelDirectory(home);
+  await mkdir(folder, { recursive: true });
+  const conflict = path.join(folder, 'config.json');
+  await writeFile(conflict, 'user file');
+  const picker = vi.fn();
+  await expect(importParakeetV3(picker, home, 'win32')).rejects.toThrow('PARAKEET_EXISTING_MODEL_CONFLICT:config.json');
+  expect(picker).not.toHaveBeenCalled();
+  expect(await readFile(conflict, 'utf8')).toBe('user file');
+});
+
+it('aborts an in-progress archive transfer and releases the shared gate', async () => {
+  const home = await newHome();
+  let started!: () => void;
+  const fetching = new Promise<void>(resolve => { started = resolve; });
+  const fetchImpl = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(0));
+        options?.signal?.addEventListener('abort', () => controller.error(new Error('cancelled')), { once: true });
+        started();
+      }
+    }));
+  });
+  const operation = downloadParakeetV3(fetchImpl, home, 'win32');
+  await fetching;
+  expect(cancelFreefallDownload()).toBe(true);
+  await expect(operation).rejects.toThrow();
+  expect(cancelFreefallDownload()).toBe(false);
+  expect(await readdir(freefallModelDirectory(home))).toEqual([]);
+});
+
+const fixture = process.env.EVE_VERIFY_PARAKEET_RELEASE_ZIP;
+it.runIf(Boolean(fixture))('imports the exact release ZIP and reuses the fully verified cache without fetching', async () => {
+  const home = await newHome();
+  const result = await importParakeetV3(async () => fixture!, home, 'win32');
+  expect(result).toEqual({ path: freefallModelDirectory(home), bytes: 670480073 });
+  expect((await freefallSetupStatus(home, 'win32')).model).toBe('ready');
+  expect((await readFile(path.join(result!.path, 'PARADIGMEVE-ATTRIBUTION.txt'), 'utf8'))).toContain('CC BY 4.0');
+  expect(await readdir(result!.path)).toHaveLength(5);
+  const fetchImpl = vi.fn();
+  expect(await downloadParakeetV3(fetchImpl, home, 'win32')).toEqual(result);
+  expect(fetchImpl).not.toHaveBeenCalled();
+}, 60_000);
+
+it.runIf(Boolean(fixture))('streams the exact archive from the download action and publishes verified cache files', async () => {
+  const home = await newHome();
+  const fetchImpl = vi.fn(async () => new Response(Readable.toWeb(createReadStream(fixture!)) as ReadableStream));
+  const result = await downloadParakeetV3(fetchImpl, home, 'win32');
+  expect(result).toEqual({ path: freefallModelDirectory(home), bytes: 670480073 });
+  expect((await freefallSetupStatus(home, 'win32')).model).toBe('ready');
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(await readdir(result.path)).toHaveLength(5);
+}, 60_000);

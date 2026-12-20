@@ -2275,6 +2275,7 @@
   "Check Freefall files": "Tarkista Freefallin tiedostot",
   "Download latest Freefall": "Lataa Freefallin uusin versio",
   "Download Parakeet v3": "Lataa Parakeet v3",
+  "Import Parakeet v3 archive": "Tuo Parakeet v3 -arkisto",
   "Cancel download": "Peruuta lataus",
   "Copy download path": "Kopioi latauspolku",
   "No external download was requested. You can continue using Eve's existing chat voice features.": "Ulkoista latausta ei ole pyydetty. Voit jatkaa Eve-keskustelun nykyisten puhetoimintojen käyttöä.",

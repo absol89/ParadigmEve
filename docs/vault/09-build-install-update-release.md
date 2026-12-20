@@ -377,6 +377,11 @@ a bundler. `electron-builder.yml` puts executable tunnel/rg, extension and requi
 payloads outside asar. `extension-path.ts` transactionally mirrors the packaged extension to
 stable `userData/extension`, never an ephemeral AppImage mount.
 
+Optional FreeFall Parakeet model weights are a separately distributed release asset.
+Packaging does not fetch or stage them; packaged-runtime smoke rejects the
+model in loose resources or app.asar on every target and flavor.
+See [FreeFall model setup](32-freefall-external-voice-setup.md).
+
 On Windows, every install, update and candidate goes to the one per-user folder
 `%LOCALAPPDATA%\Programs\ParadigmEve`: the wizard has no folder page, and `customInit` overrides
 `/D=` and a remembered custom path. Never install a candidate anywhere else. The stock uninstaller

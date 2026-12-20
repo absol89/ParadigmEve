@@ -253,8 +253,10 @@ ONNX conversion: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
 Freefall-compatible pinned revision: 676e7dfc730a954fba4463b3c03611ab513fa273
 License: Creative Commons Attribution 4.0 International (CC BY 4.0).
 License text and conditions: https://creativecommons.org/licenses/by/4.0/legalcode
-Weights are downloaded only after the user opts in; model bytes are NOT shipped inside the ParadigmEve installer.
-Eve does not adapt the weights. A provenance and license notice is saved next to downloaded weights.
+Model weights are not part of any ParadigmEve application installer.
+The optional ZIP is acquired separately through user-initiated download or offline import.
+Its license attribution accompanies the archive and verified Freefall cache files.
+ParadigmEve has made no changes to the upstream ONNX model files.
 
 ================================================================================
 @anthropic-ai/mcpb@2.1.2

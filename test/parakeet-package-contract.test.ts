@@ -1,65 +1,73 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { parseParakeetBundleArgs, stageParakeetFiles } from '../scripts/prepare-parakeet-bundle.mjs';
+import { createPackage } from '@electron/asar';
+import { expect, it } from 'vitest';
 
-const manifest = JSON.parse(readFileSync('scripts/parakeet-bundle-manifest.json', 'utf8'));
-const fileNames = ['config.json', 'vocab.txt', 'decoder_joint-model.int8.onnx', 'encoder-model.int8.onnx'] as const;
-const temporary: string[] = [];
-afterEach(() => { for (const root of temporary.splice(0)) rmSync(root, { recursive: true, force: true }); });
-
-it('restricts bundled Parakeet to the Windows x64 stage, pinned manifest and legal attribution', () => {
+it('keeps the Parakeet release asset separate without removing the native transcription runtime', () => {
   const builder = readFileSync('electron-builder.yml', 'utf8');
   const packageScript = readFileSync('scripts/package.mjs', 'utf8');
-  const smoke = readFileSync('scripts/smoke-packaged-runtime.mjs', 'utf8');
-  const notices = readFileSync('scripts/generate-third-party-notices.mjs', 'utf8');
-  expect(builder).toContain('from: resources/packaging/parakeet/win32/${arch}');
-  expect(builder).toContain('to: parakeet-v3');
-  expect(builder).toContain('PARADIGMEVE-ATTRIBUTION.txt');
-  expect(packageScript).toContain("if (platform === 'win32' && arch === 'x64')");
-  expect(packageScript.indexOf('scripts/prepare-parakeet-bundle.mjs')).toBeLessThan(packageScript.indexOf('const builderArgs'));
-  expect(smoke).toContain('createReadStream(modelFile)');
-  expect(smoke).toContain('Unsupported ${targetPlatform}-${targetArch} package must not ship Parakeet');
-  expect(notices).toContain('Windows x64 installers include the pinned');
-  expect(notices).toContain('Creative Commons Attribution 4.0 International');
-  expect(manifest).toMatchObject({
-    model: 'parakeet-tdt-0.6b-v3-int8', repository: 'istupakov/parakeet-tdt-0.6b-v3-onnx',
-    revision: '676e7dfc730a954fba4463b3c03611ab513fa273', license: 'CC-BY-4.0'
-  });
-  expect(manifest.files.map((file: { name: string }) => file.name)).toEqual(fileNames);
-  expect(manifest.files.reduce((sum: number, file: { size: number }) => sum + file.size, 0)).toBe(670_480_073);
-  expect(manifest.files.every((file: { sha256: string }) => /^[a-f0-9]{64}$/.test(file.sha256))).toBe(true);
-  expect(() => parseParakeetBundleArgs(['--platform', 'win32', '--arch', 'arm64'])).toThrow('PARAKEET_TARGET_UNSUPPORTED');
-  expect(() => parseParakeetBundleArgs(['--platform', 'linux', '--arch', 'x64'])).toThrow('PARAKEET_TARGET_UNSUPPORTED');
+  expect(builder).not.toMatch(/parakeet-v3|resources\/packaging\/parakeet|encoder-model\.int8\.onnx/i);
+  expect(packageScript).not.toMatch(/prepare-parakeet-bundle|emptyModelStage/);
+  expect(builder).toContain('to: transcription-engine');
+  expect(packageScript).toContain('scripts/prepare-transcription-runtime.mjs');
+  for (const file of ['THIRD-PARTY-NOTICES.txt', 'scripts/generate-third-party-notices.mjs']) {
+    const notice = readFileSync(file, 'utf8');
+    expect(notice).toContain('CC BY 4.0');
+    expect(notice).toContain('Model weights are not part of any ParadigmEve application installer.');
+  }
 });
 
-it('stages and checks four tiny synthetic model files without network access', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'eve-parakeet-package-contract-'));
-  temporary.push(root);
-  const cacheDirectory = path.join(root, 'cache');
-  const stageDirectory = path.join(root, 'stage');
-  mkdirSync(cacheDirectory);
-  const files = fileNames.map((name) => {
-    const bytes = Buffer.from(`offline model fixture for ${name}`);
-    writeFileSync(path.join(cacheDirectory, name), bytes);
-    return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
-  });
-  const synthetic = { ...manifest, files };
-  const manifestBytes = Buffer.from(JSON.stringify(synthetic, null, 2) + '\n');
-  const args = {
-    manifest: synthetic, manifestBytes, stageDirectory, cacheDirectory,
-    fetchImpl: async () => { throw new Error('Tests must never access the network'); }
-  };
-  const first = await stageParakeetFiles(args);
-  expect(first).toMatchObject({ reused: false, files: 4 });
-  expect(readdirSync(stageDirectory).sort()).toEqual([...fileNames, 'manifest.json', 'PARADIGMEVE-ATTRIBUTION.txt'].sort());
-  expect(readFileSync(path.join(stageDirectory, 'manifest.json'))).toEqual(manifestBytes);
-  expect(readFileSync(path.join(stageDirectory, 'PARADIGMEVE-ATTRIBUTION.txt'), 'utf8')).toContain('CC BY 4.0');
-  expect(await stageParakeetFiles({ ...args, check: true })).toMatchObject({ reused: true });
-  const tampered = readFileSync(path.join(stageDirectory, fileNames[0]));
-  tampered.writeUInt8(tampered.readUInt8(0) ^ 1, 0);
-  writeFileSync(path.join(stageDirectory, fileNames[0]), tampered);
-  await expect(stageParakeetFiles({ ...args, check: true })).rejects.toThrow('PARAKEET_FILE_HASH_MISMATCH');
+it('prepares the pinned Electron runtime in CI before verify and release packaging', () => {
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+    const workflow = readFileSync(file, 'utf8');
+    expect(workflow).toMatch(/run: npm ci\s+- name: Install pinned Electron runtime\s+run: node node_modules\/electron\/install\.js/);
+    expect(workflow.indexOf('node node_modules/electron/install.js')).toBeLessThan(workflow.indexOf('npm run verify:ci'));
+    expect(workflow).not.toMatch(/prepare-parakeet-bundle|parakeet-v3/);
+  }
+});
+
+const targets = ['win32', 'darwin', 'linux'].flatMap(platform =>
+  ['x64', 'arm64'].map(arch => ({ platform, arch })));
+
+it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch packaged-runtime smoke', async ({ platform, arch }) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'eve-no-parakeet-in-package-'));
+  try {
+    const resources = path.join(root, ...(platform === 'darwin'
+      ? ['ParadigmEve.app', 'Contents', 'Resources'] : ['resources']));
+    const contents = path.join(root, 'asar-input');
+    mkdirSync(resources, { recursive: true });
+    mkdirSync(contents);
+    writeFileSync(path.join(contents, 'main.js'), '// fixture');
+    const asar = path.join(resources, 'app.asar');
+    const smoke = (...flags: string[]) => spawnSync(process.execPath, [
+      'scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch, '--root', root, ...flags
+    ], { encoding: 'utf8', windowsHide: true });
+    // The rest of the smoke remains active; this fixture intentionally omits the native runtime.
+    await createPackage(contents, asar);
+    const slim = smoke();
+    expect(slim.stdout).toContain('Verified no Parakeet model payload');
+    expect(slim.status).not.toBe(0);
+    expect(slim.stderr).not.toContain('must not contain the separate Parakeet release asset');
+    expect(smoke('--require-contained-programs').stderr).toContain(platform === 'win32' && arch === 'x64'
+      ? 'Required contained-program resources are missing'
+      : 'Contained-program resources are qualified only for Windows x64');
+
+    const payload = path.join(resources, 'Parakeet-V3');
+    mkdirSync(payload);
+    const loose = smoke();
+    expect(loose.status).toBe(1);
+    expect(loose.stderr).toContain('must not contain the separate Parakeet release asset: Parakeet-V3');
+    rmdirSync(payload);
+
+    // Check an ASAR entry even when stored under a different directory name.
+    writeFileSync(path.join(contents, 'encoder-model.int8.onnx'), 'fixture');
+    await createPackage(contents, asar);
+    const archived = smoke();
+    expect(archived.status).toBe(1);
+    expect(archived.stderr).toMatch(/must not contain the separate Parakeet release asset: .*encoder-model\.int8\.onnx/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

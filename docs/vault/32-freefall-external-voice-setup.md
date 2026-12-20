@@ -48,33 +48,27 @@ explicit app-owned user cache operation and not general filesystem tool access.
   `676e7dfc730a954fba4463b3c03611ab513fa273`, matching the expected
   four sizes and SHA-256s in Freefall 0.3.0. This avoids Freefall's 0.3.0
   broken `36f28...` revision (404 on December 18, 2026) without forking
-  or redistributing its program. The **Windows x64 installer bundles** four
-  checksum-verified model files (670,480,073 bytes in total) from the ignored
-  `resources/packaging/parakeet/win32/x64/` stage. `scripts/package.mjs`
-  runs `scripts/prepare-parakeet-bundle.mjs` before electron-builder; it
-  refuses a Windows x64 package if the pinned source files are missing,
-  truncated or mismatched. The tracked
-  `scripts/parakeet-bundle-manifest.json` records each exact size, SHA-256,
-  revision and license; model binaries themselves are not checked into Git.
-  The packaged files reside at `process.resourcesPath/parakeet-v3/` and are
-  verified again during the packaged-runtime smoke test.
-- On first launch of the Windows x64 packaged app, Eve provisions verified
-  model files from its installed resources into the user cache expected by
-  Freefall's Python STT:
-  `~/.freefall/models/parakeet-tdt-0.6b-v3-int8/`.
-  This provisioning is a local copy with file integrity checks and
-  `PARADIGMEVE-ATTRIBUTION.txt` beside the model files; users do not need a
-  670 MB model download after a successful Windows x64 installation. The
-  separate opt-in downloader remains useful for Linux x64 and recovery of
-  missing cache files: it skips matching files, streams with size/SHA-256
-  checks, atomically renames each file and writes attribution. If upstream
-  removes this revision, future downloads may fail; previously verified
-  cached and packaged files remain usable.
-- Windows arm64, Linux and macOS installers contain no Parakeet model files.
-  The Windows x64 bundle does not install, execute or configure Freefall,
-  choose its model provider, or grant microphone/screen/computer permissions.
-  The attribution credits NVIDIA and the ONNX converter and links CC BY 4.0
-  license terms: https://creativecommons.org/licenses/by/4.0/legalcode .
+  or redistributing its program. Eve application installers never include the
+  weights or fetch them during installation or startup. On supported setup
+  targets (Windows x64 and Linux x64), FreeFall first checks for a verified
+  existing cache at `~/.freefall/models/parakeet-tdt-0.6b-v3-int8/`. If valid,
+  it is reused without fetching or importing the archive again.
+- To populate or recover the cache, users explicitly choose either the FreeFall
+  tab's model download or offline ZIP import. The independent asset is
+  [parakeet-tdt-0.6b-v3-int8-676e7dfc.zip](https://github.com/absol89/ParadigmEve/releases/download/v2.5.1/parakeet-tdt-0.6b-v3-int8-676e7dfc.zip),
+  expected on the v2.5.1 release page once uploaded. An offline user can
+  transfer the ZIP and select it through Eve's file picker. Do not manually
+  extract it into the cache. Both routes require the exact 670,482,185-byte
+  archive with SHA-256
+  `cf183266c1eb4e30ffc95fb1137b802fa50cc3e8c3e3d0455faf9415fc6af19a` and
+  validate the four pinned files (670,480,073 bytes in total). The manifest
+  records each file's size and hash. An unavailable or mismatched asset does
+  not justify trusting another download or overwriting conflicting cache files.
+- The model pack contains attribution to NVIDIA and the ONNX converter with
+  [CC BY 4.0 license terms](https://creativecommons.org/licenses/by/4.0/legalcode),
+  retained alongside verified cache files. It does not install, execute or
+  configure Freefall, select a provider, or grant microphone/screen/computer
+  permissions. No model binaries are committed to Git.
 - Parakeet is an optional **Freefall speech-to-text** setup, not a new
   direct Eve voice transcriber. The two apps' voice capture, providers,
   TTS and permissions do not become shared. Freefall's Windows/Linux desktop
@@ -83,12 +77,11 @@ explicit app-owned user cache operation and not general filesystem tool access.
 - Cancellation aborts active network requests and incomplete temporary
   files; verified earlier files are kept for a resumable retry.
 
-Evidence and limits: unit tests cover release choice, corruption refusal,
-redirection safety, cache reuse, user opt-in and no automatic microphone/agent
-launch. The Windows x64 package contract additionally requires four matching
-file hashes/sizes, the pinned manifest and attribution; other platforms are
-checked for absence of bundled model files. Until a candidate build and smoke
-run have completed, those are source-level requirements, not installed proof.
+Evidence and limits: package smoke checks the loose resources and app archive
+for absence of Parakeet on every target, without removing the native
+transcription runtime. Download/archive/cache checks and package smoke are
+separate. Until a candidate build and smoke have completed, these are
+source-level requirements, not installed proof.
 Model audio accuracy, Windows Freefall interoperability and desktop control,
 and Linux Wayland/X11 behavior require separate target-platform acceptance.
 

@@ -2275,6 +2275,7 @@
   "Check Freefall files": "Freefall dosyalarını kontrol et",
   "Download latest Freefall": "Freefall'un en son sürümünü indir",
   "Download Parakeet v3": "Parakeet v3'ü indir",
+  "Import Parakeet v3 archive": "Parakeet v3 arşivini içe aktar",
   "Cancel download": "İndirmeyi iptal et",
   "Copy download path": "İndirme yolunu kopyala",
   "No external download was requested. You can continue using Eve's existing chat voice features.": "Harici indirme talep edilmedi. Eve sohbetinin mevcut ses özelliklerini kullanmaya devam edebilirsiniz.",

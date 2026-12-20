@@ -2275,6 +2275,7 @@
   "Check Freefall files": "Freefall のファイルを確認",
   "Download latest Freefall": "最新版の Freefall をダウンロード",
   "Download Parakeet v3": "Parakeet v3 をダウンロード",
+  "Import Parakeet v3 archive": "Parakeet v3 アーカイブをインポート",
   "Cancel download": "ダウンロードをキャンセル",
   "Copy download path": "ダウンロード先のパスをコピー",
   "No external download was requested. You can continue using Eve's existing chat voice features.": "外部ファイルのダウンロードは要求されていません。Eve チャットの既存の音声機能は引き続き使用できます。",

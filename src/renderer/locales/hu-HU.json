@@ -2275,6 +2275,7 @@
   "Check Freefall files": "A Freefall fájljainak ellenőrzése",
   "Download latest Freefall": "A Freefall legújabb verziójának letöltése",
   "Download Parakeet v3": "A Parakeet v3 letöltése",
+  "Import Parakeet v3 archive": "Parakeet v3-archívum importálása",
   "Cancel download": "Letöltés megszakítása",
   "Copy download path": "Letöltési útvonal másolása",
   "No external download was requested. You can continue using Eve's existing chat voice features.": "Nem kért külső letöltést. Továbbra is használhatja az Eve csevegés meglévő hangfunkcióit.",

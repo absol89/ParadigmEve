@@ -2275,6 +2275,7 @@
   "Check Freefall files": "Preveri datoteke aplikacije Freefall",
   "Download latest Freefall": "Prenesi najnovejšo različico aplikacije Freefall",
   "Download Parakeet v3": "Prenesi Parakeet v3",
+  "Import Parakeet v3 archive": "Uvozi arhiv Parakeet v3",
   "Cancel download": "Prekliči prenos",
   "Copy download path": "Kopiraj pot za prenos",
   "No external download was requested. You can continue using Eve's existing chat voice features.": "Prenos iz zunanjega vira ni bil zahtevan. Še naprej lahko uporabljate obstoječe glasovne funkcije klepeta v aplikaciji Eve.",

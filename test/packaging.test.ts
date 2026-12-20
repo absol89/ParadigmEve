@@ -227,7 +227,9 @@ describe('cross-platform packaging targets', () => {
     expect(packagedRuntime).toContain('does not match the source bytes');
     expect(packageScript).toContain("run(node, ['scripts/audit-locales.mjs', '--strict']);");
     expect(packagedRuntime).toContain("'verify-companion-build.mjs'), '--packaged'");
-    expect(packageScript).toContain("run(node, ['scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch]);");
+    expect(packageScript).toContain("const smokeArgs = ['scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch];");
+    expect(packageScript).toContain("smokeArgs.push('--require-contained-programs')");
+    expect(packageScript).toContain('run(node, smokeArgs);');
     expect(packageScript).toContain("run(node, ['scripts/prepare-transcription-runtime.mjs', ...targetArgs]);");
     expect(builder.win.extraResources).toEqual(expect.arrayContaining([
       expect.objectContaining({

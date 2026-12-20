@@ -80,6 +80,7 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.8",
+    "@electron/asar": "3.4.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.15.0",
     "@types/ws": "8.18.1",
