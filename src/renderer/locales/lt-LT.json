@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google atmetė Gemini API raktą.",
   "Google Gemini quota or rate limit reached. Try again later.": "Pasiekta Google Gemini kvotos arba užklausų dažnio riba. Bandykite vėliau.",
   "Google Gemini denied access for this project or API key.": "Google Gemini uždraudė prieigą šiam projektui arba API raktui.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Oficialus Google Antigravity CLI šioje platformoje nepalaikomas."
+  "The official Google Antigravity CLI is not supported on this platform.": "Oficialus Google Antigravity CLI šioje platformoje nepalaikomas.",
+  "Unsandboxed program execution is unavailable right now.": "Šiuo metu negalima vykdyti programų už izoliuotosios aplinkos ribų.",
+  "Run programs (unsandboxed)": "Vykdyti programas (be izoliavimo)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Šiame „Windows“ kompiuteryje „Eve“ izoliuotoji aplinka nepasiekiama. Įjungus šią parinktį, „Node“ programos bus vykdomos su jūsų „Windows“ naudotojo paskyros teisėmis ir galės skaityti arba keisti failus už patvirtintų aplankų ribų.",
+  "Auto-approve unsandboxed programs (no popup)": "Automatiškai patvirtinti be izoliavimo vykdomas programas (be iškylančiojo lango)",
+  "On (unsandboxed · auto)": "Įjungta (be izoliavimo · automatiškai)",
+  "On (unsandboxed)": "Įjungta (be izoliavimo)",
+  "Off (unsandboxed)": "Išjungta (be izoliavimo)"
 }

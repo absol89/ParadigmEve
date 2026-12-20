@@ -327,6 +327,8 @@ const DEFAULT_EVE_AUTHORITY: EveAuthoritySettings = {
 const configSchema = z.object({
   containedProgramsEnabled: z.boolean().optional().default(false).catch(false),
   containedProgramsAutoApprove: z.boolean().optional().default(false).catch(false),
+  unsandboxedProgramsEnabled: z.boolean().optional().default(false).catch(false),
+  unsandboxedProgramsAutoApprove: z.boolean().optional().default(false).catch(false),
   usageStatsEnabled: z.boolean().optional().default(false).catch(false),
   bridge: z
     .object({ companionFloor: z.string().max(32).optional().default('') })
@@ -742,6 +744,8 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
     capabilities: firstLaunchCapabilities(platform, release),
     containedProgramsEnabled: false,
     containedProgramsAutoApprove: false,
+    unsandboxedProgramsEnabled: false,
+    unsandboxedProgramsAutoApprove: false,
     readOnly: false,
     tunnel: { kind: 'openai', tunnelId: '', desktopTunnelId: '', binaryPath: '' },
     ui: {
@@ -824,6 +828,9 @@ function enforceFeatureDependencies(config: Config): Config {
   }
   if (!next.sessions.record && next.goal.enabled) {
     next = { ...next, goal: { ...next.goal, enabled: false } };
+  }
+  if (!next.unsandboxedProgramsEnabled && next.unsandboxedProgramsAutoApprove) {
+    next = { ...next, unsandboxedProgramsAutoApprove: false };
   }
   return next;
 }

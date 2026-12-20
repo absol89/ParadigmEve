@@ -111,6 +111,52 @@ describe('Eve approval-to-runner broker', () => {
     expect(f.nativeDecision).not.toHaveBeenCalled();
   });
 
+  it('requires a one-shot native decision for every app program despite auto-approval', async () => {
+    const f = await fixture();
+    f.setAuto(true);
+    const appTurn = {
+      signal: new AbortController().signal,
+      outputRecipient: 'OpenRouter (test/model)',
+      revalidate: async () => true
+    };
+    f.setState({ ...f.getState(), appTurn });
+    expect((await runContainedProgramTool(f.runtime, args)).isError).not.toBe(true);
+    expect(f.nativeDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ outputRecipient: appTurn.outputRecipient, network: 'denied' }),
+      expect.any(AbortSignal), ['probe.mjs']
+    );
+    f.nativeDecision.mockResolvedValue('deny');
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.nativeDecision).toHaveBeenCalledTimes(2);
+    expect(f.reachedProgram).toHaveBeenCalledOnce();
+  });
+
+  it.each(['abort', 'revoke', 'replace'] as const)('refuses app authority changes during approval: %s', async change => {
+    const f = await fixture();
+    const controller = new AbortController();
+    let valid = true;
+    const appTurn = {
+      signal: controller.signal, outputRecipient: 'Microsoft Copilot (copilot)',
+      revalidate: async () => valid
+    };
+    f.setState({ ...f.getState(), appTurn });
+    f.nativeDecision.mockImplementation(async (_request, signal) => {
+      if (change === 'abort') {
+        controller.abort();
+        expect(signal.aborted).toBe(true);
+      } else if (change === 'revoke') {
+        valid = false;
+      } else {
+        f.setState({ ...f.getState(), appTurn: { ...appTurn } });
+      }
+      return 'allow_once';
+    });
+    expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
+    expect(f.nativeDecision).toHaveBeenCalledOnce();
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(f.reachedProgram).not.toHaveBeenCalled();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
 
   it('does not present a native approval if the backend prepared a different script or input', async () => {
     const f = await fixture();

@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google je odbio Gemini API ključ.",
   "Google Gemini quota or rate limit reached. Try again later.": "Dosegnuto je ograničenje kvote ili brzine za Google Gemini. Pokušajte ponovno kasnije.",
   "Google Gemini denied access for this project or API key.": "Google Gemini je odbio pristup za ovaj projekt ili API ključ.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Službeni Google Antigravity CLI nije podržan na ovoj platformi."
+  "The official Google Antigravity CLI is not supported on this platform.": "Službeni Google Antigravity CLI nije podržan na ovoj platformi.",
+  "Unsandboxed program execution is unavailable right now.": "Pokretanje programa izvan izoliranog okruženja trenutačno nije dostupno.",
+  "Run programs (unsandboxed)": "Pokretanje programa (bez izolacije)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Izolirano okruženje aplikacije Eve nije dostupno na ovom računalu sa sustavom Windows. Ako uključite ovu mogućnost, programi Node pokretat će se s ovlastima vašeg korisničkog računa u sustavu Windows i moći će čitati ili mijenjati datoteke izvan odobrenih mapa.",
+  "Auto-approve unsandboxed programs (no popup)": "Automatski odobravaj programe bez izolacije (bez skočnog prozora)",
+  "On (unsandboxed · auto)": "Uključeno (bez izolacije · automatski)",
+  "On (unsandboxed)": "Uključeno (bez izolacije)",
+  "Off (unsandboxed)": "Isključeno (bez izolacije)"
 }

@@ -84,6 +84,18 @@ function run(command, commandArgs, env = process.env) {
 
 const node = process.execPath;
 const containedStage = path.join(root, 'build', 'contained-programs', 'x64');
+const withHostGuard = platform === 'win32' && arches.includes('x64');
+const hostGuardDigest = withHostGuard
+  ? spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', 'scripts/stage-windows-host-programs.ps1'],
+    { cwd: root, encoding: 'utf8', windowsHide: true })
+  : null;
+if (hostGuardDigest && (hostGuardDigest.error || hostGuardDigest.status !== 0 ||
+    !/^[0-9a-f]{64}$/.test(hostGuardDigest.stdout.trim()))) {
+  throw new Error('Windows x64 host program guard build failed: ' +
+    (hostGuardDigest.stderr || hostGuardDigest.error?.message || 'missing SHA-256'));
+}
+const packedHostGuardSha = hostGuardDigest?.stdout.trim() ?? '';
+preparedBuild.env = { ...preparedBuild.env, EVE_WINDOWS_HOST_GUARD_SHA256: packedHostGuardSha };
 const requireContained = platform === 'win32' && arches.includes('x64') &&
   (process.env.EVE_REQUIRE_CONTAINED_PROGRAMS === '1' || existsSync(containedStage));
 if (requireContained) {
@@ -121,6 +133,7 @@ for (const arch of arches) {
     [ARTIFACT_FLAVOR_SUFFIX_ENV]: artifactSuffix
   });
   const smokeArgs = ['scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch];
+  if (withHostGuard && arch === 'x64') smokeArgs.push('--host-guard-sha256', packedHostGuardSha);
   if (requireContained && arch === 'x64') smokeArgs.push('--require-contained-programs');
   run(node, smokeArgs);
   if (platform === 'win32' && !dirOnly) {

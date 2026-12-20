@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "A chave de API do Gemini foi rejeitada pelo Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Limite de cota ou taxa do Google Gemini atingido. Tente novamente mais tarde.",
   "Google Gemini denied access for this project or API key.": "O Google Gemini negou o acesso para este projeto ou chave de API.",
-  "The official Google Antigravity CLI is not supported on this platform.": "A CLI oficial do Google Antigravity não é compatível com esta plataforma."
+  "The official Google Antigravity CLI is not supported on this platform.": "A CLI oficial do Google Antigravity não é compatível com esta plataforma.",
+  "Unsandboxed program execution is unavailable right now.": "A execução de programas sem isolamento não está disponível no momento.",
+  "Run programs (unsandboxed)": "Executar programas (sem isolamento)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "O ambiente isolado da Eve não está disponível neste computador com Windows. Se você ativar esta opção, os programas do Node serão executados com as permissões da sua conta de usuário do Windows e poderão ler ou alterar arquivos fora das pastas aprovadas.",
+  "Auto-approve unsandboxed programs (no popup)": "Aprovar automaticamente programas sem isolamento (sem pop-up)",
+  "On (unsandboxed · auto)": "Ativado (sem isolamento · automático)",
+  "On (unsandboxed)": "Ativado (sem isolamento)",
+  "Off (unsandboxed)": "Desativado (sem isolamento)"
 }

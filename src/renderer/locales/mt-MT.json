@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Iċ-ċavetta API ta’ Gemini ġiet irrifjutata minn Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Intlaħaq il-limitu tal-kwota jew tar-rata ta’ Google Gemini. Erġa’ pprova aktar tard.",
   "Google Gemini denied access for this project or API key.": "Google Gemini ċaħad l-aċċess għal dan il-proġett jew ċavetta API.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Il-CLI uffiċjali ta’ Google Antigravity mhuwiex appoġġjat fuq din il-pjattaforma."
+  "The official Google Antigravity CLI is not supported on this platform.": "Il-CLI uffiċjali ta’ Google Antigravity mhuwiex appoġġjat fuq din il-pjattaforma.",
+  "Unsandboxed program execution is unavailable right now.": "Bħalissa mhuwiex possibbli li tħaddem programmi barra mill-ambjent iżolat.",
+  "Run programs (unsandboxed)": "Ħaddem programmi (mingħajr iżolament)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "L-ambjent iżolat ta’ Eve mhuwiex disponibbli fuq dan il-kompjuter bil-Windows. Jekk tattiva din l-għażla, il-programmi Node jitħaddmu bil-permessi tal-kont tal-utent tiegħek tal-Windows u jkunu jistgħu jaqraw jew ibiddlu fajls barra mill-folders approvati.",
+  "Auto-approve unsandboxed programs (no popup)": "Approva awtomatikament il-programmi mingħajr iżolament (mingħajr tieqa pop-up)",
+  "On (unsandboxed · auto)": "Attivat (mingħajr iżolament · awtomatiku)",
+  "On (unsandboxed)": "Attivat (mingħajr iżolament)",
+  "Off (unsandboxed)": "Diżattivat (mingħajr iżolament)"
 }

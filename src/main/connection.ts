@@ -28,6 +28,10 @@ let containedProgramRuntime: ContainedProgramToolRuntime | null = null;
 export function setContainedProgramRuntime(runtime: ContainedProgramToolRuntime): void {
   containedProgramRuntime = runtime;
 }
+
+export function getContainedProgramRuntime(): ContainedProgramToolRuntime | null {
+  return containedProgramRuntime?.mode?.() === 'contained' ? containedProgramRuntime : null;
+}
 /** The primary ParadigmEve tunnel. Also the only new-user tunnel. */
 let tunnel: TunnelHandle | null = null;
 /** Independent optional tunnel lifetimes on the OpenAI path (Desktop is legacy-only). */

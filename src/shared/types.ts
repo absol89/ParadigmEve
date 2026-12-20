@@ -451,6 +451,8 @@ export interface Config {
   capabilities: Capabilities;
   containedProgramsEnabled?: boolean;
   containedProgramsAutoApprove?: boolean;
+  unsandboxedProgramsEnabled?: boolean;
+  unsandboxedProgramsAutoApprove?: boolean;
   readOnly: boolean;
   tunnel: TunnelSettings;
   ui: UiPrefs;
@@ -741,6 +743,7 @@ export interface AppState {
   status: ConnectionStatus;
   readiness: EveReadiness;
   containedProgramsAvailable?: boolean;
+  unsandboxedProgramsAvailable?: boolean;
   platform: PlatformInfo;
   /** Only packaged Windows builds may change the login item. */
   loginStartupAvailable?: boolean;

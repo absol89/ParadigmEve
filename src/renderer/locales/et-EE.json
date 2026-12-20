@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google lükkas Gemini API-võtme tagasi.",
   "Google Gemini quota or rate limit reached. Try again later.": "Google Gemini kvoot või päringupiirang on täis. Proovige hiljem uuesti.",
   "Google Gemini denied access for this project or API key.": "Google Gemini keelas juurdepääsu sellele projektile või API-võtmele.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Ametlik Google Antigravity CLI pole sellel platvormil toetatud."
+  "The official Google Antigravity CLI is not supported on this platform.": "Ametlik Google Antigravity CLI pole sellel platvormil toetatud.",
+  "Unsandboxed program execution is unavailable right now.": "Programmide käitamine väljaspool liivakasti pole praegu saadaval.",
+  "Run programs (unsandboxed)": "Käivita programme (ilma liivakastita)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Eve’i liivakast pole selles Windowsi arvutis saadaval. Kui lülitad selle valiku sisse, käitatakse Node’i programme sinu Windowsi kasutajakonto õigustega ning need saavad lugeda või muuta faile väljaspool heakskiidetud kaustu.",
+  "Auto-approve unsandboxed programs (no popup)": "Kiida ilma liivakastita käivitatavad programmid automaatselt heaks (ilma hüpikaknata)",
+  "On (unsandboxed · auto)": "Sees (ilma liivakastita · automaatne)",
+  "On (unsandboxed)": "Sees (ilma liivakastita)",
+  "Off (unsandboxed)": "Väljas (ilma liivakastita)"
 }

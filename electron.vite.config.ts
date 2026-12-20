@@ -12,7 +12,10 @@ export default defineConfig({
     // Keep node_modules external so the MCP SDK ships as real files in the asar
     // rather than being inlined by the bundler.
     plugins: [externalizeDepsPlugin()],
-    define: compileTimeFlavor,
+    define: {
+      ...compileTimeFlavor,
+      __EVE_WINDOWS_HOST_GUARD_SHA256__: JSON.stringify(process.env.EVE_WINDOWS_HOST_GUARD_SHA256 ?? '')
+    },
     build: {
       rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') }
     }

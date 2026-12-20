@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google 拒絕了該 Gemini API 金鑰。",
   "Google Gemini quota or rate limit reached. Try again later.": "已達到 Google Gemini 的配額或速率限制。請稍後再試。",
   "Google Gemini denied access for this project or API key.": "Google Gemini 拒絕了此專案或 API 金鑰的存取權限。",
-  "The official Google Antigravity CLI is not supported on this platform.": "此平台不支援官方 Google Antigravity CLI。"
+  "The official Google Antigravity CLI is not supported on this platform.": "此平台不支援官方 Google Antigravity CLI。",
+  "Unsandboxed program execution is unavailable right now.": "目前無法在沙箱外執行程式。",
+  "Run programs (unsandboxed)": "執行程式（不使用沙箱）",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "這部 Windows 電腦無法使用 Eve 沙箱。開啟此選項後，Node 程式將以你的 Windows 使用者帳戶權限執行，並且可以讀取或修改已核准資料夾以外的檔案。",
+  "Auto-approve unsandboxed programs (no popup)": "自動核准在沙箱外執行的程式（不顯示彈出式視窗）",
+  "On (unsandboxed · auto)": "已開啟（無沙箱 · 自動）",
+  "On (unsandboxed)": "已開啟（無沙箱）",
+  "Off (unsandboxed)": "已關閉（無沙箱）"
 }

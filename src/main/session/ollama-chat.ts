@@ -22,9 +22,10 @@ import {
   type InputEntry
 } from './input.js';
 import { appendEvent, createSession, findSessionByConversation, getSession, listAllSessions, setSessionLocalOnly, upsertMessageEvent } from './store.js';
-import { assignSessionProject, getSessionProject } from '../projects.js';
+import { assignSessionProject, getSessionProject, projectWorkspace } from '../projects.js';
 import { setWorkspaceFor } from '../workspace.js';
 import { userTitle } from './title.js';
+import { isChatBlocked } from './blocked-chats.js';
 import { effectiveCapabilities, getConfig } from '../config.js';
 import { logInfo, logWarn } from '../logger.js';
 import { remoteOllamaEndpoint, ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } from '../ollama-client.js';
@@ -34,17 +35,25 @@ import { OPENROUTER_API_BASE, createOpenRouterAgentModelRuntime, openRouterKey, 
 import { copilotChatWithIdentity, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from '../copilot-client.js';
 import { copilotReadEvealGuide, createCopilotAgentModelRuntime } from '../copilot-agent-runtime.js';
 import { bindCopilotConversation, resolveCopilotConversation, stageCopilotSend, unstageCopilotSend, type CopilotSendStage } from '../copilot-conversations.js';
-import { issueLocalAgentExecutionPrincipal, revokeLocalAgentExecutionPrincipal, runLocalAgent, type LocalAgentMessage } from '../local-agent-runtime.js';
+import {
+  issueLocalAgentExecutionPrincipal, localAgentExecutionPrincipalIssued, revokeLocalAgentExecutionPrincipal,
+  runLocalAgent, type LocalAgentExecutionPrincipal, type LocalAgentMessage, type RunLocalAgentOptions
+} from '../local-agent-runtime.js';
 import { localChatCoreTools } from '../local-chat-tools.js';
 import { runGeminiChatTurn } from '../gemini-orchestrator.js';
 import type { ToolContext } from '../mcp/kernel.js';
-import { archivedTurns, ollamaConversation, ProviderCapabilityError, providerRoute } from './provider-history.js';
+import { currentCall } from '../mcp/call-context.js';
+import type { ContainedProgramAuthority, ContainedProgramToolRuntime } from '../mcp/contained-program-tool.js';
+import { goalArmedFor, isGoalDecisionChat } from '../goal.js';
+import { archivedTurns, ollamaConversation, ProviderCapabilityError, providerRoute, PROVIDER_ROUTE_LABELS } from './provider-history.js';
 import {
   COPILOT_CONVERSATION_PREFIX,
   COPILOT_TURN_PREFIX,
   OLLAMA_CONVERSATION_PREFIX,
   OLLAMA_TURN_PREFIX,
+  isDirectProviderConversation,
   type ChatProvider,
+  type SessionSummary,
   type StoredText
 } from '../../shared/session.js';
 import { skillCatalogInstructions } from '../skills.js';
@@ -67,14 +76,16 @@ const evealRunRoots = new Map<string, Root>();
  * the normal Core catalog; execution still uses the original Core validators. */
 const COPILOT_TOOL_NAMES = new Set([
   'work_context', 'read', 'find', 'view_image', 'apply_patch',
-  'exec_command', 'write_stdin', 'update_plan', 'file_action', 'video', 'pins',
+  'run_program', 'update_plan', 'file_action', 'video', 'pins',
   'session', 'skills'
 ]);
 
 function chatToolContext(sessionId?: string): ToolContext {
   const config = getConfig();
   const evealRoot = sessionId ? evealRunRoots.get(sessionId) : null;
+  const program = sessionId ? active.get(sessionId)?.program : undefined;
   return {
+    ...(program?.live() ? { containedProgramRuntime: program.runtime } : {}),
     roots: evealRoot ? [...config.roots, evealRoot] : config.roots,
     caps: effectiveCapabilities(config),
     readOnly: config.readOnly,
@@ -155,7 +166,16 @@ async function openingContext(sessionId: string, entry: InputEntry, route: Retur
   ].join('\n\n');
 }
 
-interface LocalTurn { turnId: string; controller: AbortController }
+interface ChatProgram {
+  principal: LocalAgentExecutionPrincipal;
+  conversationId: string;
+  route: ReturnType<typeof providerRoute>;
+  model: string;
+  runtime: ContainedProgramToolRuntime;
+  authority: ContainedProgramAuthority;
+  live(): boolean;
+}
+interface LocalTurn { turnId: string; controller: AbortController; program?: ChatProgram }
 const active = new Map<string, LocalTurn>();
 /** One queue per chat (fresh chats queue by input id): turns in one chat never overlap. */
 const chains = new Map<string, Promise<unknown>>();
@@ -165,6 +185,33 @@ let changed: () => void = () => undefined;
 /** The running Ollama turn in this session, if any. */
 export function localTurnFor(sessionId: string): string | null {
   return active.get(sessionId)?.turnId ?? null;
+}
+
+export function currentChatProgramAuthority(): ContainedProgramAuthority | null {
+  const context = currentCall();
+  const caller = context?.caller;
+  if (!caller?.sessionId || !caller.appChatPrincipal || caller.localPrincipal || caller.requestId !== null ||
+      caller.transportKey !== null || caller.attributionSource || caller.providerSessionAnchor ||
+      context?.agent?.startsWith('worker-')) return null;
+  const program = active.get(caller.sessionId)?.program;
+  return program && program.principal === caller.appChatPrincipal && program.conversationId === caller.conversationId &&
+    program.route === caller.contentRoute && program.live() ? program.authority : null;
+}
+
+function runChatAgent(turn: LocalTurn, options: RunLocalAgentOptions) {
+  const program = turn.program;
+  if (!program) return runLocalAgent(options);
+  return runLocalAgent({ ...options, runtime: {
+    async complete(request) {
+      const sendsOutput = request.messages.some(message =>
+        message.role === 'tool' && message.name === 'run_program' && !message.isError);
+      if (sendsOutput && (options.principal !== program.principal || request.model !== program.model ||
+          !await program.authority.appTurn!.revalidate())) {
+        throw new ProviderCapabilityError('Program output withheld because the chat changed. Do not repeat the operation.');
+      }
+      return options.runtime.complete(request);
+    }
+  } });
 }
 
 /** Stops exactly this running Ollama turn. The partial reply stays in the archive. */
@@ -282,16 +329,86 @@ export function businessWorkerRefusal(): string | null {
     'connect other services through your IT department. No worker was created.';
 }
 
+async function attachedGrant(projectId: string, roots: readonly Root[]) {
+  const project = await projectWorkspace(projectId).catch(() => null);
+  if (!project) return null;
+  const grants = roots.filter(root => project.virtual === '/' + root.name &&
+    path.relative(root.path, project.real) === '');
+  return grants.length === 1 ? grants[0] : null;
+}
+
 const providerName = (provider: ChatProvider): string => provider.id === 'openrouter' ? 'OpenRouter'
   : provider.id === 'llamacpp' ? 'llama.cpp'
     : provider.id === 'copilot' ? 'Microsoft Copilot'
       : provider.id === 'gemini' ? 'Gemini'
         : 'Ollama';
 
+async function issueChatPrincipal(
+  sessionId: string, entry: InputEntry, provider: ChatProvider, turn: LocalTurn,
+  backend: LocalAgentExecutionPrincipal['backend'], endpoint: string, offerPrograms: boolean
+): Promise<LocalAgentExecutionPrincipal> {
+  const conversationId = entry.conversationId;
+  const route = providerRoute(provider, endpoint);
+  if (!conversationId || entry.provider !== provider.id || entry.model !== provider.model ||
+      (entry.sessionId && entry.sessionId !== sessionId)) throw new Error('CHAT_INPUT_CHANGED');
+  const lookup = () => findSessionByConversation(conversationId, { requireUnique: true });
+  const matches = (session: SessionSummary | null) => !!session && session.id === sessionId &&
+    session.conversationId === conversationId && session.activeTurnId === turn.turnId &&
+    session.provider?.id === provider.id && session.provider.model === provider.model &&
+    session.provider.ollamaEndpoint === provider.ollamaEndpoint &&
+    (provider.id !== 'copilot' || (session.provider.transport ?? 'gateway') === provider.transport) &&
+    providerRoute(session.provider) === route &&
+    (!session.localOnly || route === 'ollama-local' || route === 'llamacpp-local') &&
+    active.get(sessionId) === turn && !turn.controller.signal.aborted && getConfig().sessions.record;
+  const recordedInputMatches = async () => {
+    const user = (await archivedTurns(sessionId, { fullText: false })).findLast(row => row.role === 'user');
+    return user?.inputId === entry.id && user.model === provider.model && user.route === route;
+  };
+  const session = await lookup();
+  if (!session || !matches(session) || !await recordedInputMatches()) {
+    throw new Error('CHAT_TURN_NOT_RECORDED: the current recorded input and provider could not be verified.');
+  }
+
+  const config = getConfig();
+  const projectId = session.projectId;
+  const eligible = () => offerPrograms && getConfig() === config && config.containedProgramsEnabled === true &&
+    !config.readOnly && config.sessions.record && !isChatBlocked(conversationId) && isDirectProviderConversation(conversationId) && session.origin?.kind === 'desktop' &&
+    (entry.purpose === undefined || entry.purpose === 'user') && !entry.finishOwner && !entry.objective &&
+    (!entry.automation || entry.automation === 'off') && !goalArmedFor(conversationId) && !isGoalDecisionChat(conversationId) &&
+    provider.model === provider.model.trim() && providerRoute(provider) === route &&
+    (route === 'copilot' && provider.transport === 'gateway' || route === 'llamacpp-local' ||
+     route === 'openrouter' && config.agentRuntime.ollama.chatDirectTools !== false ||
+     route === 'ollama-local' && config.agentRuntime.ollama.chatDirectTools !== false && resolveOllamaEndpoint() === endpoint);
+  const candidate = projectId && eligible() ? (await import('../connection.js')).getContainedProgramRuntime() : null;
+  const runtime = candidate?.mode?.() === 'contained' ? candidate : null;
+  const root = runtime && projectId ? await attachedGrant(projectId, config.roots) : null;
+  if (projectId && !matches(await lookup())) throw new Error('CHAT_TURN_CHANGED');
+  const principal = Object.freeze(issueLocalAgentExecutionPrincipal({ backend, runId: `chat:${sessionId}`, agentId: turn.turnId }));
+  if (runtime && root && projectId && eligible()) {
+    const live = () => active.get(sessionId) === turn && !turn.controller.signal.aborted &&
+      turn.program?.principal === principal && localAgentExecutionPrincipalIssued(principal) && eligible();
+    const revalidate = async () => {
+      if (!live() || await attachedGrant(projectId, config.roots) !== root) return false;
+      const current = await lookup();
+      return !!current && current.projectId === projectId && current.origin?.kind === 'desktop' &&
+        matches(current) && await recordedInputMatches() && live();
+    };
+    turn.program = {
+      principal, conversationId, route, model: provider.model, runtime, live,
+      authority: {
+        generation: config, roots: [root], owner: { sessionId, runId: turn.turnId, workerId: null },
+        appTurn: { signal: turn.controller.signal, outputRecipient: `${PROVIDER_ROUTE_LABELS[route]} (${provider.model})`, revalidate }
+      }
+    };
+  }
+  return principal;
+}
+
 async function answer(sessionId: string, entry: InputEntry, provider: ChatProvider): Promise<void> {
   const turnId = (provider.id === 'copilot' ? COPILOT_TURN_PREFIX : OLLAMA_TURN_PREFIX) + entry.id;
   const controller = new AbortController();
-  active.set(sessionId, { turnId, controller });
+  const turn: LocalTurn = { turnId, controller };
+  active.set(sessionId, turn);
   const startedAt = Date.now();
   const messageId = (provider.id === 'copilot' ? 'copilot-reply:' : 'ollama-reply:') + entry.id;
   let reply = '';
@@ -359,9 +476,8 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       // The gateway itself has no function calling. Eve owns the tool catalog,
       // execution principal and finite call/turn loop; Copilot only chooses a
       // validated structured request and receives the verified result.
-      const principal = issueLocalAgentExecutionPrincipal({
-        backend: 'custom', runId: `chat:${sessionId}`, agentId: turnId
-      });
+      const principal = await issueChatPrincipal(sessionId, entry, provider, turn,
+        'custom', 'http://127.0.0.1:8000', true);
       try {
         let readEvealGuide = false;
         const tools = (await localChatCoreTools({
@@ -369,7 +485,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           getRelativeReadRoot: () => evealRunRoots.has(sessionId) ? '/paradigmeve-eveal' : null,
           principal,
           sessionId,
-          conversationId: (await getSession(sessionId))?.conversationId ?? null,
+          conversationId: entry.conversationId,
           route: 'copilot',
           mode: 'direct'
         })).filter(tool => COPILOT_TOOL_NAMES.has(tool.name) ||
@@ -409,7 +525,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
           { role: 'system', content: opening ? `${system}\n\n${opening}` : system },
           ...toSend.map(turn => ({ role: turn.role, content: turn.text } as LocalAgentMessage))
         ];
-        const result = await runLocalAgent({
+        const result = await runChatAgent(turn, {
           backend: 'custom',
           principal,
           endpoint: 'http://127.0.0.1:8000',
@@ -472,10 +588,12 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     }
     let vision: boolean | null;
     let toolsSupported = true;
+    let programToolsSupported = provider.id !== 'openrouter';
     if (provider.id === 'openrouter') {
       const info = await openRouterModelInfo(provider.model);
       vision = info ? info.vision : null;
       toolsSupported = info ? info.tools : true;
+      programToolsSupported = info?.id === provider.model && info.tools === true;
     } else if (provider.id === 'llamacpp') {
       const available = await listLlamaCppModels();
       if (!available.some((row) => row.id === provider.model)) {
@@ -490,16 +608,17 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
     }
     const direct = provider.id === 'llamacpp' || settings.chatDirectTools !== false;
     const backend = provider.id === 'llamacpp' ? 'llamacpp' as const : 'ollama' as const;
-    const principal = issueLocalAgentExecutionPrincipal({ backend, runId: `chat:${sessionId}`, agentId: turnId });
     const endpoint = provider.id === 'openrouter' ? OPENROUTER_API_BASE
       : provider.id === 'llamacpp' ? LLAMACPP_ENDPOINT : resolveOllamaEndpoint(settings.endpoint) ?? settings.endpoint;
+    const principal = await issueChatPrincipal(sessionId, entry, provider, turn, backend, endpoint,
+      direct && programToolsSupported);
     try {
       const tools = !toolsSupported ? [] : await localChatCoreTools({
         getContext: () => chatToolContext(sessionId),
         getRelativeReadRoot: () => evealRunRoots.has(sessionId) ? '/paradigmeve-eveal' : null,
         principal,
         sessionId,
-        conversationId: (await getSession(sessionId))?.conversationId ?? null,
+        conversationId: entry.conversationId,
         route: providerRoute(provider, endpoint),
         mode: direct ? 'direct' : 'delegate'
       });
@@ -508,7 +627,7 @@ async function answer(sessionId: string, entry: InputEntry, provider: ChatProvid
       logInfo(`session ${sessionId}: ${providerName(provider)} opening context ${threads.length ? `activates ${threads.join(', ')}` : 'activates no Thread'} (${opening.length} chars, ${tools.length} tools)`);
       const system = await chatSystemPrompt(direct, toolsSupported);
       const messages = await ollamaConversation(sessionId, vision, opening ? `${system}\n\n${opening}` : system);
-      const result = await runLocalAgent({
+      const result = await runChatAgent(turn, {
         backend,
         principal,
         endpoint,

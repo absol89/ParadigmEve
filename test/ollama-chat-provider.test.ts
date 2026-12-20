@@ -7,7 +7,7 @@
  * local-only chat refuses every provider that is not on this computer.
  */
 
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -16,9 +16,12 @@ import { APP_VERSION, BRIDGE_PROTOCOL } from '../src/main/version.js';
 
 type Handler = (event: unknown, payload: unknown) => Promise<any>;
 const handlers = new Map<string, Handler>();
+const approval = vi.hoisted(() =>
+  vi.fn<(_window: unknown, options: import('electron').MessageBoxOptions) => Promise<{ response: number }>>());
 vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: Handler) => handlers.set(name, handler), removeHandler: (name: string) => handlers.delete(name) },
-  BrowserWindow: class {}, clipboard: {}, dialog: {}, shell: {}, nativeTheme: { themeSource: 'system' },
+  BrowserWindow: class {}, clipboard: {}, dialog: { showMessageBox: approval },
+  shell: {}, nativeTheme: { themeSource: 'system' },
   app: { getPath: () => '', getVersion: () => '0.0.0', getAppPath: () => process.cwd(), isPackaged: false },
   safeStorage: {
     isAsyncEncryptionAvailable: async () => true, getSelectedStorageBackend: () => 'gnome_libsecret',
@@ -216,6 +219,7 @@ async function openRouterFetch(url: string, init?: RequestInit): Promise<Respons
   ] });
   if (url === 'https://openrouter.ai/api/v1/chat/completions') {
     if (routerChatUnauthorized) return Response.json({ error: { message: 'Missing Authentication header', code: 401 } }, { status: 401 });
+    if (agentReplies.length) return Response.json(agentReplies.shift());
     return Response.json({ choices: [{ message: { content: routerReply } }] });
   }
   return new Response('not found', { status: 404 });
@@ -497,6 +501,60 @@ it('keeps llama.cpp distinct from Ollama: local-only LFM3, OpenAI tool calls, no
   expect((await history.providerSwitchPreview(sessionId, { id: 'ollama', model: 'llama3.2' })).to).toBe('ollama-local');
 });
 
+type SnapshotBackend = import('../src/main/codex/contained-program-runtime.js').QualifiedSnapshotBackend;
+const programInput = { workdir: '/approved/child', script: 'probe.mjs', inputs: ['probe.mjs'], args: ['two words'] };
+const programCall = { choices: [{ message: { content: '', tool_calls: [
+  { id: 'program-1', function: { name: 'run_program', arguments: JSON.stringify(programInput) } }
+] } }] };
+
+async function containedChat(cleanup: (fn: () => Promise<void>) => void) {
+  const config = await import('../src/main/config.js');
+  const connection = await import('../src/main/connection.js');
+  const { createAppContainedProgramRuntime } = await import('../src/main/codex/contained-program-app.js');
+  const { currentChatProgramAuthority } = await import('../src/main/session/ollama-chat.js');
+  const { addProject } = await import('../src/main/projects.js');
+  const root = await makeTempDir('eve-program-chat-');
+  const child = path.join(root, 'child');
+  await fs.mkdir(child);
+  await fs.writeFile(path.join(child, 'probe.mjs'), 'console.log("contained")');
+  const base = config.getConfig();
+  const settings = {
+    ...base, containedProgramsEnabled: true, containedProgramsAutoApprove: true, readOnly: false,
+    roots: [{ name: 'approved', path: await fs.realpath(root) }],
+    agentRuntime: { ...base.agentRuntime, ollama: { ...base.agentRuntime.ollama, chatDirectTools: true } }
+  };
+  const current = vi.spyOn(config, 'getConfig').mockReturnValue(settings);
+  const launched = vi.fn();
+  const probe = vi.fn<() => Promise<void>>().mockResolvedValue();
+  const backend: SnapshotBackend = {
+    executable: 'C:/Trusted/node.exe', executableIdentity: 'node-pin', policyFingerprint: 'offline',
+    prepare: vi.fn<SnapshotBackend['prepare']>(async command => ({
+      binding: {}, preview: {
+        program: 'node', argv: command.argv, approvedRoot: command.approvedRoot, cwd: command.cwd,
+        stagedInputDigests: command.files.map(relativePath => ({ relativePath, sha256: 'a'.repeat(64) })),
+        originalWrites: false
+      }
+    })),
+    dispatch: vi.fn<SnapshotBackend['dispatch']>(async (_, { signal, beforeLaunch }) => {
+      await probe();
+      if (!await beforeLaunch() || signal.aborted) throw new Error('refused');
+      launched();
+      return { staging: 'copy', exitCode: 0, stdout: 'PROGRAM_RESULT', stderr: '', originalWrites: false };
+    }),
+    discard: vi.fn(async () => {})
+  };
+  const runtime = createAppContainedProgramRuntime(() => backend, () => rendererWindow as never, currentChatProgramAuthority);
+  const installed = vi.spyOn(connection, 'getContainedProgramRuntime').mockReturnValue(runtime);
+  approval.mockReset().mockResolvedValue({ response: 1 });
+  cleanup(async () => {
+    installed.mockRestore();
+    current.mockRestore();
+    await removeTempDir(root);
+  });
+  const project = await addProject(root);
+  return { backend, launched, probe, current, settings, installed, projectId: project.id };
+}
+
 it('lets a direct Ollama chat use an approved local read tool and feeds the result back to the model', async () => {
   const vault = `${directory}/vault-direct`;
   await fs.mkdir(vault, { recursive: true });
@@ -527,6 +585,121 @@ it('lets a direct Ollama chat use an approved local read tool and feeds the resu
   const toolMessage = chats[1]!.body.messages.find((message: any) => message.role === 'tool');
   expect(toolMessage?.content).toContain('VAULT TOOL CONTENT');
 });
+
+it.each([
+  ['ollama', 'llama3.2', 'ollama-local'],
+  ['llamacpp', LFM3, 'llamacpp-local'],
+  ['openrouter', 'stepfun/step-5-preview', 'openrouter'],
+  ['copilot', 'copilot', 'copilot']
+] as const)('runs an approved offline copy for the exact %s turn', async (provider, model, route) => {
+  const f = await containedChat(onTestFinished);
+  if (provider === 'openrouter') {
+    resetOpenRouterCatalogForTests();
+    await setSecret('openRouterApiKey', 'or-test-key');
+    onTestFinished(async () => { await clearSecret('openRouterApiKey'); });
+  }
+  if (provider === 'copilot') {
+    copilotAuthenticated = true;
+    copilotReplies = [
+      JSON.stringify({ kind: 'tool_calls', calls: [{ name: 'run_program', arguments: programInput }] }),
+      'Done.'
+    ];
+  } else {
+    agentReplies = [programCall, { choices: [{ message: { content: 'Done.' } }] }];
+  }
+  const sessionId = await sendAndFinish({ provider, model, projectId: f.projectId });
+  expect(approval).toHaveBeenCalledOnce();
+  const detail = approval.mock.calls[0]![1].detail!;
+  expect(detail).toContain(history.PROVIDER_ROUTE_LABELS[route]);
+  expect(detail).toContain(model);
+  expect(detail).toContain('probe.mjs');
+  expect(detail).toContain('Network: Blocked');
+  expect(f.backend.prepare).toHaveBeenCalledWith(expect.objectContaining({
+    approvedRoot: f.settings.roots[0]!.path, files: ['probe.mjs'], argv: ['probe.mjs', 'two words']
+  }));
+  expect(f.launched).toHaveBeenCalledOnce();
+  expect(f.backend.discard).toHaveBeenCalledOnce();
+  const requests = provider === 'copilot' ? copilotSends() : provider === 'openrouter' ? routerRequests.filter(r => isChat(r.url))
+    : (provider === 'ollama' ? ollamaRequests : llamaCppRequests).filter(r => isChat(r.url));
+  expect(requests).toHaveLength(2);
+  const first = requests[0]!.body;
+  const toolNames = provider === 'copilot'
+    ? first.messages.flatMap((message: { content?: string }) => (message.content ?? '').split('\n')
+      .filter(line => line.startsWith('{"name":'))
+      .map(line => (JSON.parse(line) as { name: string }).name))
+    : first.tools.map((tool: { function: { name: string } }) => tool.function.name);
+  expect(toolNames).toContain('run_program');
+  expect(toolNames).not.toContain('exec_command');
+  expect(toolNames).not.toContain('write_stdin');
+  expect(JSON.stringify(requests[1]!.body)).toContain('PROGRAM_RESULT');
+  const calls = (await readEvents(sessionId, { kinds: ['tool_call'] })).filter(e => e.kind === 'tool_call');
+  expect(calls.map(e => e.call)).toEqual([expect.objectContaining({ tool: 'run_program', contentRecipient: route })]);
+});
+
+it('rejects a cloned or separately issued principal and a stale tool closure', async ({ onTestFinished }) => {
+  const f = await containedChat(onTestFinished);
+  const agent = await import('../src/main/local-agent-runtime.js');
+  const results: Array<{ isError?: boolean }> = [];
+  let stale!: () => Promise<{ isError?: boolean }>;
+  const spy = vi.spyOn(agent, 'runLocalAgent').mockImplementationOnce(async options => {
+    const tool = options.tools.find(item => item.name === 'run_program')!;
+    const principal = options.principal;
+    const other = agent.issueLocalAgentExecutionPrincipal(principal);
+    try {
+      results.push(await tool.invoke(programInput, { ...principal }));
+      results.push(await tool.invoke(programInput, other));
+      results.push(await tool.invoke({ ...programInput, sessionId: 'invented' }, principal));
+      stale = () => tool.invoke(programInput, principal);
+    } finally {
+      agent.revokeLocalAgentExecutionPrincipal(other);
+    }
+    return { final: 'Done.', turns: 1, toolCalls: 0 };
+  });
+  onTestFinished(() => { spy.mockRestore(); });
+  await sendAndFinish({ provider: 'ollama', model: 'llama3.2', projectId: f.projectId });
+  results.push(await stale());
+  expect(results.map(result => result.isError)).toEqual([true, true, true, true]);
+  expect(approval).not.toHaveBeenCalled();
+  expect(f.backend.prepare).not.toHaveBeenCalled();
+});
+
+it.each(['disabled', 'missing grant', 'other root', 'delegate', 'cloud', 'unknown router', 'unsandboxed runtime'] as const)(
+  'withholds contained execution for %s', async (reason) => {
+    const f = await containedChat(onTestFinished);
+    const target: Record<string, unknown> = { provider: 'ollama', model: 'llama3.2', projectId: f.projectId };
+    if (reason === 'disabled') f.current.mockReturnValue({ ...f.settings, containedProgramsEnabled: false });
+    if (reason === 'missing grant') delete target.projectId;
+    if (reason === 'unsandboxed runtime') {
+      f.current.mockReturnValue({ ...f.settings, unsandboxedProgramsEnabled: true, unsandboxedProgramsAutoApprove: true });
+      f.installed.mockReturnValue({ mode: () => 'unsandboxed', authority: () => null, execute: f.launched });
+    }
+    if (reason === 'delegate') f.settings.agentRuntime.ollama.chatDirectTools = false;
+    if (reason === 'cloud') target.model = 'gemma4:cloud';
+    if (reason === 'unknown router') {
+      resetOpenRouterCatalogForTests();
+      await setSecret('openRouterApiKey', 'or-test-key');
+      onTestFinished(async () => { await clearSecret('openRouterApiKey'); });
+      Object.assign(target, { provider: 'openrouter', model: 'unknown/model' });
+    }
+    if (reason === 'other root') {
+      const other = await makeTempDir('eve-unattached-root-');
+      onTestFinished(async () => { await removeTempDir(other); });
+      await fs.mkdir(path.join(other, 'child'));
+      f.settings.roots.push({ name: 'other', path: other });
+    }
+    const call = structuredClone(programCall);
+    if (reason === 'other root') call.choices[0]!.message.tool_calls[0]!.function.arguments =
+      JSON.stringify({ ...programInput, workdir: '/other/child' });
+    agentReplies = [call, { choices: [{ message: { content: 'Done.' } }] }];
+    await sendAndFinish(target);
+    const requests = (reason === 'unknown router' ? routerRequests : ollamaRequests).filter(r => isChat(r.url));
+    expect(requests.length).toBeGreaterThan(0);
+    if (reason !== 'other root') expect(JSON.stringify(requests[0]!.body.tools ?? [])).not.toContain('run_program');
+    expect(approval).not.toHaveBeenCalled();
+    expect(f.backend.prepare).not.toHaveBeenCalled();
+    expect(f.launched).not.toHaveBeenCalled();
+  }
+);
 
 it.each(['ollama', 'llamacpp'] as const)('makes safe video route discovery available to a tool-capable %s orchestrator', async provider => {
   const base = defaultConfig();
@@ -577,6 +750,56 @@ it('keeps natural-language skills available in conversational local chat without
   expect(system).toContain('token-insights: Diagnose context and workflow token pressure.');
   expect(system).not.toContain('FULL_LAZY_BODY');
   expect(chat.body.tools.map((tool: any) => tool.function?.name)).toEqual(['skills']);
+});
+
+it.each(['deny', 'invalid', 'abort', 'route', 'model', 'permission', 'grant'] as const)(
+  'does not launch or disclose output after %s during approval', async (change) => {
+    const f = await containedChat(onTestFinished);
+    const { stopLocalTurn } = await import('../src/main/session/ollama-chat.js');
+    const { currentCall } = await import('../src/main/mcp/call-context.js');
+    const store = await import('../src/main/session/store.js');
+    const lookup = store.findSessionByConversation;
+    let changed = false;
+    const spy = vi.spyOn(store, 'findSessionByConversation').mockImplementation(async (id, options) => {
+      const session = await lookup(id, options);
+      if (!changed || !session) return session;
+      if (change === 'route') return { ...session, provider: { id: 'openrouter', model: 'llama3.2' } };
+      if (change === 'model') return { ...session, provider: { id: 'ollama', model: 'different' } };
+      return session;
+    });
+    onTestFinished(() => { spy.mockRestore(); });
+    let stopped = false;
+    approval.mockImplementationOnce(async () => {
+      changed = true;
+      const caller = currentCall()!.caller;
+      if (change === 'abort') stopped = stopLocalTurn(caller.sessionId!, caller.appChatPrincipal!.agentId);
+      if (change === 'permission') f.current.mockReturnValue({ ...f.settings, containedProgramsEnabled: false });
+      if (change === 'grant') f.current.mockReturnValue({ ...f.settings, roots: [] });
+      return { response: change === 'deny' ? 0 : change === 'invalid' ? 2 : 1 };
+    });
+    agentReplies = [programCall, { choices: [{ message: { content: 'Done.' } }] }];
+    await sendAndFinish({ provider: 'ollama', model: 'llama3.2', projectId: f.projectId });
+    expect(approval).toHaveBeenCalledOnce();
+    if (change === 'abort') expect(stopped).toBe(true);
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(f.launched).not.toHaveBeenCalled();
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+    expect(JSON.stringify(ollamaRequests)).not.toContain('PROGRAM_RESULT');
+  }
+);
+
+it('rechecks the exact grant after approval at the final backend launch boundary', async ({ onTestFinished }) => {
+  const f = await containedChat(onTestFinished);
+  f.probe.mockImplementationOnce(async () => {
+    f.current.mockReturnValue({ ...f.settings, roots: [] });
+  });
+  agentReplies = [programCall, { choices: [{ message: { content: 'Done.' } }] }];
+  await sendAndFinish({ provider: 'ollama', model: 'llama3.2', projectId: f.projectId });
+  expect(approval).toHaveBeenCalledOnce();
+  expect(f.backend.dispatch).toHaveBeenCalledOnce();
+  expect(f.launched).not.toHaveBeenCalled();
+  expect(f.backend.discard).toHaveBeenCalledOnce();
+  expect(JSON.stringify(ollamaRequests)).not.toContain('PROGRAM_RESULT');
 });
 
 it('builds provider-switch consent from canonical messages without scanning the forensic event journal', async () => {

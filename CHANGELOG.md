@@ -17,6 +17,8 @@ operation.
 
 - Ships the FreeFall tab and the 33-language interface from the updated source. The published 2.5.1 installers were built from an earlier commit and showed the older Local Voice test.
 - On Windows x64 and Linux x64, **Download Parakeet v3** fetches the verified archive from the 2.5.1 release, extracts it directly into Freefall's cache, and reuses an existing verified copy. No manual unzip or bundled model.
+- **Run programs:** Qualified Windows x64 installations support offline copies for exact approved project chats on Ollama, llama.cpp, tools-capable OpenRouter, and Copilot gateway with one-time native approval. The separate Windows 10-only fallback is off by default, applies only to proven Prime ChatGPT calls, and runs with the Windows user's permissions. Its own auto-approval is opt-in. Windows 11 does not fall back if containment is unavailable.
+- Localizes the Windows 10 permissions labels across all 33 selectable interface languages.
 - See the [2.5.2 release notes](docs/release-notes/v2.5.2.md).
 
 ## [2.5.1] - FreeFall voice setup, 33 interface languages and private Knowledge (2026-12-19)

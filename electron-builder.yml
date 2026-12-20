@@ -103,6 +103,9 @@ win:
     - from: resources/packaging/copilot/win32/${arch}
       to: copilot-gateway
       filter: ['**/*']
+    - from: build/windows-host-programs/${arch}
+      to: windows-host-programs
+      filter: ['host-job-guard.exe']
     - from: build/contained-programs/${arch}
       to: contained-programs
       filter:

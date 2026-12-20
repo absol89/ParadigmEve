@@ -1091,7 +1091,9 @@ async function dispatchTracked(
   // available to an authorized nested tool call; only the final model-facing result is scrubbed.
   // Use the same configured-secret and credential projection as Plugins, including structured
   // content (which ChatGPT may prefer to the text blocks). Recorder sees these delivered bytes.
-  if (surface === 'core' && !nested) delivered = pluginManager.redactResult(delivered) as ToolResult;
+  if (surface === 'core' && (!nested || (containedProgram && context.caller.appChatPrincipal))) {
+    delivered = pluginManager.redactResult(delivered) as ToolResult;
+  }
   const recorderStartedAt = Date.now();
   // Event duration includes identity/handler/delivery work. Recorder and local HTTP finish
   // are measured separately because a row cannot contain the time of its own later commit.

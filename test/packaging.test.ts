@@ -149,7 +149,9 @@ describe('cross-platform packaging targets', () => {
     expect(buildScript).toContain("normalizeBuildFlavor(value('flavor') ?? process.env[BUILD_FLAVOR_ENV])");
     expect(packageScript).toContain("normalizeBuildFlavor(value('flavor', process.env[BUILD_FLAVOR_ENV]))");
     expect(vite).toContain('__PARADIGMEVE_BUILD_FLAVOR__');
-    expect(vite.match(/define: compileTimeFlavor/g)).toHaveLength(3);
+    expect(vite.match(/define: compileTimeFlavor\b/g)).toHaveLength(2);
+    expect(vite).toMatch(/main:\s*{[\s\S]*?define:\s*{\s*\.\.\.compileTimeFlavor,\s*__EVE_WINDOWS_HOST_GUARD_SHA256__/);
+    expect(packageScript).toContain("'--host-guard-sha256', packedHostGuardSha");
     expect(release.jobs.package.env.PARADIGMEVE_BUILD_FLAVOR).toBe('debug');
     expect(builder.nsis.artifactName).toBe('ParadigmEve-Windows-${arch}${env.PARADIGMEVE_ARTIFACT_FLAVOR_SUFFIX}.${ext}');
     expect(builder.mac.artifactName).toBe('ParadigmEve-macOS-${arch}${env.PARADIGMEVE_ARTIFACT_FLAVOR_SUFFIX}.${ext}');

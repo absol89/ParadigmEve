@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "API ключът за Gemini беше отхвърлен от Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Достигнат е лимитът за квота или заявки на Google Gemini. Опитайте по-късно.",
   "Google Gemini denied access for this project or API key.": "Google Gemini отказа достъп за този проект или API ключ.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Официалният Google Antigravity CLI не се поддържа на тази платформа."
+  "The official Google Antigravity CLI is not supported on this platform.": "Официалният Google Antigravity CLI не се поддържа на тази платформа.",
+  "Unsandboxed program execution is unavailable right now.": "В момента изпълнението на програми извън изолирана среда не е достъпно.",
+  "Run programs (unsandboxed)": "Изпълнение на програми (без изолация)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Изолираната среда на Eve не е достъпна на този компютър с Windows. Ако включите тази опция, програмите на Node ще се изпълняват с правата на вашия потребителски акаунт в Windows и ще могат да четат или променят файлове извън одобрените папки.",
+  "Auto-approve unsandboxed programs (no popup)": "Автоматично одобряване на програми без изолация (без изскачащ прозорец)",
+  "On (unsandboxed · auto)": "Вкл. (без изолация · автоматично)",
+  "On (unsandboxed)": "Вкл. (без изолация)",
+  "Off (unsandboxed)": "Изкл. (без изолация)"
 }

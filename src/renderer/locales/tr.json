@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Gemini API anahtarı Google tarafından reddedildi.",
   "Google Gemini quota or rate limit reached. Try again later.": "Google Gemini kota veya istek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
   "Google Gemini denied access for this project or API key.": "Google Gemini bu proje veya API anahtarı için erişimi reddetti.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Resmi Google Antigravity CLI bu platformda desteklenmiyor."
+  "The official Google Antigravity CLI is not supported on this platform.": "Resmi Google Antigravity CLI bu platformda desteklenmiyor.",
+  "Unsandboxed program execution is unavailable right now.": "Programları korumalı alan dışında çalıştırma özelliği şu anda kullanılamıyor.",
+  "Run programs (unsandboxed)": "Programları çalıştır (korumalı alan olmadan)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Eve’in korumalı alanı bu Windows bilgisayarda kullanılamıyor. Bu seçeneği açarsanız Node programları Windows kullanıcı hesabınızın izinleriyle çalışır ve onaylanan klasörlerin dışındaki dosyaları okuyabilir veya değiştirebilir.",
+  "Auto-approve unsandboxed programs (no popup)": "Korumalı alan dışında çalışan programları otomatik olarak onayla (açılır pencere olmadan)",
+  "On (unsandboxed · auto)": "Açık (korumalı alan olmadan · otomatik)",
+  "On (unsandboxed)": "Açık (korumalı alan olmadan)",
+  "Off (unsandboxed)": "Kapalı (korumalı alan olmadan)"
 }

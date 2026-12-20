@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Cheia API Gemini a fost respinsă de Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Limita de cotă sau de frecvență pentru Google Gemini a fost atinsă. Încearcă mai târziu.",
   "Google Gemini denied access for this project or API key.": "Google Gemini a refuzat accesul pentru acest proiect sau această cheie API.",
-  "The official Google Antigravity CLI is not supported on this platform.": "CLI-ul oficial Google Antigravity nu este acceptat pe această platformă."
+  "The official Google Antigravity CLI is not supported on this platform.": "CLI-ul oficial Google Antigravity nu este acceptat pe această platformă.",
+  "Unsandboxed program execution is unavailable right now.": "Rularea programelor în afara mediului izolat nu este disponibilă momentan.",
+  "Run programs (unsandboxed)": "Rulează programe (fără izolare)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Mediul izolat Eve nu este disponibil pe acest PC cu Windows. Dacă activezi această opțiune, programele Node vor rula cu permisiunile contului tău de utilizator Windows și vor putea citi sau modifica fișiere din afara folderelor aprobate.",
+  "Auto-approve unsandboxed programs (no popup)": "Aprobă automat programele fără izolare (fără fereastră pop-up)",
+  "On (unsandboxed · auto)": "Activat (fără izolare · automat)",
+  "On (unsandboxed)": "Activat (fără izolare)",
+  "Off (unsandboxed)": "Dezactivat (fără izolare)"
 }

@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "A Google elutasította a Gemini API-kulcsot.",
   "Google Gemini quota or rate limit reached. Try again later.": "Elérte a Google Gemini kvóta- vagy kérésszám-korlátját. Próbálja újra később.",
   "Google Gemini denied access for this project or API key.": "A Google Gemini megtagadta a hozzáférést ehhez a projekthez vagy API-kulcshoz.",
-  "The official Google Antigravity CLI is not supported on this platform.": "A hivatalos Google Antigravity CLI nem támogatott ezen a platformon."
+  "The official Google Antigravity CLI is not supported on this platform.": "A hivatalos Google Antigravity CLI nem támogatott ezen a platformon.",
+  "Unsandboxed program execution is unavailable right now.": "A programok elkülönített környezeten kívüli futtatása jelenleg nem érhető el.",
+  "Run programs (unsandboxed)": "Programok futtatása (elkülönítés nélkül)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Az Eve elkülönített környezete nem érhető el ezen a Windows rendszerű számítógépen. Ha bekapcsolja ezt a beállítást, a Node-programok az Ön Windows-felhasználói fiókjának jogosultságaival futnak, és a jóváhagyott mappákon kívüli fájlokat is olvashatják vagy módosíthatják.",
+  "Auto-approve unsandboxed programs (no popup)": "Elkülönítés nélkül futó programok automatikus jóváhagyása (felugró ablak nélkül)",
+  "On (unsandboxed · auto)": "Bekapcsolva (elkülönítés nélkül · automatikus)",
+  "On (unsandboxed)": "Bekapcsolva (elkülönítés nélkül)",
+  "Off (unsandboxed)": "Kikapcsolva (elkülönítés nélkül)"
 }

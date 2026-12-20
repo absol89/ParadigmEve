@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "La clé API Gemini a été refusée par Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Le quota ou la limite de débit Google Gemini est atteint. Réessayez plus tard.",
   "Google Gemini denied access for this project or API key.": "Google Gemini a refusé l’accès pour ce projet ou cette clé API.",
-  "The official Google Antigravity CLI is not supported on this platform.": "La CLI officielle Google Antigravity n’est pas prise en charge sur cette plateforme."
+  "The official Google Antigravity CLI is not supported on this platform.": "La CLI officielle Google Antigravity n’est pas prise en charge sur cette plateforme.",
+  "Unsandboxed program execution is unavailable right now.": "L’exécution de programmes sans bac à sable est actuellement indisponible.",
+  "Run programs (unsandboxed)": "Exécuter des programmes (sans bac à sable)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Le bac à sable d’Eve n’est pas disponible sur ce PC Windows. Si vous activez cette option, les programmes Node s’exécuteront avec les droits de votre compte utilisateur Windows et pourront lire ou modifier des fichiers en dehors des dossiers autorisés.",
+  "Auto-approve unsandboxed programs (no popup)": "Approuver automatiquement les programmes sans bac à sable (sans fenêtre contextuelle)",
+  "On (unsandboxed · auto)": "Activé (sans bac à sable · automatique)",
+  "On (unsandboxed)": "Activé (sans bac à sable)",
+  "Off (unsandboxed)": "Désactivé (sans bac à sable)"
 }

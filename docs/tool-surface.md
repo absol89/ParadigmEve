@@ -89,6 +89,20 @@ The text mutation primitive. It uses the V4A patch envelope and preflights a mul
 before writing. Create, edit, move and delete-file permissions are checked independently.
 Directory deletion and arbitrary binary writes are deliberately not hidden patch operations.
 
+### `run_program`
+
+Runs one Node script in an offline snapshot of explicitly selected files. The strict input
+contains `workdir`, `script`, `inputs` and `args`. The virtual working directory must be a
+child of an approved folder. Include the relative script name exactly once in `inputs`.
+Arguments are literal strings. Original files stay unchanged.
+
+Eligible recorded direct chats can use the qualified runner with Microsoft Copilot,
+OpenRouter models whose catalog explicitly supports tools, and on-device Ollama or
+llama.cpp. The attached project must match an existing Workspace folder grant exactly.
+Each invocation requires a native Run once decision identifying the output recipient.
+The chat's local-only and provider-disclosure rules still apply. Workers, delegated
+chats, Gemini, Goal and Loop receive no program authority through this route.
+
 ### `exec_command`
 
 Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.

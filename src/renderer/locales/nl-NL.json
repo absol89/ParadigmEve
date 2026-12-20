@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "De Gemini API-sleutel is geweigerd door Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Quotum- of snelheidslimiet van Google Gemini bereikt. Probeer het later opnieuw.",
   "Google Gemini denied access for this project or API key.": "Google Gemini heeft de toegang geweigerd voor dit project of deze API-sleutel.",
-  "The official Google Antigravity CLI is not supported on this platform.": "De officiële Google Antigravity CLI wordt niet ondersteund op dit platform."
+  "The official Google Antigravity CLI is not supported on this platform.": "De officiële Google Antigravity CLI wordt niet ondersteund op dit platform.",
+  "Unsandboxed program execution is unavailable right now.": "Het uitvoeren van programma’s zonder sandbox is momenteel niet beschikbaar.",
+  "Run programs (unsandboxed)": "Programma’s uitvoeren (zonder sandbox)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "De sandbox van Eve is niet beschikbaar op deze Windows-pc. Als je deze optie inschakelt, worden Node-programma’s uitgevoerd met de rechten van je Windows-gebruikersaccount en kunnen ze bestanden buiten de goedgekeurde mappen lezen of wijzigen.",
+  "Auto-approve unsandboxed programs (no popup)": "Programma’s zonder sandbox automatisch goedkeuren (zonder pop-up)",
+  "On (unsandboxed · auto)": "Aan (zonder sandbox · automatisch)",
+  "On (unsandboxed)": "Aan (zonder sandbox)",
+  "Off (unsandboxed)": "Uit (zonder sandbox)"
 }

@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google hylkäsi Gemini API -avaimen.",
   "Google Gemini quota or rate limit reached. Try again later.": "Google Geminin kiintiö- tai nopeusraja saavutettiin. Yritä myöhemmin uudelleen.",
   "Google Gemini denied access for this project or API key.": "Google Gemini esti pääsyn tälle projektille tai API-avaimelle.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Virallista Google Antigravity CLI:tä ei tueta tällä alustalla."
+  "The official Google Antigravity CLI is not supported on this platform.": "Virallista Google Antigravity CLI:tä ei tueta tällä alustalla.",
+  "Unsandboxed program execution is unavailable right now.": "Ohjelmien suorittaminen ilman eristystä ei ole tällä hetkellä käytettävissä.",
+  "Run programs (unsandboxed)": "Suorita ohjelmia (ilman eristystä)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Even eristetty suoritusympäristö ei ole käytettävissä tässä Windows-tietokoneessa. Jos otat tämän asetuksen käyttöön, Node-ohjelmat suoritetaan Windows-käyttäjätilisi oikeuksilla, ja ne voivat lukea tai muuttaa tiedostoja hyväksyttyjen kansioiden ulkopuolella.",
+  "Auto-approve unsandboxed programs (no popup)": "Hyväksy ilman eristystä suoritettavat ohjelmat automaattisesti (ei ponnahdusikkunaa)",
+  "On (unsandboxed · auto)": "Käytössä (ilman eristystä · automaattinen)",
+  "On (unsandboxed)": "Käytössä (ilman eristystä)",
+  "Off (unsandboxed)": "Pois käytöstä (ilman eristystä)"
 }

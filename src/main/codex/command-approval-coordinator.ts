@@ -15,7 +15,7 @@ export interface QualifiedCommand {
   readonly binding: CommandApprovalBinding;
   readonly executableIdentity: string;
   readonly network: 'denied' | 'allowed';
-  readonly autoApproveScope: 'verified-project-only' | null;
+  readonly autoApproveScope: 'verified-project-only' | 'explicit-unsandboxed-user-opt-in' | null;
 }
 
 interface CoordinatorDependencies<Result> {
@@ -94,8 +94,10 @@ export function createCommandApprovalCoordinator<Result>(deps: CoordinatorDepend
     showing.set(request.id, { binding: launch.binding, controller: revocation });
     const nativeRequest = Object.freeze({ ...request, binding: launch.binding, network: launch.network });
     try {
-      const auto = launch.autoApproveScope === 'verified-project-only' &&
-        launch.network === 'denied' && launch.binding.initialInput === null;
+      const auto = launch.binding.initialInput === null && (
+        (launch.autoApproveScope === 'verified-project-only' && launch.network === 'denied') ||
+        (launch.autoApproveScope === 'explicit-unsandboxed-user-opt-in' && launch.network === 'allowed')
+      );
       if (!auto) {
         const deadline = AbortSignal.timeout(Math.max(1, Math.ceil(request.expiresAt - now())));
         const promptSignal = AbortSignal.any([signal, deadline]);

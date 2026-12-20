@@ -175,6 +175,8 @@ const api = {
   saveSettings: (patch: SettingsPatch, base: SettingsPatch) => call<AppState>('settings:save', { patch, base }),
   setContainedProgramsEnabled: (enabled: boolean) => call<AppState>('settings:setContainedProgramsEnabled', enabled),
   setContainedProgramsAutoApprove: (enabled: boolean) => call<AppState>('settings:setContainedProgramsAutoApprove', enabled),
+  setUnsandboxedProgramsEnabled: (enabled: boolean) => call<AppState>('settings:setUnsandboxedProgramsEnabled', enabled),
+  setUnsandboxedProgramsAutoApprove: (enabled: boolean) => call<AppState>('settings:setUnsandboxedProgramsAutoApprove', enabled),
   lanAction: (request:
     | { action: 'create' }
     | { action: 'join'; key: string }

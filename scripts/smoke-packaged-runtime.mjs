@@ -73,6 +73,20 @@ const looseEntries = readdirSync(resourcesDir, { recursive: true, withFileTypes:
   .map((entry) => path.relative(resourcesDir, path.join(entry.parentPath, entry.name)));
 const appArchive = required('app.asar');
 const appEntries = listPackage(appArchive);
+const hostGuardSha = argValue('host-guard-sha256', null);
+if (hostGuardSha !== null) {
+  const guard = required('windows-host-programs/host-job-guard.exe');
+  const compiledMain = appEntries.filter(entry => /^[\\/]*out[\\/]main[\\/].+\.js$/.test(entry));
+  if (targetPlatform !== 'win32' || targetArch !== 'x64' ||
+      createHash('sha256').update(readFileSync(guard)).digest('hex') !== hostGuardSha ||
+      !compiledMain.some(entry => extractFile(appArchive, entry.replace(/^[\\/]+/, '')).includes(hostGuardSha))) {
+    throw new Error('Packaged Windows host guard does not match the app’s compiled pin');
+  }
+  const result = spawnSync(process.execPath, ['scripts/smoke-windows-host-programs.mjs', guard], {
+    cwd: repository, stdio: 'inherit', windowsHide: true
+  });
+  if (result.error || result.status !== 0) throw new Error('Packaged Windows host guard failed its process cleanup smoke test');
+}
 const modelEntry = [...looseEntries, ...appEntries].find((entry) => parakeetPayload.test(entry));
 if (modelEntry) {
   throw new Error('Packaged app must not contain the separate Parakeet release asset: ' + modelEntry);

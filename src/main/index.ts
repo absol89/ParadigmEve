@@ -13,11 +13,11 @@ import { clearDisabledUsage } from './session/usage.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
 import { startAntigravityWorkerExecutor } from './antigravity-worker-executor.js';
 import { stopGeminiAcpService } from './gemini-acp-service.js';
-import { stopAllLocalTurns } from './session/ollama-chat.js';
+import { currentChatProgramAuthority, stopAllLocalTurns } from './session/ollama-chat.js';
 import { connect, disconnect, getStatus, onStatusChange, setContainedProgramRuntime, shutdownConnection } from './connection.js';
 import { registerIpc } from './ipc.js';
-import { createAppContainedProgramRuntime } from './codex/contained-program-app.js';
-import { initializeWindowsContainedPrograms } from './codex/windows-contained-programs.js';
+import { createAppContainedProgramRuntime, createAppUnsandboxedProgramRuntime } from './codex/contained-program-app.js';
+import { initializeWindowsProgramExecution } from './codex/windows-contained-programs.js';
 import { takeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
 import { startCopilotAuthKeeper } from './copilot-auth-keeper.js';
 import { getChatModels, restoreChatModels, startChatModelDiscovery } from './chat-models.js';
@@ -969,8 +969,15 @@ void app.whenReady().then(async () => {
   // can ask for the library; the overlay itself starts once the window path is established.
   try { await initPetLibrary(userData, app.isPackaged ? path.join(process.resourcesPath, 'pets') : path.join(app.getAppPath(), 'pets')); }
   catch (error) { logWarn(`Pet library unavailable: ${error instanceof Error ? error.message : String(error)}`); }
-  const containedBackend = app.isPackaged ? await initializeWindowsContainedPrograms(process.resourcesPath, userData) : null;
-  if (containedBackend) setContainedProgramRuntime(createAppContainedProgramRuntime(() => containedBackend, () => window));
+  const programExecution = await initializeWindowsProgramExecution(process.resourcesPath, userData, { packaged: app.isPackaged });
+  if (programExecution.mode === 'contained') {
+    setContainedProgramRuntime(createAppContainedProgramRuntime(() => programExecution.backend, () => window, currentChatProgramAuthority));
+  } else if (programExecution.mode === 'unsandboxed-available') {
+    setContainedProgramRuntime(createAppUnsandboxedProgramRuntime(() => programExecution.backend, () => window));
+    logInfo(`program execution: Eve sandbox ${programExecution.reason}; explicit opt-in Windows unsandboxed mode is available (off by default)`);
+  } else if (programExecution.reason === 'integrity-failed') {
+    logWarn('program execution: Eve sandbox integrity verification failed; program execution stays disabled');
+  }
   registerIpc(
     () => window,
     () => {
@@ -979,7 +986,8 @@ void app.whenReady().then(async () => {
     },
     archiveRuntime,
     syncTray,
-    () => containedBackend !== null
+    () => programExecution.mode === 'contained',
+    () => programExecution.mode === 'unsandboxed-available'
   );
   // A running, already-authorized Copilot gateway keeps its sign-in renewed while this computer is
   // awake. This never starts the gateway, sends a chat or opens a sign-in window.

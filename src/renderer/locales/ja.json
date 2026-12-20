@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Gemini API キーが Google により拒否されました。",
   "Google Gemini quota or rate limit reached. Try again later.": "Google Gemini のクォータまたはレート制限に達しました。しばらくしてから再試行してください。",
   "Google Gemini denied access for this project or API key.": "Google Gemini はこのプロジェクトまたは API キーへのアクセスを拒否しました。",
-  "The official Google Antigravity CLI is not supported on this platform.": "公式 Google Antigravity CLI はこのプラットフォームではサポートされていません。"
+  "The official Google Antigravity CLI is not supported on this platform.": "公式 Google Antigravity CLI はこのプラットフォームではサポートされていません。",
+  "Unsandboxed program execution is unavailable right now.": "現在、サンドボックス外でプログラムを実行することはできません。",
+  "Run programs (unsandboxed)": "プログラムを実行（サンドボックスなし）",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "この Windows PC では Eve のサンドボックスを利用できません。この設定をオンにすると、Node プログラムがお使いの Windows ユーザーアカウントの権限で実行され、承認済みのフォルダーの外にあるファイルも読み取ったり変更したりできるようになります。",
+  "Auto-approve unsandboxed programs (no popup)": "サンドボックス外で実行するプログラムを自動承認（ポップアップなし）",
+  "On (unsandboxed · auto)": "オン（サンドボックスなし・自動）",
+  "On (unsandboxed)": "オン（サンドボックスなし）",
+  "Off (unsandboxed)": "オフ（サンドボックスなし）"
 }

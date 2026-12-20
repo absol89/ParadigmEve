@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Google đã từ chối khóa API Gemini.",
   "Google Gemini quota or rate limit reached. Try again later.": "Đã đạt giới hạn hạn mức hoặc tốc độ của Google Gemini. Hãy thử lại sau.",
   "Google Gemini denied access for this project or API key.": "Google Gemini đã từ chối quyền truy cập đối với dự án hoặc khóa API này.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Google Antigravity CLI chính thức không được hỗ trợ trên nền tảng này."
+  "The official Google Antigravity CLI is not supported on this platform.": "Google Antigravity CLI chính thức không được hỗ trợ trên nền tảng này.",
+  "Unsandboxed program execution is unavailable right now.": "Hiện không thể chạy chương trình ngoài môi trường cách ly.",
+  "Run programs (unsandboxed)": "Chạy chương trình (không cách ly)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Môi trường cách ly của Eve không khả dụng trên máy tính Windows này. Nếu bạn bật tùy chọn này, các chương trình Node sẽ chạy với quyền của tài khoản người dùng Windows của bạn và có thể đọc hoặc thay đổi các tệp nằm ngoài những thư mục đã được phê duyệt.",
+  "Auto-approve unsandboxed programs (no popup)": "Tự động phê duyệt các chương trình chạy không cách ly (không hiện cửa sổ bật lên)",
+  "On (unsandboxed · auto)": "Bật (không cách ly · tự động)",
+  "On (unsandboxed)": "Bật (không cách ly)",
+  "Off (unsandboxed)": "Tắt (không cách ly)"
 }

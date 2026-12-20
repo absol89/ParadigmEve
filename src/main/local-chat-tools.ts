@@ -10,6 +10,7 @@ import { createRegistrar, type ToolContext, type ToolResult } from './mcp/kernel
 import { emptyEvidence, type CallContext } from './mcp/call-context.js';
 import { toolSchemaJson } from './mcp/tool-declarations.js';
 import { registerCoreTools } from './mcp/tools-core.js';
+import { registerContainedProgramTool } from './mcp/contained-program-tool.js';
 import { registerExpensesTool } from './mcp/expenses-tool.js';
 import { registerSkillTools } from './mcp/skill-tool.js';
 import { registerWorkContextTool } from './mcp/work-context.js';
@@ -85,8 +86,12 @@ function localResult(result: ToolResult): LocalAgentToolResult {
   };
 }
 
-async function registerSurface(registrar: ReturnType<typeof createRegistrar>): Promise<void> {
+async function registerSurface(
+  registrar: ReturnType<typeof createRegistrar>,
+  programRuntime?: ToolContext['containedProgramRuntime']
+): Promise<void> {
   registerCoreTools(registrar);
+  if (programRuntime) registerContainedProgramTool(registrar, () => programRuntime);
   registerExpensesTool(registrar);
   registerSkillTools(registrar);
   if (desktopAutomationSupported()) {
@@ -187,7 +192,7 @@ export async function localChatCoreTools(input: {
         : { type: 'object', ...toolSchemaJson(config.inputSchema) }
     });
   });
-  await registerSurface(registrar);
+  await registerSurface(registrar, input.mode === 'direct' ? initial.containedProgramRuntime : undefined);
 
   if (input.mode === 'delegate') {
     const skillTools = definitions.map(definition => ({
@@ -260,11 +265,13 @@ export async function localChatCoreTools(input: {
   return definitions.map(definition => ({
     ...definition,
     invoke: async (args, presentedPrincipal) => {
-      if (presentedPrincipal.runtimeId !== input.principal.runtimeId || !localAgentExecutionPrincipalIssued(presentedPrincipal)) {
+      if (presentedPrincipal !== input.principal || !localAgentExecutionPrincipalIssued(presentedPrincipal)) {
         return { content: 'LOCAL_CHAT_CALLER_REJECTED: this local chat runtime is no longer active.', isError: true };
       }
-      const live = createRegistrar(null, input.getContext(), 'core');
-      await registerSurface(live);
+      const context = input.getContext();
+      const live = createRegistrar(null, context, 'core');
+      await registerSurface(live, context.containedProgramRuntime);
+      if (!localAgentExecutionPrincipalIssued(presentedPrincipal)) return { content: 'LOCAL_CHAT_CALLER_REJECTED', isError: true };
       return localResult(await live.invokeNested(
         definition.name,
         normalizeHarnessReadArgs(definition.name, args),

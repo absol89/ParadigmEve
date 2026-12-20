@@ -18,11 +18,18 @@ const inputSchema = z.object({
 
 type ProgramInput = z.output<typeof inputSchema>;
 
+export interface ContainedProgramAppTurn {
+  readonly signal: AbortSignal;
+  readonly outputRecipient: string;
+  readonly revalidate: () => Promise<boolean>;
+}
+
 export interface ContainedProgramAuthority {
   generation: object;
   owner: CommandApprovalOwner;
   roots: readonly Root[];
   managedRoots?: readonly Root[];
+  appTurn?: ContainedProgramAppTurn;
 }
 
 export interface ContainedProgramRequest {
@@ -38,12 +45,15 @@ export interface ContainedProgramRequest {
 }
 
 export type ContainedProgramResult =
-  | { status: 'finished'; exitCode: number; stdout: string; stderr: string; originalWrites: false }
-  | { status: 'denied' | 'changed-or-expired' | 'unavailable' };
+  | { status: 'finished'; staging?: 'copy'; exitCode: number; stdout: string; stderr: string; originalWrites: false }
+  | { status: 'finished'; staging: 'direct'; exitCode: number; stdout: string; stderr: string; originalWrites: true }
+  | { status: 'denied' | 'changed-or-expired' | 'unavailable' | 'approval-details-too-long' };
 
 export interface ContainedProgramToolRuntime {
+  mode?: () => 'contained' | 'unsandboxed';
   authority: () => ContainedProgramAuthority | null;
-  execute: (request: ContainedProgramRequest, stillAuthorized: () => Promise<boolean>) => Promise<ContainedProgramResult>;
+  execute: (request: ContainedProgramRequest, stillAuthorized: () => Promise<boolean>,
+    appTurn?: ContainedProgramAppTurn) => Promise<ContainedProgramResult>;
 }
 
 
@@ -85,21 +95,29 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
   if (!input.inputs.includes(input.script) || new Set(input.inputs.map(file => file.toLowerCase())).size !== input.inputs.length) {
     return fail('INVALID_CONTAINED_INPUTS: list the script itself and each requested input exactly once.');
   }
+  const unsandboxed = runtime?.mode?.() === 'unsandboxed';
   const start = runtime?.authority();
   if (!runtime || !start || !start.owner.sessionId) {
-    return fail('CONTAINED_PROGRAMS_UNAVAILABLE: no live qualified runner, enabled permission or proven caller.');
+    return fail(unsandboxed
+      ? 'UNSANDBOXED_PROGRAMS_UNAVAILABLE: unsandboxed program execution is off, read-only, has no approved folder, or lacks a proven caller.'
+      : 'CONTAINED_PROGRAMS_UNAVAILABLE: no live qualified runner, enabled permission or proven caller.');
+  }
+  if (start.appTurn && runtime.mode?.() !== 'contained') {
+    return fail('CONTAINED_PROGRAMS_UNAVAILABLE: app chat requires a verified contained backend.');
   }
   const scope = await resolveScope(start, input.workdir);
   if (!scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select a child of an ordinary approved folder.');
 
   const currentAuthority = () => {
     const live = runtime.authority();
-    return live && live.generation === start.generation && sameOwner(live.owner, start.owner) ? live : null;
+    return live && live.generation === start.generation && sameOwner(live.owner, start.owner) &&
+      live.appTurn === start.appTurn && !live.appTurn?.signal.aborted ? live : null;
   };
   const stillAuthorized = async () => {
     const live = currentAuthority();
     if (!live) return false;
     const currentScope = await resolveScope(live, input.workdir);
+    if (live.appTurn && (!currentScope || !await live.appTurn.revalidate().catch(() => false))) return false;
     return Boolean(currentAuthority() && currentScope && currentScope.approvedRoot === scope.approvedRoot &&
       currentScope.cwd === scope.cwd && currentScope.grantName === scope.grantName &&
       currentScope.configuredPath === scope.configuredPath && currentScope.cwdIdentity === scope.cwdIdentity &&
@@ -118,9 +136,26 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
       files: Object.freeze([...input.inputs]),
       argv: Object.freeze([input.script, ...input.args]) as ContainedProgramRequest['argv'],
       owner: Object.freeze({ ...start.owner })
-    }), stillAuthorized);
+    }), stillAuthorized, start.appTurn);
+    if (result.status === 'approval-details-too-long') {
+      return fail('PROGRAM_APPROVAL_DETAILS_TOO_LONG: shorten the arguments or use a shorter project path so the complete approval can be displayed.');
+    }
     if (result.status !== 'finished') {
       return fail('CONTAINED_PROGRAM_NOT_RUN: ' + result.status);
+    }
+    if (((start.appTurn || unsandboxed) && !await stillAuthorized()) || result.originalWrites !== unsandboxed) {
+      return fail('CONTAINED_PROGRAM_RESULT_WITHHELD: authority changed after execution. Do not repeat the operation.');
+    }
+    if (result.originalWrites === true) {
+      return ok(JSON.stringify({
+        mode: 'unsandboxed',
+        staging: 'direct',
+        workdir: input.workdir,
+        exitCode: result.exitCode,
+        stdout: result.stdout.slice(0, 32000),
+        stderr: result.stderr.slice(0, 32000),
+        originalWrites: true
+      }));
     }
     return ok(JSON.stringify({
       staging: 'copy',
@@ -131,14 +166,25 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
       originalWrites: false
     }));
   } catch {
-    return fail('CONTAINED_PROGRAM_FAILED: the qualified runner did not complete successfully. No host fallback was attempted.');
+    return fail(unsandboxed
+      ? 'UNSANDBOXED_PROGRAM_FAILED: the unsandboxed runner did not complete successfully.'
+      : 'CONTAINED_PROGRAM_FAILED: the qualified runner did not complete successfully. No host fallback was attempted.');
   }
 }
 
 export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {
+  const unsandboxed = live()?.mode?.() === 'unsandboxed';
   reg.register('run_program', {
-    description: 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified. No shell text, interactive terminal, package installs or implicit network.',
+    description: unsandboxed
+      ? 'Run one Node script directly in a child of an approved folder in explicitly opted-in Windows unsandboxed mode (Eve sandbox is unavailable on this computer). Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
+      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified. No shell text, interactive terminal, package installs or implicit network.',
     inputSchema,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-  }, async input => runContainedProgramTool(live(), input));
+    annotations: { readOnlyHint: false, destructiveHint: unsandboxed, idempotentHint: false, openWorldHint: unsandboxed }
+  }, async input => {
+    const runtime = live();
+    if ((runtime?.mode?.() === 'unsandboxed') !== unsandboxed) {
+      return fail('PROGRAM_EXECUTION_MODE_CHANGED: request the current tool catalog before retrying.');
+    }
+    return runContainedProgramTool(runtime, input);
+  });
 }

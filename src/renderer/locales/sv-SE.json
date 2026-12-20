@@ -2405,5 +2405,12 @@
   "The Gemini API key was rejected by Google.": "Gemini API-nyckeln avvisades av Google.",
   "Google Gemini quota or rate limit reached. Try again later.": "Kvot- eller hastighetsgränsen för Google Gemini har nåtts. Försök igen senare.",
   "Google Gemini denied access for this project or API key.": "Google Gemini nekade åtkomst för det här projektet eller den här API-nyckeln.",
-  "The official Google Antigravity CLI is not supported on this platform.": "Den officiella Google Antigravity-CLI:n stöds inte på den här plattformen."
+  "The official Google Antigravity CLI is not supported on this platform.": "Den officiella Google Antigravity-CLI:n stöds inte på den här plattformen.",
+  "Unsandboxed program execution is unavailable right now.": "Det går inte att köra program utan sandlåda just nu.",
+  "Run programs (unsandboxed)": "Kör program (utan sandlåda)",
+  "Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.": "Eves sandlåda är inte tillgänglig på den här Windows-datorn. Om du aktiverar den här inställningen körs Node-program med behörigheterna för ditt Windows-användarkonto och kan läsa eller ändra filer utanför de godkända mapparna.",
+  "Auto-approve unsandboxed programs (no popup)": "Godkänn automatiskt program utan sandlåda (utan popup-fönster)",
+  "On (unsandboxed · auto)": "På (utan sandlåda · automatiskt)",
+  "On (unsandboxed)": "På (utan sandlåda)",
+  "Off (unsandboxed)": "Av (utan sandlåda)"
 }

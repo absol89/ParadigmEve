@@ -697,9 +697,15 @@ function transcriptionEngineRoot(): string {
 }
 
 let readContainedProgramsReadiness = () => false;
+let readUnsandboxedProgramsReadiness = () => false;
 
 function containedProgramsReady(): boolean {
   try { return readContainedProgramsReadiness() === true; }
+  catch { return false; }
+}
+
+function unsandboxedProgramsReady(): boolean {
+  try { return !containedProgramsReady() && readUnsandboxedProgramsReadiness() === true; }
   catch { return false; }
 }
 
@@ -734,6 +740,7 @@ async function buildState(): Promise<AppState> {
     status,
     readiness,
     containedProgramsAvailable: containedProgramsReady(),
+    unsandboxedProgramsAvailable: unsandboxedProgramsReady(),
     platform: hostPlatformInfo(),
     loginStartupAvailable: supportsLoginStartup(process.platform, app.isPackaged),
     secureStorage,
@@ -784,9 +791,11 @@ export function registerIpc(
   quitToInstall: () => void,
   archiveRuntime: ArchiveRuntime | null = null,
   syncTray?: () => void,
-  getContainedProgramsReadiness: () => boolean = () => false
+  getContainedProgramsReadiness: () => boolean = () => false,
+  getUnsandboxedProgramsReadiness: () => boolean = () => false
 ): void {
   readContainedProgramsReadiness = getContainedProgramsReadiness;
+  readUnsandboxedProgramsReadiness = getUnsandboxedProgramsReadiness;
   const handle = rendererHandle(getWindow);
   handle('voice:transcribe', payload => voiceTranscribe(payload, transcriptionEngineRoot()));
   handle('voice:armMicrophone', async () => { armLocalVoiceMicrophone(); return true; });
@@ -979,6 +988,63 @@ export function registerIpc(
         throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
       }
       return { ...config, containedProgramsAutoApprove: enabled };
+    });
+    return buildState();
+  });
+
+  let unsandboxedConsentPending = false;
+  async function confirmUnsandboxedPrograms(autoApprove: boolean): Promise<void> {
+    const window = getWindow();
+    if (!window || window.isDestroyed() || unsandboxedConsentPending) throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+    const config = getConfig();
+    if (!unsandboxedProgramsReady() || config.readOnly || !config.roots.length ||
+        (autoApprove && !config.unsandboxedProgramsEnabled)) throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+    unsandboxedConsentPending = true;
+    try {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        title: 'ParadigmEve: Windows host execution',
+        message: autoApprove ? 'Allow Windows host programs without asking each time?' : 'Allow Windows host programs?',
+        detail: 'These programs run as your Windows user. They can read and change files outside approved folders and access the network.' +
+          (autoApprove ? ' Future eligible runs won’t ask for approval.' : ' Eve will ask before each run unless you enable auto-approve separately.'),
+        buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Enable Run programs'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      });
+      if (response !== 1 || getWindow() !== window || window.isDestroyed() || getConfig() !== config) {
+        throw new Error('UNSANDBOXED_PROGRAMS_CONSENT_NOT_GRANTED');
+      }
+    } finally {
+      unsandboxedConsentPending = false;
+    }
+  }
+
+  handle('settings:setUnsandboxedProgramsEnabled', async payload => {
+    const enabled = z.boolean().parse(payload);
+    if (enabled && !getConfig().unsandboxedProgramsEnabled) await confirmUnsandboxedPrograms(false);
+    await updateConfig(config => {
+      if (enabled && (!unsandboxedProgramsReady() || config.readOnly || config.roots.length === 0)) {
+        throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+      }
+      return {
+        ...config,
+        unsandboxedProgramsEnabled: enabled,
+        unsandboxedProgramsAutoApprove: enabled && config.unsandboxedProgramsAutoApprove === true
+      };
+    });
+    await applySettings();
+    return buildState();
+  });
+
+  handle('settings:setUnsandboxedProgramsAutoApprove', async payload => {
+    const enabled = z.boolean().parse(payload);
+    if (enabled && !getConfig().unsandboxedProgramsAutoApprove) await confirmUnsandboxedPrograms(true);
+    await updateConfig(config => {
+      if (enabled && (!unsandboxedProgramsReady() || !config.unsandboxedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
+        throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+      }
+      return { ...config, unsandboxedProgramsAutoApprove: enabled };
     });
     return buildState();
   });

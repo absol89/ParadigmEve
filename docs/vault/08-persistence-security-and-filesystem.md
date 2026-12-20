@@ -290,13 +290,27 @@ routes a fallback. Only enable interactive input after proving the same owner an
 boundary for queued input. The existing provider approval notice is a projection, not
 proof that a user granted a launch.
 
-The main-process-only `codex/command-approval.ts` helper is not connected to any tool,
-provider, UI, or launch route. It binds a single decision to the exact executable,
-argument boundaries and initial input, canonical cwd and identity, current root grant,
-backend policy, and durable session/run/worker. The expiry uses a process-local monotonic
-clock and grants never survive restart. An integration must authenticate the human
-decision before resolving it, revalidate the current root and policy immediately before
-consumption, and must not expose the unredacted command payload in progress/status rows.
+The main-process-only `codex/command-approval.ts` helper binds a single decision to the exact
+executable, argument boundaries and initial input, canonical cwd and identity, current root grant,
+backend policy, and durable session/run/worker. The expiry uses a process-local monotonic clock
+and grants never survive restart. An integration must authenticate the human decision before
+resolving it, revalidate the current root and policy immediately before consumption, and must not
+expose the unredacted command payload in progress/status rows.
+
+On Windows 11 x64 with intact MXC/PSEC assets and a passing readiness probe, `run_program` runs
+isolated offline snapshot copies through `contained-program-runtime.ts`, governed by
+`containedProgramsEnabled` and `containedProgramsAutoApprove`. Only on a confirmed Windows 10 client
+with an absent or unsupported sandbox and no integrity failure may Eve offer an explicitly
+opted-in, distinctly labeled Windows unsandboxed mode (`unsandboxedProgramsEnabled` and
+`unsandboxedProgramsAutoApprove`, both off by default, never inheriting sandbox-only settings).
+Windows 11 does not fall back to host execution. Failed sandbox integrity is never treated as a
+missing backend and stays unavailable. Unsandboxed
+mode explains in settings, tool metadata, and native approvals that programs run as the Windows
+user outside approved folders with network access; turning Run programs off denies all calls, On
+with Auto-approve off shows a native exact-command one-time popup for every admitted call, and On
+with Auto-approve on skips the per-command popup while preserving exact Prime identity, entrypoint
+admission, file-digest revalidation, and live revocation. Antigravity sandbox and trust controls
+remain separate and unchanged.
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The
