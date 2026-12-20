@@ -93,7 +93,7 @@ import {
   admitWorkerExecution,
   settleWorkerExecution
 } from '../session/recorder.js';
-import { requestCorrelation } from '../session/correlation.js';
+import { awaitRequestCorrelation, requestCorrelation } from '../session/correlation.js';
 import { BLOCKED_CHAT_REFUSAL, anyChatBlocked, isChatBlocked } from '../session/blocked-chats.js';
 import { anyContinuationOpen, compactingConversation } from '../session/continuation.js';
 import { acknowledgeBackgroundExecOutput, backgroundExecRecoveryNotices, offerBackgroundExecOutput } from '../codex/ownership.js';
@@ -589,7 +589,17 @@ async function dispatchTracked(
   // operations, without inventing page proof. Per-chat durable state such as update_plan must
   // still wait for the exact page/request join: installation ownership is not conversation
   // ownership, and must never make an unresolved Plan look current in Prime.
-  const installationPrimeEligible = name !== 'update_plan';
+  const containedProgram = name === 'run_program';
+  const resolveProgramIdentity = !nested && containedProgram;
+  let programProofMissing = false;
+  // Do not reopen this security-sensitive wait in the generic caller lookups.
+  if (resolveProgramIdentity && requestId && inboundToolEvidence() &&
+      (!context.caller.conversationId || context.caller.providerSessionAnchor)) {
+    const direct = await awaitRequestCorrelation(requestId, IDENTITY_EVIDENCE_MS, { directOnly: true });
+    if (direct) setCallerConversation(context, direct.conversationId);
+    else programProofMissing = true;
+  }
+  const installationPrimeEligible = name !== 'update_plan' && !containedProgram;
   if (!context.caller.conversationId && !nested && installationPrimeEligible) {
     const owner = unattributedPrimeForCurrentCall(context.caller);
     if (owner) {
@@ -629,7 +639,7 @@ async function dispatchTracked(
   // exact request-id lookup before their handler decides which session they belong to.
   // On a device without the Companion, the wait ends unproven and existing shared-access or
   // fail-closed handler policy applies; it never invents the current Prime as caller.
-  if (!context.caller.conversationId && needsExactCallerAttempt && requestId) {
+  if (!resolveProgramIdentity && !context.caller.conversationId && needsExactCallerAttempt && requestId) {
     const identityWaitStartedAt = Date.now();
     if (BUILD_FLAVOR === 'debug') {
       logInfo(`identity timing: request ${requestId.slice(0, 8)} tool ${name} waiting for exact Companion evidence`);
@@ -650,7 +660,7 @@ async function dispatchTracked(
   // A run that ended leaves an explicit short-lived lease tombstone for each open worker
   // chat. Resolve exact request identity before ordinary tools too while such leases exist;
   // otherwise an explicit-workdir exec could keep mutating after its worker was retired.
-  if (!context.caller.conversationId && hasRetiredWorkerLeases() && requestId) {
+  if (!resolveProgramIdentity && !context.caller.conversationId && hasRetiredWorkerLeases() && requestId) {
     setCallerConversation(
       context,
       await awaitFreshCallOrigin(name, startedAt, IDENTITY_EVIDENCE_MS, { requestId })
@@ -661,7 +671,7 @@ async function dispatchTracked(
   // attribution an absolute read/exec would otherwise look like an unrelated ordinary chat and
   // run successfully. Resolve the exact mate for every call while such worker conversations
   // exist, just as we do for short-lived retired worker leases.
-  if (!context.caller.conversationId && hasDormantWorkerLeases() && requestId) {
+  if (!resolveProgramIdentity && !context.caller.conversationId && hasDormantWorkerLeases() && requestId) {
     setCallerConversation(
       context,
       await awaitFreshCallOrigin(name, startedAt, IDENTITY_EVIDENCE_MS, { requestId })
@@ -686,7 +696,7 @@ async function dispatchTracked(
   // now means the page never proved it, not that the page had not proved it yet.
   //
   // A chat being compacted is refused on the same terms, so it waits on the same terms.
-  if (!context.caller.conversationId && (anyChatBlocked() || anyContinuationOpen()) && requestId) {
+  if (!resolveProgramIdentity && !context.caller.conversationId && (anyChatBlocked() || anyContinuationOpen()) && requestId) {
     setCallerConversation(
       context,
       await awaitFreshCallOrigin(name, startedAt, REQUEST_ID_GRACE_MS, { requestId })
@@ -848,6 +858,7 @@ async function dispatchTracked(
   let handlerRan = false;
   markTiming('identity');
   const invokeHandler = async (): Promise<ToolResult> => {
+    if (programProofMissing) return fail('CONTAINED_PROGRAMS_UNAVAILABLE: no exact Companion proof arrived for this request.');
     if (primeFallback && (unattributedPrimeForCurrentCall(context.caller) !== context.caller.conversationId ||
         (await findSessionByConversation(context.caller.conversationId!, { requireUnique: true }))?.id !== context.caller.sessionId)) {
       return fail('PRIME_OWNER_CHANGED: Prime ownership or the unattributed-call setting changed before execution. No local tool was run.');

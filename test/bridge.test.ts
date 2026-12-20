@@ -1777,6 +1777,46 @@ describe('activity feed', () => {
     await vi.waitFor(() => expect(requestCorrelation(requestId)?.conversationId).toBe(conversationId), { timeout: 3000 });
   });
 
+
+  it.each([false, true])('upgrades an admitted provider alias only with exact Companion proof (early=%s)', async (early) => {
+    await pair();
+    const correlation = await import('../src/main/session/correlation.js');
+    const conversationId = '16161616-3838-6060-8282-949494949497';
+    const foreignConversation = '16161616-3838-6060-8282-949494949498';
+    const anchorId = 'wfr-native-anchor';
+    const requestId = 'wfr-derived-then-companion';
+    const providerKey = '1'.repeat(64);
+    noteInboundToolRequest(anchorId);
+    const anchor = await request('POST', '/correlations', {
+      body: { conversationId, calls: [{ requestId: anchorId }] }
+    });
+    expect(anchor.body.confirmed).toEqual([anchorId]);
+    expect(await correlation.observeProviderSessionRequest(anchorId, providerKey)).toBe('known');
+    expect(await correlation.observeProviderSessionRequest(requestId, providerKey)).toBe('known');
+    expect(correlation.requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchorId);
+    const direct = correlation.awaitRequestCorrelation(requestId, 5_000, { directOnly: true });
+
+    if (!early) noteInboundToolRequest(requestId);
+    const foreign = await request('POST', '/correlations', {
+      body: { conversationId: foreignConversation, calls: [{ requestId }] }
+    });
+    expect(foreign.body).toMatchObject({ confirmed: [], conflicts: [requestId], complete: false });
+    expect(correlation.requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchorId);
+
+    const receipt = await request('POST', '/correlations', {
+      body: { conversationId, calls: [{ requestId }] }
+    });
+    if (early) {
+      expect(receipt.body).toMatchObject({ confirmed: [], pending: [requestId], complete: false });
+      expect(correlation.requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchorId);
+      noteInboundToolRequest(requestId);
+    } else {
+      expect(receipt.body).toMatchObject({ confirmed: [requestId], pending: [], complete: true });
+    }
+    const proof = await direct;
+    expect(proof).toMatchObject({ requestId, conversationId, sessionId: anchor.body.sessionId });
+    expect(proof?.providerSessionAnchor).toBeUndefined();
+  });
   it('still refuses correlation evidence that names no request id at all', async () => {
     await pair();
     const refused = await request('POST', '/correlations', {

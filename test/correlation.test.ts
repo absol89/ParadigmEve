@@ -80,6 +80,22 @@ describe('request correlation ownership', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('refuses late direct proof for the call that spent its budget but keeps it for a later call', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const requestId = 'wfr-direct-late';
+    const pending = awaitRequestCorrelation(requestId, 20, { directOnly: true });
+
+    // The timer fired, but dispatch has not resumed. A fresh exact proof can
+    // help a later call, never resurrect the one whose wait already expired.
+    vi.advanceTimersByTime(21);
+    observeRequestCorrelation({ requestId, conversationId: 'conv-late-direct',
+      sessionId: 'session-late-direct', messageId: 'message-late-direct', tool: '', observedAt: 1 });
+    expect(await pending).toBeNull();
+    expect((await awaitRequestCorrelation(requestId, 20, { directOnly: true }))?.conversationId)
+      .toBe('conv-late-direct');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('keeps one turn-level request id owned across different MCP messages and tools', () => {
     const requestId = 'wfr_shared_turn';
     const now = Date.now();

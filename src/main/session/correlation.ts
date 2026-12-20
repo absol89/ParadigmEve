@@ -206,7 +206,7 @@ function merge(input: RequestCorrelation): 'stored' | 'same' | 'refused' {
   }
   if (!previous) {
     byRequest.set(input.requestId, { ...input });
-    evidenceWindowStarts.delete(input.requestId);
+    if (!input.providerSessionAnchor) evidenceWindowStarts.delete(input.requestId);
     if (!input.providerSessionAnchor || !uncommittedProviderRequests.has(input.requestId)) wake(input.requestId);
     return 'stored';
   }
@@ -373,12 +373,14 @@ export function observeRequestCorrelations(
   return results;
 }
 
-/** Exact request-id lookup. An id no page has proved yet resolves to null. */
-export function requestCorrelation(requestId: string | null | undefined): RequestCorrelation | null {
+/** Look up request ownership; a direct lookup excludes provider-session derivations. */
+export function requestCorrelation(
+  requestId: string | null | undefined, options: { directOnly?: boolean } = {}
+): RequestCorrelation | null {
   if (!requestId) return null;
   const held = byRequest.get(requestId);
   if (held?.providerSessionAnchor) {
-    if (uncommittedProviderRequests.has(requestId)) return null;
+    if (options.directOnly || uncommittedProviderRequests.has(requestId)) return null;
     const anchor = byRequest.get(held.providerSessionAnchor);
     const indexed = byProviderSession.get(held.providerSessionKey!);
     const owner = indexed ? byRequest.get(indexed) : null;
@@ -505,9 +507,10 @@ function publishProviderRequests(providerKey: string): void {
  * Waits only for this exact id. Late Fiber evidence is allowed; no other request or page
  * state can wake this into a successful ownership decision.
  */
-export async function awaitRequestCorrelation(requestId: string | null | undefined, timeoutMs: number): Promise<RequestCorrelation | null> {
+export async function awaitRequestCorrelation(requestId: string | null | undefined, timeoutMs: number,
+  options: { directOnly?: boolean } = {}): Promise<RequestCorrelation | null> {
   if (!requestId) return null;
-  const immediate = requestCorrelation(requestId);
+  const immediate = requestCorrelation(requestId, options);
   if (immediate || timeoutMs <= 0) return immediate;
 
   const now = performance.now();
@@ -518,23 +521,29 @@ export async function awaitRequestCorrelation(requestId: string | null | undefin
       evidenceWindowStarts.delete(evidenceWindowStarts.keys().next().value!);
     }
   }
-  const remainingMs = timeoutMs - (now - startedAt);
-  if (remainingMs <= 0) return null;
-
-  let timer: NodeJS.Timeout | null = null;
-  await new Promise<void>((resolve) => {
-    const set = waiters.get(requestId) ?? new Set<() => void>();
-    set.add(resolve);
-    waiters.set(requestId, set);
-    timer = setTimeout(() => {
-      set.delete(resolve);
-      if (set.size === 0) waiters.delete(requestId);
-      resolve();
-    }, remainingMs);
-    timer.unref?.();
-  });
-  if (timer) clearTimeout(timer);
-  return requestCorrelation(requestId);
+  const deadline = startedAt + timeoutMs;
+  while (true) {
+    const remainingMs = deadline - performance.now();
+    if (remainingMs <= 0) return null;
+    let timer: NodeJS.Timeout | null = null;
+    await new Promise<void>((resolve) => {
+      const set = waiters.get(requestId) ?? new Set<() => void>();
+      set.add(resolve);
+      waiters.set(requestId, set);
+      timer = setTimeout(() => {
+        set.delete(resolve);
+        if (set.size === 0 && waiters.get(requestId) === set) waiters.delete(requestId);
+        resolve();
+      }, remainingMs);
+      timer.unref?.();
+    });
+    if (timer) clearTimeout(timer);
+    if (options.directOnly && performance.now() > deadline) return null;
+    const proof = requestCorrelation(requestId, options);
+    // A provider alias can wake the registry, but a direct-only caller must
+    // keep waiting within the original deadline for the very same request.
+    if (proof || !options.directOnly) return proof;
+  }
 }
 
 /** A conversation being closed cannot invalidate an already issued request. */

@@ -1181,10 +1181,12 @@ async function completeEarlySighting(requestId: string): Promise<void> {
   const held = earlySightings.get(requestId);
   if (!held) return;
   earlySightings.delete(requestId);
-  if (Date.now() - held.at > EARLY_SIGHTING_MS || requestCorrelation(requestId) !== null) return;
+  const previous = requestCorrelation(requestId);
+  if (Date.now() - held.at > EARLY_SIGHTING_MS ||
+      (previous && (!previous.providerSessionAnchor || previous.conversationId !== held.conversationId))) return;
   try {
     await recordRequestEvidence(held.conversationId, [{ kind: 'tool_evidence', time: Date.now(), calls: [held.call] }]);
-    if (requestCorrelation(requestId)?.conversationId !== held.conversationId) return;
+    if (requestCorrelation(requestId, { directOnly: true })?.conversationId !== held.conversationId) return;
     await commitRequestCorrelations();
     if (BUILD_FLAVOR === 'debug') {
       const admittedAt = inboundToolRequestAt(requestId);
@@ -2616,21 +2618,24 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // The browser can see a provider request id just before local MCP ingress observes the
     // corresponding HTTP request. Keep that sighting pending instead of either trusting a
     // browser-only id or throwing it away. The extension retries while the turn is live.
+    // Provider-session aliases can attribute other tools, but are not browser proof.
+    // Do not ACK one as direct evidence or discard the exact sighting that can upgrade it.
+    const direct = (requestId: string) => requestCorrelation(requestId, { directOnly: true });
     const pending = requestIds.filter((requestId) =>
-      !blocked.has(requestId) && requestCorrelation(requestId) === null && !hasInboundToolRequest(requestId));
+      !blocked.has(requestId) && direct(requestId) === null && !hasInboundToolRequest(requestId));
     const pendingSet = new Set(pending);
     for (const call of calls) {
       if (call.requestId && pendingSet.has(call.requestId)) rememberEarlySighting(call.requestId, id, call);
     }
     const unresolved = calls.filter((call) => call.requestId && !blocked.has(call.requestId) &&
-      !pendingSet.has(call.requestId) && requestCorrelation(call.requestId) === null);
+      !pendingSet.has(call.requestId) && direct(call.requestId) === null);
     const observations: ChatObservation[] = unresolved.length > 0
       ? [{ kind: 'tool_evidence', time: Date.now(), calls: unresolved }]
       : [];
     // Even an already-confirmed mapping must ensure/reuse the chat session, matching /events'
     // first-observation semantics and making this one atomic operation from the page's view.
     const sessionId = await recordRequestEvidence(id, observations);
-    const confirmed = requestIds.filter((requestId) => requestCorrelation(requestId)?.conversationId === id);
+    const confirmed = requestIds.filter((requestId) => direct(requestId)?.conversationId === id);
     // A browser ACK lets the page retire this proof. Cross the durable owner-snapshot barrier
     // first so an app crash/restart cannot turn the same still-running workflow anonymous.
     if (confirmed.length > 0) {

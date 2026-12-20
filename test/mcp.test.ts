@@ -23,6 +23,9 @@ import { effectiveCapabilities, defaultConfig, getConfig, initConfigPath, saveCo
 import { forgetExposedSurface, lastRequestAt, onMcpRequestSeen, selfTestHeaders, startMcpServer, tunnelProbeHeaders, type McpEndpoint } from '../src/main/mcp/server.js';
 import { lastToolCallAt, onMcpToolCallSeen, type ToolContext } from '../src/main/mcp/tools.js';
 import { friendlyError, supersededRefusal } from '../src/main/mcp/kernel.js';
+import { createAppContainedProgramRuntime } from '../src/main/codex/contained-program-app.js';
+import type { QualifiedSnapshotBackend } from '../src/main/codex/contained-program-runtime.js';
+import { sessionForConversation } from '../src/main/session/recorder.js';
 import { SURFACE_LIST, surfaceDefinition, type SurfaceId } from '../src/main/mcp/surfaces.js';
 import {
   appendEvent,
@@ -40,7 +43,7 @@ import { initDurableStore, writeDurableNow } from '../src/main/durable.js';
 import { closeNativeDelegation, prepareNativeDelegation, restoreNativeDelegations } from '../src/main/native-delegation.js';
 import { DEFAULT_CAPABILITIES, DESKTOP_CAPABILITIES, type Capabilities, type Root } from '../src/shared/types.js';
 import type { ToolOutcome } from '../src/shared/session.js';
-import { emptyEvidence, noteExec, noteExecStart, noteOutcome, runInCallContext, type CallContext } from '../src/main/mcp/call-context.js';
+import { currentCall, emptyEvidence, noteExec, noteExecStart, noteOutcome, runInCallContext, type CallContext } from '../src/main/mcp/call-context.js';
 import { observeRequestCorrelation, requestCorrelation } from '../src/main/session/correlation.js';
 import { WINDOWS_COMPUTER_METHODS, WINDOWS_COMPUTER_READ_METHODS } from '../src/shared/windows-computer.js';
 import { resetBlockedChatsForTests, setChatBlocked } from '../src/main/session/blocked-chats.js';
@@ -342,6 +345,89 @@ describe('endpoint hardening', () => {
     expect(requestCorrelation(next)).toMatchObject({ conversationId: 'conv-provider-http',
       sessionId: '2026-11-05-http-session', providerSessionAnchor: first });
   });
+
+
+  it('only dispatches a contained program after the browser proves that exact request', async () => {
+    const anchor = 'wfr_program_http_anchor';
+    const withoutProof = 'wfr_program_http_provider_only';
+    const withProof = 'wfr_program_http_direct';
+    const conversationId = 'conv-program-http';
+    const sessionId = await sessionForConversation(conversationId);
+    expect(sessionId).toBeTruthy();
+    const previous = getConfig();
+    const binding = {};
+    const prepare = vi.fn<QualifiedSnapshotBackend['prepare']>(async request => ({
+      binding,
+      preview: {
+        program: 'node' as const, argv: request.argv, approvedRoot: request.approvedRoot, cwd: request.cwd,
+        stagedInputDigests: request.files.map(relativePath => ({ relativePath, sha256: 'a'.repeat(64) })),
+        originalWrites: false as const
+      }
+    }));
+    const dispatch = vi.fn<QualifiedSnapshotBackend['dispatch']>(async (lease, { beforeLaunch }) => {
+      expect(lease).toBe(binding);
+      expect(await beforeLaunch()).toBe(true);
+      expect(currentCall()?.caller).toMatchObject({ requestId: withProof, conversationId, sessionId });
+      return { staging: 'copy', exitCode: 0, stdout: 'C11_OK', stderr: '', originalWrites: false };
+    });
+    const backend: QualifiedSnapshotBackend = {
+      executable: 'C:/Trusted/node.exe', executableIdentity: 'test-node-pin',
+      policyFingerprint: 'test-offline-identity', prepare, dispatch, discard: async () => {}
+    };
+    ctx.containedProgramRuntime = createAppContainedProgramRuntime(() => backend, () => null);
+    const meta = { 'openai/session': 'provider-program-session', 'openai/subject': 'provider-program-subject' };
+    const makeCall = (requestId: string, name: string) => rawPost(endpoint.urls.core, JSON.stringify({
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call',
+      params: { name, arguments: name === 'read' ? { paths: ['/workspace/src/app.ts'] } :
+        { workdir: '/workspace/src', script: 'smoke.cjs', inputs: ['smoke.cjs'], args: [] }, _meta: meta }
+    }), { 'x-request-id': `${requestId}/hop`, 'x-openai-session': meta['openai/session'],
+      'x-openai-subject': meta['openai/subject'] });
+    const observe = (requestId: string, tool: string) => observeRequestCorrelation({
+      requestId, conversationId, sessionId: sessionId!, messageId: 'message-' + requestId, tool, observedAt: Date.now()
+    });
+    try {
+      restoreAgentIdentity({ version: 1, conversationId });
+      await saveConfig({ ...previous, readOnly: false, roots: ctx.roots,
+        containedProgramsEnabled: true, containedProgramsAutoApprove: true });
+      await endpoint.stop();
+      forgetExposedSurface();
+      endpoint = await startMcpServer(() => ctx);
+      observe(anchor, 'read');
+      expect((await makeCall(anchor, 'read')).status).toBe(200);
+
+      const denied = await makeCall(withoutProof, 'run_program');
+      expect(denied.text).toContain('CONTAINED_PROGRAMS_UNAVAILABLE');
+      expect(requestCorrelation(withoutProof)?.providerSessionAnchor).toBe(anchor);
+      expect(dispatch).not.toHaveBeenCalled();
+
+      const pending = makeCall(withProof, 'run_program');
+      await vi.waitFor(() => expect(requestCorrelation(withProof)?.providerSessionAnchor).toBe(anchor));
+      expect(dispatch).not.toHaveBeenCalled();
+      observe('wfr_program_http_unrelated', 'run_program');
+      expect(requestCorrelation(withProof)?.providerSessionAnchor).toBe(anchor);
+      observe(withProof, 'run_program');
+      const completed = await pending;
+      expect(completed.text).toContain('C11_OK');
+      expect(dispatch).toHaveBeenCalledTimes(1);
+
+      const wrongSession = 'wfr_program_http_wrong_session';
+      observeRequestCorrelation({ requestId: wrongSession, conversationId, sessionId: 'wrong-session',
+        messageId: 'wrong-epoch', tool: 'run_program', observedAt: Date.now() });
+      expect((await makeCall(wrongSession, 'run_program')).text).toContain('CONTAINED_PROGRAMS_UNAVAILABLE');
+      expect(dispatch).toHaveBeenCalledTimes(1);
+
+      const blocked = 'wfr_program_http_blocked';
+      setChatBlocked(conversationId, true);
+      observe(blocked, 'run_program');
+      expect((await makeCall(blocked, 'run_program')).text).toContain('CHAT_BLOCKED');
+      expect(dispatch).toHaveBeenCalledTimes(1);
+    } finally {
+      delete ctx.containedProgramRuntime;
+      resetBlockedChatsForTests();
+      resetAgentIdentityForTests();
+      await saveConfig(previous);
+    }
+  }, 10_000);
 
   it('waits for late exact Companion proof in work_context even when account-wide unattributed calls are allowed', async () => {
     const previous = getConfig();
