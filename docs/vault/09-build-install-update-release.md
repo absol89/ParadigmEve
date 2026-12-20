@@ -12,13 +12,14 @@ For a build to be coherent, these declarations must agree:
 
 Tests enforce agreement.
 
-The current private development checkout is **2.5.1** on `release/2.5.1`,
-HEAD `dcaf12044` plus an uncommitted shared worktree as inspected on
-19 December 2026. A prior private Windows x64 C3 candidate has separate
-installed evidence. New source does not become an installed fix until a
-numbered candidate is built, checked and independently installed.
-See [2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md)
-and [2.5.1 notes](../release-notes/v2.5.1.md). Historical 2.4.8
+The 2.5.2 line is released. The current primary development checkout is
+`release/2.5.3`, preparing app and Companion version **2.5.3**, with
+bridge protocol **15**. The Copilot Windows x64 gateway remains independently
+pinned to **C28** (`scripts/copilot-gateway-pin.json`) and must match
+`REQUIRED_GATEWAY_BUILD`. No 2.5.3 candidate, tag or installed acceptance is
+implied by preparing source metadata. See [2.5.3 preparation notes](../release-notes/v2.5.3.md)
+and [2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md).
+Historical 2.4.8
 C6/C7 records are not current installed 2.5.1 evidence. The earlier
 **App + Companion 2.2.2** Angel checkpoint remains part of release history,
 and the current bridge protocol is **15**. A package is not coherent

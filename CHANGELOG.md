@@ -13,6 +13,17 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.5.3] - In preparation (not tagged or released)
+
+- **App and Companion version:** Align both at **2.5.3**, retaining bridge protocol **15**. The Eve bridge now uses **18765–18769**, separating it from Chat-on-Steroids on 8765–8769; manual Companion updates may require a deliberate unpacked-extension Reload/permissions refresh without reloading Prime.
+- **Contained program outputs:** Add permission-gated `run_program keep` to preserve up to four new sandbox-generated files (2 MB each, 4 MB total), never overwriting existing project files. Qualified Windows x64 runner and a real installed-candidate test remain required.
+- **Windows project commands:** Prime can run supported Git and npm commands from approved projects after explicitly enabling Run unsandboxed. With auto-approve off, each run requires Run once or Deny. Windows 11 otherwise stays sandboxed; the host runner is not filesystem confinement.
+- **Delegation:** Add verified, read-only Codex CLI/Claude Code provider launcher and unified Run programs approval for eligible delegated work. Real-provider acceptance is separate from tests.
+- **Antigravity worker routing:** Prefer advertised Helium, then Neon, and use Hydrogen only as a last-resort default when neither preferred model is offered. Explicit model choices are preserved and confirmed before dispatch; an ambiguous send is never retried on another model.
+- **FreeFall:** Clarify Windows client-owned bundled-brain startup on free loopback port 8766, Linux AppImage guidance and Parakeet model separation; keep the 33-language interface.
+- **Copilot compatibility:** Continue pinning Windows x64 CopilotEve gateway **C28** at source `7e5509054d90ec1260325cb262605cd20c51be84`. This gateway's independent build number does **not** change to 2.5.3; staged bundle provenance and installed authorization still require verification.
+- **Release status:** Source preparation only, with no 2.5.3 tag, publication or installed acceptance claimed. See [2.5.3 preparation notes](docs/release-notes/v2.5.3.md).
+
 ## [2.5.2] - FreeFall release correction
 
 - Ships the FreeFall tab and the 33-language interface from the updated source. The published 2.5.1 installers were built from an earlier commit and showed the older Local Voice test.

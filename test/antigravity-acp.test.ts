@@ -838,10 +838,10 @@ describe('Antigravity ACP native coding bridge', () => {
     expect(unavailable.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
   });
 
-  it('defaults workers to Neon, then Helium, then Hydrogen over the CLI default', async () => {
+  it('defaults workers to Helium, then Neon, then Hydrogen only when neither is advertised', async () => {
     for (const [startModel, modelChoices, expected] of [
-      ['gemini-helium', ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], 'gemini-4-neon'],
-      ['gemini-4-hydrogen', ['gemini-4-hydrogen', 'gemini-helium'], 'gemini-helium'],
+      ['gemini-4-neon', ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], 'gemini-helium'],
+      ['gemini-4-hydrogen', ['gemini-4-hydrogen', 'gemini-4-neon'], 'gemini-4-neon'],
       ['other-model', ['other-model', 'gemini-4-hydrogen'], 'gemini-4-hydrogen']
     ] as const) {
       const fake = catalogServer({ startModel, modelChoices: [...modelChoices] });
@@ -853,9 +853,14 @@ describe('Antigravity ACP native coding bridge', () => {
       expect(fake.fromClient.map(m => m.method).indexOf('session/set_config_option'))
         .toBeLessThan(fake.fromClient.map(m => m.method).indexOf('session/prompt'));
     }
+    const unavailable = catalogServer({ startModel: 'other-model', modelChoices: ['other-model'] });
+    await expect(runAntigravityAcp({
+      launch, task: 'Fixture only', workerModelPolicy: true, spawnProcess: unavailable.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_MODEL_UNAVAILABLE');
+    expect(unavailable.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
   });
 
-  it('runs any model the catalog advertises when a worker asks for it', async () => {
+  it('runs an explicitly requested model that the catalog advertises', async () => {
     const fake = catalogServer({ startModel: 'gemini-4-neon', modelChoices: ['gemini-4-neon', 'other-model'] });
     await expect(runAntigravityAcp({
       launch, task: 'Fixture only', workerModelPolicy: true, model: 'other-model', spawnProcess: fake.spawnProcess

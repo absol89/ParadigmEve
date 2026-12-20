@@ -7,7 +7,7 @@ Status: Accepted, 20 December 2026 (release/2.5.3).
 Eve delegates work to Codex CLI, Claude Code and Antigravity (Gemini) workers. Before 2.5.3 the
 %codex and %claude Threads asked Eve to find and start the CLIs herself, which depended on PATH,
 npm shims and the shell. Antigravity workers could not run project commands on any platform, and
-their model choice was a fixed Helium-then-Neon list. Each route had its own approval idea, and the
+their model choice used a fixed fallback list. Each route had its own approval idea, and the
 user had to learn several of them.
 
 ## Decision
@@ -45,9 +45,11 @@ while Run programs is on. Linux and macOS wrap the CLI in bubblewrap or sandbox-
 Windows has no such runner, so commands need Run programs (unsandboxed) and run with the user's
 account. The old `agentRuntime.antigravity.shell` opt-in stays retired.
 
-**Antigravity models.** A worker may ask for any model the live Antigravity catalog advertises.
-Without a request it uses Neon, then Helium, then Hydrogen. Eve still confirms the selected route
-before the prompt is sent.
+**Antigravity models.** A worker may explicitly ask for any model advertised by the live
+Antigravity catalog. Without an explicit request, Eve chooses Helium first, Neon second,
+and Hydrogen only when neither of the first two is advertised. If none are available,
+the worker fails closed instead of silently adopting the CLI default. Eve confirms the
+selected model before the prompt is sent; ambiguous results are not retried on another model.
 
 **Same worker routes in every build.** Debug, dev and shipping builds offer the same agent backends
 and the Worker execution settings, and fresh config defaults to GPT Chat workers, the route that runs
