@@ -318,8 +318,10 @@ requires separate consent. Disabling host clears host auto and preserves the san
 Without host auto, the native topmost Run once / Deny dialog shows the executable, literal arguments,
 working folder, grant and Windows user risk. It requires no click on a prior notification.
 
-Only exact Prime may issue a project command in an ordinary approved root or its project subdirectory.
-The job guard pins the executable, directory chain and any declared project input through completion. Git uses the
+Only exact Prime may issue a project command. The normal target is an approved root or its project
+subdirectory. For a one-time host shell command, exact Prime may instead specify an existing native
+working folder outside approved and managed roots. The popup identifies the exact directory and says
+that Run once adds no folder grant. Auto-approval never covers this route. The job guard pins the executable, directory chain and any declared project input through completion. Git uses the
 pinned Git for Windows image with its four installation links and a local `.git/config`. npm uses pinned
 Node, the installed `npm-cli.js` and a local `package.json` defining the requested script. The guard checks
 the operation and argument grammar again. Git Bash, Windows PowerShell and cmd each take

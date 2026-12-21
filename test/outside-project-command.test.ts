@@ -85,6 +85,18 @@ it('refuses outside mode for protected or ambiguous targets and for non-shell re
   });
 });
 
+it('does not consume an outside-folder click after the caller authority changes', async () => {
+  await fixture(async f => {
+    f.decide.mockImplementationOnce(async () => {
+      f.state.generation = {};
+      return 'allow_once';
+    });
+    expect((await f.run()).isError).toBe(true);
+    expect(f.decide).toHaveBeenCalledOnce();
+    expect(f.dispatch).not.toHaveBeenCalled();
+  });
+});
+
 it('withholds dispatch when the directory identity changes during the prompt', async () => {
   await fixture(async f => {
     f.decide.mockImplementationOnce(async () => {

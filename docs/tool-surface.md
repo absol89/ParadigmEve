@@ -114,6 +114,9 @@ It runs as the Windows user and can change original files.
 Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
 virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
 The directory may itself be the approved root. Use literal arguments for Git and npm.
+For one shell run elsewhere, use `outsideWorkdir` with the exact native directory **instead of**
+`workdir`. It must not overlap an approved or app-managed root. This always requires native
+**Run once**, even when auto-approval is on, and does not add a folder grant.
 
 - `bash`, `powershell` and `cmd` each take exactly one complete command string in `args`.
   Git Bash uses `--noprofile --norc -c`. Windows PowerShell uses
@@ -135,8 +138,9 @@ The directory may itself be the approved root. Use literal arguments for Git and
   and return the last 32,000 characters of each output stream.
 
 Local build scripts and hooks run without OS confinement. They can use the network and access other
-files as the Windows user. Unless host **Auto-approve in approved folders** is on, each call needs a
-native **Run once** decision. Respect **Deny**. Never repeat a command whose completion was withheld.
+files as the Windows user. Host **Auto-approve in approved folders** can pre-authorize structured
+operations listed above, but never shell commands or requests using `outsideWorkdir`.
+Respect **Deny**. Never repeat a command whose completion was withheld.
 
 ### `exec_command`
 
