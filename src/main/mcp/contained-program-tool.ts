@@ -1,5 +1,7 @@
 import path from 'node:path';
-import { projectArguments, projectInput, type ProjectProgram } from '../codex/windows-project-command.js';
+import {
+  isProjectShell, projectArguments, projectInput, projectPrograms, type ProjectProgram
+} from '../codex/windows-project-command.js';
 import { constants as fsConstants } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
@@ -27,7 +29,7 @@ const inputSchema = z.object({
 
 const projectSchema = z.object({
   workdir: inputSchema.shape.workdir,
-  program: z.enum(['git', 'npm', 'bash']),
+  program: z.enum(projectPrograms),
   args: z.array(z.string().min(1).max(2048)).min(1).max(10)
 }).strict();
 
@@ -147,9 +149,9 @@ export async function runProjectCommand(runtime: ContainedProgramToolRuntime | n
   const parsed = projectSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_PROJECT_COMMAND');
   const { workdir, program, args } = parsed.data;
-  if (program !== 'bash' && args.some(arg => arg.length > 240)) return fail('INVALID_PROJECT_COMMAND');
+  if (!isProjectShell(program) && args.some(arg => arg.length > 240)) return fail('INVALID_PROJECT_COMMAND');
   try { projectArguments(program, args); } catch { return fail('UNSUPPORTED_PROJECT_COMMAND'); }
-  return runScoped(runtime, { workdir, inputs: program === 'bash' ? [] : [projectInput(program)], args, project: program });
+  return runScoped(runtime, { workdir, inputs: isProjectShell(program) ? [] : [projectInput(program)], args, project: program });
 }
 
 async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
@@ -228,7 +230,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
       return fail('CONTAINED_PROGRAM_NOT_RUN: ' + result.status);
     }
     if (result.originalWrites === true) {
-      const tail = input.project === 'npm' || input.project === 'bash';
+      const tail = input.project === 'npm' || isProjectShell(input.project);
       return ok(JSON.stringify({
         mode: 'unsandboxed',
         staging: 'direct',
@@ -258,7 +260,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
 
 export function registerProjectCommand(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {
   reg.register('run_project_command', {
-    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use a virtual workdir at the approved project top level and literal args. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. bash: one complete Git Bash command in args[0], always requires native Run once, one hour maximum. Never retry a timeout. Local build scripts and hooks are not OS-confined and may access files outside approved folders and the network as the Windows user. Native Run once may be required.',
+    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use an approved virtual project workdir. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. bash, powershell and cmd each take exactly one complete command string in args[0]. PowerShell supports commands and .ps1 invocation with & and parameters. Supply cmd text without an extra enclosing quote pair. Every shell command requires native Run once, even with auto-approval. One hour maximum. Never retry a timeout. Commands run as the Windows user and can access files outside approved folders and the network.',
     inputSchema: projectSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
   }, input => runProjectCommand(live(), input));

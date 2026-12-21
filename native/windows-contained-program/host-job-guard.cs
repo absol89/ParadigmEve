@@ -108,14 +108,15 @@ static class EveHostJobGuard {
         Check(DuplicateHandle(self, handle, self, out clone, 0, true, 2), "Duplicate standard stream");
         return clone;
     }
-    static SafeFileHandle Pin(string path, bool directory, uint links = 1) {
+    static SafeFileHandle Pin(string path, bool directory, uint? links = 1) {
         var h = CreateFileW(Canonical(path), directory ? 0x80u : 0x80000000u, directory ? 3u : 1u,
             IntPtr.Zero, OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT, IntPtr.Zero);
         try {
             Check(!h.IsInvalid, "Open verified path");
             Info i;
             Check(GetFileInformationByHandle(h, out i), "Inspect verified path");
-            if ((i.attributes & 0x400) != 0 || ((i.attributes & 0x10) != 0) != directory || (!directory && i.links != links))
+            if ((i.attributes & 0x400) != 0 || ((i.attributes & 0x10) != 0) != directory ||
+                (!directory && (i.links == 0 || (links.HasValue && i.links != links.Value))))
                 throw new IOException("Unexpected file type, reparse point or links");
             var name = new StringBuilder(32768);
             uint len = GetFinalPathNameByHandleW(h, name, (uint)name.Capacity, 0);
@@ -131,7 +132,7 @@ static class EveHostJobGuard {
         PinDirectory(parent, directories);
         directories.Add(path, Pin(path, true));
     }
-    static void PinContent(string path, string expected, long cap, IDictionary<string, SafeFileHandle> directories, ICollection<FileStream> files, uint links = 1) {
+    static void PinContent(string path, string expected, long cap, IDictionary<string, SafeFileHandle> directories, ICollection<FileStream> files, uint? links = 1) {
         if (expected.Length != 64) throw new IOException("Missing content identity");
         PinDirectory(Path.GetDirectoryName(path), directories);
         SafeFileHandle handle = Pin(path, false, links);
@@ -150,7 +151,7 @@ static class EveHostJobGuard {
         }
     }
 
-    static uint? RunJob(string exe, string cwd, string[] args, int scriptIndex, uint waitMs, EventWaitHandle cancelled) {
+    static uint? RunJob(string exe, string cwd, string[] args, int scriptIndex, uint waitMs, EventWaitHandle cancelled, bool cmd) {
         IntPtr job = IntPtr.Zero, list = IntPtr.Zero, jobs = IntPtr.Zero, handles = IntPtr.Zero;
         IntPtr input = IntPtr.Zero, output = IntPtr.Zero, error = IntPtr.Zero;
         bool initialized = false;
@@ -188,7 +189,11 @@ static class EveHostJobGuard {
             startup.si.flags = STARTF_USESTDHANDLES;
             startup.si.stdin = input; startup.si.stdout = output; startup.si.stderr = error;
             var command = new StringBuilder(Quote(exe));
-            for (int i = scriptIndex; i < args.Length; i++) command.Append(' ').Append(Quote(args[i]));
+            if (cmd) {
+                command.Append(" /d /s /c \"").Append(args[scriptIndex + 3]).Append('"');
+            } else {
+                for (int i = scriptIndex; i < args.Length; i++) command.Append(' ').Append(Quote(args[i]));
+            }
             if (command.Length >= 32767 || cancelled.WaitOne(0)) return null;
             Check(CreateProcessW(exe, command, IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED |
                 EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, IntPtr.Zero, cwd, ref startup, out pi), "Create process in job");
@@ -264,18 +269,30 @@ static class EveHostJobGuard {
             if (args.Length < 8) throw new ArgumentException("Missing host program arguments");
             bool git = args[4] == "git-v1", npm = args[4] == "npm-v1";
             bool bash = args[4] == "bash-v1";
-            int inputCount = bash ? 0 : 1; uint timeout;
-            if (!UInt32.TryParse(args[2], out timeout) || timeout == 0 || timeout > (npm || bash ? 3600000 : 60000) ||
-                (!git && !npm && !bash && !Int32.TryParse(args[4], out inputCount)) ||
-                inputCount < (bash ? 0 : 1) || inputCount > 48 || args.Length <= 5 + 2 * inputCount)
+            bool powershell = args[4] == "powershell-v1", cmd = args[4] == "cmd-v1";
+            bool shell = bash || powershell || cmd;
+            int inputCount = shell ? 0 : 1; uint timeout;
+            if (!UInt32.TryParse(args[2], out timeout) || timeout == 0 || timeout > (npm || shell ? 3600000 : 60000) ||
+                (!git && !npm && !shell && !Int32.TryParse(args[4], out inputCount)) ||
+                inputCount < (shell ? 0 : 1) || inputCount > 48 || args.Length <= 5 + 2 * inputCount)
                 throw new ArgumentException("Invalid host program request");
             var cwd = Canonical(args[1]);
             var exe = Canonical(args[0]);
-            if (bash && (!Equal(exe, @"C:\Program Files\Git\usr\bin\bash.exe") ||
-                args.Length != 9 || args[5] != "--noprofile" || args[6] != "--norc" || args[7] != "-c" ||
-                String.IsNullOrWhiteSpace(args[8]) || args[8].Length > 2048 ||
-                System.Text.RegularExpressions.Regex.IsMatch(args[8], @"[\x00-\x1f\x7f]")))
-                throw new ArgumentException("Invalid Bash command");
+            if (shell) {
+                if (args.Length != 9 || String.IsNullOrWhiteSpace(args[8]) || args[8].Length > 2048 ||
+                    Regex.IsMatch(args[8], @"[\x00-\x1f\x7f-\x9f]"))
+                    throw new ArgumentException("Invalid shell command");
+                if (bash && (!Equal(exe, @"C:\Program Files\Git\usr\bin\bash.exe") ||
+                    args[5] != "--noprofile" || args[6] != "--norc" || args[7] != "-c"))
+                    throw new ArgumentException("Invalid Bash command");
+                if (powershell && (!Equal(exe, Path.Combine(Environment.SystemDirectory,
+                    @"WindowsPowerShell\v1.0\powershell.exe")) ||
+                    args[5] != "-NoProfile" || args[6] != "-NonInteractive" || args[7] != "-Command"))
+                    throw new ArgumentException("Invalid PowerShell command");
+                if (cmd && (!Equal(exe, Path.Combine(Environment.SystemDirectory, "cmd.exe")) ||
+                    args[5] != "/d" || args[6] != "/s" || args[7] != "/c"))
+                    throw new ArgumentException("Invalid cmd command");
+            }
             if (git && (!Equal(exe, @"C:\Program Files\Git\mingw64\bin\git.exe") ||
                 !Equal(args[5], Path.Combine(cwd, @".git\config")) || !GitCommand(args)))
                 throw new ArgumentException("Invalid Git command");
@@ -284,7 +301,8 @@ static class EveHostJobGuard {
                 throw new ArgumentException("Invalid npm command");
             int first = npm ? 8 : 5 + 2 * inputCount;
             PinDirectory(cwd, directories);
-            PinContent(exe, args[3], 200000000, directories, files, git ? 4u : 1u);
+            uint? imageLinks = powershell || cmd ? (uint?)null : git ? 4u : 1u;
+            PinContent(exe, args[3], 200000000, directories, files, imageLinks);
             if (npm) PinContent(args[first], args[7], 2000000, directories, files);
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var cwdPrefix = cwd.TrimEnd('\\') + "\\";
@@ -294,7 +312,7 @@ static class EveHostJobGuard {
                     throw new IOException("Invalid project input");
                 PinContent(input, args[6 + 2 * i], 2000000, directories, files);
             }
-            if (!git && !npm && !bash && !visited.Contains(Canonical(args[first]))) throw new IOException("Script was not verified");
+            if (!git && !npm && !shell && !visited.Contains(Canonical(args[first]))) throw new IOException("Script was not verified");
             var control = Console.OpenStandardInput();
             var nonce = new StringBuilder(32);
             for (int i = 0; i < 32; i++) {
@@ -310,7 +328,7 @@ static class EveHostJobGuard {
                 });
                 watch.IsBackground = true;
                 watch.Start();
-                uint? code = RunJob(exe, cwd, args, first, timeout, cancelled);
+                uint? code = RunJob(exe, cwd, args, first, timeout, cancelled, cmd);
                 if (!code.HasValue || cancelled.WaitOne(0)) return 252;
                 Console.Error.Write("\nEVE_HOST_JOB_DONE:" + nonce + ":" + code.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n");
                 Console.Error.Flush();

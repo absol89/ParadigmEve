@@ -61,7 +61,7 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
     'For an attached/generated file, use download_artifact with its native file value and an approved destination; report the successful saved path.'
   );
   if (projectEnabled) steps.push(
-    'Only exact Prime can use run_project_command with a virtual project workdir for literal Git/npm operations or bash with one command string. Bash always requires native Run once. Commands run as the Windows user outside OS confinement.'
+    'Only exact Prime can use run_project_command with a virtual project workdir for literal Git/npm operations or bash, powershell or cmd with one complete command string in args[0]. PowerShell supports .ps1 invocation with parameters. Every shell command requires native Run once, even with auto-approval. Commands run as the Windows user outside OS confinement.'
   );
   if (programEnabled) steps.push(
     'Use run_program only if exposed in this conversation. It takes one Node script, a virtual workdir inside an approved folder, explicit relative inputs including the script, and literal args. Do not send PowerShell, CMD or Bash text. Caller identity, target and approval are checked on each call.',

@@ -115,9 +115,17 @@ Only exact Prime with **Run unsandboxed** enabled can run these Windows commands
 virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
 The directory may itself be the approved root. Use literal arguments for Git and npm.
 
-- `bash` takes one command string in `args`, e.g. `["source setup.sh && git status"]`.
-  Git Bash runs with profiles disabled and always requires native Run once, even with auto-approval.
-  The job has a one-hour deadline and returns output tails. A transport timeout leaves completion unknown.
+- `bash`, `powershell` and `cmd` each take exactly one complete command string in `args`.
+  Git Bash uses `--noprofile --norc -c`. Windows PowerShell uses
+  `-NoProfile -NonInteractive -Command` and respects the installed execution policy.
+  cmd uses `/d /s /c`. Supply the original command without an extra enclosing quote pair.
+  Examples include `["source setup.sh && git status"]` for Bash,
+  `["& '.\\fixture script.ps1' -Value 'two words'"]` for PowerShell and
+  `["echo \"one & two\" && echo \"three four\""]` for cmd.
+  Each command requires native Run once, even with auto-approval. The approval displays
+  the executable, complete arguments, backend and working folder. Commands exceeding
+  the complete approval display budget are refused. Shell commands have a one-hour
+  deadline and return output tails. A transport timeout leaves completion unknown.
 - `git` accepts `status [--short]`, `diff [--cached] [--stat]`, `add -- file...` (up to eight literal
   relative paths) and `commit -m message`. The project must have its own ordinary `.git/config`.
   System and global Git configuration are disabled. A commit may require a project-local identity.

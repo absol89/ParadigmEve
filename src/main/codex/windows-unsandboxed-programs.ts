@@ -3,7 +3,10 @@ import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { prependPath } from '../env.js';
-import { bashExe, gitExe, gitSha, npmCli, npmSha, projectArguments, projectInput } from './windows-project-command.js';
+import {
+  bashExe, cmdExe, gitExe, gitSha, isProjectShell, npmCli, npmSha,
+  powershellExe, projectArguments, projectInput, shellExecutable
+} from './windows-project-command.js';
 import { childEnv, terminateProcessTree } from '../exec.js';
 import type { PreparedUnsandboxedProgram, UnsandboxedProgramBackend } from './contained-program-runtime.js';
 
@@ -68,6 +71,8 @@ async function resolveCanonicalRegularFile(target: string): Promise<{ real: stri
       const link = await lstat(path.join(path.dirname(target), alias), { bigint: true });
       if (!link.isFile() || link.dev !== image.dev || link.ino !== image.ino) throw new Error('Unexpected Git installation');
     }
+  } else if (target === powershellExe || target === cmdExe) {
+    if (st.nlink < 1) throw new Error('Missing system image identity');
   } else if (st.nlink !== 1) throw new Error('Unexpected hard links');
   const real = await realpath(target);
   if (!samePath(real, path.resolve(target))) throw new Error('Canonical path mismatch');
@@ -194,7 +199,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
         !inside(root, selected, !!command.project)) {
       throw new Error('Approved root must contain selected cwd');
     }
-    if (!Array.isArray(command.files) || (command.project !== 'bash' && command.files.length < 1) || command.files.length > 48 ||
+    if (!Array.isArray(command.files) || (!isProjectShell(command.project) && command.files.length < 1) || command.files.length > 48 ||
         !Array.isArray(command.argv) || command.argv.length < 1 || command.argv.length > 32) {
       throw new Error('Malformed input lists');
     }
@@ -205,11 +210,11 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     }
     let args: string[];
     const names = [...command.files];
-    let bashSha: string | undefined;
-    if (command.project === 'bash') {
+    let shellSha: string | undefined;
+    if (isProjectShell(command.project)) {
       if (!options?.supervisor || runAsNode || names.length) throw new Error('Invalid shell request');
-      args = projectArguments('bash', command.argv);
-      bashSha = (await resolveCanonicalRegularFile(bashExe)).sha256;
+      args = projectArguments(command.project, command.argv);
+      shellSha = (await resolveCanonicalRegularFile(shellExecutable(command.project))).sha256;
     } else if (command.project) {
       if (!options?.supervisor || runAsNode || names.length !== 1 || names[0] !== projectInput(command.project)) {
         throw new Error('Project command requires a supervised launch and exact project input');
@@ -252,7 +257,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
 
     const binding = Object.freeze({});
     const preview: PreparedUnsandboxedProgram['preview'] = Object.freeze({
-      ...(bashSha ? { bashSha } : {}),
+      ...(shellSha ? { shellSha } : {}),
       program: command.project ?? 'node',
       argv: Object.freeze([...command.argv]),
       approvedRoot: root,
@@ -284,11 +289,12 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
 
     const program = entry.preview.program;
     const git = program === 'git';
-    const bash = program === 'bash';
-    const build = bash || program === 'npm';
+    const shell = isProjectShell(program);
+    const build = shell || program === 'npm';
     const timeoutMs = build ? 3_600_000 : options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (bash) {
-      if (!entry.preview.bashSha || (await resolveCanonicalRegularFile(bashExe)).sha256 !== entry.preview.bashSha) {
+    if (shell) {
+      if (!entry.preview.shellSha ||
+          (await resolveCanonicalRegularFile(shellExecutable(program))).sha256 !== entry.preview.shellSha) {
         throw new Error('Shell changed before launch');
       }
     } else if (program !== 'node') await verifyProjectTool(git);
@@ -331,19 +337,19 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     }
     dispatchOptions.signal.throwIfAborted();
     const launchArgs = supervisor ? [
-      bash ? bashExe : git ? gitExe : executable, currentCwd, String(timeoutMs),
-      bash ? entry.preview.bashSha! : git ? gitSha : executableIdentity,
+      shell ? shellExecutable(program) : git ? gitExe : executable, currentCwd, String(timeoutMs),
+      shell ? entry.preview.shellSha! : git ? gitSha : executableIdentity,
       program === 'node' ? String(entry.preview.inputDigests.length) : program + '-v1',
       ...entry.preview.inputDigests.flatMap(digest => [path.join(currentCwd, digest.relativePath), digest.sha256]),
       ...(program === 'npm' ? [npmSha] : []), ...entry.args
     ] : entry.args;
-    if (bash) {
+    if (program === 'bash') {
       prependPath(env, String.raw`C:\Program Files\PowerShell\7`);
       prependPath(env, path.dirname(bashExe));
       prependPath(env, path.dirname(gitExe));
       prependPath(env, path.dirname(executable));
       env.GIT_TERMINAL_PROMPT = '0';
-    } else if (program !== 'node') {
+    } else if (!shell && program !== 'node') {
       env.GIT_TERMINAL_PROMPT = '0';
       env.GIT_CONFIG_NOSYSTEM = '1';
       env.GIT_CONFIG_GLOBAL = 'NUL';

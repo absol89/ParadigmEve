@@ -126,6 +126,12 @@ gateway preflight, and makes PowerShell 7 (`pwsh`) available to that shell if
 needed. It then exports the bundle path, exact source commit, and
 `COPILOT_GATEWAY_LOCAL_CHANGES=0`. It does not rebuild Copilot or modify global PATH.
 Do not start the candidate in another shell and expect those variables to follow.
+From Prime Eve on a candidate with the approved project-shell route, call
+`run_project_command` directly: set `program` to `bash`, use the approved project
+folder, and supply the complete line above as the only element of `args` (use
+the requested candidate number). Review the native Run once prompt. Do not send
+this through Code Mode. If the tool connection times out, check the candidate
+receipt or running job before considering another build.
 
 **New checkout, missing helper, or changed pin:** Read
 `scripts/copilot-gateway-pin.json`. Build from that pin using

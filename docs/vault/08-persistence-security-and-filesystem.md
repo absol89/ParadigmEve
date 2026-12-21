@@ -322,9 +322,17 @@ Only exact Prime may issue a project command in an ordinary approved root or its
 The job guard pins the executable, directory chain and any declared project input through completion. Git uses the
 pinned Git for Windows image with its four installation links and a local `.git/config`. npm uses pinned
 Node, the installed `npm-cli.js` and a local `package.json` defining the requested script. The guard checks
-the operation and argument grammar again. Git Bash takes one command with no manifest requirement.
-Its canonical installed image digest is bound to each native Run once and pinned at launch. Host auto
-never covers Bash. Sourced files are live user code. All routes retain the approval binding, live revocation,
+the operation and argument grammar again. Git Bash, Windows PowerShell and cmd each take
+one nonblank command string of at most 2,048 UTF-16 code units without control characters.
+They require no project manifest. Each installed image digest is bound to an individual
+native Run once and pinned at launch. Host auto-approval never covers these shells.
+The native guard independently checks the PowerShell and cmd paths against SystemDirectory.
+Only those two canonical system images permit variable Windows servicing hard-link counts.
+PowerShell uses `-NoProfile -NonInteractive -Command` under the installed execution policy.
+The guard receives the original command as a normal argument. Only its cmd dispatch
+constructs `/d /s /c` followed by the original text inside one enclosing quote pair.
+Approval shows the complete argument vector, backend and working folder or fails closed.
+Referenced scripts and sourced files are live user code. All routes retain the approval binding, live revocation,
 job lifetime and nonce-bound completion receipt. Project scripts, Git hooks and their descendants can
 read or change files outside approved folders and use the network with the Windows user's permissions.
 The job controls lifetime only. See [tool arguments](../tool-surface.md#run_project_command).
