@@ -148,6 +148,7 @@ export interface ToolContext {
    * ever added to. Defaults to the live answer when the caller does not track it.
    */
   exposedFind?: boolean;
+  exposedSandboxPrograms?: boolean;
 }
 
 export type ToolContent =
@@ -1347,6 +1348,7 @@ export interface SurfaceRegistrar {
   agentToolsExposed: boolean;
   /** Whether `find` is part of this endpoint's surface. See ToolContext.exposedFind. */
   findExposed: boolean;
+  sandboxProgramsExposed: boolean;
   register<Schema extends z.ZodType>(
     name: string,
     config: {
@@ -1399,6 +1401,7 @@ export function createRegistrar(server: McpServer | null, ctx: ToolContext, surf
     agentToolsLive,
     agentToolsExposed,
     findExposed,
+    sandboxProgramsExposed: ctx.exposedSandboxPrograms ?? !exposedCaps.command,
     registered: () => [...names],
     descriptions: () => [...handlers].map(([name, entry]) => ({ name, description: entry.description })),
     invokeNested(name, args, parent) {
