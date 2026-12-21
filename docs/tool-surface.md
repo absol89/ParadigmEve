@@ -142,6 +142,10 @@ files as the Windows user. Host **Auto-approve in approved folders** can pre-aut
 operations listed above, but never shell commands or requests using `outsideWorkdir`.
 Respect **Deny**. Never repeat a command whose completion was withheld.
 
+Completed `run_program` and `run_project_command` results from the qualified runner report
+`approval: "native-allow-once"` or `approval: "auto-approved"`. This comes from the approval
+coordinator, not command output. An exit code by itself does not prove a native approval.
+
 ### `exec_command`
 
 Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.

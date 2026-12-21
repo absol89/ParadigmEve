@@ -62,6 +62,7 @@ it('presents the exact native target and requires a fresh click on every outside
     for (let i = 0; i < 2; i++) {
       const result = await f.run();
       expect(result.isError).not.toBe(true);
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining('"approval":"native-allow-once"') });
       expect(result.content[0]).toMatchObject({ text: expect.stringContaining('"scope":"temporary-outside-approved-folders"') });
     }
     expect(f.decide).toHaveBeenCalledTimes(3);

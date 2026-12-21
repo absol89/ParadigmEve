@@ -5,6 +5,7 @@ import {
 import { constants as fsConstants } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
+import type { ProgramApprovalDecision } from '../codex/command-approval-coordinator.js';
 import type { Root } from '../../shared/types.js';
 import { RESERVED_ROOT_NAMES, resolvePath, resolveRoot } from '../sandbox.js';
 import { TEMPORARY_OUTSIDE_GRANT, type CommandApprovalOwner } from '../codex/command-approval.js';
@@ -64,8 +65,8 @@ export interface ContainedProgramRequest {
 }
 
 export type ContainedProgramResult =
-  | { status: 'finished'; staging?: 'copy'; exitCode: number; stdout: string; stderr: string; originalWrites: false; kept?: readonly KeptOutput[]; notKept?: readonly NotKeptOutput[] }
-  | { status: 'finished'; staging: 'direct'; exitCode: number; stdout: string; stderr: string; originalWrites: true }
+  | { status: 'finished'; staging?: 'copy'; approval?: ProgramApprovalDecision; exitCode: number; stdout: string; stderr: string; originalWrites: false; kept?: readonly KeptOutput[]; notKept?: readonly NotKeptOutput[] }
+  | { status: 'finished'; staging: 'direct'; approval?: ProgramApprovalDecision; exitCode: number; stdout: string; stderr: string; originalWrites: true }
   | { status: 'result-withheld' }
   | { status: 'denied' | 'changed-or-expired' | 'unavailable' | 'approval-details-too-long' };
 
@@ -269,6 +270,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
       return ok(JSON.stringify({
         mode: 'unsandboxed',
         staging: 'direct',
+        ...(result.approval ? { approval: result.approval } : {}),
         workdir: input.workdir,
         ...(input.outside ? { scope: 'temporary-outside-approved-folders' } : {}),
         exitCode: result.exitCode,
@@ -280,6 +282,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
     const adopted = keep ? await adoptKeptOutputs(scope.cwd, input.workdir, keep, result.kept ?? [], result.notKept ?? [], stillAuthorized) : null;
     return ok(JSON.stringify({
       staging: 'copy',
+      ...(result.approval ? { approval: result.approval } : {}),
       workdir: input.workdir,
       exitCode: result.exitCode,
       stdout: result.stdout.slice(0, 32000),
@@ -306,7 +309,7 @@ export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => 
   const unsandboxed = live()?.mode?.() === 'unsandboxed';
   reg.register('run_program', {
     description: unsandboxed
-      ? 'Run one Node script directly in a child of an approved folder in explicitly opted-in Windows unsandboxed mode (Eve sandbox is unavailable on this computer). Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
+      ? 'Run one Node script directly in a child of an approved folder in Windows unsandboxed mode, only after the user explicitly enables it. Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
       : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network.',
     inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: unsandboxed, idempotentHint: false, openWorldHint: unsandboxed }

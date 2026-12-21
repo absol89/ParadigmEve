@@ -298,7 +298,7 @@ describe('unsandboxed approval coordinator, native presenter and runtime', () =>
     expect(dispatchPinned).not.toHaveBeenCalled();
 
     current = makeCommand('allowed', 'explicit-unsandboxed-user-opt-in');
-    expect(await coordinator.submit(intent)).toEqual({ ok: true, dispatched: 'ran' });
+    expect(await coordinator.submit(intent)).toEqual({ ok: true, approval: 'auto-approved', dispatched: 'ran' });
     expect(showNativeDecision).toHaveBeenCalledTimes(1);
     expect(dispatchPinned).toHaveBeenCalledTimes(1);
 
@@ -657,6 +657,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       const manualAllowReply = await invoke('wfr_win10_manual_allow', 'run_program');
       expect(manualAllowReply.text).toContain('WIN10_HTTP_OK');
       expect(manualAllowReply.text).toContain('unsandboxed');
+      expect(manualAllowReply.text).toContain('native-allow-once');
       expect(decideNative).toHaveBeenCalledTimes(2);
 
       decideNative.mockImplementationOnce(async () => {
@@ -681,6 +682,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       observe('wfr_win10_auto_allow', 'run_program');
       const autoAllowReply = await invoke('wfr_win10_auto_allow', 'run_program');
       expect(autoAllowReply.text).toContain('WIN10_HTTP_OK');
+      expect(autoAllowReply.text).toContain('auto-approved');
       expect(decideNative).toHaveBeenCalledTimes(3);
 
       setChatBlocked(conversationId, true);

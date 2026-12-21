@@ -187,7 +187,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
             !await authorized().catch(() => false)) {
           return { status: 'result-withheld' };
         }
-        return { status: 'finished', staging: 'copy', exitCode: result.exitCode,
+        return { status: 'finished', staging: 'copy', approval: outcome.approval, exitCode: result.exitCode,
           stdout: result.stdout, stderr: result.stderr, originalWrites: false,
           ...(command.keep ? { kept: result.kept, notKept: result.notKept } : {}) };
       } finally {
@@ -288,6 +288,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
         return {
           status: 'finished',
           staging: 'direct',
+          approval: outcome.approval,
           exitCode: result.exitCode,
           stdout: result.stdout,
           stderr: result.stderr,
