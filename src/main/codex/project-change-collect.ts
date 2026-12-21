@@ -15,9 +15,10 @@ export function projectBaselineDigest(original: readonly Original[]): string {
   ])).digest('hex');
 }
 
-function index<T extends Version>(entries: readonly T[]): ReadonlyMap<string, T> {
+type PathNames = Map<string, { spelling: string; directory: boolean }>;
+
+function index<T extends Version>(entries: readonly T[], names: PathNames): ReadonlyMap<string, T> {
   const values = new Map<string, T>();
-  const names = new Map<string, { spelling: string; directory: boolean }>();
   for (const entry of entries) {
     const key = projectChangePathKey(entry.path);
     if (values.has(entry.path) || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 ||
@@ -29,7 +30,7 @@ function index<T extends Version>(entries: readonly T[]): ReadonlyMap<string, T>
       spelling += '/' + segments[i];
       const directory = i < keys.length - 1;
       const previous = names.get(prefix);
-      if (previous && (previous.spelling !== spelling || !previous.directory || !directory)) {
+      if (previous && (previous.spelling !== spelling || previous.directory !== directory)) {
         throw new Error('PROJECT_CHANGE_AMBIGUOUS_INVENTORY_PATH');
       }
       if (!previous) names.set(prefix, { spelling, directory });
@@ -45,8 +46,9 @@ export async function collectProjectChangeProposal(
   try {
     signal?.throwIfAborted();
     if (binding.baselineSha256 !== projectBaselineDigest(original)) throw new Error('PROJECT_CHANGE_WRONG_BASELINE');
-    const before = index(original);
-    const after = index(result);
+    const names: PathNames = new Map();
+    const before = index(original, names);
+    const after = index(result, names);
     const changed = [...new Set([...before.keys(), ...after.keys()])].filter(file => {
       const left = before.get(file), right = after.get(file);
       if (left?.sha256 === right?.sha256 && left?.bytes !== right?.bytes) throw new Error('PROJECT_CHANGE_INVALID_INVENTORY');

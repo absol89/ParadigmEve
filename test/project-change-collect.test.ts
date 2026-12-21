@@ -66,6 +66,23 @@ it.each([
   } finally { await rmdir(directory); }
 });
 
+it.each([
+  ['Src/removed.ts', 'src/created.ts'],
+  ['src/file.ts', 'src/FILE.ts'],
+  ['src/item', 'src/item/child.ts']
+])('rejects ambiguous cross-snapshot changes (%s, %s)', async (before, after) => {
+  const directory = await mkdtemp(join(tmpdir(), 'eve-collect-cross-snapshot-'));
+  try {
+    const original = [initial(before, 'original')];
+    const output = entry(after, 'result');
+    await expect(collectProjectChangeProposal({ ...binding, baselineSha256: projectBaselineDigest(original) },
+      original, [output], await createProjectContentStore(directory)))
+      .rejects.toThrow('PROJECT_CHANGE_AMBIGUOUS_INVENTORY_PATH');
+    expect(output.open).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual([]);
+  } finally { await rmdir(directory); }
+});
+
 it('rejects changed snapshot bytes and removes partially staged results', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'eve-collect-changed-'));
   try {
