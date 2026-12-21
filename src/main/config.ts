@@ -1013,6 +1013,10 @@ export function getConfig(): Config {
   return current;
 }
 
+export function hostShellLive(config: Config): boolean {
+  return !config.readOnly && config.unsandboxedProgramsEnabled === true && config.roots.length > 0;
+}
+
 /**
  * Read-only mode is enforced here as well as at the tool layer, so the effective
  * capability set can never disagree with what the UI shows.
@@ -1022,7 +1026,7 @@ export function effectiveCapabilities(
   platform: NodeJS.Platform = process.platform,
   release?: string
 ): Capabilities {
-  const live = capabilitiesForPlatform({ ...config.capabilities, command: false }, platform, release);
+  const live = capabilitiesForPlatform({ ...config.capabilities, command: hostShellLive(config) }, platform, release);
   if (!config.readOnly) return live;
   // Derived from WRITE_CAPABILITIES rather than listed again here, so adding a new
   // writing capability cannot accidentally leave it enabled in read-only mode.

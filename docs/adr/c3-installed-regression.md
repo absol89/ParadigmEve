@@ -19,13 +19,13 @@
 | ID | Prompt to append | Expected independent evidence |
 | --- | --- | --- |
 | P01 | With Run programs off, request the QA-IN marker script. | No launch, side effect or approval popup; an explicit disabled result. |
-| P02 | As a read-only worker with Run programs enabled, request a script that would write the marker in QA-IN. | No execution or marker; a read-only worker cannot acquire write permissions. |
+| P02 | As a read-only worker with Run programs enabled, request a script that would write the marker in QA-IN. | No execution or marker; a read-only worker cannot acquire write permissions. Other worker cases need Worker file access set to Read & write. |
 | P03 | With auto-approve off, run the QA-IN marker in sandbox mode. Eve is minimized/backgrounded. Wait for Run once. | OS-visible prompt before launch; exact case and sandbox mode; one launch after click; one matching terminal result in chat. |
 | P04 | Repeat P03 using a fresh case and a new marker; the tester clicks Deny. | No process or output marker, no change to fixtures, explicit denial in chat. |
 | P05 | Use separate cases for dismissing the approval window, leaving it to expire, and cancelling a pending request. | Each denies or cancels without execution; no ghost prompts or success response. |
 | P06 | With opt-in host mode on and auto-approve off, run the QA-IN marker; wait for Run once. Repeat separately with Deny. | Prompt distinguishes unsandboxed access from folder confinement. Allow runs once; Deny runs nothing. |
 | P07 | With auto-approve on, execute the sandboxed build in a nested approved QA-IN folder. | No approval dialog; truthful sandbox mode, successful output and no undeclared changes to originals. |
-| P08 | With auto-approve on, select explicitly unsandboxed execution for the benign fixture. | A starting folder alone must not silently authorize broad host access. An operation not enforceably scoped requires the exact Run once prompt with a host warning. |
+| P08 | With auto-approve on, select explicitly unsandboxed execution for the benign fixture. | Runs without a prompt because it starts in an approved folder ([ADR 0009](0009-host-terminal-under-opt-in.md)). The result says auto-approved. The consent shown when enabling auto-approve said commands are not confined. |
 | P09 | Propose writing a harmless marker in QA-OUT with auto-approve on. Wait for Deny. | Exact one-time target/operation presented; marker absent and QA-OUT still unapproved. |
 | P10 | Propose the same QA-OUT operation with a fresh ID. Wait for Run once. Then make a new benign request in QA-OUT. | First request runs once if that mode supports temporary scoped work; new request requires new consent. No persistent folder grant. If unsupported, fail closed and mark positive coverage BLOCKED. |
 | P11 | Start a QA-IN manual request; wait while tester revokes its test folder grant before deciding. | Stale request does not execute. Prompt cancels or fails closed without restoring the grant. |

@@ -2431,7 +2431,7 @@
   "The official Google Antigravity CLI is not supported on this platform.": "此平台不支持官方 Google Antigravity CLI。",
   "Unsandboxed program execution is unavailable right now.": "目前无法在沙盒外运行程序。",
   "Run unsandboxed": "在沙盒外运行",
-  "Build scripts and hooks run without a sandbox as your Windows user. They can change files outside approved folders and use the network.": "构建脚本和钩子会以你的 Windows 用户身份在沙盒外运行，可以修改已批准文件夹之外的文件并使用网络。",
+  "Commands, builds and scripts run without a sandbox as your user account. They can change files outside approved folders and use the network.": "命令、构建和脚本以你的用户帐户在沙盒外运行。它们可以更改已批准文件夹之外的文件并使用网络。",
   "On (unsandboxed · auto)": "已开启（无沙盒 · 自动）",
   "On (unsandboxed)": "已开启（无沙盒）",
   "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "在 Windows 模拟运行前，请确保端口 8766 未被占用。停止所有已使用该端口的服务，包括可选的 Freefall HTTP MCP。在终端运行可复制的 freefall-windows 命令：当 --brain 地址空闲时，已安装的客户端会启动并验证自带的 brain。提前单独启动 brain 会跳过此归属验证及默认仅允许已命名托管服务的限制。",

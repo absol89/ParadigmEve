@@ -2431,7 +2431,7 @@
   "The official Google Antigravity CLI is not supported on this platform.": "공식 Google Antigravity CLI는 이 플랫폼에서 지원되지 않습니다.",
   "Unsandboxed program execution is unavailable right now.": "현재 샌드박스 외부에서 프로그램을 실행할 수 없습니다.",
   "Run unsandboxed": "샌드박스 없이 실행",
-  "Build scripts and hooks run without a sandbox as your Windows user. They can change files outside approved folders and use the network.": "빌드 스크립트와 후크가 샌드박스 없이 Windows 계정으로 실행됩니다. 승인된 폴더 밖의 파일을 변경하고 네트워크를 사용할 수 있습니다.",
+  "Commands, builds and scripts run without a sandbox as your user account. They can change files outside approved folders and use the network.": "명령, 빌드 및 스크립트는 샌드박스 없이 사용자 계정으로 실행됩니다. 승인된 폴더 밖의 파일을 변경하고 네트워크를 사용할 수 있습니다.",
   "On (unsandboxed · auto)": "켜짐(샌드박스 미사용 · 자동)",
   "On (unsandboxed)": "켜짐(샌드박스 미사용)",
   "Before the Windows dry-run, leave port 8766 unused. Stop any listener already using it, including optional Freefall HTTP MCP. Run the copyable freefall-windows command in a terminal: when --brain is free, the installed client starts and verifies its bundled brain. Prestarting a separate brain skips that ownership check and its named-hosted-only defaults.": "Windows 드라이런 전에 포트 8766을 비워 두세요. 선택 사항인 Freefall HTTP MCP를 포함해 이미 사용 중인 서비스를 중지하세요. 복사 가능한 freefall-windows 명령을 터미널에서 실행하세요. --brain 주소가 비어 있으면 설치된 클라이언트가 내장 brain을 시작하고 소유권을 확인합니다. brain을 따로 미리 실행하면 이 소유권 검사와 이름이 지정된 호스팅 서비스만 허용하는 기본 설정이 건너뛰어집니다.",

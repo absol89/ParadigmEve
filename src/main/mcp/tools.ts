@@ -19,6 +19,7 @@ import type { PluginToolSchema } from '../../shared/plugin-refresh.js';
 import { createRegistrar, type ToolContext } from './kernel.js';
 import { registerCoreTools } from './tools-core.js';
 import { registerContainedProgramTool, registerProjectCommand } from './contained-program-tool.js';
+import { registerProjectSandboxTool } from './project-sandbox-tool.js';
 import { registerProviderCliTool } from './provider-cli-tool.js';
 import { appProviderCliService } from '../provider-cli-app.js';
 import { registerDesktopTools } from './tools-desktop.js';
@@ -63,8 +64,15 @@ export function buildServer(ctx: ToolContext, surface: SurfaceId, observe?: (con
   } : undefined);
   if (surface === 'core') {
     registerCoreTools(registrar);
-    if (ctx.containedProgramRuntime) registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
-    if (ctx.projectCommandRuntime) registerProjectCommand(registrar, () => liveContext().projectCommandRuntime ?? null);
+    if (ctx.containedProgramRuntime && !registrar.exposedCaps.command) {
+      registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
+    }
+    if (ctx.projectSandbox && !registrar.exposedCaps.command) {
+      registerProjectSandboxTool(registrar, () => liveContext().projectSandbox ?? null);
+    }
+    if (ctx.projectCommandRuntime && !registrar.exposedCaps.command) {
+      registerProjectCommand(registrar, () => liveContext().projectCommandRuntime ?? null);
+    }
     registerProviderCliTool(registrar, appProviderCliService);
     registerExpensesTool(registrar);
     registerSkillTools(registrar);

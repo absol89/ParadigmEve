@@ -162,7 +162,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       platform: process.platform, projectReal: grant.projectReal, runDir: staged.workDir
     }) : null;
     if (sandbox) launch = sandbox.wrap(launch);
-    const containment = sandbox ?? (shellWanted && process.platform === 'win32' && config.unsandboxedProgramsEnabled === true
+    const containment = sandbox ?? (shellWanted && config.unsandboxedProgramsEnabled === true
       ? { kind: 'windows-host' as const, proofId: 'windows-host' } : null);
     const shellNote = !grant || grant.access !== 'read-write' ? 'Shell commands are refused.'
       : containment ? 'Recognised project commands (tests, builds, git status/diff) may be approved; other commands are refused.'

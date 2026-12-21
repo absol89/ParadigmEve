@@ -1013,10 +1013,11 @@ export function registerIpc(
     try {
       const { response } = await dialog.showMessageBox(window, {
         type: 'warning',
-        title: 'ParadigmEve: Windows host execution',
-        message: autoApprove ? 'Allow Windows host programs without asking each time?' : 'Allow Windows host programs?',
-        detail: 'Git, npm, local build scripts and hooks are not OS-confined. They run as your Windows user and can read and change files outside approved folders and access the network.' +
-          (autoApprove ? ' Future eligible runs won’t ask for approval.' : ' Eve will ask before each run unless you enable auto-approve separately.'),
+        title: 'ParadigmEve: unsandboxed terminal',
+        message: autoApprove ? 'Let Eve run commands in approved folders without asking each time?' : 'Let Eve run terminal commands unsandboxed?',
+        detail: 'Eve and her workers get a full terminal: shell commands, builds, scripts, interactive sessions and the network. Commands are not OS-confined. They run as your user account, and scripts and hooks can read and change files outside approved folders.' +
+          (autoApprove ? ' Commands that start in an approved folder will run without a prompt. Commands outside approved folders still ask every time.'
+            : ' Eve will ask Run once before each command and each terminal input unless you enable auto-approve separately.'),
         buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Run unsandboxed'],
         defaultId: 0,
         cancelId: 0,

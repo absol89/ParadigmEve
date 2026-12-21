@@ -109,7 +109,21 @@ On Windows 11, selecting **Run unsandboxed** disables this snapshot tool. On Win
 a sandbox, the opt-in direct Node runner uses the same script and inputs contract without `keep`.
 It runs as the Windows user and can change original files.
 
+### `sandbox_project`
+
+Windows 11 x64 with a working sandbox, **Run programs** on and **Run unsandboxed** off. For Prime and
+workers with write access, through ChatGPT and the Companion.
+
+`run` copies the named files or folders into a writable offline copy and runs one Node script there,
+for up to 10 minutes. `.git`, `.env` and `node_modules` are skipped. Input files are at most 12 MB each and
+1.5 GB together. The result lists every added, modified and deleted file, up to 128 files and 1.2 GB, and
+a `proposal_id`; the project is still unchanged. `apply` always asks the user to review, then writes the
+changes and backs up the originals for 14 days. If a file changed in the project meanwhile, nothing is written.
+`status` and `discard` manage a waiting proposal. Proposals do not survive an Eve restart.
+
 ### `run_project_command`
+
+Not registered while `exec_command` is available, which is whenever **Run unsandboxed** is on.
 
 Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
 virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
@@ -148,11 +162,15 @@ coordinator, not command output. An exit code by itself does not prove a native 
 
 ### `exec_command`
 
-Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.
+Available while **Run unsandboxed** is on, on Windows, macOS and Linux, for Prime and workers.
 
-Previously ran a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
-shell on macOS/Linux. This permission is **not** confined to approved folders. Long-running
-commands return an opaque `session_id` that `write_stdin` can continue.
+Runs a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
+shell on macOS/Linux, or an explicitly named recognised shell such as Git Bash. `workdir` is an
+approved folder or an exact native folder. Approved folders run automatically with
+**Auto-approve in approved folders** and otherwise ask Run once; a folder outside approved folders
+always asks. The process is **not** confined to its working folder. Long-running
+commands return an opaque `session_id` that `write_stdin` can continue. The result notes whether
+the run was auto-approved or approved once by the user.
 
 It takes exactly one of `cmd` (a single command) or `cmds` (up to 20 commands run sequentially
 in one shell session). A batch shares one process, so variables, environment changes and the
@@ -165,7 +183,8 @@ apply to single-command calls only.
 ### `write_stdin`
 
 Writes to or polls a live command session by `session_id`, with optional yield time and output
-budget. A blank `chars` value is a poll rather than a separate process-status tool. An empty
+budget. Input asks for Run once unless the session started automatically and auto-approve is
+still on; polling never asks. A blank `chars` value is a poll rather than a separate process-status tool. An empty
 poll returns as soon as the process produces output rather than holding the full yield window;
 anything that arrives afterwards stays buffered for the next poll. A non-empty write keeps
 Codex's collection-window behaviour so one interactive response is gathered whole.

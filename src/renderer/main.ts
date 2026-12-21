@@ -812,7 +812,7 @@ function paintGroups(): void {
         ? t('Run unsandboxed') : t(CAPABILITY_LABELS.command));
       ui(root.querySelector<HTMLElement>('.contained-programs-detail')!, 'textContent', () => [
         sandbox && !host ? t('Run verified Node programs in a temporary copy of the selected approved folder. Original files stay unchanged.') : '',
-        hostReady || host ? 'Git / npm — ' + t('Build scripts and hooks run without a sandbox as your Windows user. They can change files outside approved folders and use the network.') : '',
+        hostReady || host ? t('Commands, builds and scripts run without a sandbox as your user account. They can change files outside approved folders and use the network.') : '',
         !modeSwitch ? t(CAPABILITY_DETAILS.command) : ''
       ].filter(Boolean).join(' '));
       ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => !available

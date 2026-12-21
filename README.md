@@ -149,7 +149,9 @@ See the [setup reference](docs/setup.md) for connection instructions and [2.5.0 
 
 Files require approved folders, and Computer Use is a separate, desktop-wide opt-in. Separately installed agents and external plugins have their own permissions. [Security details](SECURITY.md).
 
-**Run programs:** Use `run_program`, not `exec_command` or `write_stdin`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified Windows x64 sandbox runs an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. Direct project chats using Ollama, llama.cpp, tool-capable OpenRouter models, or Copilot gateway always require exact native approval. On Windows 10 without a supported sandbox, a separately labeled opt-in allows an exact Prime ChatGPT caller to run as the Windows user, with that user's file and network access. Its own auto-approve switch is off by default. Windows 11 never falls back to this mode. Neither mode restores the old host shell.
+**Terminal:** Turn on **Run unsandboxed** to give Eve and her workers a full terminal on Windows, macOS and Linux: shell commands, builds, scripts, interactive sessions and long-running jobs. With **Auto-approve in approved folders**, commands that start in an approved folder run without a prompt; without it, each command asks Run once. Commands outside approved folders always ask. Commands run as your user account and are not confined to the folder they start in.
+
+**Run programs (sandboxed):** With Run unsandboxed off, use `run_program`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified Windows x64 sandbox runs an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. Direct project chats using Ollama, llama.cpp, tool-capable OpenRouter models, or Copilot gateway always require exact native approval.
 
 **Provider support:** C11-r2 passed the live auto-approval smoke test on Windows x64 for Prime ChatGPT through the paired Companion. That proof is tied to the exact request and conversation. Gemini Orchestrator, Copilot, OpenRouter, Ollama/llama.cpp, delegated workers, and Goal/Loop are not covered by this result. A provider must expose the typed tool and prove its own active caller and approved scope before it can run anything; if it cannot, the request stays blocked. Eve does not switch providers or silently fall back to a shell.
 
@@ -172,7 +174,7 @@ sandbox output files, verified read-only provider CLI delegation, and improved
 FreeFall setup guidance. These are source changes pending local candidate and
 installed acceptance; macOS/Linux do not yet have a qualified contained runner.
 
-For supported Git and npm commands, qualified Windows builds offer a separate **Run unsandboxed** opt-in for Prime in approved projects. With auto-approve off, each command requires a native Run once or Deny decision. Host processes run with your Windows account's access; the approved starting folder is not a sandbox.
+The 2.5.3 source also restores the 2.5.0 terminal behind the **Run unsandboxed** opt-in, with Run once approval outside approved folders.
 
 The optional **Windows x64 CopilotEve gateway is separately versioned C28**,
 pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.

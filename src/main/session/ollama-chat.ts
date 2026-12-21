@@ -76,7 +76,7 @@ const evealRunRoots = new Map<string, Root>();
  * the normal Core catalog; execution still uses the original Core validators. */
 const COPILOT_TOOL_NAMES = new Set([
   'work_context', 'read', 'find', 'view_image', 'apply_patch',
-  'run_program', 'update_plan', 'file_action', 'video', 'pins',
+  'exec_command', 'write_stdin', 'run_program', 'update_plan', 'file_action', 'video', 'pins',
   'session', 'skills'
 ]);
 

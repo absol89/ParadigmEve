@@ -142,6 +142,26 @@ export function isClosingNativeApprovalOwner(): boolean {
   return closingApprovalOwner;
 }
 
+export async function showApprovalMessageBox(options: MessageBoxOptions, isCurrent: () => boolean = () => true): Promise<{ response: number }> {
+  const { BaseWindow, dialog } = await import('electron');
+  if (!isCurrent()) return { response: 0 };
+  const ownerWindow = new BaseWindow({
+    width: 1, height: 1, show: false, frame: false, skipTaskbar: true,
+    alwaysOnTop: true, opacity: 0, resizable: false
+  });
+  try {
+    ownerWindow.showInactive();
+    if (!isCurrent()) return { response: 0 };
+    return await dialog.showMessageBox(ownerWindow, options);
+  } finally {
+    if (!ownerWindow.isDestroyed()) {
+      closingApprovalOwner = true;
+      try { ownerWindow.destroy(); }
+      finally { closingApprovalOwner = false; }
+    }
+  }
+}
+
 export function createElectronCommandApprovalPresenter(
   isOwnerCurrent: (owner: CommandApprovalOwner) => boolean
 ) {
@@ -149,24 +169,6 @@ export function createElectronCommandApprovalPresenter(
     resolveWindow: owner => isOwnerCurrent(owner) ? owner : null,
     isWindowLive: isOwnerCurrent,
     report: event => logInfo('program approval dialog: ' + event),
-    showMessageBox: async (_owner, options, isCurrent) => {
-      const { BaseWindow, dialog } = await import('electron');
-      if (!isCurrent()) return { response: 0 };
-      const ownerWindow = new BaseWindow({
-        width: 1, height: 1, show: false, frame: false, skipTaskbar: true,
-        alwaysOnTop: true, opacity: 0, resizable: false
-      });
-      try {
-        ownerWindow.showInactive();
-        if (!isCurrent()) return { response: 0 };
-        return await dialog.showMessageBox(ownerWindow, options);
-      } finally {
-        if (!ownerWindow.isDestroyed()) {
-          closingApprovalOwner = true;
-          try { ownerWindow.destroy(); }
-          finally { closingApprovalOwner = false; }
-        }
-      }
-    }
+    showMessageBox: (_owner, options, isCurrent) => showApprovalMessageBox(options, isCurrent)
   });
 }

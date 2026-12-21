@@ -105,10 +105,12 @@ import type { StoredText, ToolOutcome } from '../../shared/session.js';
 import { archiveWorkerPlansForDeliveredReport } from '../plans.js';
 
 import type { ContainedProgramToolRuntime } from './contained-program-tool.js';
+import type { ProjectSandbox } from '../codex/project-sandbox.js';
 
 export interface ToolContext {
   containedProgramRuntime?: ContainedProgramToolRuntime;
   projectCommandRuntime?: ContainedProgramToolRuntime;
+  projectSandbox?: ProjectSandbox;
   exposedFinishTool?: boolean;
   roots: Root[];
   /** Capabilities currently allowed by the live settings. */
@@ -591,7 +593,7 @@ async function dispatchTracked(
   // still wait for the exact page/request join: installation ownership is not conversation
   // ownership, and must never make an unresolved Plan look current in Prime.
   const containedProgram = name === 'run_program' || name === 'run_project_command';
-  const programLaunch = containedProgram || name === 'provider_cli';
+  const programLaunch = containedProgram || name === 'provider_cli' || name === 'sandbox_project';
   const resolveProgramIdentity = !nested && programLaunch;
   const provisionalExactCaller = !nested && Boolean(context.caller.providerSessionAnchor) &&
     (name === 'work_context' || name === 'move_eve_here');

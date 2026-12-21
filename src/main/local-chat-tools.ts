@@ -91,7 +91,7 @@ async function registerSurface(
   programRuntime?: ToolContext['containedProgramRuntime']
 ): Promise<void> {
   registerCoreTools(registrar);
-  if (programRuntime) registerContainedProgramTool(registrar, () => programRuntime);
+  if (programRuntime && !registrar.exposedCaps.command) registerContainedProgramTool(registrar, () => programRuntime);
   registerExpensesTool(registrar);
   registerSkillTools(registrar);
   if (desktopAutomationSupported()) {

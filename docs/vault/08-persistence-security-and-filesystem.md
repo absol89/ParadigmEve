@@ -304,40 +304,26 @@ new files in `keep`; the approval shows the names. After a zero exit Eve reads t
 folder (regular, single-link files, 2 MB each, 4 MB total) before the snapshot is deleted, rechecks the grant,
 and creates them in the working folder with an exclusive create that never replaces a file. See ADR 0007.
 
-**Run unsandboxed** requires native consent and a separately verified Windows job guard. On Windows 11
-Eve qualifies the host only after the snapshot probe succeeds. With the switch off, the existing
-Run programs permission governs the sandbox. With it on, Prime can use `run_project_command` and
-snapshot requests are refused. No request switches backends. On confirmed Windows 10 with an absent
-or unsupported sandbox, the switch also governs the existing direct Node `run_program` route.
-Off allows neither route there. Failed sandbox integrity disables both. A missing host guard never
-redirects a host command to the sandbox.
+`sandbox_project` uses the same container with a writable project copy (`codex/project-sandbox.ts`).
+Changes are hashed and staged on disk under `userData/sandbox-changes`, never held in memory or tool
+output. Apply always needs a native review, the create, edit and delete permissions, and the same
+caller and folder grant. It checks every original first, writes through a temporary file, and rolls back
+on a mid-way failure unless a file was edited during the apply; such files are reported, never overwritten.
+See [ADR 0010](../adr/0010-sandbox-project-writeback.md).
 
-**Auto-approve in approved folders** controls the selected mode. Both host flags
-(`unsandboxedProgramsEnabled` and `unsandboxedProgramsAutoApprove`) default off. Enabling host auto
-requires separate consent. Disabling host clears host auto and preserves the sandbox settings.
-Without host auto, the native topmost Run once / Deny dialog shows the executable, literal arguments,
-working folder, grant and Windows user risk. It requires no click on a prior notification.
+**Run unsandboxed** (`unsandboxedProgramsEnabled`) requires native consent, at least one approved
+folder and no read-only mode. It is available on Windows, macOS and Linux and turns on the full
+terminal, `exec_command` and `write_stdin`, for Prime, workers and app-owned model runtimes. It
+replaces the snapshot route while on. **Auto-approve in approved folders**
+(`unsandboxedProgramsAutoApprove`) needs its own consent; turning host mode off clears it and keeps
+the sandbox settings.
 
-Only exact Prime may issue a project command. The normal target is an approved root or its project
-subdirectory. For a one-time host shell command, exact Prime may instead specify an existing native
-working folder outside approved and managed roots. The popup identifies the exact directory and says
-that Run once adds no folder grant. Auto-approval never covers this route. The job guard pins the executable, directory chain and any declared project input through completion. Git uses the
-pinned Git for Windows image with its four installation links and a local `.git/config`. npm uses pinned
-Node, the installed `npm-cli.js` and a local `package.json` defining the requested script. The guard checks
-the operation and argument grammar again. Git Bash, Windows PowerShell and cmd each take
-one nonblank command string of at most 2,048 UTF-16 code units without control characters.
-They require no project manifest. Each installed image digest is bound to an individual
-native Run once and pinned at launch. Host auto-approval never covers these shells.
-The native guard independently checks the PowerShell and cmd paths against SystemDirectory.
-Only those two canonical system images permit variable Windows servicing hard-link counts.
-PowerShell uses `-NoProfile -NonInteractive -Command` under the installed execution policy.
-The guard receives the original command as a normal argument. Only its cmd dispatch
-constructs `/d /s /c` followed by the original text inside one enclosing quote pair.
-Approval shows the complete argument vector, backend and working folder or fails closed.
-Referenced scripts and sourced files are live user code. All routes retain the approval binding, live revocation,
-job lifetime and nonce-bound completion receipt. Project scripts, Git hooks and their descendants can
-read or change files outside approved folders and use the network with the Windows user's permissions.
-The job controls lifetime only. See [tool arguments](../tool-surface.md#run_project_command).
+Approval is per launch, decided by the working folder. See
+[03 — filesystem versus shell authority](03-mcp-connectors-and-tools.md#filesystem-versus-shell-authority)
+and [ADR 0009](../adr/0009-host-terminal-under-opt-in.md). The prompt states that commands run as
+the user account with network access and that scripts, hooks and child programs can reach files
+outside the working folder. Auto-approval is therefore a statement about where work starts, never
+a claim of OS confinement. Outside folders always ask and never become roots.
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The

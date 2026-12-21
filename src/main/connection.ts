@@ -14,6 +14,7 @@ import { logError, logInfo, logWarn } from './logger.js';
 import { lastRequestAt, startMcpServer, tunnelProbeHeaders, type McpEndpoint } from './mcp/server.js';
 import { lastToolCallAt } from './mcp/tools.js';
 import type { ContainedProgramToolRuntime } from './mcp/contained-program-tool.js';
+import type { ProjectSandbox } from './codex/project-sandbox.js';
 import { CORE_CONNECTOR_NAME, SURFACE_LIST, surfaceDefinition, surfaceIsUseful, desktopToolNames, type SurfaceId } from './mcp/surfaces.js';
 import { getSecret } from './secrets.js';
 import { startTunnel, TunnelError, type TunnelHandle } from './tunnel/index.js';
@@ -26,6 +27,11 @@ let endpoint: McpEndpoint | null = null;
 let containedProgramRuntime: ContainedProgramToolRuntime | null = null;
 
 let projectCommandRuntime: ContainedProgramToolRuntime | null = null;
+let projectSandbox: ProjectSandbox | null = null;
+
+export function setProjectSandbox(next: ProjectSandbox | null): void {
+  projectSandbox = next;
+}
 
 export function setContainedProgramRuntime(runtime: ContainedProgramToolRuntime, project: ContainedProgramToolRuntime | null = null): void {
   projectCommandRuntime = project;
@@ -275,7 +281,8 @@ async function connectImpl(): Promise<void> {
         readOnly: live.readOnly,
         privacyScreenshots: live.ui.privacyScreenshots,
         ...(containedProgramRuntime ? { containedProgramRuntime } : {}),
-        ...(projectCommandRuntime ? { projectCommandRuntime } : {})
+        ...(projectCommandRuntime ? { projectCommandRuntime } : {}),
+        ...(projectSandbox ? { projectSandbox } : {})
       };
     });
     if (shutdownRequested || generation !== connectionGeneration) {
