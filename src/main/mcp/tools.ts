@@ -64,13 +64,13 @@ export function buildServer(ctx: ToolContext, surface: SurfaceId, observe?: (con
   } : undefined);
   if (surface === 'core') {
     registerCoreTools(registrar);
-    if (ctx.containedProgramRuntime && !registrar.exposedCaps.command) {
+    if (ctx.containedProgramRuntime && registrar.sandboxProgramsExposed) {
       registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
     }
-    if (ctx.projectSandbox && !registrar.exposedCaps.command) {
+    if (ctx.projectSandbox && registrar.sandboxProgramsExposed) {
       registerProjectSandboxTool(registrar, () => liveContext().projectSandbox ?? null);
     }
-    if (ctx.projectCommandRuntime && !registrar.exposedCaps.command) {
+    if (ctx.projectCommandRuntime && registrar.sandboxProgramsExposed) {
       registerProjectCommand(registrar, () => liveContext().projectCommandRuntime ?? null);
     }
     registerProviderCliTool(registrar, appProviderCliService);

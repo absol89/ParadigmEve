@@ -227,6 +227,7 @@ interface SurfaceExposure {
   sessionTools: boolean;
   agentTools: boolean;
   find: boolean | null;
+  sandboxPrograms: boolean;
 }
 
 /**
@@ -243,7 +244,7 @@ const surfaceExposure = new Map<SurfaceId, SurfaceExposure>();
 function exposureFor(surface: SurfaceId): SurfaceExposure {
   let state = surfaceExposure.get(surface);
   if (!state) {
-    state = { finishTool: false, caps: null, sessionTools: false, agentTools: false, find: null };
+    state = { finishTool: false, caps: null, sessionTools: false, agentTools: false, find: null, sandboxPrograms: false };
     surfaceExposure.set(surface, state);
   }
   return state;
@@ -300,6 +301,7 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     const liveFind = !live.caps.command && live.caps.search;
     if (exposed.find === null) exposed.find = liveFind;
     else if (liveFind) exposed.find = true;
+    exposed.sandboxPrograms ||= !live.caps.command;
     if (exposed.caps === null) {
       exposed.caps = { ...live.caps };
     } else {
@@ -321,7 +323,8 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
       exposedSessionTools: exposed.sessionTools,
       exposedFinishTool: exposed.finishTool,
       exposedAgentTools: exposed.agentTools,
-      exposedFind: exposed.find
+      exposedFind: exposed.find,
+      exposedSandboxPrograms: exposed.sandboxPrograms
     };
   };
 
