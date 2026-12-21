@@ -47,6 +47,25 @@ it('rejects invalid manifest metadata before opening any output and discards sta
   } finally { await rmdir(directory); }
 });
 
+it.each([
+  ['Src/keep.ts', 'src/new.ts'],
+  ['src/keep.ts', 'src/KEEP.ts'],
+  ['src/keep.ts', 'src/keep.ts/nested']
+])('rejects a changed path aliasing an unchanged inventory path (%s, %s)', async (unchangedPath, alias) => {
+  const directory = await mkdtemp(join(tmpdir(), 'eve-collect-alias-'));
+  try {
+    const original = [initial(unchangedPath, 'same')];
+    const unchanged = entry(unchangedPath, 'same');
+    const changed = entry(alias, 'new');
+    await expect(collectProjectChangeProposal({ ...binding, baselineSha256: projectBaselineDigest(original) },
+      original, [unchanged, changed], await createProjectContentStore(directory)))
+      .rejects.toThrow('PROJECT_CHANGE_AMBIGUOUS_INVENTORY_PATH');
+    expect(unchanged.open).not.toHaveBeenCalled();
+    expect(changed.open).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual([]);
+  } finally { await rmdir(directory); }
+});
+
 it('rejects changed snapshot bytes and removes partially staged results', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'eve-collect-changed-'));
   try {

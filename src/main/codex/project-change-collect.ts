@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createProjectChangeManifest, PROJECT_CHANGE_LIMITS } from './project-change-manifest.js';
+import { createProjectChangeManifest, projectChangePathKey, PROJECT_CHANGE_LIMITS } from './project-change-manifest.js';
 import type { createProjectContentStore } from './project-content-store.js';
 
 type Binding = ReturnType<typeof createProjectChangeManifest>['binding'];
@@ -17,9 +17,23 @@ export function projectBaselineDigest(original: readonly Original[]): string {
 
 function index<T extends Version>(entries: readonly T[]): ReadonlyMap<string, T> {
   const values = new Map<string, T>();
+  const names = new Map<string, { spelling: string; directory: boolean }>();
   for (const entry of entries) {
+    const key = projectChangePathKey(entry.path);
     if (values.has(entry.path) || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 ||
         !/^[a-f0-9]{64}$/.test(entry.sha256)) throw new Error('PROJECT_CHANGE_INVALID_INVENTORY');
+    const keys = key.split('/'), segments = entry.path.split('/');
+    let prefix = '', spelling = '';
+    for (let i = 0; i < keys.length; i++) {
+      prefix += '/' + keys[i];
+      spelling += '/' + segments[i];
+      const directory = i < keys.length - 1;
+      const previous = names.get(prefix);
+      if (previous && (previous.spelling !== spelling || !previous.directory || !directory)) {
+        throw new Error('PROJECT_CHANGE_AMBIGUOUS_INVENTORY_PATH');
+      }
+      if (!previous) names.set(prefix, { spelling, directory });
+    }
     values.set(entry.path, entry);
   }
   return values;
@@ -66,6 +80,7 @@ export async function collectProjectChangeProposal(
       }
       filled.push({ ...change, after: receipt });
     }
+    signal?.throwIfAborted();
     const manifest = createProjectChangeManifest(binding, filled);
     return Object.freeze({ manifest, withVerifiedContent: store.withVerifiedContent, dispose: store.dispose });
   } catch (error) {

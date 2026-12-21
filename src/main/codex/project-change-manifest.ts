@@ -33,8 +33,8 @@ const changesSchema = z.array(z.discriminatedUnion('operation', [
   z.object({ path: pathField, operation: z.literal('delete'), before: original, after: z.null() }).strict()
 ])).min(1).max(PROJECT_CHANGE_LIMITS.maxFiles);
 
-function canonicalPathKey(file: string): string {
-  if (file !== file.normalize('NFC') || /[\p{Cc}\p{Cf}<>:"\\|?*]/u.test(file)) {
+export function projectChangePathKey(file: string): string {
+  if (!file || file.length > 768 || file !== file.normalize('NFC') || /[\p{Cc}\p{Cf}<>:"\\|?*]/u.test(file)) {
     throw new Error('PROJECT_CHANGE_INVALID_PATH');
   }
   const parts = file.split('/');
@@ -55,7 +55,7 @@ export function createProjectChangeManifest(rawBinding: unknown, rawChanges: unk
   let contentBytes = 0;
   let added = 0, modified = 0, deleted = 0;
   const changes = parsed.map(change => {
-    const key = canonicalPathKey(change.path);
+    const key = projectChangePathKey(change.path);
     if (seen.has(key)) throw new Error('PROJECT_CHANGE_DUPLICATE_PATH');
     seen.add(key);
     contentBytes += Math.max(change.before?.bytes ?? 0, change.after?.bytes ?? 0);
