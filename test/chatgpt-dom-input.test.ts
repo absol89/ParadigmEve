@@ -839,6 +839,46 @@ describe('native image readiness', () => {
     document.querySelector('form')!.append(holder);
     expect(api.hasComposerAttachments()).toBe(false);
   });
+  it.each(['same stem', 'timestamped stem', 'wrong stem', 'wrong dimensions', 'extra attachment'])(
+    'checks a PNG renamed to WebP in the sibling-control composer: %s', async variant => {
+      const input = upload(); input.accept = '';
+      const stem = '{F60D7F3F-DD2F-4643-A730-A41275DD1252}';
+      const file = new dom.window.File(['png fixture'], stem + '.png', { type: 'image/png' });
+      const header = new dom.window.ArrayBuffer(24);
+      const view = new dom.window.DataView(header);
+      view.setUint32(0, 0x89504e47);
+      view.setUint32(4, 0x0d0a1a0a);
+      view.setUint32(8, 13);
+      view.setUint32(12, 0x49484452);
+      view.setUint32(16, 40);
+      view.setUint32(20, 30);
+      Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(header) });
+      Object.defineProperty(file, 'slice', { value: () => file });
+      const draft = api.captureComposerDraft('Exact app prompt');
+      input.addEventListener('change', () => {
+        const area = document.createElement('div'); area.setAttribute('data-composer-attachments', '');
+        const tile = (name: string) => {
+          const row = document.createElement('div');
+          row.innerHTML = `<button aria-label="${name}"><img alt="${name}" src="data:image/webp;base64,YQ=="></button><div><button aria-label="Remove ${name}"></button></div>`;
+          Object.defineProperties(row.querySelector('img')!, {
+            complete: { value: true }, naturalWidth: { value: variant === 'wrong dimensions' ? 41 : 40 },
+            naturalHeight: { value: 30 }
+          });
+          return row;
+        };
+        const previewStem = variant === 'wrong stem' ? 'unrelated' : variant === 'timestamped stem' ? stem + '(20261221-011514)' : stem;
+        area.append(tile(previewStem + '.webp'));
+        if (variant === 'extra attachment') area.append(tile('unrelated.webp'));
+        document.querySelector('form')!.append(area);
+      });
+      const ready = api.uploadImages([], () => true, draft, [file]);
+      expect(api.hasComposerAttachments()).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const accepted = variant === 'same stem' || variant === 'timestamped stem';
+      expect(await ready, api.uploadFailureReason() || undefined).toBe(accepted);
+      expect(draft.current()).toBe(accepted);
+      draft.dispose();
+    });
   it('recognizes the shell image tile by filename and its unique localized remove action', async () => {
     const input = upload(); input.id = '_r_image_';
     const draft = api.captureComposerDraft('Exact app prompt');

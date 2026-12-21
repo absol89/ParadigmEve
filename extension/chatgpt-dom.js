@@ -2255,6 +2255,23 @@ var CLF_DOM = (() => {
     }
   }
 
+  function siblingComposerImage(button) {
+    const name = /^Remove (.+\.(?:png|webp|jpe?g|gif|avif))$/i.exec(button.getAttribute('aria-label') || '')?.[1];
+    const area = button.closest('[data-composer-attachments]');
+    if (!name || !area) return null;
+    for (let row = button.parentElement; row && area.contains(row); row = row.parentElement) {
+      const controls = [...row.querySelectorAll('button, [role="button"]')];
+      const previews = [...row.querySelectorAll('img[alt]')];
+      if (controls.length > 2 || previews.length > 1) return null;
+      const preview = previews[0];
+      const opener = preview?.closest('button[aria-label], [role="button"][aria-label]');
+      if (controls.length === 2 && opener !== button && controls.includes(opener) &&
+          opener.getAttribute('aria-label') === name && preview.getAttribute('alt') === name) return preview;
+      if (row === area) break;
+    }
+    return null;
+  }
+
   /** Native attachment identity from the composer's exact tile/remove control. */
   function composerFileName(button) {
     const tile = button.closest('[data-composer-attachments] [role="button"][aria-label]');
@@ -2264,6 +2281,8 @@ var CLF_DOM = (() => {
       if (name && actions.length === 1 && actions[0] === button &&
           [...tile.querySelectorAll('img[alt]')].some(image => image.getAttribute('alt') === name)) return name;
     }
+    const siblingImage = siblingComposerImage(button);
+    if (siblingImage) return siblingImage.getAttribute('alt');
     const group = button.closest('[role="group"][aria-label]');
     if (group?.querySelector('[data-default-action="true"] button')) {
       const actions = [...group.querySelectorAll('button')].filter(node => !node.closest('[data-default-action="true"]'));
@@ -2361,19 +2380,22 @@ var CLF_DOM = (() => {
   let uploadFailure = null;
   const uploadFailureReason = () => uploadFailure;
   const uploadFailed = (reason) => { uploadFailure = reason; return false; };
-  function timestampedTilePreview(host, button, stem, extension) {
+  function renamedImageTilePreview(host, button, stem, extension) {
     const name = composerFileName(button);
-    if (!name?.startsWith(stem) || !name.endsWith(extension) ||
-        !/^\(\d{8}-\d{6}\)$/.test(name.slice(stem.length, name.length - extension.length))) return null;
+    if (!name?.startsWith(stem) || !name.endsWith(extension)) return null;
+    const suffix = name.slice(stem.length, name.length - extension.length);
+    if (suffix && !/^\(\d{8}-\d{6}\)$/.test(suffix)) return null;
     const tile = button.closest('[data-composer-attachments] [role="button"][aria-label]');
     const areas = host.querySelectorAll('[data-composer-attachments]');
-    if (!tile || areas.length !== 1 || areas[0].querySelectorAll('button').length !== 1) return null;
+    if (areas.length !== 1) return null;
     const previews = areas[0].querySelectorAll('img');
-    if (previews.length !== 1 || !tile.contains(previews[0]) || previews[0].getAttribute('alt') !== name) return null;
+    if (previews.length !== 1 || previews[0].getAttribute('alt') !== name) return null;
+    if (siblingComposerImage(button) === previews[0]) return previews[0];
+    if (!tile?.contains(previews[0]) || areas[0].querySelectorAll('button').length !== 1) return null;
     return previews[0];
   }
   function reencodedPngPreview(host, button, file) {
-    const preview = timestampedTilePreview(host, button, file.name.slice(0, -4), '.webp');
+    const preview = renamedImageTilePreview(host, button, file.name.slice(0, -4), '.webp');
     return preview && /^data:image\/(?:webp|png);base64,/.test(preview.getAttribute('src') || '') ? preview : null;
   }
   function pngSizeOf(buffer) {
