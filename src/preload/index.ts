@@ -209,6 +209,15 @@ const api = {
   freefallDownloadParakeet: () => call<{ path: string; bytes: number }>('freefall:downloadParakeet'),
   freefallImportParakeet: () => call<{ path: string; bytes: number } | null>('freefall:importParakeet'),
   freefallCancelDownload: () => call<boolean>('freefall:cancelDownload'),
+  echoVisionStatus: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:status'),
+  echoVisionDownload: (noticeAccepted: boolean, revision: string, lowVramAccepted: boolean) =>
+    call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:download', { noticeAccepted, revision, lowVramAccepted }),
+  echoVisionCancel: () => call<boolean>('echoVision:cancel'),
+  echoVisionStart: (lowVramAccepted: boolean) => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:start', { lowVramAccepted }),
+  echoVisionStop: () => call<void>('echoVision:stop'),
+  echoVisionRemove: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:remove'),
+  echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
+    call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),

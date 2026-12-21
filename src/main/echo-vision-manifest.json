@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "huggingFace": {
+    "repo": "deegoo/echo-vision-1",
+    "revision": "7b1524389b9d0ffab5f8f18cc1c8c787c34d37ea",
+    "cardLicense": "apache-2.0",
+    "treatedAs": "research-non-commercial",
+    "projector": {
+      "name": "echo-vision-1-mmproj-F16.gguf",
+      "size": 1095113184,
+      "sha256": "1453678cc4e4fe18de241952962e234f265cb8dda780773526103ab8ba82f421"
+    },
+    "variants": [
+      {
+        "id": "Q4_K_M",
+        "default": true,
+        "minimumVramGb": 8,
+        "name": "echo-vision-1-Q4_K_M.gguf",
+        "size": 5026714400,
+        "sha256": "2fdd4778eeb6e6ab148c660eabd8aa41fb9dd29dd2d61c08babb11949f93b7a3"
+      },
+      {
+        "id": "Q8_0",
+        "default": false,
+        "minimumVramGb": 12,
+        "name": "echo-vision-1-Q8_0.gguf",
+        "size": 8707877536,
+        "sha256": "685cda1a659c6f23549180b27b4d866a6390e20bf887013a27886382a17e539b"
+      }
+    ]
+  },
+  "driverReference": {
+    "repo": "absol89/echo",
+    "branch": "eve",
+    "commit": "45c50d37583d4a4a8d5c23b271a5befa9faa0344",
+    "mainCommit": "e0195b65d5f128a620db471ea1a7adeadbde3153",
+    "license": "MIT",
+    "use": "prompt, image size and answer format only; no Echo code is included or run"
+  },
+  "llamaCpp": {
+    "repo": "ggml-org/llama.cpp",
+    "release": "b12008",
+    "license": "MIT",
+    "assets": {
+      "win32-x64": {
+        "name": "llama-b12008-bin-win-vulkan-x64.zip",
+        "size": 37500841,
+        "sha256": "8ebb14fe8ef435489fad1a8a168d7a3083359908cca509431cc3468e83058026"
+      },
+      "linux-x64": {
+        "name": "llama-b12008-bin-ubuntu-vulkan-x64.tar.gz",
+        "size": 35656388,
+        "sha256": "9197fd36d7b0896f7bb3b85e190cbbbd48b59143da2b932d20b2844b761c7886"
+      },
+      "darwin-arm64": {
+        "name": "llama-b12008-bin-macos-arm64.tar.gz",
+        "size": 16496418,
+        "sha256": "fb0abfcf85dcb8d8630e9f1f625832de4e26bf726ac1f42640f0ef16516f6d95"
+      }
+    }
+  }
+}

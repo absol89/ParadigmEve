@@ -16,6 +16,7 @@ the behavior was chosen, its limits, and the test or acceptance evidence.
 | [0008](0008-project-execution-parity.md) | Proposed release gate for full project execution and sandbox writeback |
 | [0009](0009-host-terminal-under-opt-in.md) | Host terminal restored behind Run unsandboxed, approval by working folder |
 | [0010](0010-sandbox-project-writeback.md) | Sandbox edits return as a reviewed change set |
+| [0011](0011-optional-echo-vision-model.md) | Echo Vision 1 is an optional, pinned download that Eve drives itself |
 
 New decision records belong here, not in growing source-code comment blocks.
 Older unreviewed comments may remain until a bounded, tested cleanup pass relocates them.

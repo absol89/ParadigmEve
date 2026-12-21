@@ -13,6 +13,13 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## Unreleased - Echo Vision 1 (optional, experimental)
+
+- **Local vision model:** **Settings → Echo Vision 1** can download a vision model that describes an image or finds something in it, on your own computer. It is off by default. This first step only gives answers: voice control with the mouse and keyboard is in the separate, Windows-only Echo app, which Eve does not install or start yet.
+- **Licence:** The model is not part of Eve and is never re-hosted. After you accept a notice, Eve downloads it from Hugging Face (about 6.1 GB in total). Eve treats it as research and non-commercial use only.
+- **Fixed versions:** The model revision, the llama.cpp release and every file's SHA-256 are pinned. A file that does not match is deleted.
+- **Computers:** Windows x64 and Linux x64 need a Vulkan graphics card with 8 GB of its own memory. Apple silicon Macs use Metal and are untested. Intel Macs and ARM versions of Windows and Linux are not offered. See [ADR 0011](docs/adr/0011-optional-echo-vision-model.md).
+
 ## [2.5.3] - In preparation (not tagged or released)
 
 - **App and Companion version:** Align both at **2.5.3**, retaining bridge protocol **15**. The Eve bridge now uses **18765–18769**, separating it from Chat-on-Steroids on 8765–8769; manual Companion updates may require a deliberate unpacked-extension Reload/permissions refresh without reloading Prime.

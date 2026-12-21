@@ -20,6 +20,7 @@ import { recordDeliveredInput, recordedInputImage, recordedInputImageThumbnail }
 import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview } from './session/provider-history.js';
 import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
+import { echoVision } from './echo-vision.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -825,6 +826,24 @@ export function registerIpc(
     return result.canceled ? null : result.filePaths[0] ?? null;
   }));
   handle('freefall:cancelDownload', async () => cancelFreefallDownload());
+  const echo = () => echoVision(app.getPath('userData'));
+  handle('echoVision:status', async () => echo().status());
+  handle('echoVision:download', async payload => echo().download(z.object({
+    noticeAccepted: z.boolean(), revision: z.string().max(64), lowVramAccepted: z.boolean()
+  }).strict().parse(payload)));
+  handle('echoVision:cancel', async () => echo().cancel());
+  handle('echoVision:start', async payload => echo().start(z.object({ lowVramAccepted: z.boolean() }).strict().parse(payload)));
+  handle('echoVision:stop', async () => echo().stop());
+  handle('echoVision:remove', async () => echo().remove());
+  handle('echoVision:ask', async payload => {
+    const { mode, text } = z.object({ mode: z.enum(['describe', 'locate']), text: z.string().trim().max(500) }).strict().parse(payload);
+    const window = getWindow();
+    if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
+    const chosen = await dialog.showOpenDialog(window, { title: 'Choose an image', properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    const image = chosen.canceled ? undefined : chosen.filePaths[0];
+    return image ? echo().ask(image, { mode, text: text || 'Describe this image.' }) : null;
+  });
   handle('voice:reply', payload => voiceReply(payload));
   handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));
