@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { createNativeCommandApprovalPresenter } from '../src/main/codex/command-approval-native.js';
 import { createUnsandboxedProgramRuntime } from '../src/main/codex/contained-program-runtime.js';
 import { createUnsandboxedNodeBackend } from '../src/main/codex/windows-unsandboxed-programs.js';
-import { gitExe, gitSha, npmCli, npmSha, projectArguments } from '../src/main/codex/windows-project-command.js';
+import { bashExe, gitExe, gitSha, npmCli, npmSha, projectArguments } from '../src/main/codex/windows-project-command.js';
 import { runProjectCommand } from '../src/main/mcp/contained-program-tool.js';
 import { makeTempDir, removeTempDir } from './helpers.js';
 
@@ -96,6 +96,24 @@ it.skipIf(process.platform !== 'win32' || ![csc, node, gitExe, npmCli].every(fil
       auto = true;
       expect(JSON.stringify(await runProjectCommand(runtime, git))).toContain('?? package.json');
       expect(dialog).toHaveBeenCalledTimes(3);
+      if (existsSync(bashExe)) {
+        const marker = path.join(repo, 'marker');
+        const shell = (line: string) => runProjectCommand(runtime, { ...git, program: 'bash', args: [line] });
+        dialog.mockResolvedValueOnce({ response: 0 });
+        expect(JSON.stringify(await shell('touch marker'))).toContain('denied');
+        expect(existsSync(marker)).toBe(false);
+        auto = false;
+        await writeFile(path.join(repo, 'setup.sh'), "export SAMPLE='two words & $cash'\n");
+        const line = 'source setup.sh && git --version && node -p "process.env.SAMPLE" && printf "%s" \'a "quote" & b\'';
+        const reply = await shell(line);
+        expect(JSON.parse((reply.content[0] as { text: string }).text)).toMatchObject({
+          exitCode: 0, stdout: expect.stringContaining('two words & $cash')
+        });
+        expect(JSON.parse((reply.content[0] as { text: string }).text).stdout).toContain('a "quote" & b');
+        const detail = dialog.mock.calls[4]![1].detail;
+        for (const arg of [bashExe, repo, line]) expect(detail).toContain(JSON.stringify(arg));
+        expect(detail).toContain('Unsandboxed:');
+      }
       auto = false;
       dialog.mockImplementationOnce(async () => {
         await writeFile(manifest, '{}');

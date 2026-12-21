@@ -319,10 +319,12 @@ Without host auto, the native topmost Run once / Deny dialog shows the executabl
 working folder, grant and Windows user risk. It requires no click on a prior notification.
 
 Only exact Prime may issue a project command in an ordinary approved root or its project subdirectory.
-The job guard pins the executable, directory chain and project input through completion. Git uses the
+The job guard pins the executable, directory chain and any declared project input through completion. Git uses the
 pinned Git for Windows image with its four installation links and a local `.git/config`. npm uses pinned
 Node, the installed `npm-cli.js` and a local `package.json` defining the requested script. The guard checks
-the operation and argument grammar again. Both routes retain the approval binding, live revocation,
+the operation and argument grammar again. Git Bash takes one command with no manifest requirement.
+Its canonical installed image digest is bound to each native Run once and pinned at launch. Host auto
+never covers Bash. Sourced files are live user code. All routes retain the approval binding, live revocation,
 job lifetime and nonce-bound completion receipt. Project scripts, Git hooks and their descendants can
 read or change files outside approved folders and use the network with the Windows user's permissions.
 The job controls lifetime only. See [tool arguments](../tool-surface.md#run_project_command).

@@ -3,9 +3,11 @@ export const gitSha = 'D1B62B94AA15E5C3BBCDD6440D5F716F78DAA2736A951B0F1FAD11D38
 export const npmCli = String.raw`C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js`;
 export const npmSha = '3CE7CBA6F5128DD5F54C98B6A5036B0F850496878CC2E21044B675FE3C594E3E';
 
-export type ProjectProgram = 'git' | 'npm';
+export const bashExe = String.raw`C:\Program Files\Git\usr\bin\bash.exe`;
 
-export function projectInput(program: ProjectProgram): string {
+export type ProjectProgram = 'git' | 'npm' | 'bash';
+
+export function projectInput(program: Exclude<ProjectProgram, 'bash'>): string {
   return program === 'git' ? '.git/config' : 'package.json';
 }
 
@@ -16,6 +18,8 @@ function literalFile(name: string): boolean {
 }
 
 export function projectArguments(program: ProjectProgram, args: readonly string[]): string[] {
+  if (program === 'bash' && args.length === 1 && args[0]?.trim() && args[0].length <= 2048 &&
+      !/[\x00-\x1f\x7f]/.test(args[0])) return ['--noprofile', '--norc', '-c', args[0]];
   const [op, option, value, ...rest] = args;
   if (program === 'npm' && op === 'run' && (
     (args.length === 2 && ['build', 'test', 'typecheck', 'verify:privacy'].includes(option!)) ||

@@ -263,13 +263,19 @@ static class EveHostJobGuard {
         try {
             if (args.Length < 8) throw new ArgumentException("Missing host program arguments");
             bool git = args[4] == "git-v1", npm = args[4] == "npm-v1";
-            int inputCount = 1; uint timeout;
-            if (!UInt32.TryParse(args[2], out timeout) || timeout == 0 || timeout > (npm ? 3600000 : 60000) ||
-                (!git && !npm && !Int32.TryParse(args[4], out inputCount)) ||
-                inputCount < 1 || inputCount > 48 || args.Length <= 5 + 2 * inputCount)
+            bool bash = args[4] == "bash-v1";
+            int inputCount = bash ? 0 : 1; uint timeout;
+            if (!UInt32.TryParse(args[2], out timeout) || timeout == 0 || timeout > (npm || bash ? 3600000 : 60000) ||
+                (!git && !npm && !bash && !Int32.TryParse(args[4], out inputCount)) ||
+                inputCount < (bash ? 0 : 1) || inputCount > 48 || args.Length <= 5 + 2 * inputCount)
                 throw new ArgumentException("Invalid host program request");
             var cwd = Canonical(args[1]);
             var exe = Canonical(args[0]);
+            if (bash && (!Equal(exe, @"C:\Program Files\Git\usr\bin\bash.exe") ||
+                args.Length != 9 || args[5] != "--noprofile" || args[6] != "--norc" || args[7] != "-c" ||
+                String.IsNullOrWhiteSpace(args[8]) || args[8].Length > 2048 ||
+                System.Text.RegularExpressions.Regex.IsMatch(args[8], @"[\x00-\x1f\x7f]")))
+                throw new ArgumentException("Invalid Bash command");
             if (git && (!Equal(exe, @"C:\Program Files\Git\mingw64\bin\git.exe") ||
                 !Equal(args[5], Path.Combine(cwd, @".git\config")) || !GitCommand(args)))
                 throw new ArgumentException("Invalid Git command");
@@ -288,7 +294,7 @@ static class EveHostJobGuard {
                     throw new IOException("Invalid project input");
                 PinContent(input, args[6 + 2 * i], 2000000, directories, files);
             }
-            if (!git && !npm && !visited.Contains(Canonical(args[first]))) throw new IOException("Script was not verified");
+            if (!git && !npm && !bash && !visited.Contains(Canonical(args[first]))) throw new IOException("Script was not verified");
             var control = Console.OpenStandardInput();
             var nonce = new StringBuilder(32);
             for (int i = 0; i < 32; i++) {

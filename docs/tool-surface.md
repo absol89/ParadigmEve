@@ -113,8 +113,11 @@ It runs as the Windows user and can change original files.
 
 Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
 virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
-The directory may itself be the approved root. Supply literal arguments only.
+The directory may itself be the approved root. Use literal arguments for Git and npm.
 
+- `bash` takes one command string in `args`, e.g. `["source setup.sh && git status"]`.
+  Git Bash runs with profiles disabled and always requires native Run once, even with auto-approval.
+  The job has a one-hour deadline and returns output tails. A transport timeout leaves completion unknown.
 - `git` accepts `status [--short]`, `diff [--cached] [--stat]`, `add -- file...` (up to eight literal
   relative paths) and `commit -m message`. The project must have its own ordinary `.git/config`.
   System and global Git configuration are disabled. A commit may require a project-local identity.

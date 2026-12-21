@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { gitExe, gitSha, npmCli, npmSha, projectArguments, projectInput } from './windows-project-command.js';
+import { prependPath } from '../env.js';
+import { bashExe, gitExe, gitSha, npmCli, npmSha, projectArguments, projectInput } from './windows-project-command.js';
 import { childEnv, terminateProcessTree } from '../exec.js';
 import type { PreparedUnsandboxedProgram, UnsandboxedProgramBackend } from './contained-program-runtime.js';
 
@@ -193,7 +194,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
         !inside(root, selected, !!command.project)) {
       throw new Error('Approved root must contain selected cwd');
     }
-    if (!Array.isArray(command.files) || command.files.length < 1 || command.files.length > 48 ||
+    if (!Array.isArray(command.files) || (command.project !== 'bash' && command.files.length < 1) || command.files.length > 48 ||
         !Array.isArray(command.argv) || command.argv.length < 1 || command.argv.length > 32) {
       throw new Error('Malformed input lists');
     }
@@ -204,7 +205,12 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     }
     let args: string[];
     const names = [...command.files];
-    if (command.project) {
+    let bashSha: string | undefined;
+    if (command.project === 'bash') {
+      if (!options?.supervisor || runAsNode || names.length) throw new Error('Invalid shell request');
+      args = projectArguments('bash', command.argv);
+      bashSha = (await resolveCanonicalRegularFile(bashExe)).sha256;
+    } else if (command.project) {
       if (!options?.supervisor || runAsNode || names.length !== 1 || names[0] !== projectInput(command.project)) {
         throw new Error('Project command requires a supervised launch and exact project input');
       }
@@ -246,6 +252,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
 
     const binding = Object.freeze({});
     const preview: PreparedUnsandboxedProgram['preview'] = Object.freeze({
+      ...(bashSha ? { bashSha } : {}),
       program: command.project ?? 'node',
       argv: Object.freeze([...command.argv]),
       approvedRoot: root,
@@ -277,9 +284,14 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
 
     const program = entry.preview.program;
     const git = program === 'git';
-    const build = program === 'npm';
+    const bash = program === 'bash';
+    const build = bash || program === 'npm';
     const timeoutMs = build ? 3_600_000 : options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (program !== 'node') await verifyProjectTool(git);
+    if (bash) {
+      if (!entry.preview.bashSha || (await resolveCanonicalRegularFile(bashExe)).sha256 !== entry.preview.bashSha) {
+        throw new Error('Shell changed before launch');
+      }
+    } else if (program !== 'node') await verifyProjectTool(git);
     const verifiedExecutable = await resolveCanonicalRegularFile(executable);
     if (verifiedExecutable.sha256 !== executableIdentity) {
       throw new Error('Pinned executable mismatch');
@@ -319,12 +331,19 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     }
     dispatchOptions.signal.throwIfAborted();
     const launchArgs = supervisor ? [
-      git ? gitExe : executable, currentCwd, String(timeoutMs), git ? gitSha : executableIdentity,
+      bash ? bashExe : git ? gitExe : executable, currentCwd, String(timeoutMs),
+      bash ? entry.preview.bashSha! : git ? gitSha : executableIdentity,
       program === 'node' ? String(entry.preview.inputDigests.length) : program + '-v1',
       ...entry.preview.inputDigests.flatMap(digest => [path.join(currentCwd, digest.relativePath), digest.sha256]),
-      ...(build ? [npmSha] : []), ...entry.args
+      ...(program === 'npm' ? [npmSha] : []), ...entry.args
     ] : entry.args;
-    if (program !== 'node') {
+    if (bash) {
+      prependPath(env, String.raw`C:\Program Files\PowerShell\7`);
+      prependPath(env, path.dirname(bashExe));
+      prependPath(env, path.dirname(gitExe));
+      prependPath(env, path.dirname(executable));
+      env.GIT_TERMINAL_PROMPT = '0';
+    } else if (program !== 'node') {
       env.GIT_TERMINAL_PROMPT = '0';
       env.GIT_CONFIG_NOSYSTEM = '1';
       env.GIT_CONFIG_GLOBAL = 'NUL';
@@ -343,7 +362,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     mode: 'unsandboxed',
     executable,
     executableIdentity,
-    policyFingerprint: 'windows-unsandboxed-node-project-v2',
+    policyFingerprint: 'windows-unsandboxed-node-project-v3',
     prepare,
     dispatch,
     discard

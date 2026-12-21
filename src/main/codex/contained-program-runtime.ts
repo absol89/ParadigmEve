@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { gitExe, gitSha, npmSha, projectArguments, type ProjectProgram } from './windows-project-command.js';
+import { bashExe, gitExe, gitSha, npmSha, projectArguments, type ProjectProgram } from './windows-project-command.js';
 import { createCommandApprovalCoordinator, type CommandAdmission } from './command-approval-coordinator.js';
 import type { CommandApprovalBinding, CommandApprovalRequest } from './command-approval.js';
 import { nativeCommandDetail, type NativeApprovalRequest } from './command-approval-native.js';
@@ -54,6 +54,7 @@ export interface PreparedUnsandboxedProgram {
   binding: object;
   preview: {
     program: 'node' | ProjectProgram;
+    bashSha?: string;
     argv: readonly string[];
     approvedRoot: string;
     cwd: string;
@@ -232,9 +233,12 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
           return { status: 'unavailable' };
         }
 
+        const bash = command.project === 'bash';
         const git = command.project === 'git';
+        const identity = bash ? preview.bashSha : git ? gitSha : backend.executableIdentity;
+        if (!identity || (bash && !/^[a-f0-9]{64}$/i.test(identity))) return { status: 'unavailable' };
         const argv: [string, ...string[]] = command.project
-          ? [git ? gitExe : backend.executable, ...projectArguments(command.project, command.argv)]
+          ? [bash ? bashExe : git ? gitExe : backend.executable, ...projectArguments(command.project, command.argv)]
           : [backend.executable, path.join(command.cwd, command.argv[0]), ...command.argv.slice(1)];
         const revision = randomUUID();
         const fingerprint = createHash('sha256').update(JSON.stringify([
@@ -247,15 +251,15 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
           root: { grantId: command.grantName, canonicalPath: command.approvedRoot, identity: command.rootIdentity, revision },
           policy: { backend: 'Windows unsandboxed (runs as Windows user)', fingerprint }
         };
-        if (!autoPolicy && nativeCommandDetail({ id: '', expiresAt: 0, binding, network: 'allowed', unsandboxed: true }) === null) {
+        if ((bash || !autoPolicy) && nativeCommandDetail({ id: '', expiresAt: 0, binding, network: 'allowed', unsandboxed: true }) === null) {
           return { status: 'approval-details-too-long' };
         }
         const approvals = createCommandApprovalCoordinator({
           resolveLive: async () => await authorized() ? {
             binding,
-            executableIdentity: git ? gitSha : backend.executableIdentity,
+            executableIdentity: identity,
             network: 'allowed',
-            autoApproveScope: autoPolicy ? 'explicit-unsandboxed-user-opt-in' : null
+            autoApproveScope: !bash && autoPolicy ? 'explicit-unsandboxed-user-opt-in' : null
           } : null,
           showNativeDecision: (request, signal) => deps.decideNative({ ...request, unsandboxed: true }, signal),
           dispatchPinned: (_approved, signal) => backend.dispatch(lease.binding, { signal, beforeLaunch: authorized })

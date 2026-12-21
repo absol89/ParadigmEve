@@ -212,7 +212,7 @@ When exact identity is unavailable, behavior should narrow:
 Filesystem tools are constrained to approved roots through `sandbox.ts`.
 
 On qualified Windows systems Core can expose `run_program` and the separate, exact-Prime
-`run_project_command` for explicitly enabled host Git/npm operations. See
+`run_project_command` for explicitly enabled host Git/npm operations and one-shot native-approved Git Bash commands. See
 [execution permissions](08-persistence-security-and-filesystem.md) and the [tool surface](../tool-surface.md#run_project_command).
 Neither provides a shell or interactive input.
 

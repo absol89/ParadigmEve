@@ -27,8 +27,8 @@ const inputSchema = z.object({
 
 const projectSchema = z.object({
   workdir: inputSchema.shape.workdir,
-  program: z.enum(['git', 'npm']),
-  args: z.array(z.string().min(1).max(240)).min(1).max(10)
+  program: z.enum(['git', 'npm', 'bash']),
+  args: z.array(z.string().min(1).max(2048)).min(1).max(10)
 }).strict();
 
 export interface ContainedProgramAppTurn {
@@ -147,8 +147,9 @@ export async function runProjectCommand(runtime: ContainedProgramToolRuntime | n
   const parsed = projectSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_PROJECT_COMMAND');
   const { workdir, program, args } = parsed.data;
+  if (program !== 'bash' && args.some(arg => arg.length > 240)) return fail('INVALID_PROJECT_COMMAND');
   try { projectArguments(program, args); } catch { return fail('UNSUPPORTED_PROJECT_COMMAND'); }
-  return runScoped(runtime, { workdir, inputs: [projectInput(program)], args, project: program });
+  return runScoped(runtime, { workdir, inputs: program === 'bash' ? [] : [projectInput(program)], args, project: program });
 }
 
 async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
@@ -227,13 +228,14 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
       return fail('CONTAINED_PROGRAM_NOT_RUN: ' + result.status);
     }
     if (result.originalWrites === true) {
+      const tail = input.project === 'npm' || input.project === 'bash';
       return ok(JSON.stringify({
         mode: 'unsandboxed',
         staging: 'direct',
         workdir: input.workdir,
         exitCode: result.exitCode,
-        stdout: input.project === 'npm' ? result.stdout.slice(-32000) : result.stdout.slice(0, 32000),
-        stderr: input.project === 'npm' ? result.stderr.slice(-32000) : result.stderr.slice(0, 32000),
+        stdout: tail ? result.stdout.slice(-32000) : result.stdout.slice(0, 32000),
+        stderr: tail ? result.stderr.slice(-32000) : result.stderr.slice(0, 32000),
         originalWrites: true
       }));
     }
@@ -256,7 +258,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
 
 export function registerProjectCommand(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {
   reg.register('run_project_command', {
-    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use a virtual workdir at the approved project top level and literal args. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. No shell or path overrides. Local build scripts and hooks are not OS-confined and may access files outside approved folders and the network as the Windows user. Native Run once may be required.',
+    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use a virtual workdir at the approved project top level and literal args. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. bash: one complete Git Bash command in args[0], always requires native Run once, one hour maximum. Never retry a timeout. Local build scripts and hooks are not OS-confined and may access files outside approved folders and the network as the Windows user. Native Run once may be required.',
     inputSchema: projectSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
   }, input => runProjectCommand(live(), input));
