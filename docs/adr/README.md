@@ -13,6 +13,7 @@ the behavior was chosen, its limits, and the test or acceptance evidence.
 | [0005](0005-task-scoped-manager-orchestration.md) | Task-scoped managers inside the existing worker broker |
 | [0006](0006-delegate-launch-and-approval.md) | Delegate launches use verified binaries and the Run programs approval |
 | [0007](0007-keep-new-files-from-the-program-sandbox.md) | Eve keeps named new files from the program sandbox |
+| [0008](0008-project-execution-parity.md) | Proposed release gate for full project execution and sandbox writeback |
 
 New decision records belong here, not in growing source-code comment blocks.
 Older unreviewed comments may remain until a bounded, tested cleanup pass relocates them.
