@@ -994,11 +994,13 @@ async function dispatchTracked(
     const current = requestCorrelation(requestId);
     if (!current || current.conversationId !== context.caller.conversationId ||
         current.sessionId !== context.caller.sessionId ||
-        current.providerSessionAnchor !== context.caller.providerSessionAnchor) {
+        (current.providerSessionAnchor !== undefined &&
+          current.providerSessionAnchor !== context.caller.providerSessionAnchor)) {
       logWarn(`provider session delivery fenced for request ${requestId}; caller proof changed during ${name}`);
       return fail('CALLER_IDENTITY_CHANGED: provider session proof changed while the operation ran. ' +
         'The result was withheld; the operation may have completed. Do not repeat it to repair attribution.');
     }
+    context.caller.providerSessionAnchor = current.providerSessionAnchor;
   }
   // Identity, once, from this call's own evidence — see callerConversation. `agents` has
   // already established its own inside the call and adopted it, and re-reading here would

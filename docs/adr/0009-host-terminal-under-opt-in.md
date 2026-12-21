@@ -32,3 +32,8 @@ Auto-approve in approved folders means "started there", not "confined there". Th
 prompt and tool results say so. A user who wants confinement leaves Run unsandboxed off and uses the
 sandbox. `run_project_command` and its Windows host guard no longer have a live route and should be
 removed once the terminal has passed installed acceptance.
+
+A command often starts on provisional caller proof, and the page's direct proof arrives while it runs or
+waits for approval. When the direct proof names the same conversation and session, the result is
+delivered and recorded. It is withheld only when the owner actually changes. C3 withheld both cases,
+which hid the first command of most turns from Eve.
