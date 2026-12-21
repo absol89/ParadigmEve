@@ -26,6 +26,12 @@ capability in approved folders with auto-approve, and an approval prompt elsewhe
 - `run_program` and `run_project_command` are not offered while the terminal is available, so the
   model sees one execution route.
 
+ChatGPT stops waiting for a tool after about a minute and sends the request again, while a popup stays open
+for two. A call therefore answers "pending" after 20 seconds and leaves the popup open. The same call from
+the same chat joins that popup. Only the newest call can use the decision, and it can use it once, so a
+resent request cannot run a command twice. An unused decision is dropped after two minutes. Sandbox runs and
+applies use the same rule and keep their result for ten minutes.
+
 ## Consequences
 
 Auto-approve in approved folders means "started there", not "confined there". The consent dialog,

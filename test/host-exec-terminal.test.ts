@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import {
   type HostExecPrompt
 } from '../src/main/codex/host-exec-approval.js';
 import { restoreNativeDelegations } from '../src/main/native-delegation.js';
+import { joinDeferred, setDeferredWaitForTests } from '../src/main/mcp/deferred-call.js';
 import { startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
 import { validateNewRoot } from '../src/main/sandbox.js';
 import { initSessionStore, resetSessionStoreForTests, unsetSessionRootForTests } from '../src/main/session/store.js';
@@ -26,6 +28,7 @@ afterEach(async () => {
   if (endpoint) await endpoint.stop().catch(() => undefined);
   endpoint = null;
   installHostExecPresenter(null);
+  setDeferredWaitForTests(null);
   resetSessionStoreForTests();
   unsetSessionRootForTests();
   resetDurableForTests();
@@ -68,18 +71,18 @@ function sseJson(body: string): any {
   return JSON.parse(data === '' ? body : data);
 }
 
-async function rpc(url: string, method: string, params: object): Promise<any> {
+async function rpc(url: string, method: string, params: object, headers: Record<string, string> = {}): Promise<any> {
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
   });
   expect(response.status).toBe(200);
   return sseJson(await response.text()).result;
 }
 
-async function call(url: string, name: string, args: object): Promise<{ text: string; isError: boolean; structured: any }> {
-  const result = await rpc(url, 'tools/call', { name, arguments: args });
+async function call(url: string, name: string, args: object, headers: Record<string, string> = {}): Promise<{ text: string; isError: boolean; structured: any }> {
+  const result = await rpc(url, 'tools/call', { name, arguments: args }, headers);
   return {
     text: result.content?.map((part: { text?: string }) => part.text ?? '').join('\n') ?? '',
     isError: result.isError === true,
@@ -170,6 +173,67 @@ describe('restored host terminal', () => {
     expect(finished.text).toContain('BYE');
     expect(finished.text).not.toContain('GOT:secret');
     expect(prompts).toHaveLength(2);
+  });
+});
+
+describe('slow approvals', () => {
+  it('shows one popup and runs the command once when a resent call collects a late Run once', async () => {
+    const url = await serve({ host: true, auto: false });
+    let choose!: (value: boolean) => void;
+    installHostExecPresenter(prompt => {
+      prompts.push(prompt);
+      return new Promise<boolean>(resolve => { choose = resolve; });
+    });
+    setDeferredWaitForTests(50);
+    const headers = { 'x-request-id': randomUUID() };
+    const command = process.platform === 'win32' ? 'Add-Content -LiteralPath runs.txt -Value ran' : 'echo ran >> runs.txt';
+    const args = { cmd: command, workdir: '/proj' };
+    const first = await call(url, 'exec_command', args, headers);
+    expect(first.text).toContain('EXEC_APPROVAL_PENDING');
+    await expect(fs.access(path.join(project, 'runs.txt'))).rejects.toThrow();
+    choose(true);
+    const second = await call(url, 'exec_command', args, headers);
+    expect(second.isError, second.text).toBe(false);
+    expect(second.text).toContain('Run once');
+    expect(prompts).toHaveLength(1);
+    expect((await fs.readFile(path.join(project, 'runs.txt'), 'utf8')).trim()).toBe('ran');
+    expect((await call(url, 'exec_command', args, headers)).text).toContain('EXEC_APPROVAL_PENDING');
+    expect(prompts).toHaveLength(2);
+    choose(false);
+  });
+
+  it('answers pending, then runs once when the same call joins the popup', async () => {
+    setDeferredWaitForTests(30);
+    let release!: (value: string) => void;
+    let starts = 0;
+    const start = () => { starts++; return new Promise<string>(resolve => { release = resolve; }); };
+    expect(await joinDeferred('k', start)).toEqual({ state: 'pending' });
+    setDeferredWaitForTests(5_000);
+    const resent = joinDeferred('k', start);
+    const latest = joinDeferred('k', start);
+    expect(await resent).toEqual({ state: 'pending' });
+    release('approved');
+    expect(await latest).toEqual({ state: 'ready', value: 'approved' });
+    expect(starts).toBe(1);
+    void joinDeferred('k', start);
+    expect(starts).toBe(2);
+  });
+
+  it('keeps a late decision for the next identical call, then drops it', async () => {
+    setDeferredWaitForTests(5);
+    const dropped: string[] = [];
+    const slow = () => new Promise<string>(resolve => setTimeout(() => resolve('late'), 40));
+    const options = { keepMs: 60, onDrop: (value: string) => { dropped.push(value); } };
+    expect((await joinDeferred('late', slow, options)).state).toBe('pending');
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(await joinDeferred('late', slow, options)).toEqual({ state: 'ready', value: 'late' });
+    expect((await joinDeferred('late', slow, options)).state).toBe('pending');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(dropped).toEqual(['late']);
+  });
+
+  it('passes a failure to the call that collects it', async () => {
+    await expect(joinDeferred('broken', async () => { throw new Error('SANDBOX_BUSY'); })).rejects.toThrow('SANDBOX_BUSY');
   });
 });
 

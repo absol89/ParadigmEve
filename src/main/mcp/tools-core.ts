@@ -12,6 +12,7 @@ import {
   recordHostExecGrant,
   type HostExecApprovalKind
 } from '../codex/host-exec-approval.js';
+import { joinDeferred } from './deferred-call.js';
 import { currentAgentConversationId } from '../agent-identity.js';
 import {
   prepareNativeDelegation,
@@ -299,6 +300,11 @@ async function execSession(tool: 'exec_command' | 'write_stdin'): Promise<string
   const sessionId = provenSession(currentCaller().requestId, currentCaller().sessionId ?? null);
   if (call) call.caller.sessionId = sessionId;
   return sessionId;
+}
+
+function hostApprovalKey(owner: string | null, ...parts: unknown[]): string | null {
+  const caller = owner ?? currentCaller().requestId;
+  return caller ? JSON.stringify([caller, hostExecRequester(), ...parts]) : null;
 }
 
 function hostExecRequester(): string {
@@ -1121,7 +1127,9 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             }
 
             const launchConfig = getConfig();
-            const approval = await approveHostExecLaunch({
+            const joined = await joinDeferred(
+              hostApprovalKey(owner, 'exec_command', shell.shellPath, command, dir.real, outside, input.tty ?? DEFAULT_TTY),
+              () => approveHostExecLaunch({
               requester: hostExecRequester(),
               shell: shell.shellPath,
               commands: rawCommands,
@@ -1129,7 +1137,12 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               nativeWorkdir: dir.real,
               outside,
               tty: input.tty ?? DEFAULT_TTY
-            }, launchConfig);
+            }, launchConfig));
+            if (joined.state === 'pending') {
+              return fail('EXEC_APPROVAL_PENDING: the approval popup is still open on the user\'s screen. Nothing has run yet. ' +
+                'Call exec_command again with exactly the same arguments to keep waiting; it joins the same popup and runs the command once.');
+            }
+            const approval = joined.value;
             if (!approval.ok) return fail(hostExecRefusal(approval.reason, outside));
             if (launchConfig.unsandboxedProgramsEnabled === true && !hostShellLive(getConfig())) {
               return fail('EXEC_APPROVAL_CHANGED: unsandboxed execution was turned off while the approval was open. Nothing was run.');
@@ -1294,13 +1307,20 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           }
           // Both sides of the wait. An empty poll blocks for seconds by design, and a caller
           // sitting in one is attending its session rather than neglecting it.
-          const inputApproval = await approveHostExecInput({
+          const joined = await joinDeferred(
+            input.chars ? hostApprovalKey(asking, 'write_stdin', input.session_id, input.chars) : null,
+            () => approveHostExecInput({
             requester: hostExecRequester(),
             sessionId: input.session_id,
             command: '',
             nativeWorkdir: '',
             chars: input.chars ?? ''
-          }, getConfig());
+          }, getConfig()));
+          if (joined.state === 'pending') {
+            return fail('WRITE_STDIN_APPROVAL_PENDING: the approval popup is still open on the user\'s screen. Nothing was sent yet. ' +
+              'Call write_stdin again with exactly the same arguments to keep waiting; the input is sent once.');
+          }
+          const inputApproval = joined.value;
           if (!inputApproval.ok) {
             return fail(inputApproval.reason === 'denied'
               ? `WRITE_STDIN_DENIED: the user did not approve this terminal input. Nothing was sent; session ${input.session_id} is still running. Poll it with chars="" or ask the user.`
