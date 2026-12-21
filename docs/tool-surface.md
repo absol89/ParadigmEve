@@ -94,7 +94,9 @@ Directory deletion and arbitrary binary writes are deliberately not hidden patch
 Runs one Node script in an offline snapshot of explicitly selected files. The strict input
 contains `workdir`, `script`, `inputs` and `args`. The virtual working directory must be a
 child of an approved folder. Include the relative script name exactly once in `inputs`.
-Arguments are literal strings. Original files stay unchanged.
+Arguments are literal strings. Original files stay unchanged. To keep files the program makes, list 1-4 new flat
+file names in `keep` and write them under `process.env.EVE_PROGRAM_SCRATCH`. After a zero exit Eve copies them into
+the working folder (2 MB each, 4 MB total, never replacing a file) and reports `kept` and `notKept`.
 
 Eligible recorded direct chats can use the qualified runner with Microsoft Copilot,
 OpenRouter models whose catalog explicitly supports tools, and on-device Ollama or
@@ -103,13 +105,72 @@ Each invocation requires a native Run once decision identifying the output recip
 The chat's local-only and provider-disclosure rules still apply. Workers, delegated
 chats, Gemini, Goal and Loop receive no program authority through this route.
 
+On Windows 11, selecting **Run unsandboxed** disables this snapshot tool. On Windows 10 without
+a sandbox, the opt-in direct Node runner uses the same script and inputs contract without `keep`.
+It runs as the Windows user and can change original files.
+
+### `sandbox_project`
+
+Windows 11 x64 with a working sandbox, **Run programs** on and **Run unsandboxed** off. For Prime and
+workers with write access, through ChatGPT and the Companion.
+
+`run` copies the named files or folders into a writable offline copy and runs one Node script there,
+for up to 10 minutes. `.git`, `.env` and `node_modules` are skipped. Input files are at most 12 MB each and
+1.5 GB together. The result lists every added, modified and deleted file, up to 128 files and 1.2 GB, and
+a `proposal_id`; the project is still unchanged. `apply` always asks the user to review, then writes the
+changes and backs up the originals for 14 days. If a file changed in the project meanwhile, nothing is written.
+`status` and `discard` manage a waiting proposal. Proposals do not survive an Eve restart.
+
+### `run_project_command`
+
+Not registered while `exec_command` is available, which is whenever **Run unsandboxed** is on.
+
+Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
+virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
+The directory may itself be the approved root. Use literal arguments for Git and npm.
+For one shell run elsewhere, use `outsideWorkdir` with the exact native directory **instead of**
+`workdir`. It must not overlap an approved or app-managed root. This always requires native
+**Run once**, even when auto-approval is on, and does not add a folder grant.
+
+- `bash`, `powershell` and `cmd` each take exactly one complete command string in `args`.
+  Git Bash uses `--noprofile --norc -c`. Windows PowerShell uses
+  `-NoProfile -NonInteractive -Command` and respects the installed execution policy.
+  cmd uses `/d /s /c`. Supply the original command without an extra enclosing quote pair.
+  Examples include `["source setup.sh && git status"]` for Bash,
+  `["& '.\\fixture script.ps1' -Value 'two words'"]` for PowerShell and
+  `["echo \"one & two\" && echo \"three four\""]` for cmd.
+  Each command requires native Run once, even with auto-approval. The approval displays
+  the executable, complete arguments, backend and working folder. Commands exceeding
+  the complete approval display budget are refused. Shell commands have a one-hour
+  deadline and return output tails. A transport timeout leaves completion unknown.
+- `git` accepts `status [--short]`, `diff [--cached] [--stat]`, `add -- file...` (up to eight literal
+  relative paths) and `commit -m message`. The project must have its own ordinary `.git/config`.
+  System and global Git configuration are disabled. A commit may require a project-local identity.
+- `npm` accepts `run build`, `run test`, `run typecheck`, `run verify:privacy` and
+  `["run","candidate","--","c1"]` with a positive candidate number of up to four digits.
+  The script must exist in the working directory's package.json. Builds have a one-hour limit
+  and return the last 32,000 characters of each output stream.
+
+Local build scripts and hooks run without OS confinement. They can use the network and access other
+files as the Windows user. Host **Auto-approve in approved folders** can pre-authorize structured
+operations listed above, but never shell commands or requests using `outsideWorkdir`.
+Respect **Deny**. Never repeat a command whose completion was withheld.
+
+Completed `run_program` and `run_project_command` results from the qualified runner report
+`approval: "native-allow-once"` or `approval: "auto-approved"`. This comes from the approval
+coordinator, not command output. An exit code by itself does not prove a native approval.
+
 ### `exec_command`
 
-Unavailable in the current permissions foundation. The legacy tool contract (below) is not published to models.
+Available while **Run unsandboxed** is on, on Windows, macOS and Linux, for Prime and workers.
 
-Previously ran a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
-shell on macOS/Linux. This permission is **not** confined to approved folders. Long-running
-commands return an opaque `session_id` that `write_stdin` can continue.
+Runs a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
+shell on macOS/Linux, or an explicitly named recognised shell such as Git Bash. `workdir` is an
+approved folder or an exact native folder. Approved folders run automatically with
+**Auto-approve in approved folders** and otherwise ask Run once; a folder outside approved folders
+always asks. The process is **not** confined to its working folder. Long-running
+commands return an opaque `session_id` that `write_stdin` can continue. The result notes whether
+the run was auto-approved or approved once by the user.
 
 It takes exactly one of `cmd` (a single command) or `cmds` (up to 20 commands run sequentially
 in one shell session). A batch shares one process, so variables, environment changes and the
@@ -122,7 +183,8 @@ apply to single-command calls only.
 ### `write_stdin`
 
 Writes to or polls a live command session by `session_id`, with optional yield time and output
-budget. A blank `chars` value is a poll rather than a separate process-status tool. An empty
+budget. Input asks for Run once unless the session started automatically and auto-approve is
+still on; polling never asks. A blank `chars` value is a poll rather than a separate process-status tool. An empty
 poll returns as soon as the process produces output rather than holding the full yield window;
 anything that arrives afterwards stays buffered for the next poll. A non-empty write keeps
 Codex's collection-window behaviour so one interactive response is gathered whole.

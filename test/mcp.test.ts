@@ -347,6 +347,40 @@ describe('endpoint hardening', () => {
   });
 
 
+  it.each([
+    ['delivers and records', 'conv-provider-upgrade', false],
+    ['withholds', 'conv-provider-displaced', true]
+  ])('%s a command result when direct browser proof lands mid-run (%s)', async (_label, provenConversation, displaced) => {
+    const conversationId = 'conv-provider-upgrade';
+    const anchor = `wfr_upgrade_anchor_${provenConversation}`;
+    const requestId = `wfr_upgrade_direct_${provenConversation}`;
+    const sessionId = await sessionForConversation(conversationId);
+    const provenSession = await sessionForConversation(provenConversation);
+    const meta = { 'openai/session': `session-${provenConversation}`, 'openai/subject': 'subject-upgrade' };
+    const call = (id: string, name: string, args: object) => rawPost(endpoint.urls.core, JSON.stringify({
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args, _meta: meta }
+    }), { 'x-request-id': `${id}/hop`, 'x-openai-session': meta['openai/session'], 'x-openai-subject': meta['openai/subject'] });
+    ctx.caps = withCaps({ read: true, command: true });
+    ctx.readOnly = false;
+    observeRequestCorrelation({ requestId: anchor, conversationId, sessionId: sessionId!, tool: 'read',
+      messageId: `message-${anchor}`, observedAt: Date.now() });
+    expect((await call(anchor, 'read', { paths: ['/workspace/src/app.ts'] })).status).toBe(200);
+    const pending = call(requestId, 'exec_command', {
+      cmd: 'node -e "setTimeout(() => console.log(6 * 7 + 1000), 1500)"', workdir: '/workspace', yield_time_ms: 10000
+    });
+    await vi.waitFor(() => expect(requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchor));
+    observeRequestCorrelation({ requestId, conversationId: provenConversation, sessionId: provenSession!,
+      tool: 'exec_command', messageId: `message-${requestId}`, observedAt: Date.now() });
+    const reply = await pending;
+    if (displaced) {
+      expect(reply.text).toContain('CALLER_IDENTITY_CHANGED');
+      expect(reply.text).not.toContain('1042');
+    } else {
+      expect(reply.text).toContain('1042');
+      expect(reply.text).not.toContain('CALLER_IDENTITY_CHANGED');
+    }
+  }, 20_000);
+
   it('only dispatches a contained program after the browser proves that exact request', async () => {
     const anchor = 'wfr_program_http_anchor';
     const withoutProof = 'wfr_program_http_provider_only';
@@ -1215,7 +1249,7 @@ describe('model-facing surfaces', () => {
     // ledger, not a new worker executor or an API-backed hosted-child tool.
     // Debug builds also
     // expose one narrow authenticated `lan` peer-messaging primitive that is deliberately separate from agents.
-    expect(coreTools).toHaveLength(IS_WINDOWS ? 42 : process.platform === 'darwin' ? 29 : 27);
+    expect(coreTools).toHaveLength(IS_WINDOWS ? 43 : process.platform === 'darwin' ? 30 : 28);
     expect(desktopTools).toHaveLength(IS_WINDOWS ? 16 : 3);
     expect(coreTools.map(tool => tool.name)).toContain('pins');
     expect(coreTools.map(tool => tool.name)).toContain('schedule');
@@ -1247,7 +1281,7 @@ describe('model-facing surfaces', () => {
     // install_provider/provider_tools/edit). That is deliberate discovery cost in exchange for
     // keeping all thirteen ArtCraft apps' own tool sets off Core. Exact heartbeat
     // housekeeping adds one bounded direct-call lifecycle schema to the Core budget.
-    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 54_000 : 54_500);
+    expect(coreBytes, `core tools/list is ${coreBytes} bytes`).toBeLessThan(IS_WINDOWS ? 54_800 : 55_300);
     expect(desktopBytes, `desktop tools/list is ${desktopBytes} bytes`).toBeLessThan(IS_WINDOWS ? 10_500 : 11_000);
 
     // Per tool as well as per surface, so one schema cannot quietly eat the whole budget

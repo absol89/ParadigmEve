@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+export const TEMPORARY_OUTSIDE_GRANT = '!temporary-outside-approved-folders';
+
 export interface CommandApprovalOwner {
   readonly sessionId: string;
   readonly runId: string | null;

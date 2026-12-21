@@ -2,6 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { prependPath } from '../env.js';
+import {
+  bashExe, cmdExe, gitExe, gitSha, isProjectShell, npmCli, npmSha,
+  powershellExe, projectArguments, projectInput, shellExecutable
+} from './windows-project-command.js';
 import { childEnv, terminateProcessTree } from '../exec.js';
 import type { PreparedUnsandboxedProgram, UnsandboxedProgramBackend } from './contained-program-runtime.js';
 
@@ -20,7 +25,7 @@ export interface UnsandboxedNodeOptions {
 }
 
 interface UnsandboxedGrant {
-  scriptPath: string;
+  args: readonly string[];
   preview: PreparedUnsandboxedProgram['preview'];
   until: number;
 }
@@ -31,7 +36,8 @@ function samePath(left: string, right: string): boolean {
     : left === right;
 }
 
-function inside(root: string, candidate: string): boolean {
+function inside(root: string, candidate: string, allowRoot = false): boolean {
+  if (allowRoot && samePath(root, candidate)) return true;
   const relative = path.relative(root, candidate);
   return relative !== '' && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
 }
@@ -56,7 +62,18 @@ function validateRelativeName(value: string): string {
 
 async function resolveCanonicalRegularFile(target: string): Promise<{ real: string; sha256: string }> {
   const st = await lstat(target);
-  if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) throw new Error('Expected a canonical regular file');
+  if (!st.isFile() || st.isSymbolicLink()) throw new Error('Expected a canonical regular file');
+  if (target === gitExe) {
+    const aliases = ['git-receive-pack.exe', 'git-upload-archive.exe', 'git-upload-pack.exe'];
+    const image = await lstat(target, { bigint: true });
+    if (image.nlink !== 4n || !image.ino) throw new Error('Unexpected Git image links');
+    for (const alias of aliases) {
+      const link = await lstat(path.join(path.dirname(target), alias), { bigint: true });
+      if (!link.isFile() || link.dev !== image.dev || link.ino !== image.ino) throw new Error('Unexpected Git installation');
+    }
+  } else if (target === powershellExe || target === cmdExe) {
+    if (st.nlink < 1) throw new Error('Missing system image identity');
+  } else if (st.nlink !== 1) throw new Error('Unexpected hard links');
   const real = await realpath(target);
   if (!samePath(real, path.resolve(target))) throw new Error('Canonical path mismatch');
   const bytes = await readFile(real);
@@ -89,7 +106,7 @@ function runDirectProcess(
   cwd: string,
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
-  timeoutMs: number, receiptNonce?: string
+  timeoutMs: number, receiptNonce?: string, build = false
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const supervised = receiptNonce !== undefined;
@@ -123,7 +140,10 @@ function runDirectProcess(
 
     const collect = (list: Buffer[]) => (chunk: Buffer) => {
       bytes += chunk.length;
-      if (bytes > MAX_LOG_BYTES) halt('Program exceeded output limit');
+      if (build) {
+        const tail = Buffer.concat([...list, chunk]);
+        list.splice(0, list.length, tail.subarray(-MAX_LOG_BYTES));
+      } else if (bytes > MAX_LOG_BYTES) halt('Program exceeded output limit');
       else list.push(chunk);
     };
     child.stdout?.on('data', collect(out));
@@ -162,7 +182,10 @@ export function parseWindowsHostGuardReceipt(guardCode: number, stderr: string, 
 
 export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOptions): Promise<UnsandboxedProgramBackend> {
   const { executable, executableIdentity, runAsNode } = await resolveNodeExecutable(options);
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  async function verifyProjectTool(git: boolean) {
+    const file = await resolveCanonicalRegularFile(git ? gitExe : npmCli);
+    if (file.sha256 !== (git ? gitSha : npmSha)) throw new Error('Project tool pin mismatch');
+  }
   const grants = new WeakMap<object, UnsandboxedGrant>();
 
   async function prepare(
@@ -173,10 +196,10 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     const selected = await realpath(command.cwd);
     if (!samePath(root, path.resolve(command.approvedRoot)) ||
         !samePath(selected, path.resolve(command.cwd)) ||
-        !inside(root, selected)) {
+        !inside(root, selected, !!command.project)) {
       throw new Error('Approved root must contain selected cwd');
     }
-    if (!Array.isArray(command.files) || command.files.length < 1 || command.files.length > 48 ||
+    if (!Array.isArray(command.files) || (!isProjectShell(command.project) && command.files.length < 1) || command.files.length > 48 ||
         !Array.isArray(command.argv) || command.argv.length < 1 || command.argv.length > 32) {
       throw new Error('Malformed input lists');
     }
@@ -185,15 +208,27 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
         throw new Error('Invalid literal argv token');
       }
     }
-    const entryToken = command.argv[0];
-    if (entryToken === undefined) throw new Error('Missing entry script');
-    const script = validateRelativeName(entryToken);
-    if (!/\.(?:mjs|cjs|js)$/i.test(script)) {
-      throw new Error('Node entry must be an explicit input script');
-    }
-    const names = command.files.map(validateRelativeName);
-    if (new Set(names.map(name => name.toLowerCase())).size !== names.length || !names.includes(script)) {
-      throw new Error('Missing explicit entry or duplicate input');
+    let args: string[];
+    const names = [...command.files];
+    let shellSha: string | undefined;
+    if (isProjectShell(command.project)) {
+      if (!options?.supervisor || runAsNode || names.length) throw new Error('Invalid shell request');
+      args = projectArguments(command.project, command.argv);
+      shellSha = (await resolveCanonicalRegularFile(shellExecutable(command.project))).sha256;
+    } else if (command.project) {
+      if (!options?.supervisor || runAsNode || names.length !== 1 || names[0] !== projectInput(command.project)) {
+        throw new Error('Project command requires a supervised launch and exact project input');
+      }
+      args = projectArguments(command.project, command.argv);
+      await verifyProjectTool(command.project === 'git');
+    } else {
+      const script = validateRelativeName(command.argv[0]!);
+      if (!/\.(?:mjs|cjs|js)$/i.test(script)) throw new Error('Node entry must be an explicit input script');
+      names.forEach(validateRelativeName);
+      if (new Set(names.map(name => name.toLowerCase())).size !== names.length || !names.includes(script)) {
+        throw new Error('Missing explicit entry or duplicate input');
+      }
+      args = [path.join(selected, script), ...command.argv.slice(1)];
     }
 
     const digests: Array<{ relativePath: string; sha256: string }> = [];
@@ -203,7 +238,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
       const target = path.join(selected, name);
       if (!inside(selected, target)) throw new Error('Input outside selected cwd');
       const st = await lstat(target);
-      if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_FILE_BYTES) {
+      if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1 || st.size > MAX_FILE_BYTES) {
         throw new Error('Invalid or oversized input file');
       }
       const real = await realpath(target);
@@ -211,6 +246,10 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
         throw new Error('Canonical path mismatch');
       }
       const data = await readFile(real);
+      if (command.project === 'npm') {
+        const scripts = JSON.parse(data.toString('utf8'))?.scripts;
+        if (typeof scripts?.[command.argv[1]!] !== 'string') throw new Error('Missing local package script');
+      }
       totalBytes += data.length;
       if (totalBytes > MAX_BYTES) throw new Error('Input files exceed total cap');
       digests.push(Object.freeze({ relativePath: name, sha256: sha256Hex(data) }));
@@ -218,7 +257,8 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
 
     const binding = Object.freeze({});
     const preview: PreparedUnsandboxedProgram['preview'] = Object.freeze({
-      program: 'node',
+      ...(shellSha ? { shellSha } : {}),
+      program: command.project ?? 'node',
       argv: Object.freeze([...command.argv]),
       approvedRoot: root,
       cwd: selected,
@@ -226,7 +266,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
       originalWrites: true
     });
     grants.set(binding, {
-      scriptPath: path.join(selected, script),
+      args: Object.freeze(args),
       preview,
       until: Date.now() + APPROVAL_TTL_MS
     });
@@ -247,6 +287,17 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     dispatchOptions.signal.throwIfAborted();
     if (Date.now() > entry.until) throw new Error('Staged approval expired');
 
+    const program = entry.preview.program;
+    const git = program === 'git';
+    const shell = isProjectShell(program);
+    const build = shell || program === 'npm';
+    const timeoutMs = build ? 3_600_000 : options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    if (shell) {
+      if (!entry.preview.shellSha ||
+          (await resolveCanonicalRegularFile(shellExecutable(program))).sha256 !== entry.preview.shellSha) {
+        throw new Error('Shell changed before launch');
+      }
+    } else if (program !== 'node') await verifyProjectTool(git);
     const verifiedExecutable = await resolveCanonicalRegularFile(executable);
     if (verifiedExecutable.sha256 !== executableIdentity) {
       throw new Error('Pinned executable mismatch');
@@ -255,7 +306,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     const currentCwd = await realpath(entry.preview.cwd);
     if (!samePath(currentRoot, entry.preview.approvedRoot) ||
         !samePath(currentCwd, entry.preview.cwd) ||
-        !inside(currentRoot, currentCwd)) {
+        !inside(currentRoot, currentCwd, program !== 'node')) {
       throw new Error('Approved directory changed before launch');
     }
     for (const digest of entry.preview.inputDigests) {
@@ -285,14 +336,31 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
       }
     }
     dispatchOptions.signal.throwIfAborted();
-    const scriptArgs = [entry.scriptPath, ...entry.preview.argv.slice(1)];
     const launchArgs = supervisor ? [
-      executable, currentCwd, String(timeoutMs), executableIdentity, String(entry.preview.inputDigests.length),
-      ...entry.preview.inputDigests.flatMap(digest => [path.join(currentCwd, digest.relativePath), digest.sha256]), ...scriptArgs
-    ] : scriptArgs;
+      shell ? shellExecutable(program) : git ? gitExe : executable, currentCwd, String(timeoutMs),
+      shell ? entry.preview.shellSha! : git ? gitSha : executableIdentity,
+      program === 'node' ? String(entry.preview.inputDigests.length) : program + '-v1',
+      ...entry.preview.inputDigests.flatMap(digest => [path.join(currentCwd, digest.relativePath), digest.sha256]),
+      ...(program === 'npm' ? [npmSha] : []), ...entry.args
+    ] : entry.args;
+    if (program === 'bash') {
+      prependPath(env, String.raw`C:\Program Files\PowerShell\7`);
+      prependPath(env, path.dirname(bashExe));
+      prependPath(env, path.dirname(gitExe));
+      prependPath(env, path.dirname(executable));
+      env.GIT_TERMINAL_PROMPT = '0';
+    } else if (!shell && program !== 'node') {
+      env.GIT_TERMINAL_PROMPT = '0';
+      env.GIT_CONFIG_NOSYSTEM = '1';
+      env.GIT_CONFIG_GLOBAL = 'NUL';
+      if (build) {
+        env.npm_config_workspaces = 'false';
+        env.npm_config_prefix = currentCwd;
+      }
+    }
     const result = await runDirectProcess(supervisor?.path ?? executable, launchArgs,
       supervisor ? path.dirname(supervisor.path) : currentCwd, env,
-      dispatchOptions.signal, supervisor ? timeoutMs + 3000 : timeoutMs, supervisor ? randomBytes(16).toString('hex') : undefined);
+      dispatchOptions.signal, supervisor ? timeoutMs + 3000 : timeoutMs, supervisor ? randomBytes(16).toString('hex') : undefined, build);
     return { ...result, staging: 'direct', originalWrites: true };
   }
 
@@ -300,7 +368,7 @@ export async function createUnsandboxedNodeBackend(options?: UnsandboxedNodeOpti
     mode: 'unsandboxed',
     executable,
     executableIdentity,
-    policyFingerprint: 'windows-unsandboxed-user-node-v1',
+    policyFingerprint: 'windows-unsandboxed-node-project-v3',
     prepare,
     dispatch,
     discard

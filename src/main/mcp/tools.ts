@@ -18,7 +18,10 @@ import { toolSchemaJson } from './tool-declarations.js';
 import type { PluginToolSchema } from '../../shared/plugin-refresh.js';
 import { createRegistrar, type ToolContext } from './kernel.js';
 import { registerCoreTools } from './tools-core.js';
-import { registerContainedProgramTool } from './contained-program-tool.js';
+import { registerContainedProgramTool, registerProjectCommand } from './contained-program-tool.js';
+import { registerProjectSandboxTool } from './project-sandbox-tool.js';
+import { registerProviderCliTool } from './provider-cli-tool.js';
+import { appProviderCliService } from '../provider-cli-app.js';
 import { registerDesktopTools } from './tools-desktop.js';
 import { registerPluginTools } from './tools-plugins.js';
 import { registerCodeMode } from './code-mode-tool.js';
@@ -61,7 +64,16 @@ export function buildServer(ctx: ToolContext, surface: SurfaceId, observe?: (con
   } : undefined);
   if (surface === 'core') {
     registerCoreTools(registrar);
-    if (ctx.containedProgramRuntime) registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
+    if (ctx.containedProgramRuntime && !registrar.exposedCaps.command) {
+      registerContainedProgramTool(registrar, () => liveContext().containedProgramRuntime ?? null);
+    }
+    if (ctx.projectSandbox && !registrar.exposedCaps.command) {
+      registerProjectSandboxTool(registrar, () => liveContext().projectSandbox ?? null);
+    }
+    if (ctx.projectCommandRuntime && !registrar.exposedCaps.command) {
+      registerProjectCommand(registrar, () => liveContext().projectCommandRuntime ?? null);
+    }
+    registerProviderCliTool(registrar, appProviderCliService);
     registerExpensesTool(registrar);
     registerSkillTools(registrar);
     // One ChatGPT app / tunnel owns the normal ParadigmEve experience. Computer use is a

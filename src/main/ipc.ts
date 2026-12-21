@@ -99,7 +99,7 @@ import {
   type Config
 } from '../shared/types.js';
 import { MAX_GOAL_SYSTEM_PROMPT_CHARS } from '../shared/goal.js';
-import { AGENT_BACKEND_IDS } from '../shared/agent-backends.js';
+import { AGENT_BACKEND_IDS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
 import { applySettings, connect, disconnect, getStatus, onStatusChange } from './connection.js';
 import {
   effectiveCapabilities,
@@ -275,7 +275,9 @@ const settingsPatch = z.object({
       executablePath: z.string().max(4096),
       shell: z.enum(['off', 'contained']).optional(),
       authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional()
-    }).strict().optional()
+    }).strict().optional(),
+    codex: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional(),
+    claude: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -511,7 +513,14 @@ function mergeSettings(
           base.agentRuntime?.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
           wanted.agentRuntime.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key'
         )
-      }
+      },
+      ...Object.fromEntries((['codex', 'claude'] as const).map(provider => [provider, {
+        model: pick(
+          current.agentRuntime[provider]?.model ?? '',
+          base.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? '',
+          wanted.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? ''
+        )
+      }]))
     } : current.agentRuntime,
     mcp: wanted.mcp ? {
       connectorName: pick(
@@ -705,7 +714,7 @@ function containedProgramsReady(): boolean {
 }
 
 function unsandboxedProgramsReady(): boolean {
-  try { return !containedProgramsReady() && readUnsandboxedProgramsReadiness() === true; }
+  try { return readUnsandboxedProgramsReadiness() === true; }
   catch { return false; }
 }
 
@@ -975,7 +984,8 @@ export function registerIpc(
       if (enabled && (!containedProgramsReady() || config.readOnly || config.roots.length === 0)) {
         throw new Error('CONTAINED_PROGRAMS_UNAVAILABLE');
       }
-      return { ...config, containedProgramsEnabled: enabled, containedProgramsAutoApprove: enabled && config.containedProgramsAutoApprove === true };
+      return { ...config, containedProgramsEnabled: enabled, containedProgramsAutoApprove: enabled && config.containedProgramsAutoApprove === true,
+        ...(!enabled ? { unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false } : {}) };
     });
     await applySettings();
     return buildState();
@@ -1003,11 +1013,12 @@ export function registerIpc(
     try {
       const { response } = await dialog.showMessageBox(window, {
         type: 'warning',
-        title: 'ParadigmEve: Windows host execution',
-        message: autoApprove ? 'Allow Windows host programs without asking each time?' : 'Allow Windows host programs?',
-        detail: 'These programs run as your Windows user. They can read and change files outside approved folders and access the network.' +
-          (autoApprove ? ' Future eligible runs won’t ask for approval.' : ' Eve will ask before each run unless you enable auto-approve separately.'),
-        buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Enable Run programs'],
+        title: 'ParadigmEve: unsandboxed terminal',
+        message: autoApprove ? 'Let Eve run commands in approved folders without asking each time?' : 'Let Eve run terminal commands unsandboxed?',
+        detail: 'Eve and her workers get a full terminal: shell commands, builds, scripts, interactive sessions and the network. Commands are not OS-confined. They run as your user account, and scripts and hooks can read and change files outside approved folders.' +
+          (autoApprove ? ' Commands that start in an approved folder will run without a prompt. Commands outside approved folders still ask every time.'
+            : ' Eve will ask Run once before each command and each terminal input unless you enable auto-approve separately.'),
+        buttons: ['Cancel', autoApprove ? 'Enable auto-approve' : 'Run unsandboxed'],
         defaultId: 0,
         cancelId: 0,
         noLink: true
@@ -1022,15 +1033,16 @@ export function registerIpc(
 
   handle('settings:setUnsandboxedProgramsEnabled', async payload => {
     const enabled = z.boolean().parse(payload);
-    if (enabled && !getConfig().unsandboxedProgramsEnabled) await confirmUnsandboxedPrograms(false);
+    const current = getConfig();
+    if (enabled && !current.unsandboxedProgramsEnabled) await confirmUnsandboxedPrograms(false);
     await updateConfig(config => {
-      if (enabled && (!unsandboxedProgramsReady() || config.readOnly || config.roots.length === 0)) {
+      if (enabled && (config !== current || !unsandboxedProgramsReady() || config.readOnly || config.roots.length === 0)) {
         throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       }
       return {
         ...config,
         unsandboxedProgramsEnabled: enabled,
-        unsandboxedProgramsAutoApprove: enabled && config.unsandboxedProgramsAutoApprove === true
+        unsandboxedProgramsAutoApprove: enabled && config.unsandboxedProgramsEnabled === true && config.unsandboxedProgramsAutoApprove === true
       };
     });
     await applySettings();
@@ -1039,9 +1051,10 @@ export function registerIpc(
 
   handle('settings:setUnsandboxedProgramsAutoApprove', async payload => {
     const enabled = z.boolean().parse(payload);
-    if (enabled && !getConfig().unsandboxedProgramsAutoApprove) await confirmUnsandboxedPrograms(true);
+    const current = getConfig();
+    if (enabled && !current.unsandboxedProgramsAutoApprove) await confirmUnsandboxedPrograms(true);
     await updateConfig(config => {
-      if (enabled && (!unsandboxedProgramsReady() || !config.unsandboxedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
+      if (enabled && (config !== current || !unsandboxedProgramsReady() || !config.unsandboxedProgramsEnabled || config.readOnly || config.roots.length === 0)) {
         throw new Error('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       }
       return { ...config, unsandboxedProgramsAutoApprove: enabled };

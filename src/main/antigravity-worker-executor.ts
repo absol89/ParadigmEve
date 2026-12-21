@@ -22,6 +22,7 @@ import { decideAcpPermission, readAcpProjectTextFile, type AcpLiveLimits, type A
 import { compareInventories, takeInventory, unapprovedChanges, type InventoryChange } from './antigravity-change-inventory.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { prepareContainment, type ContainmentPlan } from './antigravity-containment.js';
+import { confirmDelegateCommand, runProgramsAutoApprove, runProgramsEnabled } from './delegate-approval.js';
 import { stageAntigravityRun, type StagedAntigravityRun } from './antigravity-run.js';
 import { effectiveCapabilities, getConfig } from './config.js';
 import { logInfo, logWarn } from './logger.js';
@@ -50,13 +51,15 @@ export interface AntigravityExecutorDeps {
   runAcp(input: AntigravityAcpRunInput): Promise<Awaited<ReturnType<typeof runAntigravityAcp>>>;
   apiKey(): Promise<string>;
   containment(scope: Parameters<typeof prepareContainment>[0]): Promise<ContainmentPlan | null>;
+  confirmCommand(request: Parameters<typeof confirmDelegateCommand>[0]): Promise<boolean>;
 }
 
 const defaultDeps: AntigravityExecutorDeps = {
   verifyCli: verifyOfficialAntigravityExecutable,
   runAcp: runAntigravityAcp,
   apiKey: async () => (await getSecret('antigravityGeminiApiKey'))?.trim() ?? '',
-  containment: scope => prepareContainment(scope)
+  containment: scope => prepareContainment(scope),
+  confirmCommand: confirmDelegateCommand
 };
 
 async function revalidateGrant(grant: AcpProjectGrant): Promise<AcpProjectGrant> {
@@ -81,7 +84,7 @@ function liveLimits(proof: string | null): AcpLiveLimits {
   return {
     globalReadOnly: config.readOnly,
     editCapability: caps.edit !== false,
-    commandCapability: caps.command !== false,
+    commandCapability: runProgramsEnabled(config),
     shellContainmentProofId: proof
   };
 }
@@ -97,8 +100,8 @@ function workerPrompt(task: string, grant: AcpProjectGrant | null, shell: string
     ? 'You may edit files inside this project folder. Every edit asks ParadigmEve for permission; edits outside it are refused.'
     : 'You may read and search this project folder only. Edits are refused.';
   return `You are a ParadigmEve coding worker. Your working directory is the project ${grant.projectVirtual}. ${access} ` +
-    `${shell} To inspect files or check existence, use ACP fs/read_text_file with a native absolute path under the ACP session's cwd ` +
-    '(not Eve\'s virtual /root name), ' +
+    `${shell} To inspect files or check existence, use ACP fs/read_text_file with an absolute path inside the project: ` +
+    `either the native path under the ACP session's cwd or Eve's virtual ${grant.projectVirtual}/... spelling, ` +
     'or your native read/search tools; a missing-file error means the file does not exist. ' +
     'Do not use PowerShell Test-Path, shell, terminal, scripts, or commands for file discovery when commands are refused. ' +
     'If a shell request is refused, continue using file-reading and editing tools without retrying that command. ' +
@@ -154,12 +157,13 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     });
     let launch = staged.launch;
 
-    const shellWanted = grant?.access === 'read-write' && effectiveCapabilities(config).command &&
-      config.agentRuntime.antigravity?.shell === 'contained';
-    const containment = shellWanted && grant ? await deps.containment({
+    const shellWanted = grant?.access === 'read-write' && runProgramsEnabled(config);
+    const sandbox = shellWanted && grant ? await deps.containment({
       platform: process.platform, projectReal: grant.projectReal, runDir: staged.workDir
     }) : null;
-    if (containment) launch = containment.wrap(launch);
+    if (sandbox) launch = sandbox.wrap(launch);
+    const containment = sandbox ?? (shellWanted && config.unsandboxedProgramsEnabled === true
+      ? { kind: 'windows-host' as const, proofId: 'windows-host' } : null);
     const shellNote = !grant || grant.access !== 'read-write' ? 'Shell commands are refused.'
       : containment ? 'Recognised project commands (tests, builds, git status/diff) may be approved; other commands are refused.'
       : 'Shell commands are unavailable because Eve does not have a qualified approved-folder runner.';
@@ -182,6 +186,14 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
         logDecision(decision.kind, `denied code=${decision.reason}`);
         blocked.push(`native ${decision.kind} requested${grant ? ` (${decision.summary})` : ''} → denied: ${decision.reason}`);
         return decision.outcome;
+      }
+      if (decision.kind === 'execute' && !runProgramsAutoApprove(getConfig()) && !(await deps.confirmCommand({
+        worker: 'Antigravity worker', command: decision.summary.replace(/^run: /, ''), project: grant!.projectVirtual,
+        sandboxed: containment?.kind !== 'windows-host'
+      }).catch(() => false))) {
+        logDecision(decision.kind, 'denied code=ACP_COMMAND_DENIED_BY_USER');
+        blocked.push(`native execute requested (${decision.summary}) → denied: ACP_COMMAND_DENIED_BY_USER`);
+        return { outcome: 'cancelled' };
       }
       if (decision.kind !== 'read' && decision.kind !== 'search') {
         const toolCallId = typeof (request.toolCall as { toolCallId?: unknown } | null)?.toolCallId === 'string'
@@ -277,7 +289,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
         commandWritten.length ? `Changed files: ${changeList(changes)}. Of these, ${changeList(commandWritten)} were not named by an approved edit and were written by approved commands or by an unannounced edit.` : '',
         changes.length ? '' : 'No project files changed.',
         approvedPaths.length ? `Approved native file operations covered: ${relativeList(grant.projectReal, [...new Set(approvedPaths)])}` : '',
-        commandsApproved ? `Approved project commands: ${commandsApproved} (contained by ${containment?.kind}).` : '',
+        commandsApproved ? `Approved project commands: ${commandsApproved} (${containment?.kind === 'windows-host' ? 'run on Windows without a sandbox' : `contained by ${containment?.kind}`}).` : '',
         blocked.length ? `Refused and not run (${blocked.length}): ${blocked.slice(0, MAX_REPORTED_ITEMS).join('; ')}` : '',
         after.complete && before.complete ? '' : 'Verification incomplete: the project is larger than Eve inventories; unlisted changes are possible.',
         before.skipped.length ? `Not inventoried: ${before.skipped.slice(0, 10).join(', ')}.` : '',

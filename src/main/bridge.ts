@@ -242,24 +242,17 @@ function nativeChatTitleSuffix(conversationId: string): string | null {
   return suffix ? suffix.slice(0, 150) : null;
 }
 
-/** Fixed candidates so the extension can find the app without being told a port. */
-export const DEFAULT_PORTS = [8765, 8766, 8767, 8768, 8769];
-/**
- * The shipped range is fixed on purpose, but the test suite runs many bridges in parallel
- * forks on a machine where an installed app already holds 8765. A test whose own bind lost
- * that race used to fall through to the real app's bridge: 401s at best, and at worst a
- * test POSTing observations into the user's actual history. `CLF_BRIDGE_PORTS=0` asks the
- * OS for a free port per bridge instead, so no run can collide with another or with the app.
- */
-const PORTS = ((): number[] => {
-  const raw = process.env.CLF_BRIDGE_PORTS;
-  if (!raw) return DEFAULT_PORTS;
-  const parsed = raw
+export const DEFAULT_PORTS = [18765, 18766, 18767, 18768, 18769];
+export function bridgePortCandidates(raw: string | undefined): number[] {
+  if (raw === undefined) return DEFAULT_PORTS;
+  return raw
     .split(',')
-    .map((part) => Number.parseInt(part.trim(), 10))
-    .filter((value) => Number.isInteger(value) && value >= 0 && value <= 65535);
-  return parsed.length > 0 ? parsed : DEFAULT_PORTS;
-})();
+    .map((part) => part.trim())
+    .filter((part) => /^(?:0|[1-9][0-9]*)$/.test(part))
+    .map((part) => Number(part))
+    .filter((value) => value === 0 || DEFAULT_PORTS.includes(value));
+}
+const PORTS = bridgePortCandidates(process.env.CLF_BRIDGE_PORTS);
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** Durable settled-turn orphan safety net. */
 export const STALE_SWARM_MS = 2 * 60_000;
@@ -5266,6 +5259,11 @@ async function closeCancelledBridgeStart(instance: http.Server, actual: number |
 
 async function startBridgeOnce(epoch: number): Promise<number | null> {
   bridgeRecovering = true;
+  if (PORTS.length === 0) {
+    bridgeRecovering = false;
+    logWarn('bridge port override has no permitted candidates; browser bridge will not start');
+    return null;
+  }
   const instance = http.createServer((req, res) => {
     if (bridgeRecovering) {
       json(res, 503, { error: 'bridge_recovering', retryable: true }, originOf(req).origin);

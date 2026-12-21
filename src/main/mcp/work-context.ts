@@ -39,12 +39,14 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   const history = ctx.sessionTools ?? config.sessions.record;
   const workers = ctx.agentTools ?? config.multiAgent.enabled;
   const roots = ctx.roots.map(root => `/${root.name}`);
+  const host = config.unsandboxedProgramsEnabled === true;
+  const projectEnabled = host && !!ctx.projectCommandRuntime && !ctx.readOnly && !config.readOnly && roots.length !== 0;
   const programMode = ctx.containedProgramRuntime ? ctx.containedProgramRuntime.mode?.() ?? 'contained' : null;
   const programEnabled = programMode !== null && !ctx.readOnly && !config.readOnly && roots.length !== 0 &&
-    (programMode === 'unsandboxed' ? config.unsandboxedProgramsEnabled : config.containedProgramsEnabled);
+    (programMode === 'unsandboxed' ? host : !host && config.containedProgramsEnabled);
   const execution = {
-    tool: programEnabled ? 'run_program' : caps.command ? 'exec_command' : null,
-    programMode,
+    tool: caps.command ? 'exec_command' : projectEnabled ? 'run_project_command' : programEnabled ? 'run_program' : null,
+    programMode: projectEnabled ? 'unsandboxed' : programMode,
     runProgramEnabled: programEnabled,
     shellEnabled: caps.command
   };
@@ -58,13 +60,20 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   if (caps.saveArtifact) steps.push(
     'For an attached/generated file, use download_artifact with its native file value and an approved destination; report the successful saved path.'
   );
-  if (execution.tool === 'run_program') steps.push(
+  if (execution.tool === 'exec_command') steps.push(
+    'Use exec_command with an explicit workdir for commands, builds, tests and Git, in the tool’s declared shell. Continue any returned process with write_stdin under the same proven session; poll long builds with chars="" instead of rerunning them, and inspect completion before reporting success.',
+    config.unsandboxedProgramsAutoApprove === true
+      ? 'Commands in approved folders run without a prompt. A command with an exact native workdir outside approved folders asks the user to Run once; suggest it when the work needs that folder.'
+      : 'Each command and each terminal input asks the user to Run once. A command with an exact native workdir outside approved folders also asks; suggest it when the work needs that folder.',
+    'Commands run unsandboxed as the user account with network access; scripts and hooks are not confined to the working folder.'
+  );
+  else if (projectEnabled) steps.push(
+    'Only exact Prime can use run_project_command with a virtual project workdir for literal Git/npm operations or bash, powershell or cmd with one complete command string in args[0]. PowerShell supports .ps1 invocation with parameters. Every shell command requires native Run once, even with auto-approval. Commands run as the Windows user outside OS confinement.'
+  );
+  else if (programEnabled) steps.push(
     'Use run_program only if exposed in this conversation. It takes one Node script, a virtual workdir inside an approved folder, explicit relative inputs including the script, and literal args. Do not send PowerShell, CMD or Bash text. Caller identity, target and approval are checked on each call.',
     programMode === 'unsandboxed' ? 'This opted-in runner uses your Windows account and can access files outside approved folders and the network.' :
-      'This runner uses an isolated offline copy. It does not write back to the original files.'
-  );
-  else if (execution.tool === 'exec_command') steps.push(
-    'Use exec_command only if exposed in this conversation, with an explicit workdir and the tool’s declared shell. Continue any returned process with write_stdin under the same proven session; inspect completion before reporting success.'
+      'This runner uses an isolated offline copy. It does not write back to the original files. To change project files with a script, use sandbox_project if exposed: it proposes edits and applies them after the user reviews them.'
   );
   else steps.push(
     'No execution tool is enabled for this environment. Use approved file tools. Do not substitute exec_command, browser actions or another shell based on the OS.'

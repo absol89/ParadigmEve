@@ -44,7 +44,7 @@ it('offers peer-woken inputs only to an existing exact Prime, without refreshing
     { id: 9, url: `https://chatgpt.com/c/${other}` }];
   const chrome = { tabs: { query: vi.fn(async () => tabs) }, windows: { create: windows } };
   const env = {
-    token: 'paired', disconnected: false, port: 8765, CHATGPT_TAB_URLS: ['https://chatgpt.com/*'],
+    token: 'paired', disconnected: false, port: 18765, CHATGPT_TAB_URLS: ['https://chatgpt.com/*'],
     chrome,
     currentWorkerDocuments: new Map<number, string>(),
     tabDocuments: {}, terminalDocuments: {}, retiredDocuments: {},

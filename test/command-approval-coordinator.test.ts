@@ -23,7 +23,7 @@ describe('contained command approval coordinator', () => {
     const showNativeDecision = vi.fn(async () => 'allow_once' as const);
     const dispatchPinned = vi.fn((_command: QualifiedCommand, _signal: AbortSignal) => 'launched');
     const coordinator = createCommandApprovalCoordinator({ resolveLive, showNativeDecision, dispatchPinned });
-    expect(await coordinator.submit({ ...intent, approval: 'allow_once' } as CommandIntent)).toEqual({ ok: true, dispatched: 'launched' });
+    expect(await coordinator.submit({ ...intent, approval: 'allow_once' } as CommandIntent)).toEqual({ ok: true, approval: 'native-allow-once', dispatched: 'launched' });
     expect(resolveLive).toHaveBeenCalledTimes(2);
     expect(showNativeDecision).toHaveBeenCalledTimes(1);
     expect(dispatchPinned).toHaveBeenCalledTimes(1);

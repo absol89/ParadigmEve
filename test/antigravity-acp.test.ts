@@ -838,17 +838,33 @@ describe('Antigravity ACP native coding bridge', () => {
     expect(unavailable.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
   });
 
-  it('selects advertised worker Helium instead of a Hydrogen or Neon CLI default', async () => {
-    for (const startModel of ['gemini-4-hydrogen', 'gemini-4-neon']) {
-      const fake = catalogServer({ startModel, modelChoices: [startModel, 'gemini-4-neon', 'gemini-helium'] });
+  it('defaults workers to Helium, then Neon, then Hydrogen only when neither is advertised', async () => {
+    for (const [startModel, modelChoices, expected] of [
+      ['gemini-4-neon', ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], 'gemini-helium'],
+      ['gemini-4-hydrogen', ['gemini-4-hydrogen', 'gemini-4-neon'], 'gemini-4-neon'],
+      ['other-model', ['other-model', 'gemini-4-hydrogen'], 'gemini-4-hydrogen']
+    ] as const) {
+      const fake = catalogServer({ startModel, modelChoices: [...modelChoices] });
       await expect(runAntigravityAcp({
         launch, task: 'Fixture only', workerModelPolicy: true, spawnProcess: fake.spawnProcess
-      })).resolves.toMatchObject({ observedModel: 'gemini-helium' });
+      })).resolves.toMatchObject({ observedModel: expected });
       expect(fake.fromClient.filter(m => m.method === 'session/set_config_option').map(m => m.params.value))
-        .toEqual(['gemini-helium']);
+        .toEqual([expected]);
       expect(fake.fromClient.map(m => m.method).indexOf('session/set_config_option'))
         .toBeLessThan(fake.fromClient.map(m => m.method).indexOf('session/prompt'));
     }
+    const unavailable = catalogServer({ startModel: 'other-model', modelChoices: ['other-model'] });
+    await expect(runAntigravityAcp({
+      launch, task: 'Fixture only', workerModelPolicy: true, spawnProcess: unavailable.spawnProcess
+    })).rejects.toThrow('ANTIGRAVITY_MODEL_UNAVAILABLE');
+    expect(unavailable.fromClient.some(m => m.method === 'session/prompt')).toBe(false);
+  });
+
+  it('runs an explicitly requested model that the catalog advertises', async () => {
+    const fake = catalogServer({ startModel: 'gemini-4-neon', modelChoices: ['gemini-4-neon', 'other-model'] });
+    await expect(runAntigravityAcp({
+      launch, task: 'Fixture only', workerModelPolicy: true, model: 'other-model', spawnProcess: fake.spawnProcess
+    })).resolves.toMatchObject({ observedModel: 'other-model' });
   });
 
   it('selects Neon only when worker Helium is unavailable or Neon was explicitly requested', async () => {
@@ -876,13 +892,12 @@ describe('Antigravity ACP native coding bridge', () => {
       .toEqual(['gemini-helium', 'high']);
   });
 
-  it('never sends a worker prompt if only Hydrogen is advertised, explicitly requested, or returned instead of Helium', async () => {
+  it('never sends a worker prompt for an unadvertised, malformed or unconfirmed model', async () => {
     const base = { launch, task: 'Fixture only', workerModelPolicy: true as const };
     for (const [options, model, reason] of [
-      [{ startModel: 'gemini-4-hydrogen', modelChoices: ['gemini-4-hydrogen'] }, undefined, 'ANTIGRAVITY_MODEL_UNAVAILABLE'],
-      [{ groupedHelium: true }, 'gemini-4-hydrogen', 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED'],
-      [{ groupedHelium: true, confirmModel: 'gemini-4-hydrogen' }, undefined, 'ANTIGRAVITY_MODEL_UNCONFIRMED'],
-      [{ groupedHelium: true, startModel: 'gemini-helium', confirmModel: 'gemini-4-hydrogen' }, undefined, 'ANTIGRAVITY_MODEL_UNCONFIRMED'],
+      [{ startModel: 'other-model', modelChoices: ['other-model'] }, undefined, 'ANTIGRAVITY_MODEL_UNAVAILABLE'],
+      [{ groupedHelium: true }, 'Gemini Helium!', 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED'],
+      [{ groupedHelium: true, startModel: 'gemini-helium', confirmModel: 'gemini-4-hydrogen' }, 'gemini-helium', 'ANTIGRAVITY_MODEL_UNCONFIRMED'],
       [{ modelChoices: ['gemini-4-neon'] }, 'gemini-helium', 'ANTIGRAVITY_MODEL_UNAVAILABLE']
     ] as const) {
       const fake = catalogServer(options);

@@ -61,7 +61,7 @@ function fileExists(candidate: string): string | null {
 }
 
 /** Stand-in for the `which` crate: PATH plus PATHEXT on Windows. */
-function which(binaryName: string): string | null {
+function which(binaryName: string, accept: (candidate: string) => boolean = () => true): string | null {
   const rawPath =
     process.platform === 'win32'
       ? (process.env['PATH'] ?? process.env['Path'] ?? '')
@@ -75,7 +75,7 @@ function which(binaryName: string): string | null {
     if (!dir) continue;
     for (const extension of extensions) {
       const candidate = nodePath.join(dir.replace(/^"|"$/g, ''), `${binaryName}${extension}`);
-      if (existsSync(candidate) && fileExists(candidate)) return candidate;
+      if (accept(candidate) && existsSync(candidate) && fileExists(candidate)) return candidate;
     }
   }
   return null;
@@ -86,6 +86,25 @@ function userShellPath(): string | null {
   if (process.platform === 'win32') return null;
   const shell = process.env['SHELL'];
   return shell ? shell : null;
+}
+
+export function isWslLauncher(candidate: string): boolean {
+  return /[\\/](?:system32|sysnative|windowsapps)[\\/](?:bash|sh)(?:\.exe)?$/i.test(candidate);
+}
+
+export function gitForWindowsShellCandidates(binary: 'bash' | 'sh', git: string | null, env: NodeJS.ProcessEnv): string[] {
+  const { win32 } = nodePath;
+  const fromGit = git === null ? [] : [win32.resolve(win32.dirname(git), '..'), win32.resolve(win32.dirname(git), '..', '..')];
+  const installed = [env['ProgramW6432'], env['ProgramFiles'], env['ProgramFiles(x86)'],
+    env['LOCALAPPDATA'] && win32.join(env['LOCALAPPDATA'], 'Programs')]
+    .filter((base): base is string => Boolean(base)).map(base => win32.join(base, 'Git'));
+  return [...new Set([...fromGit, ...installed].map(root => win32.join(root, 'bin', `${binary}.exe`)))];
+}
+
+function windowsPosixShell(binary: 'bash' | 'sh'): string | null {
+  return which(binary, candidate => !isWslLauncher(candidate)) ??
+    gitForWindowsShellCandidates(binary, which('git'), process.env).map(fileExists).find(Boolean) ??
+    which(binary);
 }
 
 function getShellPath(
@@ -148,10 +167,10 @@ export function getShell(shellType: ShellType, path?: string): DetectedShell | n
       shellPath = resolve('zsh', ZSH_FALLBACK_PATHS);
       break;
     case 'bash':
-      shellPath = resolve('bash', BASH_FALLBACK_PATHS);
+      shellPath = process.platform === 'win32' ? windowsPosixShell('bash') : resolve('bash', BASH_FALLBACK_PATHS);
       break;
     case 'sh':
-      shellPath = resolve('sh', SH_FALLBACK_PATHS);
+      shellPath = process.platform === 'win32' ? windowsPosixShell('sh') : resolve('sh', SH_FALLBACK_PATHS);
       break;
     case 'cmd':
       shellPath = resolve('cmd', []);

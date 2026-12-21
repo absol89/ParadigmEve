@@ -21,8 +21,8 @@ export const AGENT_BACKEND_LABELS = {
  */
 export const AGENT_BACKENDS_BY_BUILD_FLAVOR = {
   debug: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp'],
-  dev: ['gpt-work', 'ollama', 'openrouter', 'custom'],
-  shipping: ['gpt-work', 'ollama', 'openrouter']
+  dev: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp'],
+  shipping: ['gpt-chat', 'gpt-work', 'ollama', 'openrouter', 'custom', 'antigravity', 'llamacpp']
 } as const satisfies Record<BuildFlavor, readonly AgentBackendId[]>;
 
 export function agentBackendsForBuild(flavor: BuildFlavor = BUILD_FLAVOR): readonly AgentBackendId[] {
@@ -58,7 +58,11 @@ export interface AgentRuntimeSettings {
     shell?: 'off' | 'contained';
     authMode?: 'oauth-personal' | 'gemini-api-key';
   };
+  codex?: { model: string };
+  claude?: { model: string };
 }
+
+export const PROVIDER_CLI_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 
 /** Local Ollama daemon. It also serves `<model>:cloud` models once the user ran `ollama signin`. */
 export const OLLAMA_LOCAL_ENDPOINT = 'http://127.0.0.1:11434/v1';
@@ -69,12 +73,13 @@ export const OLLAMA_CLOUD_ENDPOINT = 'https://ollama.com/v1';
 export const DEFAULT_AGENT_RUNTIME_SETTINGS: AgentRuntimeSettings = {
   ollama: { endpoint: '', model: '', chatDirectTools: true },
   openrouter: { model: '' },
-  antigravity: { executablePath: '', shell: 'off' }
+  antigravity: { executablePath: '', shell: 'off' },
+  codex: { model: '' },
+  claude: { model: '' }
 };
 
-export function defaultAgentExecutionSettings(flavor: BuildFlavor = BUILD_FLAVOR): AgentExecutionSettings {
-  const backend: AgentBackendId = flavor === 'debug' ? 'gpt-chat' : 'gpt-work';
-  return { orchestrator: backend, worker: backend };
+export function defaultAgentExecutionSettings(): AgentExecutionSettings {
+  return { orchestrator: 'gpt-chat', worker: 'gpt-chat' };
 }
 
 export const DEFAULT_AGENT_EXECUTION_SETTINGS: AgentExecutionSettings = defaultAgentExecutionSettings();

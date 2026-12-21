@@ -52,7 +52,7 @@ it('bootstraps starter Threads and a physical AppData Vault mirror on a fresh Ev
   const snapshot = await pinsLibrary();
   expect(snapshot.quilts.map(thread => thread.title)).toEqual(['how', 'appdata%', 'expenses', 'organize', 'plans', 'claude', 'codex', 'eveal', 'twinning', 'copilot', 'gemini', 'local', 'videos']);
   expect(snapshot.quilts.find(thread => thread.title === 'videos')?.prompt).toBeUndefined();
-  expect(snapshot.quilts.find(thread => thread.title === 'claude')?.prompt).toContain('claude -p');
+  expect(snapshot.quilts.find(thread => thread.title === 'claude')?.prompt).toContain('`provider_cli` action `run` with provider `claude`');
   expect(snapshot.quilts.find(thread => thread.title === 'how')?.prompt).toContain('current packaged ParadigmEve manual');
   expect(await fs.readFile(path.join(userData, 'docs', 'vault', 'README.md'), 'utf8')).toBe('# Eva bootstrap manual\n');
 });

@@ -1622,6 +1622,10 @@ var CLF_DOM = (() => {
       if (!/^start new chat$/i.test((button.textContent || '').replace(/\s+/g, ' ').trim())) return null;
       if (!displayed(button) || onKeptPage(button) || button.getClientRects().length === 0 ||
           button.closest(`${OWN_SURFACES}, .markdown, [data-message-author-role], [hidden], [inert], [aria-hidden="true"]`)) return null;
+      for (let parent = button; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return null;
+      }
       const label = (button.innerText || button.textContent || '').replace(/\s+/g, ' ').trim();
       let node = button.parentElement;
       for (let up = 0; node && up < 6 && node !== document.body; up++, node = node.parentElement) {
@@ -2251,6 +2255,23 @@ var CLF_DOM = (() => {
     }
   }
 
+  function siblingComposerImage(button) {
+    const name = /^Remove (.+\.(?:png|webp|jpe?g|gif|avif))$/i.exec(button.getAttribute('aria-label') || '')?.[1];
+    const area = button.closest('[data-composer-attachments]');
+    if (!name || !area) return null;
+    for (let row = button.parentElement; row && area.contains(row); row = row.parentElement) {
+      const controls = [...row.querySelectorAll('button, [role="button"]')];
+      const previews = [...row.querySelectorAll('img[alt]')];
+      if (controls.length > 2 || previews.length > 1) return null;
+      const preview = previews[0];
+      const opener = preview?.closest('button[aria-label], [role="button"][aria-label]');
+      if (controls.length === 2 && opener !== button && controls.includes(opener) &&
+          opener.getAttribute('aria-label') === name && preview.getAttribute('alt') === name) return preview;
+      if (row === area) break;
+    }
+    return null;
+  }
+
   /** Native attachment identity from the composer's exact tile/remove control. */
   function composerFileName(button) {
     const tile = button.closest('[data-composer-attachments] [role="button"][aria-label]');
@@ -2260,6 +2281,8 @@ var CLF_DOM = (() => {
       if (name && actions.length === 1 && actions[0] === button &&
           [...tile.querySelectorAll('img[alt]')].some(image => image.getAttribute('alt') === name)) return name;
     }
+    const siblingImage = siblingComposerImage(button);
+    if (siblingImage) return siblingImage.getAttribute('alt');
     const group = button.closest('[role="group"][aria-label]');
     if (group?.querySelector('[data-default-action="true"] button')) {
       const actions = [...group.querySelectorAll('button')].filter(node => !node.closest('[data-default-action="true"]'));
@@ -2357,19 +2380,22 @@ var CLF_DOM = (() => {
   let uploadFailure = null;
   const uploadFailureReason = () => uploadFailure;
   const uploadFailed = (reason) => { uploadFailure = reason; return false; };
-  function timestampedTilePreview(host, button, stem, extension) {
+  function renamedImageTilePreview(host, button, stem, extension) {
     const name = composerFileName(button);
-    if (!name?.startsWith(stem) || !name.endsWith(extension) ||
-        !/^\(\d{8}-\d{6}\)$/.test(name.slice(stem.length, name.length - extension.length))) return null;
+    if (!name?.startsWith(stem) || !name.endsWith(extension)) return null;
+    const suffix = name.slice(stem.length, name.length - extension.length);
+    if (suffix && !/^\(\d{8}-\d{6}\)$/.test(suffix)) return null;
     const tile = button.closest('[data-composer-attachments] [role="button"][aria-label]');
     const areas = host.querySelectorAll('[data-composer-attachments]');
-    if (!tile || areas.length !== 1 || areas[0].querySelectorAll('button').length !== 1) return null;
+    if (areas.length !== 1) return null;
     const previews = areas[0].querySelectorAll('img');
-    if (previews.length !== 1 || !tile.contains(previews[0]) || previews[0].getAttribute('alt') !== name) return null;
+    if (previews.length !== 1 || previews[0].getAttribute('alt') !== name) return null;
+    if (siblingComposerImage(button) === previews[0]) return previews[0];
+    if (!tile?.contains(previews[0]) || areas[0].querySelectorAll('button').length !== 1) return null;
     return previews[0];
   }
   function reencodedPngPreview(host, button, file) {
-    const preview = timestampedTilePreview(host, button, file.name.slice(0, -4), '.webp');
+    const preview = renamedImageTilePreview(host, button, file.name.slice(0, -4), '.webp');
     return preview && /^data:image\/(?:webp|png);base64,/.test(preview.getAttribute('src') || '') ? preview : null;
   }
   function pngSizeOf(buffer) {
@@ -3259,12 +3285,41 @@ var CLF_DOM = (() => {
     // link itself moved outside both <header> and [role="banner"]. Do not bind navigation to
     // either wrapper. Instead reject quoted/transcript links and hidden kept pages, then require
     // one visible provider link to this exact Project. Ambiguity still fails closed.
-    const projectLinks = () => [...document.querySelectorAll('a[href]')].filter(link =>
-      !link.closest(`${OWN_SURFACES}, ${TURN}`) && composerCssVisible(link) &&
-      new URL(link.href, location.href).origin === location.origin &&
-      projectHomeId(new URL(link.href, location.href).pathname) === entry.id);
+    const available = node => !node.closest(`${OWN_SURFACES}, ${TURN}, [hidden], [aria-hidden="true"], [inert], [aria-disabled="true"]`) &&
+      composerCssVisible(node);
+    const unique = controls => ({ control: controls.length === 1 ? controls[0] : null, count: controls.length });
+    const projectControl = () => {
+      const links = [...document.querySelectorAll('a[href]')].filter(link =>
+        available(link) && new URL(link.href, location.href).origin === location.origin &&
+        projectHomeId(new URL(link.href, location.href).pathname) === entry.id);
+      if (links.length) return unique(links);
+      const rowSelector = '[data-app-action-sidebar-project-row][data-sidebar-project-mode="chatgpt"][role="button"]';
+      const rows = [...document.querySelectorAll(rowSelector)].filter(row =>
+        available(row) && row.getAttribute('data-app-action-sidebar-project-id') === entry.id);
+      if (rows.length !== 1) return { control: null, count: rows.length };
+      const row = rows[0], label = row.getAttribute('data-app-action-sidebar-project-label')?.trim();
+      return unique([...row.querySelectorAll('button[type="button"][data-uniform][aria-label]:not([aria-haspopup]):not([aria-expanded]):not([aria-controls]):not([aria-pressed])')].filter(button => {
+        const name = button.getAttribute('aria-label')?.trim();
+        return button.closest(rowSelector) === row && available(button) && !button.disabled &&
+          label && name && name !== label && name.includes(label);
+      }));
+    };
+    const revealSidebar = () => {
+      const toggles = [...document.querySelectorAll('button[data-testid="open-sidebar-button"][aria-expanded="false"]')]
+        .filter(node => available(node) && node.getClientRects().length > 0 && !node.disabled);
+      if (toggles.length !== 1) return false;
+      toggles[0].click();
+      return true;
+    };
+    const collapsedProjectsControl = () => {
+      const sections = [...document.querySelectorAll('[data-app-action-sidebar-section][data-app-action-sidebar-section-heading="Projects"][data-app-action-sidebar-section-collapsed="true"]')].filter(available);
+      if (sections.length !== 1) return null;
+      return unique([...sections[0].querySelectorAll('button[data-app-action-sidebar-section-toggle][aria-expanded="false"]')]
+        .filter(button => available(button) && !button.disabled)).control;
+    };
     return new Promise(resolve => {
       let clicked = false, done = false, lastObservation = 'source-not-ready';
+      let sidebarOpened = false, projectsOpened = false;
       // Where the source chat was when the link was clicked, and how many times its own route
       // rewrite has since taken that click away.
       let clickedPath = '', reclicks = 0;
@@ -3307,12 +3362,12 @@ var CLF_DOM = (() => {
           // Compact & resume attempts in a Project). The source route changing under the click is
           // that drop, so the same single link is clicked again.
           if (location.pathname !== clickedPath && reclicks < PROJECT_RECLICKS) {
-            const links = projectLinks();
-            if (links.length === 1) {
+            const { control } = projectControl();
+            if (control) {
               reclicks++;
               clickedPath = location.pathname;
               lastObservation = 'source-route-rewritten';
-              links[0].click();
+              control.click();
               return check();
             }
           }
@@ -3328,9 +3383,14 @@ var CLF_DOM = (() => {
           lastObservation = 'source-not-ready';
           return;
         }
-        const links = projectLinks();
-        if (links.length !== 1) {
-          lastObservation = 'candidate-count-' + links.length;
+        const { control, count } = projectControl();
+        if (!control) {
+          lastObservation = 'candidate-count-' + count;
+          if (count === 0) {
+            if (!sidebarOpened && revealSidebar()) { sidebarOpened = true; return check(); }
+            const toggle = !projectsOpened && collapsedProjectsControl();
+            if (toggle) { projectsOpened = true; toggle.click(); return check(); }
+          }
           return;
         }
         clicked = true;
@@ -3344,7 +3404,7 @@ var CLF_DOM = (() => {
           () => finish(false, 'transition-timeout:last=' + lastObservation),
           PROJECT_TRANSITION_MS
         );
-        links[0].click();
+        control.click();
         check();
       };
       const observer = new MutationObserver(check);

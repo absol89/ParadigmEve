@@ -21,7 +21,8 @@ import {
 } from '../src/main/codex/contained-program-app.js';
 import {
   createUnsandboxedProgramRuntime,
-  type QualifiedSnapshotBackend
+  type QualifiedSnapshotBackend,
+  type UnsandboxedProgramBackend
 } from '../src/main/codex/contained-program-runtime.js';
 import {
   initializeWindowsProgramExecution,
@@ -190,7 +191,11 @@ describe('Windows sandbox detection vs failed integrity', () => {
     await mkdir(resources, { recursive: true });
     await mkdir(userData, { recursive: true });
 
-    const win11Contained = await initializeWindowsProgramExecution(resources, userData, {
+    const initialize = (missing: boolean) => initializeWindowsProgramExecution(resources, userData, {
+      createUnsandboxed: async () => {
+        if (missing) throw new Error('Missing host guard');
+        return createUnsandboxedNodeBackend({ executable: process.execPath });
+      },
       platform: 'win32',
       arch: 'x64',
       release: '10.0.22631',
@@ -219,7 +224,8 @@ describe('Windows sandbox detection vs failed integrity', () => {
         discard: async () => {}
       })
     });
-    expect(win11Contained.mode).toBe('contained');
+    expect(await initialize(false)).toMatchObject({ mode: 'contained', host: { mode: 'unsandboxed' } });
+    expect(await initialize(true)).toMatchObject({ mode: 'contained', host: null });
 
     const win11ProbeUnsupported = await initializeWindowsProgramExecution(resources, userData, {
       platform: 'win32',
@@ -292,7 +298,7 @@ describe('unsandboxed approval coordinator, native presenter and runtime', () =>
     expect(dispatchPinned).not.toHaveBeenCalled();
 
     current = makeCommand('allowed', 'explicit-unsandboxed-user-opt-in');
-    expect(await coordinator.submit(intent)).toEqual({ ok: true, dispatched: 'ran' });
+    expect(await coordinator.submit(intent)).toEqual({ ok: true, approval: 'auto-approved', dispatched: 'ran' });
     expect(showNativeDecision).toHaveBeenCalledTimes(1);
     expect(dispatchPinned).toHaveBeenCalledTimes(1);
 
@@ -522,12 +528,27 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
     const backend = await createUnsandboxedNodeBackend({ executable: process.execPath });
     const decideNative = vi.fn<Parameters<typeof createUnsandboxedProgramRuntime>[0]['decideNative']>()
       .mockResolvedValue('allow_once');
+    const projectDispatch = vi.fn<UnsandboxedProgramBackend['dispatch']>(async () => ({
+      staging: 'direct', originalWrites: true, exitCode: 0, stdout: 'GIT_FIXTURE_OK', stderr: ''
+    }));
+    const projectBackend: UnsandboxedProgramBackend = {
+      ...backend,
+      prepare: async command => ({
+        binding: {},
+        preview: { program: 'git', argv: command.argv, approvedRoot: command.approvedRoot, cwd: command.cwd,
+          inputDigests: [{ relativePath: '.git/config', sha256: 'a'.repeat(64) }], originalWrites: true }
+      }),
+      dispatch: projectDispatch
+    };
+    const projectDecision = vi.fn<Parameters<typeof createUnsandboxedProgramRuntime>[0]['decideNative']>()
+      .mockResolvedValueOnce('deny').mockResolvedValue('allow_once');
     const ctx: ToolContext = {
       roots: [{ name: 'workspace', path: approved }] as Root[],
       caps: { ...DEFAULT_CAPABILITIES, read: true },
       readOnly: false,
       sessionTools: false,
       agentTools: false,
+      projectCommandRuntime: createAppUnsandboxedProgramRuntime(() => projectBackend, projectDecision),
       containedProgramRuntime: createAppUnsandboxedProgramRuntime(() => backend, decideNative)
     };
 
@@ -542,6 +563,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
           name: toolName,
           arguments: toolName === 'read'
             ? { paths: ['/workspace/app/probe.mjs'] }
+            : toolName === 'run_project_command' ? { workdir: '/workspace/app', program: 'git', args: ['status'] }
             : { workdir: '/workspace/app', script: 'probe.mjs', inputs: ['probe.mjs'], args: [] },
           _meta: meta
         }
@@ -581,6 +603,11 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       expect(listReply.text).toContain('Windows unsandboxed mode');
       expect(listReply.text).toContain('outside approved folders');
 
+      const projectCall = async (id: string) => {
+        observe(id, 'run_project_command');
+        return (await invoke(id, 'run_project_command')).text;
+      };
+      expect(await projectCall('wfr_git_off')).toContain('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       observe('wfr_win10_off', 'run_program');
       const offReply = await invoke('wfr_win10_off', 'run_program');
       expect(offReply.text).toContain('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
@@ -592,6 +619,17 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
         unsandboxedProgramsAutoApprove: false
       });
 
+      expect(listReply.text).toContain('run_project_command');
+      expect((await invoke(null, 'run_project_command')).text).toContain('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
+      expect(projectDecision).not.toHaveBeenCalled();
+      expect(await projectCall('wfr_git_deny')).toContain('denied');
+      expect(projectDispatch).not.toHaveBeenCalled();
+      expect(await projectCall('wfr_git_allow')).toContain('GIT_FIXTURE_OK');
+      expect(projectDecision).toHaveBeenCalledTimes(2);
+      expect(projectDecision.mock.calls[1]![0]).toMatchObject({
+        unsandboxed: true, binding: { owner: { sessionId }, cwd: path.join(approved, 'app'),
+          root: { canonicalPath: approved }, argv: expect.arrayContaining(['status']) }
+      });
       const noHeaderReply = await invoke(null, 'run_program');
       expect(noHeaderReply.text).toContain('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
       expect(decideNative).not.toHaveBeenCalled();
@@ -619,6 +657,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       const manualAllowReply = await invoke('wfr_win10_manual_allow', 'run_program');
       expect(manualAllowReply.text).toContain('WIN10_HTTP_OK');
       expect(manualAllowReply.text).toContain('unsandboxed');
+      expect(manualAllowReply.text).toContain('native-allow-once');
       expect(decideNative).toHaveBeenCalledTimes(2);
 
       decideNative.mockImplementationOnce(async () => {
@@ -637,9 +676,13 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
         unsandboxedProgramsEnabled: true,
         unsandboxedProgramsAutoApprove: true
       });
+      expect(await projectCall('wfr_git_auto')).toContain('GIT_FIXTURE_OK');
+      expect(projectDecision).toHaveBeenCalledTimes(2);
+      expect(projectDispatch).toHaveBeenCalledTimes(2);
       observe('wfr_win10_auto_allow', 'run_program');
       const autoAllowReply = await invoke('wfr_win10_auto_allow', 'run_program');
       expect(autoAllowReply.text).toContain('WIN10_HTTP_OK');
+      expect(autoAllowReply.text).toContain('auto-approved');
       expect(decideNative).toHaveBeenCalledTimes(3);
 
       setChatBlocked(conversationId, true);
@@ -677,6 +720,10 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
       await endpoint.stop();
       forgetExposedSurface();
       endpoint = await startMcpServer(() => ctx);
+      observe('wfr_win11_host_selected', 'run_program');
+      expect((await invoke('wfr_win11_host_selected', 'run_program')).text).toContain('CONTAINED_PROGRAMS_UNAVAILABLE');
+      expect(snapshotDispatch).not.toHaveBeenCalled();
+      await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false });
       observe('wfr_win11_contained', 'run_program');
       const win11Reply = await invoke('wfr_win11_contained', 'run_program');
       expect(win11Reply.text).toContain('WIN11_STILL_CONTAINED');

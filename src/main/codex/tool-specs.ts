@@ -52,13 +52,13 @@ export const EXEC_COMMAND_DESCRIPTION = IS_WINDOWS
  * re-sent every turn while the session instructions are read once.
  */
 export const EXEC_COMMAND_CMD_DESCRIPTION = LAUNCHES_WINDOWS_POWERSHELL_5
-  ? 'Shell command to execute. To read a file, use the read tool instead. This shell is Windows PowerShell 5.1, which has no && or ||: use the cmds array for a sequence, or A; if ($?) { B }.'
+  ? 'Shell command to execute. To read a file, use the read tool instead. This shell is Windows PowerShell 5.1, which has no && or ||: use the cmds array for a sequence, or A; if ($?) { B }. If npm or npx is blocked by the script policy, call npm.cmd or npx.cmd.'
   : 'Shell command to execute. To read a file, use the read tool instead.';
 
 export const EXEC_COMMAND_CMDS_DESCRIPTION =
   'Sequential shell commands to run in one shell session. Use this for related checks instead of separate exec_command calls. Each command gets a labeled output section and exit code; all commands run after ordinary non-zero exits, and the overall exit code is the first non-zero code.';
 
-export const EXEC_COMMAND_WORKDIR_DESCRIPTION = 'Working directory for the command. Defaults to the turn cwd.';
+export const EXEC_COMMAND_WORKDIR_DESCRIPTION = 'Working directory for the command. Defaults to the turn cwd. An approved virtual or native folder runs under the user\'s approval setting; an exact native folder outside approved folders always asks the user to Run once.';
 
 export const EXEC_COMMAND_TTY_DESCRIPTION =
   'True allocates a PTY for the command; false or omitted uses plain pipes.';
@@ -95,7 +95,7 @@ export const WRITE_STDIN_DESCRIPTION =
 export const WRITE_STDIN_SESSION_ID_DESCRIPTION = 'Identifier of the running unified exec session.';
 
 export const WRITE_STDIN_CHARS_DESCRIPTION =
-  'Bytes to write to stdin. Defaults to empty, which polls without writing.';
+  `Bytes to write to stdin. Defaults to empty, which polls without writing. In a tty session, end a line with ${IS_WINDOWS ? '\\r' : '\\n'} to press Enter.`;
 
 export const WRITE_STDIN_YIELD_TIME_DESCRIPTION =
   'Wait before yielding output. Non-empty writes default to 250 ms and cap at 30000 ms. Empty polls default to 30000 ms, accept 5000-300000 ms, and batch output until that window ends or the process exits.';

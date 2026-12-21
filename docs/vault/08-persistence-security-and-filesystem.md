@@ -299,20 +299,31 @@ expose the unredacted command payload in progress/status rows.
 
 On Windows 11 x64 with intact MXC/PSEC assets and a passing readiness probe, `run_program` runs
 isolated offline snapshot copies through `contained-program-runtime.ts`, governed by
-`containedProgramsEnabled` and `containedProgramsAutoApprove`. Only on a confirmed Windows 10 client
-with an absent or unsupported sandbox and no integrity failure may Eve offer an explicitly
-opted-in, distinctly labeled Windows unsandboxed mode (`unsandboxedProgramsEnabled` and
-`unsandboxedProgramsAutoApprove`, both off by default, never inheriting sandbox-only settings).
-Windows 11 does not fall back to host execution. Failed sandbox integrity is never treated as a
-missing backend and stays unavailable. Unsandboxed
-mode explains in settings, tool metadata, and native approvals that programs run as the Windows
-user outside approved folders with network access; turning Run programs off denies all calls, On
-with Auto-approve off shows a native exact-command one-time popup for every admitted call, and On
-with Auto-approve on skips the per-command popup while preserving exact Prime identity, entrypoint
-admission, file-digest revalidation, and live revocation. Antigravity sandbox and trust controls
-remain separate and unchanged. The native dialog uses its own temporary, topmost OS window; it does not
-require the Eve window to exist or a notification to be clicked first. The desktop compositor may
-restrict window stacking. The dialog does not grant capabilities on platforms without a qualified runner.
+`containedProgramsEnabled` and `containedProgramsAutoApprove`. A Prime run with live Create may name up to four
+new files in `keep`; the approval shows the names. After a zero exit Eve reads them from the sandbox scratch
+folder (regular, single-link files, 2 MB each, 4 MB total) before the snapshot is deleted, rechecks the grant,
+and creates them in the working folder with an exclusive create that never replaces a file. See ADR 0007.
+
+`sandbox_project` uses the same container with a writable project copy (`codex/project-sandbox.ts`).
+Changes are hashed and staged on disk under `userData/sandbox-changes`, never held in memory or tool
+output. Apply always needs a native review, the create, edit and delete permissions, and the same
+caller and folder grant. It checks every original first, writes through a temporary file, and rolls back
+on a mid-way failure unless a file was edited during the apply; such files are reported, never overwritten.
+See [ADR 0010](../adr/0010-sandbox-project-writeback.md).
+
+**Run unsandboxed** (`unsandboxedProgramsEnabled`) requires native consent, at least one approved
+folder and no read-only mode. It is available on Windows, macOS and Linux and turns on the full
+terminal, `exec_command` and `write_stdin`, for Prime, workers and app-owned model runtimes. It
+replaces the snapshot route while on. **Auto-approve in approved folders**
+(`unsandboxedProgramsAutoApprove`) needs its own consent; turning host mode off clears it and keeps
+the sandbox settings.
+
+Approval is per launch, decided by the working folder. See
+[03 — filesystem versus shell authority](03-mcp-connectors-and-tools.md#filesystem-versus-shell-authority)
+and [ADR 0009](../adr/0009-host-terminal-under-opt-in.md). The prompt states that commands run as
+the user account with network access and that scripts, hooks and child programs can reach files
+outside the working folder. Auto-approval is therefore a statement about where work starts, never
+a claim of OS confinement. Outside folders always ask and never become roots.
 
 The packaged current manual is a third special namespace, `/paradigmeve-manual`. It is read-only,
 contains only the shipped top-level Markdown pages, and never becomes a generic writable root. The

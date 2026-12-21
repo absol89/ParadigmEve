@@ -17,7 +17,6 @@ import { randomUUID } from 'node:crypto';
 import type { AgentInfo, AgentMessage, AgentState, ReasoningEffort, SwarmState } from '../shared/session.js';
 import { HEARTBEAT_REVIEW_WORKER_MARKER, REASONING_EFFORTS, isReasoningEffort } from '../shared/session.js';
 import { AGENT_BACKEND_IDS, agentBackendExecutionStatus, type AgentBackendId } from '../shared/agent-backends.js';
-import { BUILD_FLAVOR } from '../shared/build-flavor.js';
 import { getConfig } from './config.js';
 import { currentAgentConversationId } from './agent-identity.js';
 import { getChatModels } from './chat-models.js';
@@ -2168,24 +2167,13 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
   }
   if (!internalMaintenance && (config.multiAgent.workerRuntime === 'openrouter' || config.multiAgent.workerRuntime === 'ollama' ||
       config.multiAgent.workerRuntime === 'llamacpp')) {
-    if (BUILD_FLAVOR !== 'debug') {
-      throw new AgentError('EXPERIMENTAL_WORKER_UNAVAILABLE: OpenRouter, Ollama and llama.cpp worker modes are available only in debug builds. No worker was created.');
-    }
     worker = config.multiAgent.workerRuntime;
   }
-  if (!internalMaintenance && config.multiAgent.workerRuntime === 'antigravity') {
-    if (BUILD_FLAVOR !== 'debug') {
-      throw new AgentError('EXPERIMENTAL_WORKER_UNAVAILABLE: Antigravity ACP workers require a debug build.');
-    }
-    worker = 'antigravity';
-  }
+  if (!internalMaintenance && config.multiAgent.workerRuntime === 'antigravity') worker = 'antigravity';
   if (!internalMaintenance && config.multiAgent.workerRuntime === 'api') {
-    if (BUILD_FLAVOR !== 'debug') {
-      throw new AgentError('EXPERIMENTAL_WORKER_UNAVAILABLE: the new API-worker experiment is available only in debug builds.');
-    }
     const experiment = config.multiAgent.experimentalApiWorkers;
     if (!experiment?.enabled || !experiment.provider || !experiment.model?.trim()) {
-      throw new AgentError('EXPERIMENTAL_WORKER_NOT_CONFIGURED: select and enable an API provider and exact model in debug settings before spawning. No worker was created.');
+      throw new AgentError('EXPERIMENTAL_WORKER_NOT_CONFIGURED: select and enable an API provider and exact model in Settings before spawning. No worker was created.');
     }
     worker = experiment.provider;
   }
@@ -2219,7 +2207,7 @@ function requireSpawnExecutionBackends(internalMaintenance = false): { orchestra
     );
   }
   if (worker === 'antigravity' && !getConfig().agentRuntime.antigravity?.executablePath.trim()) {
-    throw new AgentError('ANTIGRAVITY_CLI_NOT_CONFIGURED: select the official agy executable in debug Settings. No worker was created.');
+    throw new AgentError('ANTIGRAVITY_CLI_NOT_CONFIGURED: select the official agy executable in Settings. No worker was created.');
   }
   return { orchestrator, worker };
 }
@@ -2321,8 +2309,8 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED';
         throw new AgentError(
-          `${reason}: Worker ${index + 1} must use an advertised Gemini Helium or Neon model ` +
-          'and compatible ACP reasoning, or omit both to prefer Helium. No worker was created.'
+          `${reason}: Worker ${index + 1} must use a model id the Antigravity catalog advertises ` +
+          'and compatible ACP reasoning, or omit both for Neon, then Helium, then Hydrogen. No worker was created.'
         );
       }
     }

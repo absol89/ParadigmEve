@@ -25,8 +25,10 @@ interface CoordinatorDependencies<Result> {
   now?: () => number;
 }
 
+export type ProgramApprovalDecision = 'native-allow-once' | 'auto-approved';
+
 export type CommandAdmission<Result> =
-  | { readonly ok: true; readonly dispatched: Result }
+  | { readonly ok: true; readonly dispatched: Result; readonly approval: ProgramApprovalDecision }
   | { readonly ok: false; readonly reason: 'unavailable' | 'denied' | 'changed-or-expired' };
 
 function immutableIntent(input: CommandIntent): CommandIntent | null {
@@ -124,7 +126,8 @@ export function createCommandApprovalCoordinator<Result>(deps: CoordinatorDepend
       if (!lifecycle.resolveTrustedDecision(request.id, proof, 'allow_once') || !lifecycle.consume(request.id, proof)) {
         return { ok: false, reason: 'changed-or-expired' };
       }
-      return { ok: true, dispatched: deps.dispatchPinned(current, signal) };
+      return { ok: true, approval: auto ? 'auto-approved' : 'native-allow-once',
+        dispatched: deps.dispatchPinned(current, signal) };
     } finally {
       showing.delete(request.id);
       lifecycle.cancel(request.id);

@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } fro
 import os from 'node:os';
 import path from 'node:path';
 import type { QualifiedSnapshotBackend, UnsandboxedProgramBackend } from './contained-program-runtime.js';
-import { createWindowsSnapshotNode } from './windows-program-snapshot.mjs';
+import { createWindowsSnapshotNode, type ProjectSnapshotBackend } from './windows-program-snapshot.mjs';
 import { createUnsandboxedNodeBackend } from './windows-unsandboxed-programs.js';
 
 const executable = 'C:/Program Files/nodejs/node.exe';
@@ -21,7 +21,7 @@ const REQUIRED_FILES = [
 ] as const;
 
 export type WindowsProgramExecutionInit =
-  | { readonly mode: 'contained'; readonly backend: QualifiedSnapshotBackend }
+  | { readonly mode: 'contained'; readonly backend: QualifiedSnapshotBackend & Partial<ProjectSnapshotBackend>; readonly host: UnsandboxedProgramBackend | null }
   | {
       readonly mode: 'unsandboxed-available';
       readonly backend: UnsandboxedProgramBackend;
@@ -194,6 +194,7 @@ export async function initializeWindowsProgramExecution(
     }
     return {
       mode: 'contained',
+      host: await createUnsandboxed().catch(() => null),
       backend: Object.freeze({ ...native, executable, executableIdentity, policyFingerprint: 'mxc-1.3.0-psec-offline-node-snapshot-v1' })
     };
   } catch (error) {

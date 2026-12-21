@@ -13,6 +13,20 @@ runtime. If the app and Companion bridge protocols are incompatible, ParadigmEve
 peer until the matching Companion is active. Connector-schema refresh in ChatGPT is a separate
 operation.
 
+## [2.5.3] - In preparation (not tagged or released)
+
+- **App and Companion version:** Align both at **2.5.3**, retaining bridge protocol **15**. The Eve bridge now uses **18765–18769**, separating it from Chat-on-Steroids on 8765–8769; manual Companion updates may require a deliberate unpacked-extension Reload/permissions refresh without reloading Prime.
+- **Contained program outputs:** Add permission-gated `run_program keep` to preserve up to four new sandbox-generated files (2 MB each, 4 MB total), never overwriting existing project files. Qualified Windows x64 runner and a real installed-candidate test remain required.
+- **Terminal restored behind Run unsandboxed:** Eve and her workers get the 2.5.0 `exec_command`/`write_stdin` terminal back on Windows, macOS and Linux when **Run unsandboxed** is on: PowerShell, cmd, Bash and POSIX shells, builds, Git, live sessions with input, and the network. Workers need **Read & write** file access. Commands in approved folders run automatically with **Auto-approve in approved folders** on and ask Run once or Deny with it off. A command that starts outside approved folders always asks, and Run once adds no folder grant. Commands are not confined to the folder they start in. See [ADR 0009](docs/adr/0009-host-terminal-under-opt-in.md).
+- **Reviewed sandbox changes (Windows 11 x64):** With Run unsandboxed off, `sandbox_project` runs a Node script in an offline copy of a project and can write back up to 128 changed files of 12 MB each (1.2 GB) after you choose Apply changes. A file that changed in the meantime stops the whole apply. See [ADR 0010](docs/adr/0010-sandbox-project-writeback.md).
+- **Command results reach Eve:** The first command of a turn no longer loses its output and record when ChatGPT confirms the same chat while it runs.
+- **Git Bash and npm on Windows:** A `bash` or `sh` request finds Git for Windows before the WSL launcher, and Eve is told to use `npm.cmd` where Windows blocks `npm.ps1`.
+- **Delegation:** Add verified, read-only Codex CLI/Claude Code provider launcher and unified Run programs approval for eligible delegated work. Real-provider acceptance is separate from tests.
+- **Antigravity worker routing:** Prefer advertised Helium, then Neon, and use Hydrogen only as a last-resort default when neither preferred model is offered. Explicit model choices are preserved and confirmed before dispatch; an ambiguous send is never retried on another model.
+- **FreeFall:** Clarify Windows client-owned bundled-brain startup on free loopback port 8766, Linux AppImage guidance and Parakeet model separation; keep the 33-language interface.
+- **Copilot compatibility:** Continue pinning Windows x64 CopilotEve gateway **C28** at source `7e5509054d90ec1260325cb262605cd20c51be84`. This gateway's independent build number does **not** change to 2.5.3; staged bundle provenance and installed authorization still require verification.
+- **Release status:** Source preparation only, with no 2.5.3 tag, publication or installed acceptance claimed. See [2.5.3 preparation notes](docs/release-notes/v2.5.3.md).
+
 ## [2.5.2] - FreeFall release correction
 
 - Ships the FreeFall tab and the 33-language interface from the updated source. The published 2.5.1 installers were built from an earlier commit and showed the older Local Voice test.

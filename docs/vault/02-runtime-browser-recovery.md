@@ -74,7 +74,18 @@ allowlisted native Settings deep links are separate OS handler actions, not web 
 
 ## Companion bridge
 
-`src/main/bridge.ts` hosts a separate local HTTP server on `127.0.0.1`, normally one of ports **8765–8769**.
+`src/main/bridge.ts` hosts a separate local HTTP server on `127.0.0.1`, normally one
+of ports **18765–18769**, preferring **18765**. Chat-on-Steroids retains 8765–8769.
+Companion discovery and the extension manifest expose only Eve's dedicated range; a
+cached legacy port is discarded on upgrade without revoking the stored bearer token,
+explicit disconnect intent, browser journal, command ACKs or pairing state.
+Discovery still requires the exact `product: paradigmeve` /hello identity, the inherited
+`app: chat-on-steroids` marker, and a compatible bridge protocol before authenticated traffic;
+an old cached port is never contacted, even for /hello or /wake.
+An unset `CLF_BRIDGE_PORTS` uses this fixed range. An explicitly supplied override
+permits only members of that range and test-only ephemeral `0`; if none survive
+validation (including an empty string), the bridge fails to bind rather than silently
+falling back to the production ports.
 
 Security properties:
 
@@ -474,6 +485,24 @@ equal to the installed one:
   Unstamped development folders are never second-guessed. Companions up to 2.2.9 still reload as soon as
   `/hello` names another build, which is why `/hello` keeps the field (ported from chat-on-steroids 2.1.17).
 
+**Changing Companion host permissions requires Chrome to load the new manifest.**
+The installed app's startup copies the new extension bytes (including
+`host_permissions`) to the same stable unpacked folder and changes its stamped
+`version_name`, but copying those files does not update permissions in an already
+running Chromium extension. The ordinary safe automatic reload checks `/status`
+over the *currently loaded* Companion bridge. For the 8765–8769 → 18765–18769
+migration, a previously loaded Companion with only the old host allowlist cannot
+reach the new bridge, so that automatic reload cannot be relied upon. After an
+authorized installation, a user or independently authorized recovery controller
+must **Reload the ParadigmEve Companion extension** in Eve Browser's
+`chrome://extensions` page (or use the Companion popup's Reload control where
+available), accepting any Chrome host-permission prompt deliberately. Reload the
+extension itself, **not** the live ChatGPT tab: the Companion restores page recorders
+in place while preserving drafts, send custody and current model selection. Verify
+the loaded extension's manifest has 18765–18769 grants and that it reconnects to an
+identified `paradigmeve` bridge before calling recovery ready. A changed on-disk
+`version_name` alone does not prove Chrome loaded the new permissions.
+
 ## 22-minute semantic review heartbeat
 
 `src/main/chat-review-heartbeat.ts` persists a review of **locally recorded requests that may
@@ -760,7 +789,7 @@ or scanning every historical message on each tool delta.
 **Intent:** deliver one authorized operation to one exact document, survive transport loss,
 and revive only work that remains owed. The bridge never grants arbitrary local tools.
 
-`bridge.ts` owns the paired loopback HTTP boundary on 8765–8769; tests use isolated ports.
+`bridge.ts` owns the paired loopback HTTP boundary on 18765–18769; tests use isolated ports. The Windows reinstall controller probes only that range and accepts /recovery only with the product id, protocol 15 and current registered Companion document evidence.
 Silent `/pair` provisioning replaces the retired six-digit flow. Validate allowed extension
 origin, bearer, payload bounds and operation identity. The wake socket only prompts maintenance.
 Status, event upload, activity, claims, receipts and bounded attachment chunks have distinct

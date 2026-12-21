@@ -210,6 +210,89 @@ describe('native Project entry readiness', () => {
     return header.querySelector('a')!;
   }
 
+  function sidebarProjectRow(id = entry.id, label = 'Example Academy') {
+    const row = document.createElement('div');
+    row.setAttribute('data-sidebar-project-mode', 'chatgpt');
+    row.setAttribute('data-app-action-sidebar-project-row', '');
+    row.setAttribute('data-app-action-sidebar-project-id', id);
+    row.setAttribute('data-app-action-sidebar-project-label', label);
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-expanded', 'true');
+    row.innerHTML = `<button type="button" data-uniform aria-haspopup="menu" aria-label="Projektaktionen für ${label}"></button>
+      <span style="opacity:0"><button type="button" data-uniform aria-label="Neuer Chat in ${label}"></button></span>`;
+    return row;
+  }
+
+  it('enters through the exact native Project new-chat button when the new shell has no home link', async () => {
+    dom.reconfigure({ url: `https://chatgpt.com/g/${entry.id}-example/c/${entry.sourceConversationId}` });
+    box.textContent = '';
+    const sidebar = document.createElement('nav');
+    const wanted = sidebarProjectRow();
+    const foreign = sidebarProjectRow('g-p-99999999888877776666555555555555');
+    const hidden = sidebarProjectRow();
+    hidden.style.display = 'none';
+    sidebar.append(foreign, hidden, wanted);
+    document.body.prepend(sidebar);
+    const newChat = wanted.querySelectorAll('button')[1]!;
+    const clicks = vi.fn(() => { dom.reconfigure({ url: projectUrl }); });
+    const otherClicks = vi.fn();
+    newChat.addEventListener('click', clicks);
+    for (const node of sidebar.querySelectorAll('button')) {
+      if (node !== newChat) node.addEventListener('click', otherClicks);
+    }
+    const entered = api.enterProject(entry);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await entered).toBe(true);
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(otherClicks).not.toHaveBeenCalled();
+  });
+
+  it('refuses ambiguous native Project new-chat buttons rather than guessing', async () => {
+    dom.reconfigure({ url: `https://chatgpt.com/c/${entry.sourceConversationId}` });
+    box.textContent = '';
+    const row = sidebarProjectRow();
+    row.append(row.querySelectorAll('button')[1]!.cloneNode(true));
+    document.body.prepend(row);
+    const clicks = vi.fn();
+    row.querySelectorAll('button').forEach(button => button.addEventListener('click', clicks));
+    const failure = vi.fn();
+    const entered = api.enterProject(entry, undefined, failure);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await entered).toBe(false);
+    expect(clicks).not.toHaveBeenCalled();
+    expect(failure).toHaveBeenCalledWith('source-ready-timeout:last=candidate-count-2');
+  });
+
+  it('reveals the collapsed sidebar and Projects section once before entering the exact Project', async () => {
+    dom.reconfigure({ url: `https://chatgpt.com/c/${entry.sourceConversationId}` });
+    box.textContent = '';
+    const opener = document.createElement('button');
+    opener.setAttribute('data-testid', 'open-sidebar-button');
+    opener.setAttribute('aria-expanded', 'false');
+    document.body.prepend(opener);
+    const section = document.createElement('section');
+    section.setAttribute('data-app-action-sidebar-section', '');
+    section.setAttribute('data-app-action-sidebar-section-heading', 'Projects');
+    section.setAttribute('data-app-action-sidebar-section-collapsed', 'true');
+    section.innerHTML = '<button data-app-action-sidebar-section-toggle aria-expanded="false">Projekte</button>';
+    const toggle = section.querySelector('button')!;
+    const row = sidebarProjectRow();
+    const openSidebar = vi.fn(() => { opener.remove(); document.body.prepend(section); });
+    const openProjects = vi.fn(() => {
+      section.setAttribute('data-app-action-sidebar-section-collapsed', 'false');
+      toggle.setAttribute('aria-expanded', 'true');
+      section.append(row);
+    });
+    const newChat = vi.fn(() => { dom.reconfigure({ url: projectUrl }); });
+    opener.addEventListener('click', openSidebar);
+    toggle.addEventListener('click', openProjects);
+    row.querySelectorAll('button')[1]!.addEventListener('click', newChat);
+    expect(await api.enterProject(entry)).toBe(true);
+    expect(openSidebar).toHaveBeenCalledTimes(1);
+    expect(openProjects).toHaveBeenCalledTimes(1);
+    expect(newChat).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for the mounted source editor before spending its one native click', async () => {
     const link = sourceLink();
     box.textContent = '';
@@ -756,6 +839,46 @@ describe('native image readiness', () => {
     document.querySelector('form')!.append(holder);
     expect(api.hasComposerAttachments()).toBe(false);
   });
+  it.each(['same stem', 'timestamped stem', 'wrong stem', 'wrong dimensions', 'extra attachment'])(
+    'checks a PNG renamed to WebP in the sibling-control composer: %s', async variant => {
+      const input = upload(); input.accept = '';
+      const stem = '{F60D7F3F-DD2F-4643-A730-A41275DD1252}';
+      const file = new dom.window.File(['png fixture'], stem + '.png', { type: 'image/png' });
+      const header = new dom.window.ArrayBuffer(24);
+      const view = new dom.window.DataView(header);
+      view.setUint32(0, 0x89504e47);
+      view.setUint32(4, 0x0d0a1a0a);
+      view.setUint32(8, 13);
+      view.setUint32(12, 0x49484452);
+      view.setUint32(16, 40);
+      view.setUint32(20, 30);
+      Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(header) });
+      Object.defineProperty(file, 'slice', { value: () => file });
+      const draft = api.captureComposerDraft('Exact app prompt');
+      input.addEventListener('change', () => {
+        const area = document.createElement('div'); area.setAttribute('data-composer-attachments', '');
+        const tile = (name: string) => {
+          const row = document.createElement('div');
+          row.innerHTML = `<button aria-label="${name}"><img alt="${name}" src="data:image/webp;base64,YQ=="></button><div><button aria-label="Remove ${name}"></button></div>`;
+          Object.defineProperties(row.querySelector('img')!, {
+            complete: { value: true }, naturalWidth: { value: variant === 'wrong dimensions' ? 41 : 40 },
+            naturalHeight: { value: 30 }
+          });
+          return row;
+        };
+        const previewStem = variant === 'wrong stem' ? 'unrelated' : variant === 'timestamped stem' ? stem + '(20261221-011514)' : stem;
+        area.append(tile(previewStem + '.webp'));
+        if (variant === 'extra attachment') area.append(tile('unrelated.webp'));
+        document.querySelector('form')!.append(area);
+      });
+      const ready = api.uploadImages([], () => true, draft, [file]);
+      expect(api.hasComposerAttachments()).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const accepted = variant === 'same stem' || variant === 'timestamped stem';
+      expect(await ready, api.uploadFailureReason() || undefined).toBe(accepted);
+      expect(draft.current()).toBe(accepted);
+      draft.dispose();
+    });
   it('recognizes the shell image tile by filename and its unique localized remove action', async () => {
     const input = upload(); input.id = '_r_image_';
     const draft = api.captureComposerDraft('Exact app prompt');

@@ -4,7 +4,14 @@ import { registerVideoTool } from './video-tool.js';
 import { registerChatReviewHousekeepingTool, registerChatReviewPlanTool } from './chat-review-plan-tool.js';
 import { goalWorkerChat } from '../bridge.js';
 import { announceSessionFinish } from '../session/finish.js';
-import { getConfig } from '../config.js';
+import { getConfig, hostShellLive } from '../config.js';
+import {
+  approveHostExecInput,
+  approveHostExecLaunch,
+  forgetHostExecGrant,
+  recordHostExecGrant,
+  type HostExecApprovalKind
+} from '../codex/host-exec-approval.js';
 import { currentAgentConversationId } from '../agent-identity.js';
 import {
   prepareNativeDelegation,
@@ -179,6 +186,7 @@ import {
   pathArg,
   lineNumberArg,
   resolveCwd,
+  type ResolvedCwd,
   defaultWorkVirtual,
   resolveIn,
   type SurfaceRegistrar,
@@ -291,6 +299,52 @@ async function execSession(tool: 'exec_command' | 'write_stdin'): Promise<string
   const sessionId = provenSession(currentCaller().requestId, currentCaller().sessionId ?? null);
   if (call) call.caller.sessionId = sessionId;
   return sessionId;
+}
+
+function hostExecRequester(): string {
+  const caller = currentCaller();
+  const agent = caller.localPrincipal?.agentId ?? agentForCaller(caller);
+  return agent ? `Eve worker ${agent}` : 'Eve';
+}
+
+function hostExecRefusal(reason: 'denied' | 'unavailable' | 'details-too-long', outside: boolean): string {
+  if (reason === 'denied') {
+    return 'EXEC_APPROVAL_DENIED: the user chose Deny, closed the approval, or did not answer within 2 minutes. Nothing was run. Do not repeat the same command unless the user asks for it.';
+  }
+  if (reason === 'details-too-long') {
+    return 'EXEC_APPROVAL_TOO_LONG: the command is too long to show in one approval. Write it to a script file inside an approved folder with apply_patch, then run that script. Nothing was run.';
+  }
+  return outside
+    ? 'EXEC_OUTSIDE_UNAVAILABLE: a command outside approved folders needs the user to enable Run unsandboxed in Settings > Workspace and answer an approval prompt. Nothing was run.'
+    : 'EXEC_APPROVAL_UNAVAILABLE: no approval prompt could be shown. Nothing was run.';
+}
+
+function hostExecApprovalNotes(approval: HostExecApprovalKind, outside: boolean): string[] {
+  if (approval === 'auto-approved') return ['Approval: auto-approved (approved folder, Run unsandboxed with auto-approve).'];
+  if (approval !== 'native-allow-once') return [];
+  return [outside
+    ? 'Approval: the user chose Run once for this command outside approved folders. No folder grant was added.'
+    : 'Approval: the user chose Run once for this command.'];
+}
+
+async function outsideHostWorkdir(workdir: string | undefined, roots: readonly Root[]): Promise<ResolvedCwd | null> {
+  if (!workdir || !hostShellLive(getConfig()) || /[\p{Cc}\p{Cf}]/u.test(workdir)) return null;
+  const native = process.platform === 'win32' ? isNativeWindowsPath(workdir) : nodePath.isAbsolute(workdir);
+  if (!native) return null;
+  let real: string;
+  try {
+    real = await nodeFs.promises.realpath(workdir);
+    if (!(await nodeFs.promises.stat(real)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  for (const root of [...roots, ...selfMaintenanceRoots()]) {
+    const base = await nodeFs.promises.realpath(root.path).catch(() => nodePath.resolve(root.path));
+    const relative = nodePath.relative(base, real);
+    const inside = relative === '' || (!nodePath.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + nodePath.sep));
+    if (inside) return null;
+  }
+  return { real, virtual: real, defaulted: false };
 }
 
 /** Exact provider conversation for an identity-sensitive direct tool. */
@@ -911,16 +965,26 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           const probes = [input.workdir, workspace?.virtual].filter((value): value is string => Boolean(value));
           const roots = await rootsForSelfMaintenance('exec_command', ctx.roots, probes);
           const allowedRoots = roots.map((root) => root.name);
-          let dir;
+          let dir: ResolvedCwd | undefined;
+          let outside = false;
+          let error: unknown = null;
           try {
             dir = await resolveCwd({ ...ctx, roots }, input.workdir);
-          } catch (error) {
+          } catch (reason) {
+            error = reason;
+            const foreign = await outsideHostWorkdir(input.workdir, roots);
+            if (foreign) {
+              dir = foreign;
+              outside = true;
+            }
+          }
+          if (!dir) {
             noteExecStart({ allowedRoots, denied: true });
             logWarn(
               `exec_command start denied: requested=${JSON.stringify(input.workdir ?? null)} ` +
               `allowedRoots=${allowedRoots.join(',') || '(none)'} reason=${error instanceof Error ? error.message : String(error)}`
             );
-            throw error;
+            throw error ?? new SandboxError('workdir is not available');
           }
           noteExecStart({
             directory: dir.virtual,
@@ -1003,7 +1067,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             // Current Codex intercepts an explicit `apply_patch` shell invocation before spawning
             // the shell process. The parser is the port of apply-patch/src/invocation.rs and uses
             // the same tree-sitter-bash grammar/query as upstream.
-            if (!isBatch) {
+            if (!isBatch && !outside) {
               const interceptedPatch = maybeParseApplyPatchForExec(command, dir.real);
               if (interceptedPatch.kind === 'correctness_error') {
                 return fail(`apply_patch verification failed: ${interceptedPatch.error.message}`);
@@ -1056,6 +1120,26 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               );
             }
 
+            const launchConfig = getConfig();
+            const approval = await approveHostExecLaunch({
+              requester: hostExecRequester(),
+              shell: shell.shellPath,
+              commands: rawCommands,
+              workdir: dir.virtual,
+              nativeWorkdir: dir.real,
+              outside,
+              tty: input.tty ?? DEFAULT_TTY
+            }, launchConfig);
+            if (!approval.ok) return fail(hostExecRefusal(approval.reason, outside));
+            if (launchConfig.unsandboxedProgramsEnabled === true && !hostShellLive(getConfig())) {
+              return fail('EXEC_APPROVAL_CHANGED: unsandboxed execution was turned off while the approval was open. Nothing was run.');
+            }
+            if (approval.approval === 'native-allow-once' &&
+                (outside ? await outsideHostWorkdir(dir.real, roots) : await resolveCwd({ ...ctx, roots }, dir.virtual).catch(() => null))?.real !== dir.real) {
+              return fail('EXEC_APPROVAL_CHANGED: the working folder changed while the approval was open. Nothing was run.');
+            }
+            commandNotes.push(...hostExecApprovalNotes(approval.approval, outside));
+
             const processId = unifiedExecManager.allocateProcessId();
             // Process ids are deliberately small/reusable, while chat ownership lives in a
             // separate registry. Clear any stale row at the allocation boundary so a recycled
@@ -1080,8 +1164,12 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             // conversation is replaceable during Compact & Resume; the local session is not.
             if (output.processId === null) {
               forgetExecOwner(processId);
+              forgetHostExecGrant(processId);
             } else {
               noteExecOwner(output.processId, owner);
+              recordHostExecGrant(output.processId, {
+                approval: approval.approval, outside, command: commandDetail, nativeWorkdir: dir.real
+              });
             }
             const responseText = execCommandResponseText(output);
             // A search that found nothing exits 1 and has not failed. Recording it as an
@@ -1206,6 +1294,20 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           }
           // Both sides of the wait. An empty poll blocks for seconds by design, and a caller
           // sitting in one is attending its session rather than neglecting it.
+          const inputApproval = await approveHostExecInput({
+            requester: hostExecRequester(),
+            sessionId: input.session_id,
+            command: '',
+            nativeWorkdir: '',
+            chars: input.chars ?? ''
+          }, getConfig());
+          if (!inputApproval.ok) {
+            return fail(inputApproval.reason === 'denied'
+              ? `WRITE_STDIN_DENIED: the user did not approve this terminal input. Nothing was sent; session ${input.session_id} is still running. Poll it with chars="" or ask the user.`
+              : inputApproval.reason === 'details-too-long'
+                ? 'WRITE_STDIN_APPROVAL_TOO_LONG: send at most 2,000 characters per approved input. Nothing was sent.'
+                : 'WRITE_STDIN_APPROVAL_UNAVAILABLE: no approval prompt could be shown. Nothing was sent.');
+          }
           noteExecAttended(input.session_id);
           try {
             const output = await unifiedExecManager.writeStdin({
@@ -1219,8 +1321,10 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               maxOutputTokens: undefined,
               truncationPolicy: EXEC_OUTPUT_CEILING_POLICY
             });
-            if (output.processId === null) forgetExecOwner(input.session_id);
-            else noteExecAttended(input.session_id);
+            if (output.processId === null) {
+              forgetExecOwner(input.session_id);
+              forgetHostExecGrant(input.session_id);
+            } else noteExecAttended(input.session_id);
             noteExec({
               ...(output.processId === null ? {} : { id: String(output.processId) }),
               running: output.processId !== null,
@@ -1766,7 +1870,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .max(80)
                 .optional()
                 .describe(
-                  'Account model ID or alias; omit for app settings (Antigravity: Helium first).'
+                  'Account model ID or alias; omit for app settings (Antigravity: Neon, Helium, Hydrogen).'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)

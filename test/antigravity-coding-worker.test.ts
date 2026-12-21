@@ -18,7 +18,7 @@ const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('.
 const { acpGrantForWorker, clearAgent, offerMessages, pendingWorkerSpawns, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
-  classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand, setAcpReadRaceHookForTests
+  classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand, resolveGrantPath, setAcpReadRaceHookForTests
 } = await import('../src/main/antigravity-acp-permissions.js');
 const { compareInventories, takeInventory, unapprovedChanges } = await import('../src/main/antigravity-change-inventory.js');
 const { bubblewrapArgs, prepareContainment, sandboxExecProfile } = await import('../src/main/antigravity-containment.js');
@@ -105,6 +105,21 @@ describe('ACP permission decisions against the frozen project grant (T-07, T-08,
       expect(decision, target).toMatchObject({ allow: false, reason, outcome: { outcome: 'selected', optionId: 'no' } });
     }
     expect(await fs.readFile(path.join(outside, 'secret.txt'), 'utf8')).toBe('outside sentinel\n');
+  });
+
+  it('resolves Eve virtual paths through the same grant, and still refuses siblings and traversal', async () => {
+    const decision = await decideAcpPermission(edit('/work/repo/src/a.ts'), OPTIONS, grant(), OPEN);
+    expect(decision).toMatchObject({ allow: true, kind: 'edit' });
+    expect(decision.approvedPaths).toEqual([path.join(project, 'src', 'a.ts')]);
+    expect(await resolveGrantPath(grant(), '/work/repo/new/b.ts')).toEqual({ real: path.join(project, 'new', 'b.ts') });
+    for (const [target, reason] of [
+      ['/work/repo2/b.ts', 'ACP_PATH_OUTSIDE_PROJECT'],
+      ['/work/repo/../repo2/b.ts', 'ACP_PATH_TRAVERSAL'],
+      ['/other/repo/src/a.ts', 'ACP_PATH_OUTSIDE_PROJECT'],
+      ['/work/repo/escape/secret.txt', 'ACP_PATH_ESCAPES_VIA_LINK']
+    ] as const) {
+      expect(await resolveGrantPath(grant(), target), target).toEqual({ refused: reason });
+    }
   });
 
   it('accepts a case-only spelling difference on Windows but not a different folder', async () => {
@@ -610,11 +625,11 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     expect(seen.input).toMatchObject({ workerModelPolicy: true, model: 'gemini-helium-high', reasoningEffort: null });
   });
 
-  it('rejects Hydrogen, unsupported reasoning and contradictory model/effort before worker admission', () => {
+  it('rejects malformed model ids, unsupported reasoning and contradictory model/effort before worker admission', () => {
     const prime = 'prime-acp-rejected-model';
     setWorkspaceFor(`chat:${prime}`, { virtual: '/work/repo', real: project });
     for (const [worker, reason] of [
-      [{ model: 'gemini-4-hydrogen-high' }, 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED'],
+      [{ model: 'Gemini Helium!' }, 'ANTIGRAVITY_WORKER_MODEL_NOT_ALLOWED'],
       [{ reasoning_effort: 'max' as const }, 'ANTIGRAVITY_EFFORT_UNAVAILABLE'],
       [{ model: 'gemini-helium-high', reasoning_effort: 'low' as const }, 'ANTIGRAVITY_WORKER_MODEL_EFFORT_CONFLICT']
     ] as const) {
@@ -704,6 +719,32 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     expect(seen.outcomes).toEqual(['no', 'no']);
     expect(seen.input?.launch.containment).toBeUndefined();
     expect(workerInfo('worker-1', runId)?.result).not.toContain('Approved project commands:');
+  });
+
+  it('runs recognised project commands under Run programs, asking unless its auto-approve is on', async () => {
+    const containment = async () => ({
+      kind: 'bubblewrap' as const, proofId: 'bubblewrap:test',
+      wrap: (launch: AntigravityAcpRunInput['launch']) => ({ ...launch, command: '/usr/bin/bwrap', args: ['--', launch.command, ...launch.args], containment: 'bubblewrap:test' })
+    });
+    for (const [auto, answer, expected, asked] of [
+      [true, false, ['once', 'no'], 0],
+      [false, false, ['cancelled', 'no'], 1],
+      [false, true, ['once', 'no'], 1]
+    ] as const) {
+      await saveConfig({ ...getConfig(), containedProgramsEnabled: true, containedProgramsAutoApprove: auto });
+      const { spawnInfo, runId } = spawnWorker(`prime-acp-run-programs-${auto}-${answer}`);
+      const seen: { input?: AntigravityAcpRunInput; outcomes: string[] } = { outcomes: [] };
+      const confirmCommand = vi.fn(async () => answer);
+      await executeAntigravityWorkerForTests(spawnInfo, {
+        ...deps(fakeProvider([{ kind: 'execute', command: 'npm test' }, { kind: 'execute', command: 'git push' }], seen)),
+        containment, confirmCommand
+      });
+      expect(seen.outcomes.map(outcome => outcome === 'once' || outcome === 'no' ? outcome : 'cancelled')).toEqual(expected);
+      expect(confirmCommand).toHaveBeenCalledTimes(asked);
+      expect(seen.input?.launch.containment).toBe('bubblewrap:test');
+      if (expected[0] === 'once') expect(workerInfo('worker-1', runId)?.result).toContain('Approved project commands: 1 (contained by bubblewrap)');
+    }
+    await saveConfig({ ...getConfig(), containedProgramsEnabled: false, containedProgramsAutoApprove: false });
   });
 
   it('fails a run whose receipt cannot be admitted before approval (T-18)', async () => {

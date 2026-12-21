@@ -29,7 +29,7 @@ const TOKEN = process.env.EVE_ACP_TOKEN;
 const TOOLS = [{
   name: 'delegate_worker',
   description: 'Delegate one tool-requiring task (reading, editing or testing files) to a ParadigmEve worker and wait for that exact worker result.',
-  inputSchema: { type: 'object', properties: { task: { type: 'string', minLength: 1, maxLength: 4000 }, label: { type: 'string', minLength: 1, maxLength: 60 } }, required: ['task'], additionalProperties: false }
+  inputSchema: { type: 'object', properties: { task: { type: 'string', minLength: 1, maxLength: 4000 }, label: { type: 'string', minLength: 1, maxLength: 60 }, model: { type: 'string', minLength: 1, maxLength: 80, description: 'Exact worker model id; omit for app settings.' }, reasoning_effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh'] }, scope: { type: 'string', enum: ['project', 'text-only'], description: 'project (default) or text-only (no files).' } }, required: ['task'], additionalProperties: false }
 }];
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 function forward(name, args) {
@@ -146,12 +146,14 @@ function plainRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
+const DELEGATE_ARGUMENT_KEYS = new Set(['task', 'label', 'model', 'reasoning_effort', 'scope', 'toolSummary']);
+
 function delegateArguments(value: unknown): boolean {
   const args = plainRecord(value);
   if (!args) return false;
-  return Object.keys(args).every(key => key === 'task' || key === 'label' || key === 'toolSummary') &&
+  return Object.keys(args).every(key => DELEGATE_ARGUMENT_KEYS.has(key)) &&
     typeof args.task === 'string' && args.task.length > 0 && args.task.length <= 4000 &&
-    (args.label === undefined || typeof args.label === 'string');
+    ['label', 'model', 'reasoning_effort', 'scope'].every(key => args[key] === undefined || typeof args[key] === 'string');
 }
 
 export function isBridgeToolCall(toolCall: unknown): boolean {

@@ -211,8 +211,27 @@ When exact identity is unavailable, behavior should narrow:
 
 Filesystem tools are constrained to approved roots through `sandbox.ts`.
 
-Eve-managed shell commands and terminal input stay unavailable until a qualified runner proves read/write confinement to the approved project for the full process tree. Starting in an approved working directory is not confinement, and provider approval does not bypass this gate.
+With **Run unsandboxed** on, Core exposes `exec_command` and `write_stdin` to every caller that
+holds the Core surface: Prime, workers, local model runtimes and app chats, on Windows, macOS and
+Linux. `effectiveCapabilities` derives the `command` permission from that opt-in and read-only
+mode; nothing stores it. Then `run_program` and `run_project_command` are not registered.
+[ADR 0009](../adr/0009-host-terminal-under-opt-in.md) records the decision.
 
+`codex/host-exec-approval.ts` admits each launch before a process exists:
+
+- working folder inside an approved root, host auto-approve on: runs without a prompt;
+- inside an approved root, host auto-approve off: native **Run once** / **Deny**;
+- an exact native folder outside approved and app-managed roots: always native Run once, never a
+  folder grant. Without the opt-in the request fails instead of prompting.
+
+Terminal input follows the launch. Input to a session that started automatically stays automatic
+only while auto-approve is still on; otherwise every non-empty `write_stdin` asks again. Polling
+never asks. The prompt shows the complete command or input or refuses (6,000 and 2,000 characters).
+Prompts queue one at a time and expire after two minutes as a denial. A working folder is a start
+point, not confinement: the process runs as the user account.
+
+With the opt-in off, `run_program` remains the sandboxed route. See
+[execution permissions](08-persistence-security-and-filesystem.md).
 ### Browser/local resource boundary
 
 The Core filesystem tools are how a ChatGPT conversation asks Eve to inspect approved local files;

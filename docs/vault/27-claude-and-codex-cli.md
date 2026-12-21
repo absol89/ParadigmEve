@@ -6,26 +6,58 @@ its authenticated account, the Desktop app, a model picker and a conversation
 are separate identities. Installing a binary does not authorize a new account,
 model route, tool grant or Send.
 
+## Eve's launcher: `provider_cli`
+
+Eve reaches both CLIs only through the Core `provider_cli` tool
+(`src/main/provider-cli.ts`, `src/main/mcp/provider-cli-tool.ts`). There is no shell,
+alias, PATH lookup or `.cmd`/`.ps1` shim on this route, and `run_program` is never a
+general shell.
+
+- **Discovery.** A fixed list of official install locations per platform: Claude Code at
+  `~/.local/bin/claude[.exe]` (plus Homebrew and npm-global locations on macOS/Linux), and
+  the native Codex binary inside the npm package
+  (`<npm global>/@openai/codex/node_modules/@openai/codex-<platform>-<arch>/vendor/<triple>/bin/codex[.exe]`,
+  plus Homebrew on macOS). A candidate must be a native executable (PE, ELF or Mach-O, never
+  a script), and it must be signed by its publisher: Authenticode `OpenAI OpCo, LLC` or
+  `Anthropic, PBC` on Windows, and a matching Developer ID on macOS. On Linux it must be a
+  file only its owner or root can change. Windows reparse points are refused. On macOS and
+  Linux the canonical target of a bin symlink is verified and launched.
+- **status** runs `--version` and `login status` / `auth status` with fixed arguments and no
+  approval. It returns the install, the trust check, the version and the login state without
+  any e-mail or account id, plus the model the user saved in Settings.
+- **run** needs the exact Prime caller, an approved virtual folder and the model saved in
+  **Settings > Workers** (`agentRuntime.codex.model` / `agentRuntime.claude.model`). If no
+  model is saved, runs are off. Eve never writes those fields. Each run needs a native "Run
+  once" decision showing the exact argv, the folder, and the prompt's size, SHA-256 and first
+  240 characters. The prompt goes on standard input. There is no auto-approve.
+  - Codex: `exec --json --sandbox read-only --skip-git-repo-check --ignore-user-config --model <m> -`.
+    `resume <id>` has no `--sandbox` flag, so it pins `-c sandbox_mode="read-only"`.
+  - Claude Code: `-p --model <m> --output-format json --tools Read,Grep,Glob --strict-mcp-config
+    --disable-slash-commands --max-turns <n> [--resume <id>]`.
+  - Both can read files the user's account can read. Neither can change files, and both send
+    the prompt and what they read to their provider. The dialog says this.
+- **wait / cancel.** A run returns a `run_id` at once. `wait` polls for up to 55 s and returns
+  the provider's own verdict (`ok`), `session_id`, observed models (Claude reports them;
+  `model_verified` is false when they differ from the saved model), the cost and the answer.
+  A zero exit code alone is not success. Live runs do not survive an Eve restart.
+- **resume_session_id** is accepted only for a session an earlier Eve run returned for the
+  same provider, folder and model (durable `provider-cli-sessions`).
+
+Not yet covered: write access (workspace-write or Claude Edit) with a diff check, and the
+versioned Claude Code copy bundled with Claude Desktop under `%APPDATA%\Claude\claude-code`.
+
 ## Current-machine quick check
 
-Activate `%codex` or `%claude` to read provider-specific guidance, not to
-grant access. On Windows use `Get-Command codex,claude -All` in the same context
-that will launch the CLI. On macOS/Linux use `command -v codex` and
-`command -v claude`. Check the resolved CLI's `--version` and
-`codex login status` or `claude auth status`. Prefer the verified `.cmd` shim
-over a blocked npm `.ps1` shim rather than changing execution policy. A directly
-installed `claude.exe` does not need a shim.
+Use `provider_cli` `status` first. For a human-run check, on Windows use
+`Get-Command codex,claude -All` and on macOS/Linux `command -v codex` and `command -v claude`.
+Check the resolved CLI's `--version` and `codex login status` or `claude auth status`.
 
 If missing, offer an official install route and wait for permission.
 Use `npm.cmd install -g @openai/codex` on Windows or
 `npm install -g @openai/codex` elsewhere with npm. Claude Code supports
 `winget install Anthropic.ClaudeCode` on Windows and
 `brew install --cask claude-code` on macOS; use the official supported package
-or setup for Linux. Recheck PATH and version after installing. Desktop login is
-not proof of CLI login. A binary on PATH is not proof of an approved Eve
-launcher; if the route is unavailable, explain the blocker. Never use
-`run_program` as a general shell.
-
+or setup for Linux. Desktop login is not proof of CLI login.
 ### Desktop reply readback
 
 Codex and Claude Desktop are independent alternatives, not prerequisites for
@@ -163,13 +195,13 @@ exit, response, session identity and claimed file/tool receipts.
 
 ### Routing knowledge in Eve Threads
 
-- `%claude`: Claude Code CLI first for approved source work, then separately
-  authorized desktop/browser or a genuinely shared file. Check
-  `claude.cmd auth status` before prompts and preserve the existing unique handoff tag.
+- `%claude`: Claude Code through `provider_cli` first for approved source review, then separately
+  authorized desktop/browser or a genuinely shared file. Check `provider_cli` `status`
+  before prompts and preserve the existing unique handoff tag.
   On this laptop, the verified, explicitly approved benchmark model is
   `claude-opus-5-5`; the global CLI default remains a separate unverified/
   usage-blocked route.
-- `%codex`: Independent CLI task with a verified selected model/ChatGPT account,
+- `%codex`: Independent `provider_cli` run with the Settings model/ChatGPT account,
   an isolated or read-only work packet and explicit result check. Desktop is a
   distinct route; never target another active thread by title or recency.
   **Generation 8 adds `%codex` to the bundled default Threads under `#Eve`**;

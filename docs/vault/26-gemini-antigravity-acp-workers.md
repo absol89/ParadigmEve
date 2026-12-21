@@ -105,8 +105,8 @@ marked **source** is in the branch after C7, covered by offline tests
   signature exists, so the file must be owned by root or the user and
   writable by nobody else). The staged copy's SHA-256 must match before
   the key is injected. One active Antigravity worker maximum. In current
-  source, new Antigravity workers prefer an advertised Gemini Helium
-  route, then Neon; Hydrogen is never a worker route. Eve confirms the
+  source, a worker may ask for any model the Antigravity catalog advertises.
+  Without a request it uses Neon, then Helium, then Hydrogen. Eve confirms the
   selected route before sending the prompt instead of trusting the CLI
   account default. The rule only applies to Antigravity workers.
 - **Text-only pilot (installed).** Without a project the worker runs in an
@@ -161,11 +161,12 @@ marked **source** is in the branch after C7, covered by offline tests
   detects unapproved changes inside it. An edit the CLI performs outside
   the project **without asking** is not independently prevented by Eve's
   permission-response adapter. Do not describe Gemini editing as OS-contained.
-- **Shell unavailable.** The Workspace Run programs gate applies to Gemini and other
-  Eve-managed command routes. The earlier opt-in is retired. The Linux/macOS
-  scaffolding is not a qualified approved-folder runner, and there is no Windows
-  backend. ACP denial is a provider tool policy, not proof the separate CLI process
-  is independently filesystem-contained.
+- **Project commands (2.5.3 source).** A read-write worker may run recognised project
+  commands (tests, builds, git status/diff) only while Workspace Run programs is on.
+  Linux and macOS wrap the CLI in bubblewrap or sandbox-exec after a probe; Windows
+  needs Run programs (unsandboxed) and runs them with your account. Each command asks
+  in a native dialog unless the Run programs auto-approve is on, the same setting
+  `provider_cli` follows. Other commands are refused. Not proven by a live run.
 - **ACP client text reads (source).** Project-scoped workers now advertise
   `fs.readTextFile: true` and implement ACP `fs/read_text_file` through Eve's
   existing approved-root and canonical project validation, independent of

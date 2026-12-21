@@ -1,5 +1,5 @@
 import { REASONING_EFFORTS } from '../shared/session.js';
-import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS } from '../shared/agent-backends.js';
+import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
 import { BUILD_FLAVOR, type BuildFlavor } from '../shared/build-flavor.js';
 import {
   DEFAULT_TRANSCRIPTION_SETTINGS,
@@ -70,6 +70,12 @@ function defaultAntigravityCliPath(platform: NodeJS.Platform = process.platform)
     ? path.win32.join(localAppData, 'agy', 'bin', 'agy.exe')
     : '';
 }
+
+const providerCliModelSchema = z
+  .object({ model: z.string().trim().max(80).optional().default('').catch('')
+    .transform(model => model && PROVIDER_CLI_MODEL_PATTERN.test(model) ? model : '') })
+  .optional()
+  .default({ model: '' });
 
 function antigravityCliPathWithDefault(saved: string): string {
   const suggested = defaultAntigravityCliPath();
@@ -373,13 +379,17 @@ const configSchema = z.object({
           authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional().default('gemini-api-key').catch('gemini-api-key')
         })
         .optional()
-        .default(() => ({ executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const }))
+        .default(() => ({ executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const })),
+      codex: providerCliModelSchema,
+      claude: providerCliModelSchema
     })
     .optional()
     .default(() => ({
       ollama: { endpoint: '', model: '', chatDirectTools: true },
       openrouter: { model: '' },
-      antigravity: { executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const }
+      antigravity: { executablePath: defaultAntigravityCliPath(), shell: 'off' as const, authMode: 'gemini-api-key' as const },
+      codex: { model: '' },
+      claude: { model: '' }
     })),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
@@ -738,7 +748,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
     usageStatsEnabled: false,
     bridge: { companionFloor: '' },
     execution: { ...DEFAULT_AGENT_EXECUTION_SETTINGS },
-    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off', authMode: 'gemini-api-key' } },
+    agentRuntime: { ollama: { ...DEFAULT_AGENT_RUNTIME_SETTINGS.ollama }, openrouter: { model: '' }, antigravity: { executablePath: defaultAntigravityCliPath(platform), shell: 'off', authMode: 'gemini-api-key' }, codex: { model: '' }, claude: { model: '' } },
     onboarding: { complete: false },
     roots: [],
     capabilities: firstLaunchCapabilities(platform, release),
@@ -1003,6 +1013,10 @@ export function getConfig(): Config {
   return current;
 }
 
+export function hostShellLive(config: Config): boolean {
+  return !config.readOnly && config.unsandboxedProgramsEnabled === true && config.roots.length > 0;
+}
+
 /**
  * Read-only mode is enforced here as well as at the tool layer, so the effective
  * capability set can never disagree with what the UI shows.
@@ -1012,7 +1026,7 @@ export function effectiveCapabilities(
   platform: NodeJS.Platform = process.platform,
   release?: string
 ): Capabilities {
-  const live = capabilitiesForPlatform({ ...config.capabilities, command: false }, platform, release);
+  const live = capabilitiesForPlatform({ ...config.capabilities, command: hostShellLive(config) }, platform, release);
   if (!config.readOnly) return live;
   // Derived from WRITE_CAPABILITIES rather than listed again here, so adding a new
   // writing capability cannot accidentally leave it enabled in read-only mode.

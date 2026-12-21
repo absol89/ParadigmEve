@@ -29,10 +29,10 @@ it('reloads only on explicit click even when the worker is unavailable', () => {
 it('reports only app reachability from compatible health and pairing', () => {
   const document = openPopup(vi.fn());
   expect(document.getElementById('pill')!.classList.contains('off')).toBe(true);
-  (popup!.window as any).paintHeader({ connected: true, paired: true, port: 8765 });
+    (popup!.window as any).paintHeader({ connected: true, paired: true, port: 18765 });
   expect(document.getElementById('state')!.textContent).not.toContain('Connected');
-  (popup!.window as any).paintHeader({ connected: true, paired: true, compatible: true, port: 8765 });
-  expect(document.getElementById('state')!.textContent).toBe('App reachable · Port 8765');
+    (popup!.window as any).paintHeader({ connected: true, paired: true, compatible: true, port: 18765 });
+    expect(document.getElementById('state')!.textContent).toBe('App reachable · Port 18765');
   expect(document.getElementById('state')!.textContent).not.toContain('Connected');
   (popup!.window as any).paintHeader({ connected: false });
   expect(document.getElementById('state')!.textContent).toBe('App not reachable');
@@ -62,7 +62,7 @@ it('requires this chat session receipt before claiming delivery even with global
 
 it('keeps blocked delivery distinct from network unreachability and requires pairing too', () => {
   const document = openPopup(vi.fn());
-  (popup!.window as any).paintHeader({ connected: true, paired: false, compatible: true, port: 8765 });
+    (popup!.window as any).paintHeader({ connected: true, paired: false, compatible: true, port: 18765 });
   expect(document.getElementById('state')!.textContent).not.toContain('Connected');
   const result = (popup!.window as any).pipeline({ isChat: true, recorder: true, page: { events: 1 }, pending: 1 }, false);
   expect(result.why[1]).toContain('protocol compatibility');

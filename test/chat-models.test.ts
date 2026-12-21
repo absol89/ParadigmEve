@@ -7,8 +7,12 @@ import {
   CHATGPT_SOL_MODEL_ID,
   configuredChatModelLabel,
   configuredChatModelRequest,
-  configuredChatSettingsModel
+  configuredChatSettingsModel,
+  catalogDeniesUnlisted,
+  isAstraModel,
+  isProModel
 } from '../src/shared/chat-models.js';
+import { DEFAULT_USAGE_FORMULA, usageModel, usageRate } from '../src/shared/usage.js';
 const saved = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../src/main/durable.js', () => ({ readDurable: async () => saved.value, writeDurableSoon: (_name: string, value: unknown) => { saved.value = structuredClone(value); } }));
 const models = [{ id: 'gpt-example', label: 'GPT Example', efforts: ['none', 'medium', 'high', 'xhigh'] }];
@@ -249,5 +253,40 @@ describe('stable ChatGPT settings identities', () => {
     expect(configuredChatModelRequest('gpt-5.6')).toBe('gpt-5.6');
     expect(configuredChatSettingsModel('future-provider-model')).toBe('future-provider-model');
     expect(configuredChatModelLabel('future-provider-model')).toBe('future-provider-model');
+  });
+});
+
+describe('Astra model identity', () => {
+  it.each(['astra', 'gpt-6-pro', 'gpt-6.0-pro', 'gpt-6-astra', 'gpt-6.3-astra', 'gpt-6-3-astra', 'GPT 6.3 Astra', 'gpt-6.3-pro', 'gpt-6.2-astra'])(
+    'recognizes %s as Astra', model => {
+      expect(isAstraModel(model)).toBe(true);
+      expect(isProModel(model)).toBe(true);
+    });
+  it('treats a bare 6.x generation as Astra only with Pro effort', () => {
+    expect(isAstraModel('gpt-6.3')).toBe(false);
+    expect(isAstraModel('gpt-6.3', 'pro')).toBe(true);
+    expect(isAstraModel('6-3', 'pro')).toBe(true);
+  });
+  it.each(['gpt-6.3-astra-mini', 'my-gpt-6.3-astra', 'gpt-5.6-sol', 'gpt-63-astra', 'gpt-6.333-astra'])('does not match %s', model => {
+    expect(isAstraModel(model)).toBe(false);
+  });
+  it('prices GPT-6.3 Astra aliases at its own rate, not the GPT-6 rate', () => {
+    for (const alias of ['6.3', 'gpt-6.3', 'gpt-6-3', 'gpt-6-3-astra', 'gpt-6.3-astra']) {
+      expect(usageModel(alias)).toBe('gpt-6.3-astra');
+      expect(usageRate(alias, DEFAULT_USAGE_FORMULA)).toBe(0.4);
+    }
+    expect(usageRate('gpt-6-pro', DEFAULT_USAGE_FORMULA)).toBe(1);
+  });
+});
+describe('retained catalog choices (upstream #2251)', () => {
+  it('lets only a fresh successful catalog refuse an unlisted model', () => {
+    requestChatModels(); observeChatModels({ nonce: pendingChatModelRequest()!.nonce, models });
+    expect(catalogDeniesUnlisted(getChatModels())).toBe(true);
+    requestChatModels();
+    expect(getChatModels().models).toEqual(models);
+    expect(catalogDeniesUnlisted(getChatModels())).toBe(false);
+    observeChatModels({ nonce: pendingChatModelRequest()!.nonce, models: null });
+    expect(getChatModels()).toMatchObject({ state: 'ready', models, error: expect.any(String) });
+    expect(catalogDeniesUnlisted(getChatModels())).toBe(false);
   });
 });

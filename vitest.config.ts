@@ -28,8 +28,6 @@ export default defineConfig(({ mode }) => ({
     hookTimeout: 30_000,
     env: {
       // Never let a test bind — or worse, fall through to — the shipped bridge range.
-      // The developer's own installed app is usually listening on 8765 while the suite
-      // runs, and a test that lost the bind race used to talk to it with a test token.
       CLF_BRIDGE_PORTS: '0',
       // In-process evidence arrives in microseconds or never; the production windows only
       // exist for a real browser that is seconds late. Without this the suite spent minutes

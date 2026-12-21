@@ -103,12 +103,13 @@ describe('portable browser-backed feature parity', () => {
     expect(manifest.host_permissions).toEqual(
       expect.arrayContaining([
         'https://chatgpt.com/*',
-        'http://127.0.0.1:8765/*',
-        'http://127.0.0.1:8766/*',
-        'http://127.0.0.1:8767/*',
-        'http://127.0.0.1:8768/*',
-        'http://127.0.0.1:8769/*'
+        'http://127.0.0.1:18765/*',
+        'http://127.0.0.1:18766/*',
+        'http://127.0.0.1:18767/*',
+        'http://127.0.0.1:18768/*',
+        'http://127.0.0.1:18769/*'
       ])
     );
+    expect(manifest.host_permissions?.some(host => /^http:\/\/127\.0\.0\.1:876[5-9]\//.test(host))).toBe(false);
   });
 });

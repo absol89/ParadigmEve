@@ -106,11 +106,11 @@ it('does not overwrite a focused dirty settings field on an unsolicited state pu
   expect(runPrograms?.textContent).toContain('Auto-approve in approved folders');
   expect(w.document.getElementById('antigravityShell')).toBeNull();
   stateListener({ ...structuredClone(state), containedProgramsAvailable: true, config: { ...baseConfig, readOnly: false } });
-  expect(programChoices.map(input => input.disabled)).toEqual([false, false, true]);
+  expect(programChoices.map(input => input.disabled)).toEqual([false, true, true]);
   expect(runPrograms?.textContent).toContain('Original files stay unchanged.');
   stateListener({ ...structuredClone(state), containedProgramsAvailable: true,
     config: { ...baseConfig, readOnly: false, containedProgramsEnabled: true, containedProgramsAutoApprove: true } });
-  expect(programChoices.map(input => [input.disabled, input.checked])).toEqual([[false, true], [false, true], [false, true]]);
+  expect(programChoices.map(input => [input.disabled, input.checked])).toEqual([[false, true], [true, false], [false, true]]);
   stateListener(structuredClone(state));
 
   const recording = w.document.getElementById('sessRecord') as HTMLInputElement;
@@ -1345,6 +1345,7 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
 
   (doc.getElementById('ollamaWorkerEndpoint') as HTMLInputElement).value = 'http://127.0.0.1:11434/v1';
   (doc.getElementById('ollamaWorkerModel') as HTMLInputElement).value = 'fixture-model:cloud';
+  (doc.getElementById('codexCliModel') as HTMLInputElement).value = ' gpt-6.3-astra ';
   worker.value = 'ollama';
   worker.dispatchEvent(new mounted.window.Event('change', { bubbles: true }));
   await vi.waitFor(() => expect(mounted.calls.at(-1)?.execution).toEqual({
@@ -1354,7 +1355,9 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
   expect(mounted.calls.at(-1)?.agentRuntime).toEqual({
     ollama: { endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture-model:cloud', chatDirectTools: true },
     openrouter: { model: '' },
-    antigravity: { executablePath: '', shell: 'off' }
+    antigravity: { executablePath: '', shell: 'off' },
+    codex: { model: 'gpt-6.3-astra' },
+    claude: { model: '' }
   });
 });
 

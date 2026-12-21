@@ -91,7 +91,7 @@ async function registerSurface(
   programRuntime?: ToolContext['containedProgramRuntime']
 ): Promise<void> {
   registerCoreTools(registrar);
-  if (programRuntime) registerContainedProgramTool(registrar, () => programRuntime);
+  if (programRuntime && !registrar.exposedCaps.command) registerContainedProgramTool(registrar, () => programRuntime);
   registerExpensesTool(registrar);
   registerSkillTools(registrar);
   if (desktopAutomationSupported()) {
@@ -214,7 +214,10 @@ export async function localChatCoreTools(input: {
         type: 'object',
         properties: {
           task: { type: 'string', minLength: 1, maxLength: 4000 },
-          label: { type: 'string', minLength: 1, maxLength: 60 }
+          label: { type: 'string', minLength: 1, maxLength: 60 },
+          model: { type: 'string', minLength: 1, maxLength: 80, description: 'Exact worker model id; omit for app settings.' },
+          reasoning_effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh'] },
+          scope: { type: 'string', enum: ['project', 'text-only'], description: 'project (default) or text-only (no files).' }
         },
         required: ['task'],
         additionalProperties: false
@@ -223,17 +226,22 @@ export async function localChatCoreTools(input: {
         if (presentedPrincipal.runtimeId !== input.principal.runtimeId || !localAgentExecutionPrincipalIssued(presentedPrincipal)) {
           return { content: 'LOCAL_CHAT_CALLER_REJECTED: this local chat runtime is no longer active.', isError: true };
         }
-        const row = args && typeof args === 'object' ? args as { task?: unknown; label?: unknown } : {};
+        const row = args && typeof args === 'object' ? args as { task?: unknown; label?: unknown; model?: unknown; reasoning_effort?: unknown; scope?: unknown } : {};
         const task = typeof row.task === 'string' ? row.task.trim() : '';
         const label = typeof row.label === 'string' ? row.label.trim() : 'Delegated work';
-        if (!task || task.length > 4000 || !label || label.length > 60) {
-          return { content: 'INVALID_ARGUMENTS: delegate_worker requires task (1-4000 chars) and optional label (1-60 chars).', isError: true };
+        const model = typeof row.model === 'string' ? row.model.trim() : undefined;
+        const effort = row.reasoning_effort;
+        const scope = row.scope;
+        if (!task || task.length > 4000 || !label || label.length > 60 || (model !== undefined && (!model || model.length > 80)) ||
+            (effort !== undefined && !['low', 'medium', 'high', 'xhigh'].includes(effort as string)) ||
+            (scope !== undefined && scope !== 'project' && scope !== 'text-only')) {
+          return { content: 'INVALID_ARGUMENTS: delegate_worker requires task (1-4000 chars), optional label (1-60 chars), model (1-80 chars), reasoning_effort (low, medium, high, xhigh) and scope (project, text-only).', isError: true };
         }
         const live = createRegistrar(null, input.getContext(), 'core');
         await registerSurface(live);
         const spawned = await live.invokeNested('agents', {
           action: 'spawn',
-          workers: [{ label, task }]
+          workers: [{ label, task, ...(model ? { model } : {}), ...(effort ? { reasoning_effort: effort } : {}), ...(scope ? { scope } : {}) }]
         }, parentContext(input.sessionId, input.conversationId, input.route, input.principal));
         if (spawned.isError) return localResult(spawned);
         const structured = spawned.structuredContent as { workers?: Array<{ id?: unknown }> } | undefined;

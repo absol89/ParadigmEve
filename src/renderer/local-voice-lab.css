@@ -1,4 +1,4 @@
-.local-voice-lab { width: min(660px, calc(100vw - 24px)); }
+.local-voice-lab { width: min(760px, calc(100vw - 24px)); }
 .local-voice-lab .plugin-dialog-body { display: grid; gap: 12px; }
 .local-voice-lab .local-voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 .local-voice-lab label { display: grid; gap: 5px; min-width: 0; }
@@ -12,6 +12,12 @@
 .local-voice-lab [data-voice="setup"] { border: 1px solid var(--line); border-radius: 7px; padding: 10px; line-height: 1.5; }
 .local-voice-lab .local-voice-external { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
 .local-voice-lab .local-voice-external h3 { margin: 0; font-size: 1rem; }
+.local-voice-lab .freefall-step { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; min-width: 0; }
+.local-voice-lab .freefall-step h4 { margin: 0; font-size: 0.96rem; }
+.local-voice-lab .freefall-step [role="status"] { overflow-wrap: anywhere; white-space: pre-wrap; }
+.local-voice-lab .freefall-command { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-wrap: anywhere; }
+.local-voice-lab [data-voice="freefallReadme"][hidden] { display: none; }
+.local-voice-lab :is([data-voice="freefallPreview"],[data-voice="freefallDownload"],[data-voice="freefallWindowsInstallHint"])[hidden] { display: none; }
 .local-voice-lab .local-voice-legacy { border: 1px solid var(--line); border-radius: 7px; padding: 12px; }
 .local-voice-lab .local-voice-legacy[open] { display: grid; gap: 12px; }
 .local-voice-lab .local-voice-legacy summary { cursor: pointer; font-weight: 600; }

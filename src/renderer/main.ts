@@ -319,7 +319,7 @@ let guidedSetupNotice: string | null = null;
 let promotingOnboarding = false;
 /** Guards against saving while we are writing values into the controls. */
 let applying = false;
-let containedProgramsPending: boolean | null = null;
+let containedProgramsPending = false;
 
 /**
  * Applies persisted form state without erasing a value the user is currently editing.
@@ -647,7 +647,7 @@ function buildGroups(): void {
       input.type = 'checkbox';
       input.dataset.cap = cap;
       input.addEventListener('change', () => {
-        if (cap === 'command') { void saveContainedPrograms(input.checked); return; }
+        if (cap === 'command') { void saveContainedPrograms(input.checked, 'mode'); return; }
         void save();
       });
       const body = el('span');
@@ -662,7 +662,7 @@ function buildGroups(): void {
       input.type = 'checkbox';
       input.disabled = true;
       input.className = 'contained-programs-auto-approve';
-      input.addEventListener('change', () => { void saveContainedPrograms(input.checked, true); });
+      input.addEventListener('change', () => { void saveContainedPrograms(input.checked, 'auto'); });
       label.append(input, el('strong', 'run-programs-auto-approve-label', () => t('Auto-approve in approved folders')));
       tools.append(label);
     }
@@ -753,14 +753,13 @@ function capInput(cap: Capability): HTMLInputElement {
 }
 
 /** Refreshes counts, the tri-state switches, and what read-only mode has locked. */
-async function saveContainedPrograms(enabled: boolean, autoApprove = false): Promise<void> {
-  if (!state || containedProgramsPending !== null) return;
-  const containedReady = state.containedProgramsAvailable === true;
-  const unsandboxedReady = !containedReady && state.unsandboxedProgramsAvailable === true;
-  const unsandboxed = unsandboxedReady || (!containedReady && state.config.unsandboxedProgramsEnabled === true && !enabled);
-  containedProgramsPending = autoApprove
-    ? (unsandboxed ? state.config.unsandboxedProgramsEnabled === true : state.config.containedProgramsEnabled === true)
-    : enabled;
+async function saveContainedPrograms(enabled: boolean, control: 'group' | 'mode' | 'auto' = 'group'): Promise<void> {
+  if (!state || containedProgramsPending) return;
+  const autoApprove = control === 'auto';
+  const host = state.config.unsandboxedProgramsEnabled === true;
+  const unsandboxed = autoApprove ? host : (control === 'mode' || !state.containedProgramsAvailable) &&
+    (host || state.unsandboxedProgramsAvailable === true);
+  containedProgramsPending = true;
   paintGroups();
   try {
     const reply = await (unsandboxed
@@ -771,7 +770,7 @@ async function saveContainedPrograms(enabled: boolean, autoApprove = false): Pro
       ? t('Unsandboxed program execution is unavailable right now.')
       : t('Unavailable until Eve can confine programs to approved folders.'));
   } finally {
-    containedProgramsPending = null;
+    containedProgramsPending = false;
     paintGroups();
   }
 }
@@ -792,49 +791,36 @@ function paintGroups(): void {
     root.classList.toggle('is-open', openGroup === group.id);
 
     if (group.id === 'run') {
-      const containedReady = state.containedProgramsAvailable === true;
-      const unsandboxedReady = !containedReady && state.unsandboxedProgramsAvailable === true;
-      const ready = containedReady || unsandboxedReady;
-      const saved = containedReady
-        ? state.config.containedProgramsEnabled === true
-        : unsandboxedReady
-          ? state.config.unsandboxedProgramsEnabled === true
-          : state.config.containedProgramsEnabled === true || state.config.unsandboxedProgramsEnabled === true;
-      const checked = containedProgramsPending ?? saved;
-      const mayEnable = ready && !readOnly && state.config.roots.length > 0;
-      const locked = containedProgramsPending !== null || (!mayEnable && !saved);
-      for (const input of [root.querySelector<HTMLInputElement>('.group-box')!, capInput('command')]) {
-        input.checked = checked;
-        input.disabled = locked;
-      }
+      const sandbox = state.containedProgramsAvailable === true;
+      const hostReady = state.unsandboxedProgramsAvailable === true;
+      const host = state.config.unsandboxedProgramsEnabled === true;
+      const modeSwitch = sandbox || hostReady || host;
+      const saved = host || (sandbox && state.config.containedProgramsEnabled === true);
+      const mayEnable = !readOnly && state.config.roots.length > 0;
+      const available = mayEnable && (host ? hostReady : sandbox || hostReady);
+      const groupBox = root.querySelector<HTMLInputElement>('.group-box')!;
+      groupBox.checked = saved;
+      groupBox.disabled = containedProgramsPending || (!available && !saved);
+      const mode = capInput('command');
+      mode.checked = host;
+      mode.disabled = containedProgramsPending || (!host && (!mayEnable || !hostReady));
       const autoApprove = root.querySelector<HTMLInputElement>('.contained-programs-auto-approve')!;
-      const autoSaved = containedReady
-        ? state.config.containedProgramsAutoApprove === true
-        : unsandboxedReady
-          ? state.config.unsandboxedProgramsAutoApprove === true
-          : false;
-      autoApprove.checked = saved && autoSaved;
-      autoApprove.disabled = containedProgramsPending !== null || !saved || !mayEnable;
-      ui(root.querySelector<HTMLElement>('.run-programs-label')!, 'textContent', () => unsandboxedReady
-        ? t('Run programs (unsandboxed)')
-        : t(CAPABILITY_LABELS.command));
-      ui(root.querySelector<HTMLElement>('.contained-programs-detail')!, 'textContent', () => containedReady
-        ? t('Run verified Node programs in a temporary copy of the selected approved folder. Original files stay unchanged.')
-        : unsandboxedReady
-          ? t('Eve sandbox is unavailable on this Windows PC. Turning this on runs Node programs as your Windows user and can read or change files outside approved folders.')
-          : t(CAPABILITY_DETAILS.command));
-      ui(root.querySelector<HTMLElement>('.run-programs-auto-approve-label')!, 'textContent', () => unsandboxedReady
-        ? t('Auto-approve unsandboxed programs (no popup)')
-        : t('Auto-approve in approved folders'));
-      ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => !ready || !mayEnable
+      const autoSaved = host ? state.config.unsandboxedProgramsAutoApprove : state.config.containedProgramsAutoApprove;
+      autoApprove.checked = saved && autoSaved === true;
+      autoApprove.disabled = containedProgramsPending || !saved || (!available && !autoApprove.checked);
+      ui(root.querySelector<HTMLElement>('.run-programs-label')!, 'textContent', () => modeSwitch
+        ? t('Run unsandboxed') : t(CAPABILITY_LABELS.command));
+      ui(root.querySelector<HTMLElement>('.contained-programs-detail')!, 'textContent', () => [
+        sandbox && !host ? t('Run verified Node programs in a temporary copy of the selected approved folder. Original files stay unchanged.') : '',
+        hostReady || host ? t('Commands, builds and scripts run without a sandbox as your user account. They can change files outside approved folders and use the network.') : '',
+        !modeSwitch ? t(CAPABILITY_DETAILS.command) : ''
+      ].filter(Boolean).join(' '));
+      ui(root.querySelector<HTMLElement>('.group-count')!, 'textContent', () => !available
         ? t('Unavailable')
-        : unsandboxedReady
-          ? checked
-            ? autoSaved ? t('On (unsandboxed · auto)') : t('On (unsandboxed)')
-            : t('Off (unsandboxed)')
-          : checked ? t('On') : t('Off'));
-      root.classList.toggle('is-on', mayEnable && checked);
-      root.classList.toggle('is-locked', locked);
+        : host ? autoSaved ? t('On (unsandboxed · auto)') : t('On (unsandboxed)')
+          : saved ? t('On') : t('Off'));
+      root.classList.toggle('is-on', available && saved);
+      root.classList.toggle('is-locked', groupBox.disabled);
       continue;
     }
 
@@ -1005,7 +991,9 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
       antigravity: {
         executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim(),
         shell: 'off'
-      }
+      },
+      codex: { model: $<HTMLInputElement>('codexCliModel').value.trim() },
+      claude: { model: $<HTMLInputElement>('claudeCliModel').value.trim() }
     },
     capabilities,
     readOnly,
@@ -1616,7 +1604,6 @@ function apply(next: AppState): void {
     config.multiAgent.enabled,
     previousState?.config.multiAgent.enabled
   );
-  $('experimentalWorkerControls').hidden = BUILD_FLAVOR !== 'debug';
   applyValue($<HTMLSelectElement>('heartbeatExecutionMode'),
     config.multiAgent.heartbeatMode ?? 'off', previousState?.config.multiAgent.heartbeatMode ?? 'off');
   applyValue($<HTMLSelectElement>('workerAccess'),
@@ -1664,6 +1651,13 @@ function apply(next: AppState): void {
     (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? '',
     (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS).antigravity?.executablePath ?? ''
   );
+  for (const provider of ['codex', 'claude'] as const) {
+    applyValue(
+      $<HTMLInputElement>(provider + 'CliModel'),
+      (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? '',
+      (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? ''
+    );
+  }
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
   const hasAntigravityKey = next.hasAntigravityKey;

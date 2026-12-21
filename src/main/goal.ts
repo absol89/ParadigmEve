@@ -55,7 +55,7 @@ import { logInfo, logWarn } from './logger.js';
 import { getSecret } from './secrets.js';
 import { getSession, readEvents, readHandoff, readRecentEvents, readSessionPlan } from './session/store.js';
 import { foldProgress } from '../shared/session.js';
-import { CHATGPT_SOL_MODEL_ID, configuredChatModelLabel, configuredChatModelRequest, isAstraModel } from '../shared/chat-models.js';
+import { CHATGPT_SOL_MODEL_ID, catalogDeniesUnlisted, configuredChatModelLabel, configuredChatModelRequest, isAstraModel } from '../shared/chat-models.js';
 import { getChatModels } from './chat-models.js';
 import type { ReasoningEffort } from '../shared/session.js';
 
@@ -1445,7 +1445,7 @@ export function goalHelperSelection(): HelperSelection {
     }
     return { model: null, reasoningEffort: null };
   }
-  if (!models.length || model === null || model === CHATGPT_SOL_MODEL_ID) return { model, reasoningEffort };
+  if (!models.length || !catalogDeniesUnlisted(catalog) || model === null || model === CHATGPT_SOL_MODEL_ID) return { model, reasoningEffort };
   const matching = models.filter(choice => choice.id === model || choice.aliases?.includes(model!));
   const notes: string[] = [];
   if (matching.length !== 1) { notes.push(`model "${model}"`); model = null; reasoningEffort = null; }

@@ -87,6 +87,7 @@ const {
   BROWSER_RECOVERY_COOLDOWN_MS,
   UNATTRIBUTED_RECONNECT_GRACE_MS,
   DEFAULT_PORTS,
+  bridgePortCandidates,
   startBridge,
   stopBridge,
   sweepStaleSwarm,
@@ -351,7 +352,7 @@ beforeAll(async () => {
   };
   await saveConfig(suiteConfig);
   const port = await startBridge();
-  expect(port, 'no loopback port in 8765-8769 was free').not.toBeNull();
+  expect(port, 'no isolated loopback port was free').not.toBeNull();
   base = `http://127.0.0.1:${port}`;
 });
 
@@ -582,7 +583,19 @@ describe('who is allowed to talk to it', () => {
   // The suite binds ephemeral ports so it can never collide with the installed app, so the
   // shipped range has to be asserted directly or a typo in it would ship unnoticed.
   it('ships the fixed candidate range the extension scans', () => {
-    expect(DEFAULT_PORTS).toEqual([8765, 8766, 8767, 8768, 8769]);
+    expect(DEFAULT_PORTS).toEqual([18765, 18766, 18767, 18768, 18769]);
+    expect(DEFAULT_PORTS.every(port => port < 8765 || port > 8769)).toBe(true);
+  });
+
+  it('refuses invalid explicit bridge-port overrides instead of binding a production default', () => {
+    expect(bridgePortCandidates(undefined)).toEqual(DEFAULT_PORTS);
+    for (const invalid of ['', ' ', '8765', '8765,8769', 'not-a-port', '18765junk',
+      '18764', '18770', '65536', '-1', '1.8765', '18765.0']) {
+      expect(bridgePortCandidates(invalid), invalid).toEqual([]);
+    }
+    expect(bridgePortCandidates('0')).toEqual([0]);
+    expect(bridgePortCandidates(' 18765, 18767 ')).toEqual([18765, 18767]);
+    expect(bridgePortCandidates('8765, 18766, invalid, 0')).toEqual([18766, 0]);
   });
 
   it('identifies itself to an extension without any credential', async () => {

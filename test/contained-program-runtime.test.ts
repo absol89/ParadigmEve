@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -184,5 +185,53 @@ describe('Eve approval-to-runner broker', () => {
     expect(f.nativeDecision).not.toHaveBeenCalled();
     expect(f.backend.dispatch).not.toHaveBeenCalled();
     expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('keeping new files from the sandbox', () => {
+  const bytes = new TextEncoder().encode('made in the sandbox');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const keepArgs = { ...args, keep: ['result.txt', 'other.md'] };
+
+  it('names kept files in the approval and copies only new files into the folder', async () => {
+    const f = await fixture();
+    f.setState({ ...f.getState(), create: true });
+    f.backend.dispatch.mockImplementationOnce(async () => ({ staging: 'copy', exitCode: 0, stdout: 'ok', stderr: '', originalWrites: false,
+      kept: [{ name: 'result.txt', bytes, sha256 }], notKept: [{ name: 'other.md', reason: 'missing' }] }));
+    const result = await runContainedProgramTool(f.runtime, keepArgs);
+    expect(result.isError).not.toBe(true);
+    expect(f.backend.prepare).toHaveBeenCalledWith(expect.objectContaining({ keep: ['result.txt', 'other.md'] }));
+    expect(f.nativeDecision.mock.calls[0]![0].binding.policy.backend).toContain('keeps new files: result.txt, other.md');
+    expect(await readFile(path.join(f.child, 'result.txt'), 'utf8')).toBe('made in the sandbox');
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject({
+      originalWrites: true,
+      kept: [{ file: '/project/child/result.txt', bytes: bytes.byteLength, sha256 }],
+      notKept: [{ file: '/project/child/other.md', reason: 'missing' }]
+    });
+  });
+
+  it('refuses before launch without Create, for an existing file or for an input name', async () => {
+    const f = await fixture();
+    expect((await runContainedProgramTool(f.runtime, keepArgs)).content[0]).toMatchObject({ text: expect.stringContaining('KEEP_UNAVAILABLE') });
+    f.setState({ ...f.getState(), create: true });
+    await writeFile(path.join(f.child, 'result.txt'), 'mine');
+    expect((await runContainedProgramTool(f.runtime, keepArgs)).content[0]).toMatchObject({ text: expect.stringContaining('KEEP_TARGET_EXISTS') });
+    expect((await runContainedProgramTool(f.runtime, { ...args, keep: ['probe.mjs'] })).content[0]).toMatchObject({ text: expect.stringContaining('INVALID_KEEP') });
+    for (const bad of ['../x.txt', 'dir/x.txt', 'NUL.txt', 'tool.exe', 'secrets.json']) {
+      expect((await runContainedProgramTool(f.runtime, { ...args, keep: [bad] })).isError).toBe(true);
+    }
+    expect(f.backend.dispatch).not.toHaveBeenCalled();
+    expect(await readFile(path.join(f.child, 'result.txt'), 'utf8')).toBe('mine');
+  });
+
+  it('withholds the result when the backend returns a file it was not asked to keep or a wrong digest', async () => {
+    for (const kept of [[{ name: 'surprise.txt', bytes, sha256 }], [{ name: 'result.txt', bytes, sha256: 'f'.repeat(64) }]]) {
+      const f = await fixture();
+      f.setState({ ...f.getState(), create: true });
+      f.backend.dispatch.mockImplementationOnce(async () => ({ staging: 'copy', exitCode: 0, stdout: '', stderr: '', originalWrites: false, kept, notKept: [] }));
+      const result = await runContainedProgramTool(f.runtime, { ...args, keep: ['result.txt'] });
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining('CONTAINED_PROGRAM_RESULT_WITHHELD') });
+      await expect(readFile(path.join(f.child, 'result.txt'))).rejects.toThrow();
+    }
   });
 });

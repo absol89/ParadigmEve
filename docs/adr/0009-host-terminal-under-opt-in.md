@@ -1,0 +1,39 @@
+# ADR 0009: Restore the host terminal behind the unsandboxed opt-in
+
+Status: Accepted for release/2.5.3. Supersedes the host rows of [ADR 0008](0008-project-execution-parity.md).
+
+## Context
+
+v2.5.0 gave Eve and her workers `exec_command` and `write_stdin`: any shell command, batches in one
+shell, live sessions with input and polling, on Windows, macOS and Linux. v2.5.2 forced the
+`command` permission off in `config.ts`, so the tools were never registered, although their runtime
+stayed in the source. The 2.5.3 replacement, `run_project_command`, covered only one-shot Windows
+commands for Prime.
+
+ADR 0008 asked for OS-enforced folder scope before automatic host runs. No supported platform offers
+that for arbitrary shells and builds without breaking them. The owner's requirement is 2.5.0
+capability in approved folders with auto-approve, and an approval prompt elsewhere.
+
+## Decision
+
+- **Run unsandboxed** turns the existing `exec_command`/`write_stdin` runtime back on for every
+  Core caller and platform. The permission is derived from that setting, so there is one switch.
+- Approval follows the working folder: automatic in approved folders with auto-approve on, native
+  Run once otherwise, and always Run once outside approved folders. The prompt shows the complete
+  command, shell, folder and the fact that the command is not confined.
+- Terminal input asks again unless the session started automatically and auto-approve is still on.
+  This keeps an approved interactive shell from becoming an unlimited grant.
+- `run_program` and `run_project_command` are not offered while the terminal is available, so the
+  model sees one execution route.
+
+## Consequences
+
+Auto-approve in approved folders means "started there", not "confined there". The consent dialog,
+prompt and tool results say so. A user who wants confinement leaves Run unsandboxed off and uses the
+sandbox. `run_project_command` and its Windows host guard no longer have a live route and should be
+removed once the terminal has passed installed acceptance.
+
+A command often starts on provisional caller proof, and the page's direct proof arrives while it runs or
+waits for approval. When the direct proof names the same conversation and session, the result is
+delivered and recorded. It is withheld only when the owner actually changes. C3 withheld both cases,
+which hid the first command of most turns from Eve.

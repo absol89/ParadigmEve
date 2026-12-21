@@ -14277,7 +14277,7 @@ the carried handoff behind a lost reply`;
     ]);
     if (!enters) {
       const error = String(acks[0]?.error);
-      expect(error).toContain('ChatGPT could not open the source Project through its native link; nothing was sent');
+      expect(error).toContain('ChatGPT could not open the source Project; nothing was sent');
     }
   });
 

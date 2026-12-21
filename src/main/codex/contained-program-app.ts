@@ -1,5 +1,6 @@
 import { currentAgentConversationId } from '../agent-identity.js';
-import { getConfig } from '../config.js';
+import { agentForCaller, isHeartbeatReviewWorkerCaller, workerAccessForCaller } from '../agents.js';
+import { effectiveCapabilities, getConfig } from '../config.js';
 import { currentCall } from '../mcp/call-context.js';
 import type { ContainedProgramAuthority } from '../mcp/contained-program-tool.js';
 import { inboundToolEvidence, inboundRequestId } from '../mcp/inbound.js';
@@ -15,16 +16,29 @@ import {
 } from './contained-program-runtime.js';
 import { createElectronCommandApprovalPresenter } from './command-approval-native.js';
 
-function exactPrimeSession(): string | null {
+export function exactPrimeSession(): string | null {
+  return exactConversationSession(currentAgentConversationId());
+}
+
+export function exactProgramCaller(): { sessionId: string; workerId: string | null } | null {
+  const prime = exactPrimeSession();
+  if (prime) return { sessionId: prime, workerId: null };
   const caller = currentCall()?.caller;
-  const prime = currentAgentConversationId();
-  if (!caller?.requestId || !prime || isChatBlocked(prime) || caller.conversationId !== prime || caller.attributionSource ||
+  if (!caller?.conversationId || isHeartbeatReviewWorkerCaller(caller) || workerAccessForCaller(caller) !== 'read-write') return null;
+  const workerId = agentForCaller(caller);
+  const sessionId = exactConversationSession(caller.conversationId);
+  return workerId && sessionId ? { sessionId, workerId } : null;
+}
+
+function exactConversationSession(expected: string | null): string | null {
+  const caller = currentCall()?.caller;
+  if (!caller?.requestId || !expected || isChatBlocked(expected) || caller.conversationId !== expected || caller.attributionSource ||
       caller.providerSessionAnchor || caller.localPrincipal || caller.appChatPrincipal ||
       !inboundToolEvidence() || inboundRequestId() !== caller.requestId) return null;
   const proof = requestCorrelation(caller.requestId);
-  if (!proof || proof.providerSessionAnchor || proof.conversationId !== prime ||
+  if (!proof || proof.providerSessionAnchor || proof.conversationId !== expected ||
       !caller.sessionId || proof.sessionId !== caller.sessionId ||
-      sessionIdForConversation(prime) !== proof.sessionId) return null;
+      sessionIdForConversation(expected) !== proof.sessionId) return null;
   return proof.sessionId;
 }
 
@@ -34,7 +48,7 @@ export function createAppContainedProgramRuntime(
 ) {
   function authority(): ContainedProgramAuthority | null {
     const config = getConfig();
-    if (config.readOnly || !config.containedProgramsEnabled || !config.roots.length) return null;
+    if (config.readOnly || !config.containedProgramsEnabled || config.unsandboxedProgramsEnabled || !config.roots.length) return null;
     if (currentCall()?.caller.appChatPrincipal) {
       const chat = chatAuthority?.();
       if (!config.sessions.record || !chat?.appTurn || chat.appTurn.signal.aborted ||
@@ -47,7 +61,8 @@ export function createAppContainedProgramRuntime(
       generation: config,
       roots: config.roots,
       managedRoots: selfMaintenanceRoots(),
-      owner: { sessionId, runId: null, workerId: null }
+      owner: { sessionId, runId: null, workerId: null },
+      create: effectiveCapabilities(config).create !== false
     };
   }
   return createContainedProgramRuntime({

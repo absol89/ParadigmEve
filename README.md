@@ -10,9 +10,9 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 <p align="center">
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.5.1.md">2.5.1 release notes</a>
+  <a href="docs/release-notes/v2.5.2.md">2.5.2 release notes</a>
   &nbsp;·&nbsp;
-  <a href="docs/vault/29-2.5.1-workflows-and-self-tests.md">2.5.1 source-test evidence</a>
+  <a href="docs/release-notes/v2.5.3.md">2.5.3 source preparation</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -27,13 +27,13 @@ ChatGPT, the Gemini app, Copilot and other AI assistants already do impressive w
 
 | Your work | What Eve adds |
 | --- | --- |
-| Editing a real project | Permission-scoped local files and patches; C9 disables model-launched commands and builds until process-tree containment is qualified. |
+| Editing a real project | Permission-scoped local files and patches; qualified Windows x64 builds can run declared Node programs against isolated copies, with separate approval. Arbitrary shell commands are not granted by this permission. |
 | Working past one chat | Durable local sessions and Plans, reusable helper chats, recovery after restart, and **Compact & Resume** handoffs. |
 | Repeating work | Locally backed schedules, routines, saved context, and reviewable progress instead of relying on a chat reply as proof. |
 | Doing work on your own hardware | Local file operations, tests, and supported audio processing can run on your computer rather than invoking a separately billed cloud model for every operation. |
 | Using desktop software | Optional, separately permissioned screen, control, and clipboard tools, plus a broker for inspecting office formats and discovering available editors. |
 
-**What “unmetered local work” means:** reading approved files, or running separately authorized local processing where supported, does not *itself* consume a separately metered OpenAI API inference call. Eve's C9 model-facing shell remains disabled pending qualified containment, so this is not a promise of executable local tests. Asking ChatGPT to plan, invoke tools, analyze results, or continue a conversation **still uses your actual ChatGPT account access and limits**. API-based services may charge separately, and local models consume your own hardware resources. Eve does not unlock unlimited ChatGPT messages, reasoning, context windows, models, or rate-limit exemptions.
+**What “unmetered local work” means:** reading approved files, or running separately authorized local processing where supported, does not *itself* consume a separately metered OpenAI API inference call. A qualified Windows x64 contained `run_program` supports only explicitly listed Node scripts and inputs, not an unrestricted shell, npm installation or implicit network access. Asking ChatGPT to plan, invoke tools, analyze results, or continue a conversation **still uses your actual ChatGPT account access and limits**. API-based services may charge separately, and local models consume your own hardware resources. Eve does not unlock unlimited ChatGPT messages, reasoning, context windows, models, or rate-limit exemptions.
 
 ### Eve's names, in everyday language
 
@@ -102,7 +102,7 @@ In our hands-on use, **GPT-5.6 Sol Medium and GPT-6 High workflows have seemed m
 
 ## What can you do with it?
 
-- **Finish software and file work:** inspect and patch files under the folders you approved in Workspace, coordinate steps through Plans, and review actual results. Under C9, model-executed terminal commands, program launches, builds and tests are unavailable until a securely contained runner has been qualified; command approval alone does not provide confinement.
+- **Finish software and file work:** inspect and patch files under approved Workspace folders, coordinate steps through Plans, and review results. Qualified Windows x64 installs offer a separate, approved, offline `run_program` sandbox for declared Node files; in the 2.5.3 source, optional `keep` outputs require Create permission and never overwrite existing files. For shells, builds and Git, turn on **Run unsandboxed** in **Settings → Workspace**: Eve then has a full terminal that asks first outside approved folders, and inside them unless you enable auto-approve. Those commands are not confined to the folder.
 - **Keep complicated tasks moving:** delegate separate pieces to reusable helper chats, preserve the main Eve conversation as coordinator, and pick up after a restart or a long-chat handoff.
 - **Choose how helpers work:** **ChatGPT workers** keep separately reviewable chats; **Native subagents** belong to an active ChatGPT Work parent. **OpenRouter**, **Ollama**, local **llama.cpp**, and experimental **Google Antigravity ACP** workers use explicitly configured runtimes and permissions. Task-scoped managers coordinate their own workers and return one report. Available workers depend on the chosen account and platform; unattended Native subagent execution is not generally accepted.
 - **Use an Ollama server across your tailnet:** Connect Eve's **Ollama endpoint** setting to a self-hosted server, discover the models it actually advertises, and choose one in the normal chat picker. Remote self-hosted inference is labeled separately from local Ollama and Ollama Cloud; changing servers requires fresh model selection and, where needed, conversation-history consent. This setting is different from the custom primary/fallback models for Goal/Loop.
@@ -149,7 +149,9 @@ See the [setup reference](docs/setup.md) for connection instructions and [2.5.0 
 
 Files require approved folders, and Computer Use is a separate, desktop-wide opt-in. Separately installed agents and external plugins have their own permissions. [Security details](SECURITY.md).
 
-**Run programs:** Use `run_program`, not `exec_command` or `write_stdin`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified Windows x64 sandbox runs an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. Direct project chats using Ollama, llama.cpp, tool-capable OpenRouter models, or Copilot gateway always require exact native approval. On Windows 10 without a supported sandbox, a separately labeled opt-in allows an exact Prime ChatGPT caller to run as the Windows user, with that user's file and network access. Its own auto-approve switch is off by default. Windows 11 never falls back to this mode. Neither mode restores the old host shell.
+**Terminal:** Turn on **Run unsandboxed** to give Eve and her workers a full terminal on Windows, macOS and Linux: shell commands, builds, scripts, interactive sessions and long-running jobs. With **Auto-approve in approved folders**, commands that start in an approved folder run without a prompt; without it, each command asks Run once. Commands outside approved folders always ask. Commands run as your user account and are not confined to the folder they start in.
+
+**Run programs (sandboxed):** With Run unsandboxed off, use `run_program`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified Windows x64 sandbox runs an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. Direct project chats using Ollama, llama.cpp, tool-capable OpenRouter models, or Copilot gateway always require exact native approval.
 
 **Provider support:** C11-r2 passed the live auto-approval smoke test on Windows x64 for Prime ChatGPT through the paired Companion. That proof is tied to the exact request and conversation. Gemini Orchestrator, Copilot, OpenRouter, Ollama/llama.cpp, delegated workers, and Goal/Loop are not covered by this result. A provider must expose the typed tool and prove its own active caller and approved scope before it can run anything; if it cannot, the request stays blocked. Eve does not switch providers or silently fall back to a shell.
 
@@ -157,23 +159,31 @@ The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supp
 
 ## Release status
 
-**2.5.1 release-integration source (December 19, 2026):** app and Chromium
-Companion are both **2.5.1**, with app/Companion **bridge protocol 15**.
-The optional Windows x64 CopilotEve gateway is a *separate* component: Eve
-requires **C28**, pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
-The pin and local packaging inputs were checked; live Microsoft authentication
-and packaged bytes require their own acceptance. This line includes the Vite
-development-host security guard, generation-nine `%gemini`/`%local` Threads,
-the approved-folder program-execution boundary, and `#videos` route selection.
-The C11-r2 private Windows x64 candidate has passed one live Prime `run_program`
-smoke test. Raw model-facing shell, terminal input, and program-backed video
-render routes remain disabled. Independently authored Windows AF-compatible
-renderer source has validated Full HD output at 24/30/60 fps in a developer
-harness, but neither a binary nor FFmpeg is in the installer. Read
-[the exact 2.5.1 limits](docs/release-notes/v2.5.1.md) and
-[source-test evidence](docs/vault/29-2.5.1-workflows-and-self-tests.md).
-A Git tag, GitHub CI pass, installer artifact, and installed acceptance are
-distinct steps; do not infer one from another.
+**2.5.2 is released.** Read the [2.5.2 release notes](docs/release-notes/v2.5.2.md)
+for the FreeFall and Windows contained-program correction. The 2.5.2 tag,
+installers and release history are not changed by subsequent source work.
+
+**2.5.3 is in preparation, not yet tagged or published.** The app and Chromium
+Companion source versions are **2.5.3**, and **bridge protocol 15** remains
+unchanged. Eve's loopback bridge moves to **18765–18769**, leaving 8765–8769
+to Chat-on-Steroids; a manually maintained unpacked Companion may require an
+extension Reload and permission confirmation for the new host permissions.
+Never reload the active ChatGPT Prime tab as a migration shortcut. The 2.5.3
+source adds optional permission-gated `run_program keep` for newly created
+sandbox output files, verified read-only provider CLI delegation, and improved
+FreeFall setup guidance. These are source changes pending local candidate and
+installed acceptance; macOS/Linux do not yet have a qualified contained runner.
+
+The 2.5.3 source also restores the 2.5.0 terminal behind the **Run unsandboxed** opt-in, with Run once approval outside approved folders.
+
+The optional **Windows x64 CopilotEve gateway is separately versioned C28**,
+pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
+Eve's `REQUIRED_GATEWAY_BUILD` and the pin both require C28; incrementing Eve
+to 2.5.3 does not increment the Copilot gateway. Windows candidate packaging
+must still verify that exact gateway bundle and installed behavior, including
+the gateway's separate Edge authorization. See
+[2.5.3 source and release gates](docs/release-notes/v2.5.3.md).
+A Git tag, CI pass, installer artifact and installed acceptance are distinct.
 
 **2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
 

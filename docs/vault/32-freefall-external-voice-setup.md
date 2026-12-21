@@ -1,4 +1,4 @@
-# 32 — FreeFall tab: independent external voice setup, 2.5.1
+# 32 — FreeFall tab: independent external voice setup, 2.5.3
 
 Back to [Vault index](README.md).
 
@@ -13,14 +13,90 @@ opening FreeFall checks external setup, not the old local Ollama/voice servers.
 Eve's separate chat microphone button remains unchanged. Freefall is a separate
 third-party application, **not an Eve tool/worker, embedded runtime or provider**.
 The FreeFall setup controls are an optional assistant on Windows x64/Linux x64:
-it can check for executables on PATH and, on direct human button clicks only,
-download the official latest stable Windows MSI or Linux AppImage. It never
+they can check for executables on PATH. The explicit verified installer download
+button is available for the latest stable **Windows x64 MSI** only; Linux shows
+the upstream AppImage guide without an unverified binary or client preview.
+On direct human clicks, supported systems may still download or import the
+independently verified Parakeet model files. The setup never
 executes, installs, silently updates or configures Freefall, starts desktop
 control, approves a shell command, or grants microphone, screen and computer
 permissions. The user manually installs Freefall and selects its providers,
 speech recognition and speak-back options inside Freefall. Freefall itself may
 send screenshots/voice to the model providers it has configured; model
 selection and disclosure belong to Freefall's separate setup.
+
+## Guided setup and operating limits (2.5.3)
+
+The renderer provides up to four numbered stages: **planner
+credentials**, **installation/OS guide**, **optional downloads/model import** and
+**typed dry-run preview** (Windows only). Each visible stage retains its latest result or error,
+including actionable recovery text, and offers an explicit Copy result button.
+Copy operations do not erase earlier results. Check, download and import still
+serialize existing main-process operations. Closing the dialog explicitly
+cancels an active download; the Settings buttons are disabled during a download
+to prevent opening Settings from silently invoking that cancellation.
+Nothing runs Freefall or requests desktop/audio permission.
+
+Step 1 uses the existing `state:get` response's **presence-only** `hasGoalKey`
+field. It displays no key bytes and links into Eve's existing **Settings →
+Agents & automation → API provider** input. The saved OpenRouter key remains
+encrypted in Eve's own secret store and never reaches the FreeFall renderer,
+Freefall config or child-process environment through this feature. Actual
+credential injection into a **verified, user-owned** Freefall brain requires
+a separately designed consent-bound, process-only launch implementation; none
+is currently authorized or implemented. An encrypted Eve key being present is
+not proof that Freefall itself has planner credentials.
+
+Step 2 exposes the pinned official upstream Windows client README at
+`https://github.com/walidboulanouar/freefall/blob/v0.3.0/clients/windows/README.md`
+only after `freefall:status` confirms `win32` as the supported OS. For Linux,
+it links the official v0.3.0 project README, which contains Linux AppImage
+instructions; there is no verified standalone `clients/linux/README.md` at that
+revision. Linux does not display a Windows or invented Linux executable command
+or the verified-Windows-MSI button. Unsupported, failed, or rejected status
+rechecks clear the previously exposed guide and client preview, including its
+Copy command affordance.
+
+Step 4 is available only after a successful Windows status check, with
+`ws://127.0.0.1:8766/v1/session` as its sole client loopback template; 8765 is
+reserved by Chat-on-Steroids in this environment and is never offered. The
+pinned Freefall v0.3.0 Windows client README (**Packaging**, **Started by hand**,
+**The brain proves it is ours**) documents that an installed `freefall-windows`
+client starts **and verifies ownership of its bundled brain** when its `--brain`
+address has no listener. Starting `freefall-brain.cmd` manually in advance
+bypasses that ownership check and the upstream named-hosted-only defaults;
+therefore the normal setup must not recommend prestarting a brain. Before
+using the Windows preview, the human must leave port 8766 free, stopping any
+existing service on that port (including optional Freefall **HTTP MCP**).
+Eve does not probe, launch or stop either service. The sole copyable manual
+terminal entry point is the existing typed Windows dry-run command:
+`freefall-windows --brain ws://127.0.0.1:8766/v1/session --mode dry-run --private notepad --text "Describe what is visible"`
+after the user opens Notepad, to limit the eventual capture scope. This is
+user-run terminal text, never an Eve action. It must not be represented as
+running, or as proof of a functioning voice hotkey. Linux users
+receive the pinned official AppImage instructions only; no invented
+`freefall-linux` command, Notepad preview, or unverified binary.
+
+The verified pinned Parakeet cache is independent of Freefall's speech runtime.
+`freefall:status` checks the four model files by size/hash, not Python/ONNX
+runtime health. A ready cache therefore **never** enables or claims a working
+STT session. The renderer explains that the user must verify Freefall's own
+`speech-model status` and explicitly select `--stt parakeet:v3` in a separate
+Freefall session (or a supported upstream Voice UI) *only once both the model
+and runtime are ready*. The 2.5.3 setup does not edit Freefall's installed
+files or `config.toml`, hand off a key, or launch Freefall. A future integrated
+STT selector requires an upstream-supported readiness check and proven runtime
+before it could be safely enabled.
+
+The guided setup audits 21 currently used message and copy-feedback keys in
+every existing non-English locale catalog (32 catalogs in addition to the
+English source), including the Windows client-owned 8766 brain explanation.
+Review with native speakers before shipping; the machine-authored translations
+are subject to the same full catalog and placeholder checks as all other strings.
+Focused renderer cases live in `test/freefall-parakeet-renderer.test.ts`, and a
+read-only, offline locale/source contract check lives in
+`test/freefall-ui-contract.cjs`. These checks do not replace TypeScript, Vitest,
+the strict locale audit or live acceptance on the target OS.
 
 This boundary is important under C9: the default **Run programs** switch remains
 Off, no process-tree containment is qualified, and an external installer
@@ -32,14 +108,15 @@ explicit app-owned user cache operation and not general filesystem tool access.
 ## Verified downloads, licensing and language scope
 
 - Freefall repository: https://github.com/walidboulanouar/freefall (MIT, 2026
-  contributors). The explicit Download latest Freefall action reads the GitHub
-  **latest stable release**, requires the Windows x64 MSI or Linux x64 AppImage,
+  contributors). The Windows-only **Download latest Freefall** UI action reads
+  the GitHub **latest stable release**, requires the Windows x64 MSI,
   validates the release version, canonical asset URL, expected size and GitHub
   published SHA-256 digest, and streams bytes into
   `<Eve userData>/external-setup/freefall/<version>/`. Existing matching
   downloads are reused. Files are never launched automatically. A release
   with no proper digest is refused, rather than silently accepting a newer,
-  unverified package.
+  unverified package. Linux users are directed to the official v0.3.0 AppImage
+  README, and Eve does not offer a Linux binary download through this UI.
 - Parakeet TDT 0.6B v3 is a 25-European-language local speech recognition
   model by NVIDIA, **CC BY 4.0**. Original:
   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 . INT8 ONNX conversion:
