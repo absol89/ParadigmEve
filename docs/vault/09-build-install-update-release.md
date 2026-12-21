@@ -106,17 +106,48 @@ Before an agent runs a real local candidate build, verify the app and Chromium C
 and untranslated guided setup templates before compiling. Identical translated terms can be proper
 names and are advisory. The standalone locale audit stays advisory. CI and packaging use strict mode and check source versions; every packaged-runtime smoke test compares the complete Companion payload against source.
 
-On Windows x64, use a verified pinned gateway bundle. If one is unavailable,
-`node scripts/build-copilot-gateway.mjs --out <empty-directory>` builds it from the official pin;
-set `COPILOT_GATEWAY_BUNDLE_DIR` and `COPILOT_GATEWAY_SOURCE_COMMIT` from the script's output in the
-same shell as the candidate command. Set `COPILOT_GATEWAY_LOCAL_CHANGES=0` for clean pinned bytes;
-the explicit uncommitted local exception below is not pinned release provenance.
-Run `node scripts/prepare-copilot-gateway.mjs --arch x64 --check` to validate the local inputs without
-staging or downloading anything. The numbered local candidate runs these preflights before Electron
-preparation, full verification, or packaging, even with `--skip-verify`. Before delivering the
-candidate, it also compares the unpacked packaged Chromium Companion payload against the exact
-source bytes so a stale same-version extension cannot pass. A `--dry-run` only describes
-the checkout and output, not whether the candidate can build. Never use a preflight result as proof
+On Windows x64, do not treat an existing staged gateway under `build/` as proof of
+where it came from. In particular, if the preflight says the staged gateway has
+unverified provenance, do not copy the pin into the environment for those old bytes.
+Use a previously verified bundle or build a fresh one from the pin.
+
+**Eve laptop, Windows Git Bash (C28):** From the ParadigmEve repository root,
+source the local helper in the **same shell** as the candidate command:
+
+```bash
+source build/copilot-c28.env.sh && npm run candidate -- c1
+```
+
+Replace `c1` with the next requested candidate number. To check inputs without
+building, run `source build/copilot-c28.env.sh` alone. The helper is an ignored
+local file, not shipped or available in a clean clone. It checks the current
+gateway pin and the saved full-tree SHA-256 of the known-good bundle, runs the
+gateway preflight, and makes PowerShell 7 (`pwsh`) available to that shell if
+needed. It then exports the bundle path, exact source commit, and
+`COPILOT_GATEWAY_LOCAL_CHANGES=0`. It does not rebuild Copilot or modify global PATH.
+Do not start the candidate in another shell and expect those variables to follow.
+
+**New checkout, missing helper, or changed pin:** Read
+`scripts/copilot-gateway-pin.json`. Build from that pin using
+`node scripts/build-copilot-gateway.mjs --out <new-empty-directory>`. This checks
+out the exact pinned revision and builds with its pinned dependencies. In Git Bash,
+make sure `pwsh` (PowerShell 7) is on PATH, then export
+`COPILOT_GATEWAY_BUNDLE_DIR` and `COPILOT_GATEWAY_SOURCE_COMMIT` from the build
+output, plus `COPILOT_GATEWAY_LOCAL_CHANGES=0`. Quote the bundle path and use a
+Windows path that Node can resolve. Before caching for reuse, record the
+source SHA and the full bundle-tree SHA-256 using `copilotGatewayTreeSha256`
+from `scripts/copilot-gateway-tree.mjs`; only reuse when both still match.
+Run `node scripts/prepare-copilot-gateway.mjs --arch x64 --check` and require
+`pinned=true` before building. The flag checks the declared input against the pin;
+it does not independently prove who built the supplied bytes. The local debug
+exception below does not qualify as pinned release provenance.
+
+The numbered local candidate runs the gateway, Companion, and strict-locale
+preflights before Electron preparation, full verification, or packaging, even with
+`--skip-verify`. Before delivering the candidate, it also compares the unpacked
+packaged Chromium Companion payload against the exact source bytes so a stale
+same-version extension cannot pass. A `--dry-run` only describes the checkout and
+output, not whether the candidate can build. Never use a preflight result as proof
 of a shipped or installed build.
 
 Windows x64 packaging also requires the CopilotEve PyInstaller onedir gateway, named by
