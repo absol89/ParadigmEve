@@ -58,5 +58,16 @@
         "sha256": "fb0abfcf85dcb8d8630e9f1f625832de4e26bf726ac1f42640f0ef16516f6d95"
       }
     }
+  },
+  "echoApp": {
+    "name": "echo-eve-45c50d37583d.zip",
+    "size": 74063055,
+    "sha256": "49e904cff13a745808c1127a696eb9ff35b70caf446ad80343c80d51ef35382f",
+    "programs": {
+      "app/Echo.exe": "f5ba4f1934cb74e0107bb2708b2cf221e216c9047a17975a5b64fc7f5a739fbb",
+      "bin/freefall-windows.exe": "2188b9b8e797d4d1cff708d70b8aa2dfc9b3f228452e8495d237d3ac4df52d4a"
+    },
+    "rust": "1.100.1",
+    "python": "3.13.17"
   }
 }

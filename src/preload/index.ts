@@ -218,6 +218,10 @@ const api = {
   echoVisionRemove: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:remove'),
   echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
     call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
+  echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
+  echoAppSetup: () => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup'),
+  echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
+  echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),

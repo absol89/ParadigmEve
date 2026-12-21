@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createEchoApp, ECHO_APP_BUILD, echoAppEnvironment, verifyEchoArchive } from '../src/main/echo-app.js';
+import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
+
+const folders: string[] = [];
+afterEach(async () => { await Promise.all(folders.splice(0).map(folder => rm(folder, { recursive: true, force: true }))); });
+const temp = async (): Promise<string> => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'eve-echo-app-'));
+  folders.push(folder);
+  return folder;
+};
+const body = Buffer.from('echo build');
+const build = { name: 'echo.zip', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+
+async function fixture(options: { vision?: boolean; speech?: boolean; platform?: string } = {}) {
+  const base = await temp();
+  const root = path.join(base, 'echo-app');
+  const app = path.join(root, build.sha256.slice(0, 16));
+  await mkdir(path.join(app, 'app'), { recursive: true });
+  await writeFile(path.join(app, 'app', 'Echo.exe'), 'exe');
+  await writeFile(path.join(base, 'model.gguf'), 'weights');
+  await mkdir(path.join(base, 'runtime'));
+  await writeFile(path.join(base, 'runtime', 'llama-server.exe'), 'server');
+  const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => {});
+  const echo = createEchoApp({ root, build, launch, platform: options.platform ?? 'win32', arch: 'x64', parts: {
+    visionFiles: async () => options.vision === false ? null : [path.join(base, 'model.gguf')],
+    runtimeFolder: async () => path.join(base, 'runtime'),
+    speechReady: async () => options.speech !== false
+  } });
+  return { root, app, launch, echo };
+}
+
+describe('Echo app build', () => {
+  it('is pinned to the eve commit in the manifest', () => {
+    expect(ECHO_APP_BUILD.name).toBe(`echo-eve-${ECHO_VISION_MANIFEST.driverReference.commit.slice(0, 12)}.zip`);
+    for (const hash of [ECHO_APP_BUILD.sha256, ...Object.values(ECHO_APP_BUILD.programs)]) expect(hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('refuses any other archive', async () => {
+    const file = path.join(await temp(), 'echo.zip');
+    await writeFile(file, body);
+    await expect(verifyEchoArchive(file, build)).resolves.toBeUndefined();
+    await writeFile(file, Buffer.alloc(body.length, 1));
+    await expect(verifyEchoArchive(file, build)).rejects.toThrow('ECHO_APP_ARCHIVE_MISMATCH');
+  });
+
+  it('installs every Python package by exact version and hash', async () => {
+    const lines = (await readFile('scripts/echo-app-python.lock', 'utf8')).trim().split('\n');
+    expect(lines.length).toBeGreaterThan(40);
+    for (const line of lines) expect(line).toMatch(/^[A-Za-z0-9_.-]+==[^ ]+ --hash=sha256:[a-f0-9]{64}$/);
+  });
+});
+
+describe('Echo app start', () => {
+  it('starts only after mouse and keyboard control is accepted', async () => {
+    const { echo, launch } = await fixture();
+    await expect(echo.start({ controlAccepted: false })).rejects.toThrow('ECHO_APP_NOTICE_REQUIRED');
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('reuses the model and runtime Eve already downloaded', async () => {
+    const { echo, launch, app } = await fixture();
+    await echo.start({ controlAccepted: true });
+    await echo.start({ controlAccepted: true });
+    expect(await readFile(path.join(app, 'local-ai/models/echo-vision-1/model.gguf'), 'utf8')).toBe('weights');
+    expect(await readdir(path.join(app, 'local-ai/models/echo-vision-1'))).toEqual(['model.gguf']);
+    expect(await readdir(path.join(app, 'local-ai/llama-vk2'))).toEqual(['llama-server.exe']);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
+  });
+
+  it('does not start without the vision or speech model', async () => {
+    const blind = await fixture({ vision: false });
+    await expect(blind.echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_MODEL_MISSING');
+    const deaf = await fixture({ speech: false });
+    await expect(deaf.echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_SPEECH_MISSING');
+    expect(blind.launch).not.toHaveBeenCalled();
+    expect(deaf.launch).not.toHaveBeenCalled();
+  });
+
+  it('is offered only on Windows x64', async () => {
+    for (const platform of ['darwin', 'linux']) {
+      const { echo, launch } = await fixture({ platform });
+      expect(await echo.status()).toMatchObject({ supported: false, installed: false });
+      await expect(echo.setup('x')).rejects.toThrow('ECHO_APP_PLATFORM_UNSUPPORTED');
+      await expect(echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_PLATFORM_UNSUPPORTED');
+      expect(launch).not.toHaveBeenCalled();
+    }
+  });
+
+  it('gives Echo none of the keys or settings in Eve\'s environment', () => {
+    expect(echoAppEnvironment({ Path: 'p', APPDATA: 'a', ANTHROPIC_API_KEY: '1', GITHUB_TOKEN: '2', ECHO_SERVICE_MODE: '3',
+      ELECTRON_RUN_AS_NODE: '4', PYTHONPATH: '5' })).toEqual({ Path: 'p', APPDATA: 'a' });
+  });
+
+  it('removes everything it set up', async () => {
+    const { echo, root } = await fixture();
+    expect(await echo.remove()).toMatchObject({ installed: false });
+    expect(await readdir(root)).toEqual([]);
+  });
+});

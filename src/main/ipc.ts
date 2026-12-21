@@ -21,6 +21,7 @@ import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview
 import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { echoVision } from './echo-vision.js';
+import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -844,6 +845,27 @@ export function registerIpc(
     const image = chosen.canceled ? undefined : chosen.filePaths[0];
     return image ? echo().ask(image, { mode, text: text || 'Describe this image.' }) : null;
   });
+  const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
+  let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
+  const echoApp = () => sharedEchoApp ??= createEchoApp({ root: join(app.getPath('userData'), 'local-models', 'echo-app'),
+    parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady } });
+  handle('echoApp:status', async () => echoApp().status());
+  handle('echoApp:setup', async () => {
+    const before = await echoApp().status();
+    if (!before.installed) {
+      const window = getWindow();
+      if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
+      const chosen = await dialog.showOpenDialog(window, { title: `Choose ${ECHO_APP_BUILD.name}`, properties: ['openFile'],
+        filters: [{ name: 'Echo build', extensions: ['zip'] }] });
+      const archive = chosen.canceled ? undefined : chosen.filePaths[0];
+      if (!archive) return null;
+      await echoApp().setup(archive);
+    }
+    if (!before.speech) await downloadParakeetV3();
+    return echoApp().status();
+  });
+  handle('echoApp:start', async payload => echoApp().start(z.object({ controlAccepted: z.boolean() }).strict().parse(payload)));
+  handle('echoApp:remove', async () => echoApp().remove());
   handle('voice:reply', payload => voiceReply(payload));
   handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));

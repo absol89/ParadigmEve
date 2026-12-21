@@ -400,7 +400,14 @@ export function createEchoVision(options: { root: string; platform?: string; arc
     return status();
   };
 
-  return { status, download, start, stop, ask, remove, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
+  const installedFiles = async (): Promise<string[] | null> =>
+    await modelState() === 'ready' ? files.map(file => path.join(modelFolder, file.name)) : null;
+  const installedRuntime = async (): Promise<string | null> => {
+    const executable = await findServer(runtimeBin, platform);
+    return executable && path.dirname(executable);
+  };
+
+  return { status, download, start, stop, ask, remove, installedFiles, installedRuntime, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
 }
 
 let shared: ReturnType<typeof createEchoVision> | null = null;

@@ -1,0 +1,137 @@
+import { execFile, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { copyFile, cp, link, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { childEnv } from './exec.js';
+import manifest from './echo-vision-manifest.json';
+
+const execFileAsync = promisify(execFile);
+
+export const ECHO_APP_BUILD = manifest.echoApp;
+
+export interface EchoAppBuild { name: string; size: number; sha256: string }
+export interface EchoAppStatus {
+  supported: boolean;
+  commit: string;
+  archive: string;
+  installed: boolean;
+  speech: boolean;
+  vision: boolean;
+  folder: string;
+}
+export interface EchoAppParts {
+  visionFiles: () => Promise<string[] | null>;
+  runtimeFolder: () => Promise<string | null>;
+  speechReady: () => Promise<boolean>;
+}
+
+const isFile = async (file: string): Promise<boolean> => lstat(file).then(info => info.isFile(), () => false);
+
+export function echoAppEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const key of Object.keys(env)) {
+    if (/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|^(?:ECHO_|FREEFALL_|PYTHON|ELECTRON_|NODE_|LLAMA_|GGML_|MTMD_|HF_)/i.test(key)) delete env[key];
+  }
+  return env;
+}
+
+export async function verifyEchoArchive(file: string, build: EchoAppBuild): Promise<void> {
+  const info = await lstat(file);
+  if (!info.isFile() || info.size !== build.size) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  if (hash.digest('hex') !== build.sha256) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
+}
+
+export function createEchoApp(options: {
+  root: string; parts: EchoAppParts; platform?: string; arch?: string; build?: EchoAppBuild;
+  launch?: (executable: string, env: NodeJS.ProcessEnv) => Promise<void>;
+}) {
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached } = options;
+  const supported = platform === 'win32' && arch === 'x64';
+  const folder = path.join(root, build.sha256.slice(0, 16));
+  const executable = path.join(folder, 'app', 'Echo.exe');
+  let busy = false;
+
+  const status = async (): Promise<EchoAppStatus> => ({
+    supported, commit: manifest.driverReference.commit, archive: build.name, folder,
+    installed: supported && await isFile(executable),
+    speech: supported && await parts.speechReady(),
+    vision: supported && await parts.visionFiles() !== null
+  });
+
+  const connectModel = async (): Promise<void> => {
+    const [vision, runtime] = await Promise.all([parts.visionFiles(), parts.runtimeFolder()]);
+    if (!vision || !runtime) throw new Error('ECHO_APP_MODEL_MISSING');
+    if (!await parts.speechReady()) throw new Error('ECHO_APP_SPEECH_MISSING');
+    const models = path.join(folder, 'local-ai', 'models', 'echo-vision-1');
+    await mkdir(models, { recursive: true });
+    for (const file of vision) {
+      const target = path.join(models, path.basename(file));
+      if (await isFile(target)) continue;
+      const part = `${target}.${randomUUID()}.part`;
+      await link(file, part).catch(() => copyFile(file, part));
+      await rename(part, target);
+    }
+    const server = path.join(folder, 'local-ai', 'llama-vk2');
+    if (!await isFile(path.join(server, 'llama-server.exe'))) {
+      const staging = `${server}.${randomUUID()}`;
+      await cp(runtime, staging, { recursive: true });
+      await rm(server, { recursive: true, force: true });
+      await rename(staging, server);
+    }
+  };
+
+  const exclusive = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (!supported) throw new Error('ECHO_APP_PLATFORM_UNSUPPORTED');
+    if (busy) throw new Error('ECHO_APP_BUSY');
+    busy = true;
+    try { return await work(); } finally { busy = false; }
+  };
+
+  const setup = (archive: string): Promise<EchoAppStatus> => exclusive(async () => {
+    if (!await isFile(executable)) {
+      await verifyEchoArchive(archive, build);
+      const staging = path.join(root, `.extract-${randomUUID()}`);
+      await mkdir(staging, { recursive: true });
+      try {
+        const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+        await execFileAsync(tar, ['-xf', archive, '-C', staging], { windowsHide: true, timeout: 300_000 });
+        if (!await isFile(path.join(staging, 'app', 'Echo.exe'))) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
+        await rm(folder, { recursive: true, force: true });
+        await rename(staging, folder);
+      } finally { await rm(staging, { recursive: true, force: true }); }
+    }
+    return status();
+  });
+
+  const start = (consent: { controlAccepted: boolean }): Promise<EchoAppStatus> => exclusive(async () => {
+    if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
+    if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
+    await connectModel();
+    await launch(executable, echoAppEnvironment(childEnv()));
+    return status();
+  });
+
+  const remove = (): Promise<EchoAppStatus> => exclusive(async () => {
+    const entries = await readdir(root).catch(() => []);
+    for (const entry of entries) {
+      const retired = path.join(root, `.remove-${randomUUID()}`);
+      await rename(path.join(root, entry), retired).catch(() => { throw new Error('ECHO_APP_RUNNING'); });
+      await rm(retired, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+    return status();
+  });
+
+  return { status, setup, start, remove };
+}
+
+function launchDetached(executable: string, env: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, [], { cwd: path.dirname(executable), env, detached: true, stdio: 'ignore' });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}

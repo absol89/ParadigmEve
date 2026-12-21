@@ -15,7 +15,8 @@ operation.
 
 ## Unreleased - Echo Vision 1 (optional, experimental)
 
-- **Local vision model:** **Settings → Echo Vision 1** can download a vision model that describes an image or finds something in it, on your own computer. It is off by default. This first step only gives answers: voice control with the mouse and keyboard is in the separate, Windows-only Echo app, which Eve does not install or start yet.
+- **Local vision model:** **Settings → Echo Vision 1** can download a vision model that describes an image or finds something in it, on your own computer. It is off by default.
+- **Echo app (Windows x64 only):** Eve can set up and start Echo, a separate app that uses your mouse and keyboard when you talk to it. Echo asks before risky steps and pressing Esc twice stops it. It needs your own AI provider key, sends screenshots to that provider while it works, and does not speak its answers aloud yet. It has not been tested with a real graphics card yet.
 - **Licence:** The model is not part of Eve and is never re-hosted. After you accept a notice, Eve downloads it from Hugging Face (about 6.1 GB in total). Eve treats it as research and non-commercial use only.
 - **Fixed versions:** The model revision, the llama.cpp release and every file's SHA-256 are pinned. A file that does not match is deleted.
 - **Computers:** Windows x64 and Linux x64 need a Vulkan graphics card with 8 GB of its own memory. Apple silicon Macs use Metal and are untested. Intel Macs and ARM versions of Windows and Linux are not offered. See [ADR 0011](docs/adr/0011-optional-echo-vision-model.md).
