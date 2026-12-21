@@ -29,8 +29,9 @@ a separate app with its own process and safety stops, not code inside Eve.
 - `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org
   embeddable Python and the packages in `scripts/echo-app-python.lock`. It runs no installer and changes no registry
   or `PATH`.
-- The manifest pins that archive by size and SHA-256. Eve accepts no other file, unpacks it into the user's data
-  folder and starts `Echo.exe` directly. A new `eve` commit needs a new build and a new pin.
+- The archive is a pre-release on `absol89/echo`. The manifest pins its release tag, size and SHA-256. Eve downloads
+  that exact asset, or takes the same file from disk, accepts no other file, unpacks it into the user's data folder
+  and starts `Echo.exe` directly. A new `eve` commit needs a new build, a new release and a new pin.
 - Eve starts Echo only when the user ticks the control notice and presses Start, and passes it none of the keys in
   Eve's own environment. Echo still reads keys that the user saved in Echo or in their Windows user environment.
 - Echo gets a hard link to the model and a copy of the llama.cpp runtime that Eve already downloaded, and shares the

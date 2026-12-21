@@ -14,7 +14,7 @@ import manifest from './echo-vision-manifest.json';
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
 const MODEL_HOSTS = /^(?:huggingface\.co|(?:[a-z0-9-]+\.)+hf\.co)$/;
-const RUNTIME_HOSTS = /^(?:github\.com|release-assets\.githubusercontent\.com|objects\.githubusercontent\.com)$/;
+export const RUNTIME_HOSTS = /^(?:github\.com|release-assets\.githubusercontent\.com|objects\.githubusercontent\.com)$/;
 const MIN_Q4_VRAM_MIB = 7600;
 const IMAGE_WIDTH = 1280;
 const POINT_GRAMMAR = 'root ::= [0-9] [0-9] [0-9] " " [0-9] [0-9] [0-9]';

@@ -850,9 +850,11 @@ export function registerIpc(
   const echoApp = () => sharedEchoApp ??= createEchoApp({ root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady } });
   handle('echoApp:status', async () => echoApp().status());
-  handle('echoApp:setup', async () => {
+  handle('echoApp:setup', async payload => {
+    const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);
     const before = await echoApp().status();
-    if (!before.installed) {
+    if (!before.installed && source === 'download') await echoApp().setup(null);
+    if (!before.installed && source === 'file') {
       const window = getWindow();
       if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
       const chosen = await dialog.showOpenDialog(window, { title: `Choose ${ECHO_APP_BUILD.name}`, properties: ['openFile'],

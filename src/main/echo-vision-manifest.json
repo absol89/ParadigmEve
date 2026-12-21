@@ -61,6 +61,7 @@
   },
   "echoApp": {
     "name": "echo-eve-45c50d37583d.zip",
+    "release": "eve-45c50d3",
     "size": 74063055,
     "sha256": "49e904cff13a745808c1127a696eb9ff35b70caf446ad80343c80d51ef35382f",
     "programs": {

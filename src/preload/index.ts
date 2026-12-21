@@ -219,7 +219,7 @@ const api = {
   echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
     call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
   echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
-  echoAppSetup: () => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup'),
+  echoAppSetup: (source: 'download' | 'file') => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup', { source }),
   echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
   echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,

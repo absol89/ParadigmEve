@@ -5,17 +5,24 @@ import { copyFile, cp, link, lstat, mkdir, readdir, rename, rm } from 'node:fs/p
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { childEnv } from './exec.js';
+import { downloadPinnedFile, RUNTIME_HOSTS, type PinnedFile } from './echo-vision.js';
 import manifest from './echo-vision-manifest.json';
 
 const execFileAsync = promisify(execFile);
 
 export const ECHO_APP_BUILD = manifest.echoApp;
 
-export interface EchoAppBuild { name: string; size: number; sha256: string }
+export interface EchoAppBuild { name: string; size: number; sha256: string; release: string }
+
+export function echoAppDownload(build: EchoAppBuild): PinnedFile {
+  return { name: build.name, size: build.size, sha256: build.sha256, hosts: RUNTIME_HOSTS,
+    url: `https://github.com/${manifest.driverReference.repo}/releases/download/${build.release}/${build.name}` };
+}
 export interface EchoAppStatus {
   supported: boolean;
   commit: string;
   archive: string;
+  bytes: number;
   installed: boolean;
   speech: boolean;
   vision: boolean;
@@ -48,15 +55,16 @@ export async function verifyEchoArchive(file: string, build: EchoAppBuild): Prom
 export function createEchoApp(options: {
   root: string; parts: EchoAppParts; platform?: string; arch?: string; build?: EchoAppBuild;
   launch?: (executable: string, env: NodeJS.ProcessEnv) => Promise<void>;
+  fetchImpl?: typeof fetch;
 }) {
-  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached } = options;
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, fetchImpl = fetch } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
   let busy = false;
 
   const status = async (): Promise<EchoAppStatus> => ({
-    supported, commit: manifest.driverReference.commit, archive: build.name, folder,
+    supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
     installed: supported && await isFile(executable),
     speech: supported && await parts.speechReady(),
     vision: supported && await parts.visionFiles() !== null
@@ -91,8 +99,14 @@ export function createEchoApp(options: {
     try { return await work(); } finally { busy = false; }
   };
 
-  const setup = (archive: string): Promise<EchoAppStatus> => exclusive(async () => {
+  const setup = (chosen: string | null): Promise<EchoAppStatus> => exclusive(async () => {
     if (!await isFile(executable)) {
+      const downloads = path.join(root, 'download');
+      const archive = chosen ?? path.join(downloads, build.name);
+      if (!chosen) {
+        await mkdir(downloads, { recursive: true });
+        await downloadPinnedFile(archive, echoAppDownload(build), { fetchImpl, signal: new AbortController().signal });
+      }
       await verifyEchoArchive(archive, build);
       const staging = path.join(root, `.extract-${randomUUID()}`);
       await mkdir(staging, { recursive: true });
@@ -102,6 +116,7 @@ export function createEchoApp(options: {
         if (!await isFile(path.join(staging, 'app', 'Echo.exe'))) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
         await rm(folder, { recursive: true, force: true });
         await rename(staging, folder);
+        await rm(downloads, { recursive: true, force: true });
       } finally { await rm(staging, { recursive: true, force: true }); }
     }
     return status();

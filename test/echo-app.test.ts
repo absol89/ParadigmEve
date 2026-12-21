@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEchoApp, ECHO_APP_BUILD, echoAppEnvironment, verifyEchoArchive } from '../src/main/echo-app.js';
+import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, verifyEchoArchive } from '../src/main/echo-app.js';
 import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -14,7 +14,7 @@ const temp = async (): Promise<string> => {
   return folder;
 };
 const body = Buffer.from('echo build');
-const build = { name: 'echo.zip', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+const build = { name: 'echo.zip', release: 'eve-test', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
 
 async function fixture(options: { vision?: boolean; speech?: boolean; platform?: string } = {}) {
   const base = await temp();
@@ -38,6 +38,24 @@ describe('Echo app build', () => {
   it('is pinned to the eve commit in the manifest', () => {
     expect(ECHO_APP_BUILD.name).toBe(`echo-eve-${ECHO_VISION_MANIFEST.driverReference.commit.slice(0, 12)}.zip`);
     for (const hash of [ECHO_APP_BUILD.sha256, ...Object.values(ECHO_APP_BUILD.programs)]) expect(hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('downloads only the pinned release asset, never a latest release', async () => {
+    const commit = ECHO_VISION_MANIFEST.driverReference.commit;
+    expect(ECHO_APP_BUILD.release).toBe(`eve-${commit.slice(0, 7)}`);
+    expect(echoAppDownload(ECHO_APP_BUILD).url)
+      .toBe(`https://github.com/absol89/echo/releases/download/eve-${commit.slice(0, 7)}/echo-eve-${commit.slice(0, 12)}.zip`);
+  });
+
+  it('sets nothing up when the download does not match', async () => {
+    const root = path.join(await temp(), 'echo-app');
+    const fetchImpl = vi.fn(async () => new Response(Buffer.alloc(body.length, 1)));
+    const echo = createEchoApp({ root, build, platform: 'win32', arch: 'x64', fetchImpl: fetchImpl as unknown as typeof fetch,
+      parts: { visionFiles: async () => null, runtimeFolder: async () => null, speechReady: async () => true } });
+    await expect(echo.setup(null)).rejects.toThrow('ECHO_VISION_DOWNLOAD_HASH_MISMATCH');
+    expect(await readdir(root)).toEqual(['download']);
+    expect(await readdir(path.join(root, 'download'))).toEqual([]);
+    expect(await echo.status()).toMatchObject({ installed: false });
   });
 
   it('refuses any other archive', async () => {
