@@ -1,5 +1,5 @@
 import type { MessageBoxOptions } from 'electron';
-import type { CommandApprovalOwner, CommandApprovalRequest } from './command-approval.js';
+import { TEMPORARY_OUTSIDE_GRANT, type CommandApprovalOwner, type CommandApprovalRequest } from './command-approval.js';
 import { logInfo } from '../logger.js';
 
 export type NativeApprovalRequest = CommandApprovalRequest & {
@@ -37,6 +37,8 @@ export function nativeCommandDetail(request: NativeApprovalRequest, inputFiles?:
   if (request.unsandboxed && (request.network !== 'allowed' || inputFiles !== undefined)) return null;
   if (inputFiles !== undefined && (request.network !== 'denied' || !Array.isArray(inputFiles) ||
       inputFiles.length > MAX_ROWS || inputFiles.some(name => typeof name !== 'string' || !name || name.length > MAX_DETAIL))) return null;
+  const temporary = root.grantId === TEMPORARY_OUTSIDE_GRANT;
+  if (temporary && (!request.unsandboxed || root.canonicalPath !== cwd)) return null;
   const run = request.providerRun;
   if (run !== undefined && (request.unsandboxed || inputFiles !== undefined || request.outputRecipient !== undefined ||
       request.network !== 'allowed' || initialInput !== null || !run.label || run.label.length > 40 ||
@@ -51,7 +53,8 @@ export function nativeCommandDetail(request: NativeApprovalRequest, inputFiles?:
     'Executable and arguments (JSON strings):',
     ...argv.map((argument, index) => `  argv[${index}] = ${escapeArgument(argument)}`),
     `Working folder: ${escapeArgument(cwd)}`,
-    `Approved folder: ${escapeArgument(root.canonicalPath)}`,
+    temporary ? 'Outside approved folders. Run once does not add a folder grant.'
+      : `Approved folder: ${escapeArgument(root.canonicalPath)}`,
     `Containment backend: ${escapeArgument(policy.backend)}`,
     `Network: ${request.network === 'denied' ? 'Blocked' : 'Allowed for this run'}`
   ];

@@ -7,7 +7,7 @@ import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import type { Root } from '../../shared/types.js';
 import { RESERVED_ROOT_NAMES, resolvePath, resolveRoot } from '../sandbox.js';
-import type { CommandApprovalOwner } from '../codex/command-approval.js';
+import { TEMPORARY_OUTSIDE_GRANT, type CommandApprovalOwner } from '../codex/command-approval.js';
 import { fail, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 
 export const MAX_KEPT_FILES = 4;
@@ -28,10 +28,11 @@ const inputSchema = z.object({
 }).strict();
 
 const projectSchema = z.object({
-  workdir: inputSchema.shape.workdir,
+  workdir: inputSchema.shape.workdir.optional(),
+  outsideWorkdir: z.string().min(2).max(500).optional(),
   program: z.enum(projectPrograms),
   args: z.array(z.string().min(1).max(2048)).min(1).max(10)
-}).strict();
+}).strict().refine(value => (value.workdir === undefined) !== (value.outsideWorkdir === undefined));
 
 export interface ContainedProgramAppTurn {
   readonly signal: AbortSignal;
@@ -110,6 +111,35 @@ async function resolveScope({ roots, managedRoots = [] }: ContainedProgramAuthor
   }
 }
 
+async function resolveOutsideProjectScope({ roots, managedRoots = [], owner, appTurn }: ContainedProgramAuthority,
+  value: string) {
+  if (owner.workerId !== null || owner.runId !== null || appTurn || /[\p{Cc}\p{Cf}]/u.test(value) ||
+      !path.isAbsolute(value) || path.normalize(value) !== value || value === path.parse(value).root ||
+      value.endsWith(path.sep) || (process.platform === 'win32' && !/^[a-z]:\\/i.test(value))) return null;
+  try {
+    const canonical = await realpath(value);
+    if (canonical !== value) return null;
+    const contains = (parent: string, child: string) => {
+      const relative = path.relative(parent, child);
+      return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));
+    };
+    for (const root of [...roots, ...managedRoots]) {
+      const directory = await realpath(root.path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+        return path.resolve(root.path);
+      });
+      if (contains(directory, canonical) || contains(canonical, directory)) return null;
+    }
+    const selected = await stat(canonical, { bigint: true });
+    if (!selected.isDirectory() || selected.ino === 0n) return null;
+    const identity = [selected.dev, selected.ino].join(':');
+    return { approvedRoot: canonical, cwd: canonical, grantName: TEMPORARY_OUTSIDE_GRANT,
+      configuredPath: value, cwdIdentity: identity, rootIdentity: identity };
+  } catch {
+    return null;
+  }
+}
+
 async function adoptKeptOutputs(cwd: string, workdir: string, keep: readonly string[], kept: readonly KeptOutput[],
   notKept: readonly NotKeptOutput[], stillAuthorized: () => Promise<boolean>) {
   const done: { file: string; bytes: number; sha256: string }[] = [];
@@ -148,14 +178,16 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
 export async function runProjectCommand(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
   const parsed = projectSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_PROJECT_COMMAND');
-  const { workdir, program, args } = parsed.data;
+  const { workdir, outsideWorkdir, program, args } = parsed.data;
+  if (outsideWorkdir !== undefined && !isProjectShell(program)) return fail('OUTSIDE_PROJECT_REQUIRES_SHELL');
   if (!isProjectShell(program) && args.some(arg => arg.length > 240)) return fail('INVALID_PROJECT_COMMAND');
   try { projectArguments(program, args); } catch { return fail('UNSUPPORTED_PROJECT_COMMAND'); }
-  return runScoped(runtime, { workdir, inputs: isProjectShell(program) ? [] : [projectInput(program)], args, project: program });
+  return runScoped(runtime, { workdir: workdir ?? outsideWorkdir!, outside: outsideWorkdir !== undefined,
+    inputs: isProjectShell(program) ? [] : [projectInput(program)], args, project: program });
 }
 
 async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
-  workdir: string; inputs: string[]; args: string[]; keep?: string[];
+  workdir: string; inputs: string[]; args: string[]; keep?: string[]; outside?: boolean;
 } & ({ script: string; project?: never } | { project: ProjectProgram; script?: never })): Promise<ToolResult> {
   const unsandboxed = runtime?.mode?.() === 'unsandboxed';
   if (input.project && !unsandboxed) return fail('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
@@ -177,7 +209,10 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
     const names = [...input.inputs, ...keep].map(name => name.toLowerCase());
     if (new Set(names).size !== names.length) return fail('INVALID_KEEP: name each new file once, and not as an input.');
   }
-  const scope = await resolveScope(start, input.workdir, input.project);
+  const getScope = (auth: ContainedProgramAuthority) => input.outside
+    ? resolveOutsideProjectScope(auth, input.workdir) : resolveScope(auth, input.workdir, input.project);
+  const scope = await getScope(start);
+  if (input.outside && !scope) return fail('OUTSIDE_PROJECT_DIRECTORY_UNAVAILABLE: use an exact local folder outside existing approved or managed folders.');
   if (input.project && !scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select an approved project.');
   if (!scope) return fail('UNAPPROVED_PROGRAM_DIRECTORY: select a child of an ordinary approved folder.');
   if (keep) {
@@ -196,7 +231,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
   const stillAuthorized = async () => {
     const live = currentAuthority();
     if (!live) return false;
-    const currentScope = await resolveScope(live, input.workdir, input.project);
+    const currentScope = await getScope(live);
     if (live.appTurn && (!currentScope || !await live.appTurn.revalidate().catch(() => false))) return false;
     return Boolean(currentAuthority() && currentScope && currentScope.approvedRoot === scope.approvedRoot &&
       currentScope.cwd === scope.cwd && currentScope.grantName === scope.grantName &&
@@ -235,6 +270,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
         mode: 'unsandboxed',
         staging: 'direct',
         workdir: input.workdir,
+        ...(input.outside ? { scope: 'temporary-outside-approved-folders' } : {}),
         exitCode: result.exitCode,
         stdout: tail ? result.stdout.slice(-32000) : result.stdout.slice(0, 32000),
         stderr: tail ? result.stderr.slice(-32000) : result.stderr.slice(0, 32000),
@@ -260,7 +296,7 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
 
 export function registerProjectCommand(reg: SurfaceRegistrar, live: () => ContainedProgramToolRuntime | null): void {
   reg.register('run_project_command', {
-    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use an approved virtual project workdir. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. bash, powershell and cmd each take exactly one complete command string in args[0]. PowerShell supports commands and .ps1 invocation with & and parameters. Supply cmd text without an extra enclosing quote pair. Every shell command requires native Run once, even with auto-approval. One hour maximum. Never retry a timeout. Commands run as the Windows user and can access files outside approved folders and the network.',
+    description: 'Exact Prime only, requires explicit Run unsandboxed consent. Use workdir for an approved virtual project folder. To request one shell run elsewhere, use outsideWorkdir with an exact native directory instead of workdir; this always requires native Run once and never adds a folder grant. Git: status [--short], diff [--cached] [--stat], add -- file..., commit -m message. npm: run build, test, typecheck, verify:privacy or ["run","candidate","--","c1"]. bash, powershell and cmd each take exactly one complete command string in args[0]. PowerShell supports commands and .ps1 invocation with & and parameters. Supply cmd text without an extra enclosing quote pair. Every shell command requires native Run once, even with auto-approval. One hour maximum. Never retry a timeout. Commands run as the Windows user and can access files outside approved folders and the network.',
     inputSchema: projectSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
   }, input => runProjectCommand(live(), input));

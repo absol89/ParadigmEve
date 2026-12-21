@@ -5,7 +5,7 @@ import {
   shellExecutable, type ProjectProgram
 } from './windows-project-command.js';
 import { createCommandApprovalCoordinator, type CommandAdmission } from './command-approval-coordinator.js';
-import type { CommandApprovalBinding, CommandApprovalRequest } from './command-approval.js';
+import { TEMPORARY_OUTSIDE_GRANT, type CommandApprovalBinding, type CommandApprovalRequest } from './command-approval.js';
 import { nativeCommandDetail, type NativeApprovalRequest } from './command-approval-native.js';
 import { MAX_KEPT_FILE_BYTES, MAX_KEPT_TOTAL_BYTES, type ContainedProgramRequest, type ContainedProgramResult, type ContainedProgramToolRuntime,
   type KeptOutput, type NotKeptOutput } from '../mcp/contained-program-tool.js';
@@ -207,7 +207,11 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
     authority: () => deps.backend() ? deps.authority() : null,
     async execute(command, stillAuthorized): Promise<ContainedProgramResult> {
       const backend = deps.backend();
-      if (active || !backend || command.keep) return { status: 'unavailable' };
+      const outside = command.grantName === TEMPORARY_OUTSIDE_GRANT;
+      if (active || !backend || command.keep || (outside &&
+          (!isProjectShell(command.project) || command.owner.workerId !== null ||
+           command.owner.runId !== null || command.approvedRoot !== command.cwd ||
+           command.rootIdentity !== command.cwdIdentity))) return { status: 'unavailable' };
       const run = new AbortController();
       active = run;
       let prepared: PreparedUnsandboxedProgram | null = null;
@@ -246,7 +250,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
           : [backend.executable, path.join(command.cwd, command.argv[0]), ...command.argv.slice(1)];
         const revision = randomUUID();
         const fingerprint = createHash('sha256').update(JSON.stringify([
-          backend.policyFingerprint, preview.program, preview.inputDigests, command.project === 'npm' ? npmSha : null
+          backend.policyFingerprint, preview.program, preview.inputDigests, command.project === 'npm' ? npmSha : null, outside
         ])).digest('hex');
         autoPolicy = deps.autoApprove?.() === true;
         const binding: CommandApprovalBinding = {
@@ -268,7 +272,7 @@ export function createUnsandboxedProgramRuntime(deps: UnsandboxedDependencies): 
             binding,
             executableIdentity: identity,
             network: 'allowed',
-            autoApproveScope: !shell && autoPolicy ? 'explicit-unsandboxed-user-opt-in' : null
+            autoApproveScope: !outside && !shell && autoPolicy ? 'explicit-unsandboxed-user-opt-in' : null
           } : null,
           showNativeDecision: (request, signal) => deps.decideNative({ ...request, unsandboxed: true }, signal),
           dispatchPinned: (_approved, signal) => backend.dispatch(lease.binding, { signal, beforeLaunch: authorized })
