@@ -9,6 +9,7 @@ import {
   assertMacPublisher, assertWindowsPublisher, isNativeExecutableHeader, parseClaudeResult, parseCodexEvents,
   providerChildEnvironment, providerCliCandidates, providerRunArguments, subjectFields, summarizeLogin
 } from '../src/main/provider-cli.js';
+import { validateNewRoot } from '../src/main/sandbox.js';
 import type { Root } from '../src/shared/types.js';
 
 describe('provider CLI discovery', () => {
@@ -128,7 +129,7 @@ describe('provider CLI runs', () => {
   let dir: string;
   let roots: Root[];
   beforeAll(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'eve-provider-cli-'));
+    dir = await validateNewRoot(await mkdtemp(path.join(tmpdir(), 'eve-provider-cli-')), []);
     await mkdir(path.join(dir, 'repo'));
     roots = [{ name: 'proj', path: dir }];
   });
