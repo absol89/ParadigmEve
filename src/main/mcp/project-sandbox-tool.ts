@@ -5,6 +5,7 @@ import { exactProgramCaller } from '../codex/contained-program-app.js';
 import type { ProjectSandbox, ProjectSandboxScope } from '../codex/project-sandbox.js';
 import { isContained, resolvePath, resolveRoot } from '../sandbox.js';
 import { selfMaintenanceRoots } from '../self-maintenance.js';
+import { joinDeferred } from './deferred-call.js';
 import { fail, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 
 const inputSchema = z.object({
@@ -19,6 +20,12 @@ const inputSchema = z.object({
     ? value.workdir && value.script && value.inputs && !value.proposal_id
     : value.proposal_id && !value.workdir && !value.script && !value.inputs && !value.args;
   if (!complete) context.addIssue({ code: 'custom', message: 'run needs workdir, script and inputs; other actions need only proposal_id' });
+});
+
+const RESULT_KEEP_MS = 10 * 60_000;
+const PENDING = JSON.stringify({
+  status: 'pending',
+  next: 'Still working or waiting for the user\'s approval. Call sandbox_project again with exactly the same arguments to get the result. It does not start again.'
 });
 
 function sandboxLive(): boolean {
@@ -54,7 +61,7 @@ export function registerProjectSandboxTool(reg: SurfaceRegistrar, live: () => Pr
   reg.register('sandbox_project', {
     description: 'Edit or generate project files with a Node script in an offline copy, then bring reviewed changes back. ' +
       'action=run copies inputs (files, folders, or "." for the whole workdir; .git, .env and node_modules are skipped) into a writable sandbox and runs script there with cwd at the copy. ' +
-      'No network, no other programs, 10 minutes. Files are at most 12 MB each and 1.5 GB together; up to 128 files and 1.2 GB may change. ' +
+      'No network, no other programs, 10 minutes. status "pending" means repeat the same call for the result. Files are at most 12 MB each and 1.5 GB together; up to 128 files and 1.2 GB may change. ' +
       'It returns a proposal_id and the added, modified and deleted files; the project is still unchanged. action=apply shows the user the changes and writes them only after they choose Apply changes. ' +
       'If a file changed in the project meanwhile, nothing is written and the proposal is kept. Use status or discard with proposal_id. Proposals last until Eve restarts.',
     inputSchema,
@@ -69,11 +76,19 @@ export function registerProjectSandboxTool(reg: SurfaceRegistrar, live: () => Pr
       const now = exactProgramCaller();
       return now !== null && now.sessionId === caller.sessionId && now.workerId === caller.workerId;
     };
+    const key = JSON.stringify([caller.sessionId, caller.workerId, 'sandbox_project', input]);
     try {
       if (input.action === 'run') {
         const scope = await resolveScope(input.workdir!);
-        const result = await sandbox.run({ ...scope, caller, script: input.script!, inputs: input.inputs!, args: input.args ?? [] },
-          async () => callerCurrent() && await sameScope(scope));
+        const joined = await joinDeferred(key, () => sandbox.run({ ...scope, caller, script: input.script!, inputs: input.inputs!, args: input.args ?? [] },
+          async () => callerCurrent() && await sameScope(scope)), {
+          keepMs: RESULT_KEEP_MS,
+          onDrop: dropped => {
+            if (dropped.status === 'finished' && dropped.proposalId) void sandbox.discard(dropped.proposalId, caller).catch(() => undefined);
+          }
+        });
+        if (joined.state === 'pending') return ok(PENDING);
+        const result = joined.value;
         if (result.status === 'denied') return fail('SANDBOX_RUN_DENIED: the user did not approve this run. Nothing was run.');
         return ok(JSON.stringify({ ...result, stdout: result.stdout.slice(-32_000), stderr: result.stderr.slice(-32_000), projectChanged: false }));
       }
@@ -83,8 +98,10 @@ export function registerProjectSandboxTool(reg: SurfaceRegistrar, live: () => Pr
         return ok(JSON.stringify({ status: 'discarded' }));
       }
       if (!changesAllowed()) return fail('SANDBOX_APPLY_DISABLED: applying needs the create, edit and delete file permissions. The proposal is kept.');
-      const receipt = await sandbox.apply(input.proposal_id!, caller,
-        async scope => callerCurrent() && changesAllowed() && await sameScope(scope));
+      const joined = await joinDeferred(key, () => sandbox.apply(input.proposal_id!, caller,
+        async scope => callerCurrent() && changesAllowed() && await sameScope(scope)), { keepMs: RESULT_KEEP_MS });
+      if (joined.state === 'pending') return ok(PENDING);
+      const receipt = joined.value;
       const text = JSON.stringify(receipt);
       return receipt.status === 'applied' ? ok(text) : fail('SANDBOX_CHANGES_NOT_APPLIED: the proposal is kept. ' + text);
     } catch (error) {
