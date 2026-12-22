@@ -20813,8 +20813,9 @@ describe('assistant capture through the shipped fiber.js on the render-item rend
     expect(replies[0].renderedHtml).toContain('<p>2</p>');
   });
 
-  it.each([false, true])('records and closes a fresh shell turn with different user and typed turn ids while usage is off (debug=%s)', async debug => {
+  it.each([[false, 'typed'], [true, 'typed'], [true, 'positional'], [true, 'opening']] as const)('records and closes a fresh shell turn with different user and typed turn ids while usage is off (debug=%s, search key=%s)', async (debug, searchKey) => {
     const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const shownKey = searchKey === 'typed' ? turnKey : searchKey === 'opening' ? USER_ID : 'fallback-turn-0';
     const fiberSource = await fs.readFile(path.join(process.cwd(), 'extension', 'fiber.js'), 'utf8');
     live = await harness(`https://chatgpt.com/c/${CHAT}`, {
       status: () => ({ connected: true, paired: true, port: 8765, pending: 0, usagePolicyUntil: 0,
@@ -20831,9 +20832,9 @@ describe('assistant capture through the shipped fiber.js on the render-item rend
     startGenerating(document, { send: false });
     document.getElementById('thread')!.innerHTML = `
       <main data-app-shell-main-surface><div data-thread-find-target="conversation">
-        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${turnKey}">
-          <div data-content-search-unit-key="${turnKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
-          <div data-content-search-unit-key="${turnKey}:1:assistant"><div data-markdown-text-style="assistant-message"></div></div>
+        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${shownKey}">
+          <div data-content-search-unit-key="${shownKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
+          <div data-content-search-unit-key="${shownKey}:1:assistant"><div data-markdown-text-style="assistant-message"></div></div>
         </div></div>
       </div></main>`;
     const entry = { id: turnKey, conversationId: CHAT, turn: { status: 'in_progress', items: [

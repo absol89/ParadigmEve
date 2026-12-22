@@ -418,6 +418,13 @@ describe('fiber evidence on the render-item renderer', () => {
     ]);
   });
 
+  it.each([['fallback-turn-0', true], [USER_ID, true], ['b0000009-0000-4000-8000-000000000009', false]])('reads a typed shell answer whose search key is %s: %s', async (searchKey, readable) => {
+    const reply = assistantItem({ content: '2' });
+    const entry = { ...typedEntry('complete', [userItem(), reply], 'b0000008-0000-4000-8000-000000000008'), conversationId: THREAD };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: searchKey });
+    expect(data.turns.some((turn: any) => turn.turnId === USER_ID && turn.endMessageId === REPLY_ID)).toBe(readable);
+  });
+
   it.each(['foreign-user', 'foreign-conversation', 'unrelated-key', 'positional-key-without-owner'])('does not adopt a shell entry with %s', async fault => {
     const turnKey = fault === 'positional-key-without-owner' ? 'fallback-turn-6' : 'b0000008-0000-4000-8000-000000000008';
     const reply = assistantItem({ content: '2' });

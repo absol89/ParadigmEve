@@ -486,7 +486,8 @@
         const users = entry.turn.items.filter(item => item?.type === 'user-message');
         const opening = users[0];
         if (!uuid.test(turnId) || typeof entry.id !== 'string' || !entry.id || entry.id.length > 200 ||
-            keys.length !== 1 || keys[0] !== entry.id) {
+            keys.length !== 1 ||
+            (keys[0] !== entry.id && keys[0] !== turnId && !/^fallback-turn-\d{1,6}$/.test(keys[0]))) {
           if (diagnostic) diagnostic.typedKeyRefused++;
           return null;
         }
