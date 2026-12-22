@@ -334,7 +334,7 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     return {
       ...live,
       exposedCaps: { ...live.caps, command: live.caps.command || exposed.caps?.command === true },
-      exposedFind: (!live.caps.command && live.caps.search) || exposed.find === true,
+      exposedFind: !live.caps.command && live.caps.search,
       exposedSandboxPrograms: !live.caps.command || exposed.sandboxPrograms
     };
   };

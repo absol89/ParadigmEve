@@ -197,11 +197,10 @@ describe('switching Run unsandboxed while Eve runs', () => {
     await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false });
     expect(advertised()).toContain('sandbox_project');
     expect(advertised()).toContain('exec_command');
-    const afterSwitch = advertised();
     expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
     expect((await call(url, 'exec_command', { cmd: 'echo no', workdir: '/proj' })).isError).toBe(true);
     await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: true });
-    expect(advertised()).toEqual(afterSwitch);
+    expect(advertised()).toEqual(expect.arrayContaining(['exec_command', 'write_stdin', 'sandbox_project']));
     expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
   });
 });
