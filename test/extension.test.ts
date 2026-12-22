@@ -5514,6 +5514,76 @@ describe.each(['unattributed', 'assistant-error', 'silence', 'goal', 'compaction
       });
   });
 
+describe('identity recovery of a chat page that does not answer', () => {
+  const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  function harness(page: Record<string, unknown>, options: { wakes?: boolean; draft?: boolean; selectable?: boolean; reason?: string } = {}) {
+    const tab: Record<string, unknown> = { id: 76, active: false, audible: false, url: `https://chatgpt.com/c/${conversationId}`, ...page };
+    let awake = false;
+    const reload = vi.fn();
+    const update = vi.fn(async () => { tab.active = true; tab.frozen = false; awake = options.wakes !== false; });
+    const restore = vi.fn(async () => { awake = options.wakes !== false; return true; });
+    const call = vi.fn(async (url: string) => (url === '/browser-repair/claim' ? { ok: true, data: { ok: true } } : { ok: true }));
+    const source = backgroundSource.slice(backgroundSource.indexOf('async function wakeSilentChatTab('),
+      backgroundSource.indexOf('\nfunction conversationStillOpen('));
+    const repair = vm.runInNewContext(`${source}\nperformBrowserRepairs`, {
+      setTimeout: (done: () => void) => setTimeout(done, 0), clearTimeout,
+      tabConversations: { '76': conversationId }, tabDocuments: { '76': 'live-document' },
+      conversationForTab: (value: { url?: string }) => value.url?.split('/c/')[1] ?? null,
+      browserRepairHold: async () => !awake ? 'status-unknown' : options.draft ? 'human-draft' : null,
+      browserRepairProtected: async () => !awake || options.draft === true,
+      restoreChatgptTab: restore, foregroundTabAllowsSelection: async () => options.selectable !== false,
+      createChatTab: vi.fn(), call,
+      tabReply: async () => ({ ok: true, streaming: false, assistantError: false, conversationId }),
+      chrome: { tabs: { query: async () => [{ ...tab }], get: async () => ({ ...tab }), reload, update } },
+      CHATGPT_TAB_URLS: ['https://chatgpt.com/*']
+    });
+    return { reload, update, restore, reported: () => call.mock.calls.map((args: unknown[]) => String(args[0])),
+      run: () => repair([{ conversationId, token: 'phone', reason: options.reason ?? 'identity-probe', focus: false }], {}) };
+  }
+
+  it('loads a tab Chrome had already unloaded', async () => {
+    const h = harness({ discarded: true });
+    await h.run();
+    expect(h.reload).toHaveBeenCalledExactlyOnceWith(76);
+    expect(h.reported()).toEqual(['/browser-repair/claim', '/status?repaired=phone&repairAction=reloaded']);
+  });
+
+  it.each([['frozen', { frozen: true }], ['disconnected', {}]] as const)('recovers a %s page and then refreshes it once', async (_name, page) => {
+    const h = harness(page);
+    await h.run();
+    expect(h.reload).toHaveBeenCalledExactlyOnceWith(76);
+    expect(h.reported()).toContain('/status?repaired=phone&repairAction=reloaded');
+  });
+
+  it.each([['frozen', { frozen: true }], ['disconnected', {}]] as const)('keeps a draft found in a %s page', async (_name, page) => {
+    const h = harness(page, { draft: true });
+    await h.run();
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(h.reported()).toEqual(['/status?repairFailed=phone&repairAction=held&why=human-draft']);
+  });
+
+  it('reports a page that stays silent and never reloads it', async () => {
+    const h = harness({ frozen: true }, { wakes: false });
+    await h.run();
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(h.reported()).toEqual(['/status?repairSilent=phone&why=tab-frozen']);
+  });
+
+  it('does not switch tabs in a window someone is using', async () => {
+    const h = harness({ frozen: true }, { selectable: false });
+    await h.run();
+    expect(h.update).not.toHaveBeenCalled();
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it('leaves other recovery reasons as they were', async () => {
+    const h = harness({ discarded: true }, { reason: 'silence' });
+    await h.run();
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(h.reported()).toEqual([]);
+  });
+});
+
 it.each(['silence', 'assistant-error', 'goal', 'identity-probe', 'no-tab'])(
   'never claims or reloads an already selected ChatGPT tab that is still answering for %s recovery', async (reason) => {
     const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
