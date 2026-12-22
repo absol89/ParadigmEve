@@ -36,9 +36,29 @@ a separate app with its own process and safety stops, not code inside Eve.
   Eve's own environment. Echo still reads keys that the user saved in Echo or in their Windows user environment.
 - Echo gets a hard link to the model and a copy of the llama.cpp runtime that Eve already downloaded, and shares the
   Parakeet speech model with FreeFall.
-- Echo plans each step with a cloud provider by default, so screenshots leave the computer while it works.
 - Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
   shows its answers as text.
+
+## Planning through Eve
+
+Echo needs a language model to choose each next step. Eve already has signed-in chat providers, so Echo asks Eve
+instead of a paid API. An API key of the user's own stays possible in Echo's menu.
+
+- The planner only chooses steps. Echo Vision finds the spot on the screen, and Echo moves the mouse and types.
+- `src/main/echo-planner.ts` listens on a random `127.0.0.1` port. Each start of Echo gets its own random token in its
+  environment, compared in constant time and dropped when that `Echo.exe` exits. Requests with another `Host` or any
+  `Origin` header are refused.
+- Eve accepts four kinds of request: plan, interpret speech, answer a question, and check whether a task is done. Each
+  answer must match a strict JSON schema. A malformed answer is asked for once more, then Echo stops with a message. Eve
+  never guesses and never switches to another provider. Both tries share one deadline, and Eve cancels when Echo does.
+- ChatGPT uses the existing Temporary Chat lane with the Goal helper's model and reasoning. Echo never lowers them by
+  itself, because a model change needs the user's consent. Screenshots are kept in memory only until the answer arrives.
+- ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
+  get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
+- Antigravity runs without a project, without tools and with every permission request declined.
+- Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
+- With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
+  models get wrong, and turning Live on by itself would open the microphone without asking.
 
 ## Platforms
 
@@ -66,3 +86,5 @@ files, then update the revision, sizes and hashes together.
 - After download, starting the model checks file sizes, not the full 5 GB hash. Download checks the hash.
 - The panel is in English only while the feature is experimental.
 - `test/echo-vision.test.ts` covers pins, verification, consent, platforms and answer parsing. It does not load the model.
+- `test/echo-planner.test.ts` and `test/echo-planner-providers.test.ts` use fake providers. No real provider, no upload to a
+  Temporary Chat and no real step time has been measured.

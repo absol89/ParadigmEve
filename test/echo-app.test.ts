@@ -115,6 +115,25 @@ describe('Echo app start', () => {
       ELECTRON_RUN_AS_NODE: '4', PYTHONPATH: '5' })).toEqual({ Path: 'p', APPDATA: 'a' });
   });
 
+  it('gives Echo its own planner address and ends it when Echo exits', async () => {
+    const { app, root } = await fixture();
+    const close = vi.fn();
+    let exited = (): void => {};
+    const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv, onExit: () => void) => { exited = onExit; });
+    const parts = { visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true };
+    const planner = async () => ({ url: 'http://127.0.0.1:1/v1/echo/plan', token: 'secret', close });
+    const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', parts });
+    await echo.start({ controlAccepted: true });
+    expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
+    expect(launch.mock.calls[0]![1]).toMatchObject({ ECHO_EVE_URL: 'http://127.0.0.1:1/v1/echo/plan', ECHO_EVE_TOKEN: 'secret' });
+    expect(close).not.toHaveBeenCalled();
+    exited();
+    expect(close).toHaveBeenCalledOnce();
+    launch.mockRejectedValueOnce(new Error('blocked'));
+    await expect(echo.start({ controlAccepted: true })).rejects.toThrow('blocked');
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
   it('removes everything it set up', async () => {
     const { echo, root } = await fixture();
     expect(await echo.remove()).toMatchObject({ installed: false });

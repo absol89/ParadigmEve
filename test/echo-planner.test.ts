@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { request as httpRequest } from 'node:http';
+import sharp from 'sharp';
+import { createEchoPlanner, EchoPlannerError, echoPlannerImage, parseEchoPlannerAnswer, type EchoPlannerPrompt, type EchoPlannerRoute, type EchoPlannerSession } from '../src/main/echo-planner.js';
+
+const sessions: EchoPlannerSession[] = [];
+afterEach(() => { for (const session of sessions.splice(0)) session.close(); });
+
+const PLAN = '```json\n{"lines":["open \\"Notepad\\"","type \\"hi\\""],"end":"done","text":"Done."}\n```';
+const jpeg = (): Promise<Buffer> => sharp({ create: { width: 64, height: 40, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+
+async function planner(ask: (prompt: EchoPlannerPrompt, signal: AbortSignal) => Promise<string>, options: Partial<EchoPlannerRoute> = {}) {
+  const log = vi.fn((_line: string) => {});
+  const service = createEchoPlanner({ log, route: async () => ({ provider: 'test', label: 'Test', images: true, timeoutMs: 5000, ask, ...options }) });
+  const session = await service.open();
+  sessions.push(session);
+  const post = async (body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) => {
+    const response = await fetch(session.url, { method: 'POST', signal,
+      headers: { authorization: `Bearer ${session.token}`, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  };
+  return { service, session, post, log };
+}
+const plan = { kind: 'plan', system: 'Plan.', text: 'Request: open Notepad', images: [] as string[] };
+
+describe('Echo planner endpoint', () => {
+  it('listens only on loopback and answers with the checked plan', async () => {
+    const ask = vi.fn(async (_prompt: EchoPlannerPrompt) => PLAN);
+    const { session, post, log } = await planner(ask);
+    expect(session.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1\/echo\/plan$/);
+    const image = await jpeg();
+    const reply = await post({ ...plan, images: [image.toString('base64')] });
+    expect(reply).toMatchObject({ status: 200, body: { label: 'Test', mode: 'image', images: true,
+      result: { lines: ['open "Notepad"', 'type "hi"'], end: 'done', text: 'Done.' } } });
+    expect(ask.mock.calls[0]![0].images[0]!.equals(image)).toBe(true);
+    expect(log.mock.calls.join('\n')).toMatch(/plan by Test mode=image attempts=1 ms=\d+/);
+    expect(log.mock.calls.join('\n')).not.toContain('Notepad');
+  });
+
+  it('refuses a wrong token, another host name and web pages', async () => {
+    const ask = vi.fn(async () => PLAN);
+    const { session, post } = await planner(ask);
+    expect((await post(plan, { authorization: 'Bearer wrong' })).status).toBe(401);
+    expect((await post(plan, { authorization: '' })).status).toBe(401);
+    expect((await post(plan, { origin: 'https://example.com' })).status).toBe(403);
+    const { port, pathname } = new URL(session.url);
+    const status = await new Promise<number>((resolve, reject) => {
+      httpRequest({ host: '127.0.0.1', port, path: pathname, method: 'POST',
+        headers: { host: `localhost:${port}`, authorization: `Bearer ${session.token}`, 'content-type': 'application/json' } },
+      response => { response.resume(); resolve(response.statusCode!); }).once('error', reject).end('{}');
+    });
+    expect(status).toBe(403);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('gives each start its own token and ends only that one', async () => {
+    const { service, session, post } = await planner(async () => PLAN);
+    const second = await service.open();
+    sessions.push(second);
+    expect(second.token).not.toBe(session.token);
+    second.close();
+    expect((await post(plan, { authorization: `Bearer ${second.token}` })).status).toBe(401);
+    expect((await post(plan)).status).toBe(200);
+    session.close();
+    await expect(post(plan)).rejects.toThrow();
+  });
+
+  it('refuses requests outside the format', async () => {
+    const ask = vi.fn(async () => PLAN);
+    const { post } = await planner(ask);
+    for (const body of [{ ...plan, extra: 1 }, { ...plan, kind: 'run' }, { ...plan, text: '' }, { ...plan, images: ['aGVsbG8='] }]) {
+      expect(await post(body)).toMatchObject({ status: 400, body: { error: 'bad_request' } });
+    }
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('asks for a text description when the provider cannot see', async () => {
+    const ask = vi.fn(async () => PLAN);
+    const { post } = await planner(ask, { images: false });
+    expect(await post({ ...plan, images: [(await jpeg()).toString('base64')] })).toMatchObject({ status: 409, body: { error: 'text_mode_required' } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await post(plan)).toMatchObject({ status: 200, body: { mode: 'text', images: false } });
+  });
+
+  it('asks once more after a malformed answer and then stops', async () => {
+    const repaired = vi.fn(async (_prompt: EchoPlannerPrompt) => PLAN).mockResolvedValueOnce('open "Notepad"');
+    expect((await (await planner(repaired)).post(plan)).status).toBe(200);
+    expect(repaired.mock.calls[1]![0].text).toContain('rejected because it was not one JSON object');
+    const broken = vi.fn(async () => '{"lines":["run cmd"],"end":null,"text":""}');
+    expect(await (await planner(broken)).post(plan)).toMatchObject({ status: 502, body: { error: 'invalid_answer' } });
+    expect(broken).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses one deadline for both tries', async () => {
+    const ask = vi.fn(() => new Promise<string>(() => {})).mockResolvedValueOnce('nope');
+    const { post } = await planner(ask, { timeoutMs: 150 });
+    expect(await post(plan)).toMatchObject({ status: 504, body: { error: 'timeout' } });
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels the provider when Echo stops waiting', async () => {
+    let cancelled = false;
+    let begin = (): void => {};
+    const started = new Promise<void>(resolve => { begin = resolve; });
+    const { post } = await planner((_prompt, signal) => new Promise<string>((_resolve, reject) => {
+      signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); });
+      begin();
+    }));
+    const stop = new AbortController();
+    const reply = post(plan, {}, stop.signal).catch(() => 'stopped');
+    await started;
+    stop.abort();
+    expect(await reply).toBe('stopped');
+    await vi.waitFor(() => expect(cancelled).toBe(true));
+  });
+
+  it('passes on a clear reason but not an unexpected error', async () => {
+    const limited = await planner(async () => { throw new EchoPlannerError(502, 'provider_failed', 'You have reached your limit.'); });
+    expect(await limited.post(plan)).toMatchObject({ status: 502, body: { message: 'You have reached your limit.' } });
+    const crashed = await planner(async () => { throw new Error('secret path'); });
+    expect(JSON.stringify((await crashed.post(plan)).body)).not.toContain('secret path');
+  });
+});
+
+describe('Echo planner answers', () => {
+  const plans = (value: unknown) => parseEchoPlannerAnswer('plan', JSON.stringify(value)).ok;
+  it('accepts only known commands on single lines', () => {
+    expect(plans({ lines: ['click @"Save"'], end: null, text: '' })).toBe(true);
+    expect(plans({ lines: [], end: 'wait', text: '' })).toBe(true);
+    for (const value of [
+      { lines: ['done "ok"'], end: null, text: '' }, { lines: ['press enter\ntype "x"'], end: null, text: '' },
+      { lines: [], end: null, text: '' }, { lines: [], end: 'ask', text: '' }, { lines: ['press enter'], end: null },
+      { lines: ['press enter'], end: null, text: '', note: 'x' }, { lines: Array(21).fill('press enter'), end: null, text: '' }
+    ]) expect(plans(value)).toBe(false);
+  });
+  it('checks the other kinds and refuses text around the JSON', () => {
+    expect(parseEchoPlannerAnswer('interpret', '{"do":"approve","goal":"","add":"","say":""}').ok).toBe(true);
+    expect(parseEchoPlannerAnswer('interpret', '{"do":"approve"}').ok).toBe(false);
+    expect(parseEchoPlannerAnswer('check', '{"probability":1.2}').ok).toBe(false);
+    expect(parseEchoPlannerAnswer('answer', 'Sure: {"answer":"4"}').ok).toBe(false);
+  });
+  it('sends screenshots within the browser limits', async () => {
+    const large = await sharp({ create: { width: 2560, height: 1440, channels: 3, background: '#fff', noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).jpeg().toBuffer();
+    const url = await echoPlannerImage(large, 'webp');
+    expect(url.length).toBeLessThanOrEqual(512_000);
+    expect((await sharp(Buffer.from(url.split(',')[1]!, 'base64')).metadata()).width).toBe(1280);
+  });
+});

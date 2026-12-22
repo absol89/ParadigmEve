@@ -6,6 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { childEnv } from './exec.js';
 import { downloadPinnedFile, RUNTIME_HOSTS, type PinnedFile } from './echo-vision.js';
+import type { EchoPlannerSession } from './echo-planner.js';
 import manifest from './echo-vision-manifest.json';
 
 const execFileAsync = promisify(execFile);
@@ -54,10 +55,11 @@ export async function verifyEchoArchive(file: string, build: EchoAppBuild): Prom
 
 export function createEchoApp(options: {
   root: string; parts: EchoAppParts; platform?: string; arch?: string; build?: EchoAppBuild;
-  launch?: (executable: string, env: NodeJS.ProcessEnv) => Promise<void>;
+  launch?: (executable: string, env: NodeJS.ProcessEnv, onExit: () => void) => Promise<void>;
+  planner?: () => Promise<EchoPlannerSession>;
   fetchImpl?: typeof fetch;
 }) {
-  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, fetchImpl = fetch } = options;
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
@@ -126,7 +128,11 @@ export function createEchoApp(options: {
     if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
     if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
     await connectModel();
-    await launch(executable, echoAppEnvironment(childEnv()));
+    const session = await planner?.();
+    try {
+      await launch(executable, { ...echoAppEnvironment(childEnv()),
+        ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
+    } catch (error) { session?.close(); throw error; }
     return status();
   });
 
@@ -143,10 +149,11 @@ export function createEchoApp(options: {
   return { status, setup, start, remove };
 }
 
-function launchDetached(executable: string, env: NodeJS.ProcessEnv): Promise<void> {
+function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { cwd: path.dirname(executable), env, detached: true, stdio: 'ignore' });
     child.once('error', reject);
+    child.once('exit', onExit);
     child.once('spawn', () => { child.unref(); resolve(); });
   });
 }

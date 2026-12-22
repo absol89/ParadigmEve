@@ -844,9 +844,10 @@ async function expireQueued(current: InputEntry[]): Promise<InputEntry[]> {
   return entries!;
 }
 async function commit(next: InputEntry[], wakeScope: 'all' | 'input-only' = 'all'): Promise<void> {
+  next = next.map(row => row.lifetime === 'temporary-planner' && row.images && terminal(row) ? { ...row, images: undefined } : row);
   // A temporary planner keeps only ownership metadata across restart, never its task or answer.
   const durableRows = (rows: InputEntry[]) => rows.map(row => row.lifetime === 'temporary-planner'
-    ? { ...row, text: '[Temporary planner]', deliveryText: undefined, response: undefined } : row);
+    ? { ...row, text: '[Temporary planner]', deliveryText: undefined, response: undefined, images: undefined } : row);
   try { await writeDurableNow(STATE, durableRows(next)); }
   catch (error) {
     // durable.ts retries failed generations. Never let a rejected send claim or
@@ -2684,7 +2685,7 @@ export function failBrowserInput(id: string, owner: string, error: string, detai
     const explanation = (error.slice(0, boundedDetail ? 115 : 200) + (boundedDetail ? ` (${boundedDetail})` : '')).slice(0, 200);
     await commit(current.map((row) => row === entry ? { ...row, state: 'failed', error: explanation } : row));
     logWarn(`input ${id}: browser delivery failed after claim — ${explanation}`);
-    decisionWaiters.get(id)?.reject(new Error('goal_browser_send_failed'));
+    decisionWaiters.get(id)?.reject(new Error('goal_browser_send_failed', { cause: explanation }));
     decisionWaiters.delete(id);
     return true;
   });
@@ -2704,6 +2705,7 @@ export async function publishBrowserDecision(id: string, owner: string, conversa
 }
 export async function requestBrowserDecision(text: string, signal: AbortSignal, options: {
   lifetime?: 'temporary-planner';
+  images?: InputImage[];
   sourceSessionId?: string; conversationId?: string | null; model?: string | null;
   reasoningEffort?: InputArgs['reasoningEffort'];
   publish?: (text: string) => void;
@@ -2733,7 +2735,7 @@ export async function requestBrowserDecision(text: string, signal: AbortSignal, 
       const entry = entrySchema.parse({ id, sessionId: null, text, mode: 'after-turn', dueAt: Date.now(),
         model: options.model === undefined ? 'gpt-5-6-thinking' : options.model,
         reasoningEffort: options.reasoningEffort === undefined ? 'high' : options.reasoningEffort,
-        decisionSourceSessionId: options.sourceSessionId, lifetime: options.lifetime, purpose: 'decision', state: 'queued', owner: null,
+        decisionSourceSessionId: options.sourceSessionId, lifetime: options.lifetime, images: options.images?.length ? options.images : undefined, purpose: 'decision', state: 'queued', owner: null,
         createdAt: Date.now(), conversationId: options.conversationId ?? null });
       await commit(append(current, entry));
       return entry;

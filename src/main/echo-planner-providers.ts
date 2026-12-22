@@ -1,0 +1,125 @@
+import { app } from 'electron';
+import { DEFAULT_ECHO_PLANNER_SETTINGS, ECHO_PLANNER_LABELS, type EchoPlannerSettings } from '../shared/echo-planner.js';
+import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../shared/gemini-chat-model.js';
+import { runAntigravityAcp } from './antigravity-acp.js';
+import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
+import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
+import { stageAntigravityRun } from './antigravity-run.js';
+import { getConfig } from './config.js';
+import { copilotChat, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
+import { ensureCopilotGateway } from './copilot-gateway.js';
+import { EchoPlannerError, echoPlannerImage, type EchoPlannerPrompt, type EchoPlannerRoute } from './echo-planner.js';
+import { goalHelperSelection, goalRequestTimeoutMs } from './goal.js';
+import { createLlamaCppAgentModelRuntime, listLlamaCppModels, LLAMACPP_ENDPOINT } from './llamacpp-client.js';
+import type { LocalAgentMessage, LocalAgentModelRuntime } from './local-agent-runtime.js';
+import { localModelFetch } from './local-model-fetch.js';
+import { createOllamaAgentModelRuntime } from './ollama-agent-runtime.js';
+import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } from './ollama-client.js';
+import { getSecret } from './secrets.js';
+import { requestBrowserDecision } from './session/input.js';
+import { providerRoute } from './session/provider-history.js';
+
+const TIMEOUT_MS = 180_000;
+const CHATGPT_MAX_TIMEOUT_MS = 300_000;
+
+export const echoPlannerSettings = (): EchoPlannerSettings => getConfig().echoPlanner ?? DEFAULT_ECHO_PLANNER_SETTINGS;
+
+const notReady = (message: string): EchoPlannerError => new EchoPlannerError(503, 'not_ready', message);
+const plain = ({ system, text }: EchoPlannerPrompt): string => `${system}\n\n${text}`;
+const detail = (error: unknown): string => String((error as Error)?.message ?? error).replace(/\s+/g, ' ').slice(0, 300);
+
+async function guarded<T>(label: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  try { return await work(); }
+  catch (error) {
+    if (signal.aborted || error instanceof EchoPlannerError) throw error;
+    throw new EchoPlannerError(502, 'provider_failed', `${label} could not plan this step: ${detail(error)}`);
+  }
+}
+
+export function chatGptPlannerFailure(error: unknown): string {
+  const code = (error as Error)?.message;
+  const cause = (error as { cause?: unknown })?.cause;
+  if (typeof cause === 'string' && cause) return `ChatGPT could not plan this step: ${cause}`;
+  if (code === 'goal_browser_busy') return 'ChatGPT is still busy with other requests from Eve. Try again in a moment.';
+  if (code === 'goal_browser_cancelled') return 'ChatGPT did not take the request. Check that the Eve browser is open and signed in to ChatGPT.';
+  return `ChatGPT could not plan this step: ${detail(error)}`;
+}
+
+async function completion(runtime: LocalAgentModelRuntime, endpoint: string, model: string, prompt: EchoPlannerPrompt, signal: AbortSignal): Promise<string> {
+  const images = await Promise.all(prompt.images.map(image => echoPlannerImage(image, 'jpeg')));
+  const messages: LocalAgentMessage[] = [
+    { role: 'system', content: prompt.system },
+    { role: 'user', content: images.length
+      ? [...images.map(url => ({ type: 'image_url' as const, image_url: { url } })), { type: 'text' as const, text: prompt.text }]
+      : prompt.text }
+  ];
+  const answer = await runtime.complete({ endpoint, model, messages, tools: [], signal });
+  if (answer.type !== 'final') throw new Error('the model asked for a tool instead of answering');
+  return answer.content;
+}
+
+export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlannerRoute> {
+  const { provider, model } = echoPlannerSettings();
+  const label = ECHO_PLANNER_LABELS[provider];
+  if (!model && provider !== 'chatgpt' && provider !== 'antigravity') throw notReady(`Choose a ${label} model for Echo in Eve's settings.`);
+  const base = { provider, label: model ? `${label} ${model}` : label, images: false, timeoutMs: TIMEOUT_MS };
+
+  if (provider === 'chatgpt') {
+    const helper = goalHelperSelection();
+    return { ...base, label, images: true, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
+      ask: async (prompt, active) => {
+        const images = await Promise.all(prompt.images.map(async (image, index) => ({ name: `screen-${index + 1}.webp`, dataUrl: await echoPlannerImage(image, 'webp') })));
+        return requestBrowserDecision(plain(prompt), active, { lifetime: 'temporary-planner', images, ...helper })
+          .catch(error => { throw active.aborted ? error : new EchoPlannerError(502, 'provider_failed', chatGptPlannerFailure(error)); });
+      } };
+  }
+
+  if (provider === 'antigravity') {
+    const antigravity = getConfig().agentRuntime.antigravity;
+    const cli = antigravity?.executablePath.trim() ?? '';
+    if (!cli) throw notReady('Antigravity is not set up. Set it up under Settings → Agents & automation.');
+    const authMode = antigravity?.authMode ?? 'gemini-api-key';
+    return { ...base, ask: (prompt, active) => guarded(label, active, async () => {
+      const staged = await stageAntigravityRun({
+        purpose: 'orchestrator', cli, projectReal: null, authMode, signal: active,
+        ...(authMode === 'oauth-personal' ? { oauthProfileRoot: antigravityOAuthProfileRoot(app.getPath('userData')) } : {}),
+        verifyCli: verifyOfficialAntigravityExecutable,
+        apiKey: async () => (await getSecret('antigravityGeminiApiKey'))?.trim() ?? ''
+      });
+      try {
+        return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model: model || DEFAULT_GEMINI_CHAT_MODEL_ID,
+          task: plain(prompt), signal: active, requireMode: 'default', turnTimeoutMs: TIMEOUT_MS })).final;
+      } finally { await staged.remove().catch(() => undefined); }
+    }) };
+  }
+
+  if (provider === 'copilot') {
+    if (process.platform !== 'win32') throw notReady('Microsoft Copilot works only on Windows.');
+    await guarded(label, signal, async () => {
+      await ensureCopilotGateway();
+      const health = await copilotHealth();
+      if (!health.authenticated && health.accountType === 'unknown') throw notReady('Microsoft Copilot is not signed in. Connect it in Eve first.');
+      if (!health.authenticated) {
+        const { state } = await renewCopilotAuth();
+        if (state !== 'ready') throw notReady(copilotRenewalRefusal(state));
+      }
+      if (!(await listCopilotModels()).some(row => row.id === model)) throw notReady('The chosen Copilot model is not available. Choose another one in Eve\'s settings.');
+    });
+    return { ...base, ask: (prompt, active) => guarded(label, active, () => copilotChat(model, [{ role: 'user', content: plain(prompt) }], active)) };
+  }
+
+  if (provider === 'llamacpp') {
+    const available = await guarded(label, signal, () => listLlamaCppModels(localModelFetch));
+    if (!available.some(row => row.id === model)) throw notReady('The chosen model is not loaded in llama.cpp. Start llama-server with it, or choose another one in Eve\'s settings.');
+    return { ...base, ask: (prompt, active) => guarded(label, active, () =>
+      completion(createLlamaCppAgentModelRuntime(localModelFetch), LLAMACPP_ENDPOINT, model, prompt, active)) };
+  }
+
+  const endpoint = resolveOllamaEndpoint();
+  if (!endpoint) throw notReady('The Ollama address in Eve\'s settings is not valid.');
+  await guarded(label, signal, () => ensureOllamaModel(model));
+  const capabilities = await ollamaModelCapabilities(model);
+  const native = providerRoute({ id: 'ollama', model }, endpoint) !== 'ollama-cloud';
+  return { ...base, images: capabilities?.includes('vision') === true, ask: (prompt, active) => guarded(label, active, () =>
+    completion(createOllamaAgentModelRuntime(localModelFetch, { native }), endpoint, model, prompt, active)) };
+}

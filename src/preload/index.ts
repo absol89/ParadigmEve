@@ -14,6 +14,7 @@ import type {
   ArchiveRendererRebuildResult,
   ArchiveRendererStatus
 } from '../shared/archive-renderer.js';
+import type { EchoPlannerSettings, EchoPlannerView } from '../shared/echo-planner.js';
 import type { LocalProject } from '../shared/projects.js';
 import type { PlanCreate, PlanLibrary, PlanPatch, PlanView } from '../shared/plans.js';
 import type { ScheduleReadProjection } from '../shared/schedule-projection.js';
@@ -222,6 +223,8 @@ const api = {
   echoAppSetup: (source: 'download' | 'file') => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup', { source }),
   echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
   echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),
+  echoPlannerGet: () => call<EchoPlannerView>('echoPlanner:get'),
+  echoPlannerSet: (settings: EchoPlannerSettings) => call<EchoPlannerView>('echoPlanner:set', settings),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),

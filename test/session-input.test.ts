@@ -892,6 +892,29 @@ describe('durable user input ownership', () => {
     expect(durable).not.toContain('PRIVATE');
     expect(durable).toContain('temporary-planner');
   });
+  it('hands planner screenshots to the browser once and never stores them', async () => {
+    const dataUrl = 'data:image/webp;base64,UFJJVkFURQ==';
+    configureInputDelivery({ applyAutomation: automate, changed, wakeDecision: vi.fn(async () => undefined) });
+    const answer = requestBrowserDecision('Plan this', new AbortController().signal, { lifetime: 'temporary-planner', images: [{ name: 'screen.webp', dataUrl }] });
+    await vi.waitFor(async () => expect(await pendingBrowserInputs()).toHaveLength(1));
+    const row = (await listInputs())[0]!;
+    expect(await claimBrowserInput(row.id, 'temporary-page', null)).toMatchObject({ images: [{ dataUrl }] });
+    expect(JSON.stringify(await readDurable('session-input'))).not.toContain('UFJJVkFURQ');
+    expect(await acknowledgeBrowserInput(row.id, 'temporary-page', null)).toBe(true);
+    expect(await completeBrowserDecision(row.id, 'temporary-page', '{}', null)).toBe(true);
+    expect(await answer).toBe('{}');
+    expect((await listInputs())[0]!.images).toBeUndefined();
+  });
+  it('tells the planner why ChatGPT refused a request', async () => {
+    configureInputDelivery({ applyAutomation: automate, changed, wakeDecision: vi.fn(async () => undefined) });
+    const answer = requestBrowserDecision('Plan this', new AbortController().signal, { lifetime: 'temporary-planner' });
+    const refused = expect(answer).rejects.toMatchObject({ message: 'goal_browser_send_failed', cause: 'You have reached your limit.' });
+    await vi.waitFor(async () => expect(await pendingBrowserInputs()).toHaveLength(1));
+    const row = (await listInputs())[0]!;
+    await claimBrowserInput(row.id, 'temporary-page', null);
+    expect(await failBrowserInput(row.id, 'temporary-page', 'You have reached your limit.')).toBe(true);
+    await refused;
+  });
   it('persists fresh-chat Off before ACK and applies Off after ACK without resending', async () => {
     const entry = await enqueueInput(input({ sessionId: null, automation: 'goal', objective: 'Keep objective' }));
     await claimBrowserInput(entry.id, 'browser-owner', null);

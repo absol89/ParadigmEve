@@ -22,6 +22,9 @@ import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from '.
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { echoVision } from './echo-vision.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
+import { ECHO_PLANNER_PROVIDERS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
+import { createEchoPlanner } from './echo-planner.js';
+import { echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -38,7 +41,7 @@ import { GEMINI_EFFORT_STEPS, isDirectProviderConversation } from '../shared/ses
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { clearDisabledUsage, usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
-import { draftOpeningMessage, onGoalChange, nativeGoalFailure } from './goal.js';
+import { draftOpeningMessage, goalHelperSelection, onGoalChange, nativeGoalFailure } from './goal.js';
 import { cancelTaskRequest, runTaskRequest } from './task-request.js';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -847,7 +850,8 @@ export function registerIpc(
   });
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
-  const echoApp = () => sharedEchoApp ??= createEchoApp({ root: join(app.getPath('userData'), 'local-models', 'echo-app'),
+  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
+  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady } });
   handle('echoApp:status', async () => echoApp().status());
   handle('echoApp:setup', async payload => {
@@ -868,6 +872,14 @@ export function registerIpc(
   });
   handle('echoApp:start', async payload => echoApp().start(z.object({ controlAccepted: z.boolean() }).strict().parse(payload)));
   handle('echoApp:remove', async () => echoApp().remove());
+  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection() });
+  handle('echoPlanner:get', async () => plannerView());
+  handle('echoPlanner:set', async payload => {
+    const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160) }).strict().parse(payload);
+    if (!echoPlannerProvidersFor(process.platform).includes(echoPlanner.provider)) throw new Error('ECHO_PLANNER_UNSUPPORTED');
+    await updateConfig(config => ({ ...config, echoPlanner }));
+    return plannerView();
+  });
   handle('voice:reply', payload => voiceReply(payload));
   handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));

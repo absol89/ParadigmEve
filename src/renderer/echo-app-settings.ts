@@ -1,4 +1,5 @@
 import type { EchoAppStatus } from '../main/echo-app.js';
+import { ECHO_PLANNER_LABELS, type EchoPlannerProvider, type EchoPlannerView } from '../shared/echo-planner.js';
 import { $, el } from './dom.js';
 
 const ERRORS: Record<string, string> = {
@@ -13,6 +14,107 @@ const ERRORS: Record<string, string> = {
   ECHO_APP_RUNNING: 'Echo is still running. Quit it from its own menu, then try again.',
   ECHO_APP_BUSY: 'Echo is already being set up or started.'
 };
+
+const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
+  chatgpt: 'ChatGPT (recommended)',
+  antigravity: 'Antigravity (Gemini)',
+  copilot: 'Microsoft Copilot (may be less reliable)',
+  ollama: 'Ollama (cloud models may be less reliable)',
+  llamacpp: 'llama.cpp (on this computer)'
+};
+const TEXT_ONLY = 'It gets no screenshots: Echo Vision describes the screen in words on this computer, and that text goes to it with your request and the names of buttons and fields.';
+const SHARES_GPU = 'A model on this computer shares the graphics card with Echo Vision. On an 8 GB card it runs on the processor and is slow.';
+
+export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
+  const { provider, helper } = view;
+  if (provider === 'chatgpt') {
+    const using = helper.model ? `the Goal helper model ${helper.model}${helper.reasoningEffort ? ` with ${helper.reasoningEffort} reasoning` : ''}` : 'the model currently selected in ChatGPT';
+    return `ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat. It uses your ChatGPT plan and its message limits, and ${using}. Each step can take a minute or more; lower reasoning is faster.`;
+  }
+  if (provider === 'antigravity') return `Antigravity uses the Google account or key you set up in Eve. ${TEXT_ONLY}`;
+  if (provider === 'copilot') return `Copilot uses the Microsoft account you connected in Eve. ${TEXT_ONLY}`;
+  if (provider === 'llamacpp') return `${TEXT_ONLY} ${SHARES_GPU}`;
+  const sees = model?.vision ? 'This model can see: it gets screenshots, your request and the names of buttons and fields.'
+    : model?.vision === false ? TEXT_ONLY : 'Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.';
+  return `${sees} ${model?.cloud ? 'It runs on Ollama\'s servers.' : SHARES_GPU}`;
+}
+
+type PlannerModel = { id: string; label: string; vision?: boolean; cloud?: boolean };
+async function plannerModels(provider: EchoPlannerProvider): Promise<PlannerModel[]> {
+  const reply = provider === 'antigravity' ? await window.api.listGeminiModels()
+    : provider === 'copilot' ? await window.api.listCopilotModels()
+      : provider === 'ollama' ? await window.api.listOllamaModels() : await window.api.listLlamaCppModels();
+  if (!reply.ok) throw new Error(reply.error);
+  const rows: Array<{ id: string; name?: string; label?: string; vision?: boolean; cloud?: boolean }> = Array.isArray(reply.data) ? reply.data : reply.data.models;
+  return rows.map(({ id, name, label, vision, cloud }) => ({ id, label: label ?? name ?? id, vision, cloud }));
+}
+
+function plannerSettings(): HTMLElement {
+  const box = el('div');
+  box.id = 'echoPlanner';
+  const field = (id: string, label: string, hint: string): { row: HTMLElement; select: HTMLSelectElement } => {
+    const row = el('label', 'setting');
+    const text = el('span', 'setting-text');
+    text.append(el('b', '', label), el('em', '', hint));
+    const select = document.createElement('select');
+    select.id = id;
+    row.append(text, select);
+    return { row, select };
+  };
+  const provider = field('echoPlannerProvider', 'Who plans for Echo', 'Decides each next step. Echo Vision finds the spot on your screen, and Echo clicks and types.');
+  const model = field('echoPlannerModel', 'Model', 'The model that plans.');
+  const note = el('p', 'muted');
+  note.id = 'echoPlannerNote';
+  note.setAttribute('role', 'status');
+  box.append(provider.row, model.row, note);
+  let view: EchoPlannerView | null = null;
+  let models: PlannerModel[] = [];
+  let listed: EchoPlannerProvider | null = null;
+  let turn = 0;
+
+  const show = async (): Promise<void> => {
+    if (!view) return;
+    const current = view;
+    const mine = ++turn;
+    if (listed !== current.provider) { models = []; listed = null; }
+    provider.select.replaceChildren(...current.providers.map(id => new Option(PLANNER_NAMES[id], id, false, id === current.provider)));
+    model.row.hidden = current.provider === 'chatgpt';
+    const fill = (first: string): void => {
+      const rows = current.model && !models.some(row => row.id === current.model) ? [{ id: current.model, label: current.model }, ...models] : models;
+      model.select.replaceChildren(new Option(first, ''), ...rows.map(row => new Option(row.label, row.id, false, row.id === current.model)));
+    };
+    const explain = (): void => { note.textContent = plannerNote(current, models.find(row => row.id === current.model)); };
+    explain();
+    if (current.provider === 'chatgpt') return;
+    const first = current.provider === 'antigravity' ? 'Default model' : 'Choose a model…';
+    fill(listed ? first : 'Loading models…');
+    if (listed) return;
+    try {
+      const loaded = await plannerModels(current.provider);
+      if (mine !== turn) return;
+      models = loaded;
+      listed = current.provider;
+      fill(first);
+      explain();
+    } catch (error) {
+      if (mine !== turn) return;
+      fill('No models found');
+      note.textContent = `${ECHO_PLANNER_LABELS[current.provider]} is not ready: ${(error as Error).message}`;
+    }
+  };
+  const save = async (next: { provider: EchoPlannerProvider; model: string }): Promise<void> => {
+    const reply = await window.api.echoPlannerSet(next);
+    if (reply.ok) view = reply.data;
+    await show();
+    if (!reply.ok) note.textContent = reply.error;
+  };
+  provider.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: '' }));
+  model.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: model.select.value }));
+  void window.api.echoPlannerGet().then(reply => {
+    if (reply.ok) { view = reply.data; void show(); } else note.textContent = reply.error;
+  });
+  return box;
+}
 
 export function initEchoAppSettings(): void {
   const heading = el('h2', 'settings-section-title', 'Echo: talk to your computer (optional, experimental)');
@@ -42,7 +144,8 @@ export function initEchoAppSettings(): void {
   const note = el('p', 'muted');
   note.id = 'echoAppNote';
   note.setAttribute('role', 'status');
-  pane.append(about, row, actions, note);
+  const planner = plannerSettings();
+  pane.append(about, planner, row, actions, note);
   $('echoVisionPane').after(heading, pane);
 
   let status: EchoAppStatus | null = null;
@@ -50,9 +153,10 @@ export function initEchoAppSettings(): void {
   const paint = (): void => {
     const supported = status?.supported === true;
     about.textContent = !status ? '' : supported
-      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, screenshots and your request go to the AI provider whose key you save in Echo. Echo never updates itself.`
+      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
       : 'Voice with mouse and keyboard control works only on Windows for now. On this computer Echo Vision can describe a screenshot or find something in it.';
     row.hidden = !supported || !status?.installed;
+    planner.hidden = !supported;
     setup.hidden = !supported || (status?.installed === true && status.speech);
     file.hidden = !supported || status?.installed === true;
     start.hidden = remove.hidden = !supported || !status?.installed;
