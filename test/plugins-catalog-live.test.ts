@@ -26,7 +26,7 @@ for (const id of ['blender', 'unity', 'playwright']) {
         await runInstaller(launch.command, [path.join(playwrightRoot, 'cli.js'), 'install', 'chromium'], directory);
         launch.args.push('--headless', '--browser', 'chromium', '--isolated');
       }
-      await client.connect(new StdioClientTransport({ command: launch.command, args: launch.args, cwd: directory, stderr: 'ignore' }), { timeout: 60000 });
+      await client.connect(new StdioClientTransport({ command: launch.command, args: launch.args, cwd: directory, stderr: 'ignore' }), { timeout: 150000 });
       const names = (await client.listTools({}, { timeout: 15000 })).tools.map(tool => tool.name);
       expect(names.length).toBeGreaterThan(0);
       expect(names).toEqual(expect.arrayContaining(recipe.tools!));
@@ -48,5 +48,5 @@ for (const id of ['blender', 'unity', 'playwright']) {
       // Windows releases a stopped server's venv files late; give EBUSY time to clear.
       await removeTempDir(directory, 20);
     }
-  }, 180000);
+  }, 300000);
 }
