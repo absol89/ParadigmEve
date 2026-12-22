@@ -18,6 +18,7 @@ the behavior was chosen, its limits, and the test or acceptance evidence.
 | [0010](0010-sandbox-project-writeback.md) | Sandbox edits return as a reviewed change set |
 | [0011](0011-optional-echo-vision-model.md) | Echo Vision 1 is an optional, pinned download that Eve drives itself |
 | [0012](0012-gpt-5-6-retirement.md) | GPT-5.6 leaves the pickers at its retirement and saved choices move to GPT-6 |
+| [0013](0013-read-the-committed-page-copy.md) | The Companion reads React's committed copy of the page, and a finished answer outranks a leftover load notice |
 
 New decision records belong here, not in growing source-code comment blocks.
 Older unreviewed comments may remain until a bounded, tested cleanup pass relocates them.

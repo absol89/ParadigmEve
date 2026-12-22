@@ -4,7 +4,8 @@ import { logInfo } from './logger.js';
 
 const stages = new Set(['helper-timeout', 'helper-version', 'helper-scan-failed', 'scan', 'publish', 'journal-accepted', 'journal-refused', 'bridge-received', 'bridge-recorded', 'canonical-write']);
 const fields = ['sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedAccepted', 'typedKeyRefused', 'typedOwnerRefused',
-  'typedConversationRefused', 'typedTooLarge', 'turnErrors', 'sourceAssistant', 'renderedAssistant', 'terminal',
+  'typedConversationRefused', 'typedTooLarge', 'typedAssistant', 'typedComplete',
+  'answerNoId', 'answerOtherId', 'answerOtherSource', 'answerTemporaryChat', 'answerForeignChat', 'answerNoText', 'answerPhase', 'turnErrors', 'sourceAssistant', 'renderedAssistant', 'terminal',
   'rawTurns', 'rawAssistant', 'parsedTurns', 'parsedAssistant', 'keptTurns', 'keptAssistant', 'emittedAssistant',
   'emittedFinal', 'visibleAssistant', 'activeOwner', 'generation', 'queuedAssistant', 'batchAssistant',
   'batchFinal', 'stored', 'recording', 'canonicalAssistant', 'changedAssistant', 'helperSchema', 'helperVersion', 'recorderVersion', 'bound'] as const;

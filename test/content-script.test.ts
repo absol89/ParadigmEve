@@ -9396,6 +9396,41 @@ describe('a content script reloaded into a turn already in flight', () => {
     expect(afterFinal.at(-1)).toMatchObject({ text: 'The recorder is fixed.', turnId: 'g-old-run-0-4', final: true });
   });
 
+  it.each([true, false])('judges a leftover load notice after a reload by the answer ChatGPT holds (answered=%s)', async answered => {
+    live = await harness(
+      'https://chatgpt.com/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      { activity: () => activity({ activeTurnId: 'g-old-run-0-4' }) },
+      finishedDuringReload
+    );
+    const settled = live.document.querySelector('[data-turn-id="turn-old"]') as HTMLElement;
+    const card = live.document.createElement('div');
+    card.setAttribute('role', 'alert');
+    card.textContent = 'This response couldn’t load';
+    const page = live.window as any;
+    const instant = page.setTimeout;
+    page.setTimeout = (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms);
+    settled.append(card);
+    live.hook.observe();
+    expect(emitted(live.sent, 'turn_end')).toHaveLength(0);
+    if (answered) {
+      await bindFiberTurns([{ section: settled, turn: { turnId: 'turn-old', endMessageId: 'reload-notice-final', messages: [{
+        messageId: 'reload-notice-final', rawMessageId: 'reload-notice-final', stable: true, order: 1,
+        rawText: 'The recorder is fixed.', renderedHtml: '<p>The recorder is fixed.</p>'
+      }] } }]);
+    }
+    page.setTimeout = instant;
+    live.advance(live.hook.TURN_SETTLE_MS * 3);
+    live.hook.observe();
+    await settle();
+    live.hook.observe();
+    await settle();
+    await live.hook.flush();
+    expect(emitted(live.sent, 'turn_end').map(row => row.event)).toEqual([
+      expect.objectContaining({ turnId: 'g-old-run-0-4', outcome: answered ? 'completed' : 'failed' })
+    ]);
+    expect(emitted(live.sent, 'chat_error')).toHaveLength(answered ? 0 : 1);
+  });
+
   it('keeps exact final delivery live until the app feed returns that revision', async () => {
     let stream: Array<Record<string, unknown>> = [];
     live = await harness(

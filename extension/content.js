@@ -477,6 +477,17 @@
   let currentErrorEpisode = null;
   /** The generation an error node was first seen in, so an old banner cannot fail a later turn. */
   const errorFirstSeen = new WeakMap();
+  const RELOAD_NOTICE_SETTLE_MS = 8000;
+  const reloadNoticeSince = new WeakMap();
+  const completedAfterReload = new Set();
+  function reloadNoticeUnproven(error) {
+    if (error.kind !== 'transport' || error.recoverable !== true) return false;
+    const owner = localErrorGeneration(error);
+    if (owner && completedAfterReload.has(owner)) return true;
+    if (!unwitnessedGeneration || !generating || owner !== turnId) return false;
+    if (!reloadNoticeSince.has(error.node)) reloadNoticeSince.set(error.node, Date.now());
+    return Date.now() - reloadNoticeSince.get(error.node) < RELOAD_NOTICE_SETTLE_MS;
+  }
   /** The last label sent for each identified ChatGPT-native tool row of this generation. */
   const pageToolsReported = new Map();
 
@@ -2098,7 +2109,7 @@
     // and a toast still on screen from an earlier failure was already on screen when this
     // turn began — neither says anything about how this one ended.
     const failures = CLF_DOM.errors().filter(
-      (error) => !isStale(error.node) && Boolean(turnId) && localErrorGeneration(error) === turnId
+      (error) => !isStale(error.node) && Boolean(turnId) && localErrorGeneration(error) === turnId && !reloadNoticeUnproven(error)
     );
     if (failures.length > 0) return { outcome: 'failed', detail: failures[0].text };
     // Degraded fallback only. If the MAIN-world Fiber helper has ever answered on this page,
@@ -2342,6 +2353,7 @@
     // other named turn by accident. Modern generations always mint/adopt an id; this is the
     // fail-closed guard for stale/legacy/reinjected state.
     const endedTurnId = turnId;
+    if (unwitnessedGeneration && endedTurnId && result.outcome === 'completed') completedAfterReload.add(endedTurnId);
     generating = false;
     quietSince = 0;
     quietTurn = null;
@@ -2849,7 +2861,7 @@
      * as well, so two turns failing identically stay distinct even in the markdown case.
      */
     for (const error of visibleErrors) {
-      if (isStale(error.node)) continue;
+      if (isStale(error.node) || reloadNoticeUnproven(error)) continue;
       // The DOM adapter names ChatGPT's page turn. The recorder timeline is keyed by the
       // local generation this document minted, so putting that page id on a live error leaves
       // the row outside its turn group and chronology renders it after every later call. Only
@@ -3807,7 +3819,8 @@
         const diagnostic = {};
         if (debug) {
           for (const key of ['helperSchema', 'sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedAccepted',
-            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'turnErrors',
+            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'typedAssistant', 'typedComplete',
+            'answerNoId', 'answerOtherId', 'answerOtherSource', 'answerTemporaryChat', 'answerForeignChat', 'answerNoText', 'answerPhase', 'turnErrors',
             'sourceAssistant', 'renderedAssistant', 'terminal']) {
             const value = data.diagnostic?.[key];
             if (Number.isSafeInteger(value) && value >= 0 && value <= 100000) diagnostic[key] = value;
