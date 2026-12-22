@@ -2570,5 +2570,11 @@
   "Stop": "Leállítás",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni, és magától bekapcsolhatja a mikrofont. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Az Echo az előtérben lévő oldal vagy dokumentum szövegét is elolvashatja, azokat a részeket is, amelyekhez nem görgetett, és listázhatja a mappáiban lévő fájlneveket. Mindkettőt előzetes kérdés nélkül elküldi a tervező szolgáltatónak."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Az Echo az előtérben lévő oldal vagy dokumentum szövegét is elolvashatja, azokat a részeket is, amelyekhez nem görgetett, és listázhatja a mappáiban lévő fájlneveket. Mindkettőt előzetes kérdés nélkül elküldi a tervező szolgáltatónak.",
+  "{0} sign-in": "{0}-bejelentkezés",
+  "Finish signing in in your browser. This updates when you are done.": "Fejezd be a bejelentkezést a böngészőben. Az állapot frissül, amint kész vagy.",
+  "Not installed, or its signature could not be verified.": "Nincs telepítve, vagy az aláírását nem sikerült ellenőrizni.",
+  "Signed in.": "Bejelentkezve.",
+  "Not signed in.": "Nincs bejelentkezve.",
+  "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra."
 }

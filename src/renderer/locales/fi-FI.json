@@ -2570,5 +2570,11 @@
   "Stop": "Pysäytä",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo käynnistyy tällä tietokoneella Windowsin mukana. Näin käynnistettynä se ei voi suunnitella Even kautta ja voi kytkeä mikrofonin itse päälle. Poista \"Start with Windows\" käytöstä Echon valikossa.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo käynnistyy tällä tietokoneella Windowsin mukana. Näin käynnistettynä se ei voi suunnitella Even kautta. Poista \"Start with Windows\" käytöstä Echon valikossa.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo voi myös lukea etualalla olevan sivun tai asiakirjan tekstin, myös kohdat, joihin et ole vierittänyt, ja luetella kansioidesi tiedostonimet. Se lähettää molemmat suunnittelevalle palveluntarjoajalle kysymättä ensin."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo voi myös lukea etualalla olevan sivun tai asiakirjan tekstin, myös kohdat, joihin et ole vierittänyt, ja luetella kansioidesi tiedostonimet. Se lähettää molemmat suunnittelevalle palveluntarjoajalle kysymättä ensin.",
+  "{0} sign-in": "Kirjautuminen: {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Viimeistele kirjautuminen selaimessa. Tila päivittyy, kun olet valmis.",
+  "Not installed, or its signature could not be verified.": "Ei asennettu, tai allekirjoitusta ei voitu vahvistaa.",
+  "Signed in.": "Kirjautunut sisään.",
+  "Not signed in.": "Ei kirjautunut sisään.",
+  "The sign-in did not finish. Try again.": "Kirjautuminen jäi kesken. Yritä uudelleen."
 }

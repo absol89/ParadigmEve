@@ -2570,5 +2570,11 @@
   "Stop": "Zaustavi",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na ovom računalu pokreće sa sustavom Windows. Tako pokrenut ne može planirati putem Eve i može sam uključiti mikrofon. Isključite \"Start with Windows\" u izborniku Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na ovom računalu pokreće sa sustavom Windows. Tako pokrenut ne može planirati putem Eve. Isključite \"Start with Windows\" u izborniku Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo može i čitati tekst stranice ili dokumenta u prvom planu, uključujući dijelove do kojih niste pomaknuli prikaz, te popisati nazive datoteka u vašim mapama. Oboje šalje pružatelju koji planira, bez prethodnog pitanja."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo može i čitati tekst stranice ili dokumenta u prvom planu, uključujući dijelove do kojih niste pomaknuli prikaz, te popisati nazive datoteka u vašim mapama. Oboje šalje pružatelju koji planira, bez prethodnog pitanja.",
+  "{0} sign-in": "Prijava u {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Dovršite prijavu u pregledniku. Stanje se ažurira kada završite.",
+  "Not installed, or its signature could not be verified.": "Nije instalirano ili potpis nije bilo moguće provjeriti.",
+  "Signed in.": "Prijavljeno.",
+  "Not signed in.": "Nije prijavljeno.",
+  "The sign-in did not finish. Try again.": "Prijava nije dovršena. Pokušajte ponovno."
 }

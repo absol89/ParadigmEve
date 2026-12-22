@@ -2570,5 +2570,11 @@
   "Stop": "Stoppen",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo start op deze computer samen met Windows. Zo gestart kan het niet via Eve plannen en kan het zelf de microfoon aanzetten. Zet \"Start with Windows\" uit in het menu van Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo start op deze computer samen met Windows. Zo gestart kan het niet via Eve plannen. Zet \"Start with Windows\" uit in het menu van Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan ook de tekst lezen van de pagina of het document op de voorgrond, ook delen waar je niet naartoe hebt gescrold, en de bestandsnamen in je mappen opvragen. Beide gaan naar de provider die plant, zonder het eerst te vragen."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan ook de tekst lezen van de pagina of het document op de voorgrond, ook delen waar je niet naartoe hebt gescrold, en de bestandsnamen in je mappen opvragen. Beide gaan naar de provider die plant, zonder het eerst te vragen.",
+  "{0} sign-in": "Aanmelden bij {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Voltooi het aanmelden in je browser. Dit wordt bijgewerkt als je klaar bent.",
+  "Not installed, or its signature could not be verified.": "Niet geïnstalleerd, of de handtekening kon niet worden geverifieerd.",
+  "Signed in.": "Aangemeld.",
+  "Not signed in.": "Niet aangemeld.",
+  "The sign-in did not finish. Try again.": "Het aanmelden is niet voltooid. Probeer het opnieuw."
 }

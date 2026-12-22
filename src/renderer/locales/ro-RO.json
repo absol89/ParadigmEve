@@ -2570,5 +2570,11 @@
   "Stop": "Oprește",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo pornește odată cu Windows pe acest computer. Pornit astfel, nu poate planifica prin Eve și ar putea porni singur microfonul. Dezactivează \"Start with Windows\" în meniul Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo pornește odată cu Windows pe acest computer. Pornit astfel, nu poate planifica prin Eve. Dezactivează \"Start with Windows\" în meniul Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo poate citi și textul paginii sau al documentului din prim-plan, inclusiv părțile până la care nu ai derulat, și poate lista numele fișierelor din dosarele tale. Le trimite pe amândouă furnizorului care planifică, fără să întrebe înainte."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo poate citi și textul paginii sau al documentului din prim-plan, inclusiv părțile până la care nu ai derulat, și poate lista numele fișierelor din dosarele tale. Le trimite pe amândouă furnizorului care planifică, fără să întrebe înainte.",
+  "{0} sign-in": "Conectare la {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Finalizează conectarea în browser. Starea se actualizează când ai terminat.",
+  "Not installed, or its signature could not be verified.": "Nu este instalat sau semnătura nu a putut fi verificată.",
+  "Signed in.": "Conectat.",
+  "Not signed in.": "Neconectat.",
+  "The sign-in did not finish. Try again.": "Conectarea nu a fost finalizată. Încearcă din nou."
 }

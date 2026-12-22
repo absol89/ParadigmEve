@@ -210,6 +210,8 @@ const api = {
   freefallDownloadParakeet: () => call<{ path: string; bytes: number }>('freefall:downloadParakeet'),
   freefallImportParakeet: () => call<{ path: string; bytes: number } | null>('freefall:importParakeet'),
   freefallCancelDownload: () => call<boolean>('freefall:cancelDownload'),
+  providerCliSignInState: (provider: 'codex' | 'claude') => call<import('../main/mcp/provider-cli-tool.js').ProviderSignIn>('providerCli:signInState', { provider }),
+  providerCliSignIn: (provider: 'codex' | 'claude') => call<import('../main/mcp/provider-cli-tool.js').ProviderSignIn>('providerCli:signIn', { provider }),
   echoVisionStatus: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:status'),
   echoVisionDownload: (noticeAccepted: boolean, revision: string, lowVramAccepted: boolean) =>
     call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:download', { noticeAccepted, revision, lowVramAccepted }),

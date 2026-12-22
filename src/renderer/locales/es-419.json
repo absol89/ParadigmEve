@@ -2570,5 +2570,11 @@
   "Stop": "Detener",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se inicia con Windows en esta computadora. Si se inicia así, no puede planificar a través de Eve y podría encender el micrófono por sí solo. Desactiva \"Start with Windows\" en el menú de Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se inicia con Windows en esta computadora. Si se inicia así, no puede planificar a través de Eve. Desactiva \"Start with Windows\" en el menú de Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo también puede leer el texto de la página o el documento que está al frente, incluso partes a las que no te has desplazado, y listar los nombres de archivo de tus carpetas. Envía ambas cosas al proveedor que planifica, sin preguntar antes."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo también puede leer el texto de la página o el documento que está al frente, incluso partes a las que no te has desplazado, y listar los nombres de archivo de tus carpetas. Envía ambas cosas al proveedor que planifica, sin preguntar antes.",
+  "{0} sign-in": "Inicio de sesión de {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Termina de iniciar sesión en tu navegador. Esto se actualizará cuando termines.",
+  "Not installed, or its signature could not be verified.": "No está instalado o no se pudo verificar su firma.",
+  "Signed in.": "Sesión iniciada.",
+  "Not signed in.": "Sesión no iniciada.",
+  "The sign-in did not finish. Try again.": "El inicio de sesión no se completó. Inténtalo de nuevo."
 }

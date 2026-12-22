@@ -30,6 +30,11 @@ argv, so the approval dialog shows its length, digest and first 240 characters i
 Empty turns runs off. Eve never fills it in, and a resumed session must match the provider, folder
 and model it was started with.
 
+**Sign-in is the CLI's own, on a click.** Settings shows whether each CLI is signed in and starts
+`codex login` or `claude auth login` only when the user presses Sign in. Changing a model never starts
+it, because that would open a browser page nobody asked for. Eve keeps no part of the sign-in and does
+not offer it as a tool; the state is read again when the CLI exits, whatever its exit code.
+
 **Success is the provider's verdict.** A run succeeds only when the provider reports it did, with a
 session id, not on exit code 0. The observed model comes from the provider's own output, so a
 substituted model shows as unverified.

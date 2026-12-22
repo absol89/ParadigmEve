@@ -21,6 +21,8 @@ import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview
 import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { echoVision } from './echo-vision.js';
+import { PROVIDER_CLI_IDS } from './provider-cli.js';
+import { appProviderCliService } from './provider-cli-app.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { ECHO_PLANNER_PROVIDERS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
@@ -831,6 +833,9 @@ export function registerIpc(
   }));
   handle('freefall:cancelDownload', async () => cancelFreefallDownload());
   const echo = () => echoVision(app.getPath('userData'));
+  const providerCli = (payload: unknown) => z.object({ provider: z.enum(PROVIDER_CLI_IDS) }).strict().parse(payload).provider;
+  handle('providerCli:signInState', async payload => appProviderCliService().signInState(providerCli(payload)));
+  handle('providerCli:signIn', async payload => appProviderCliService().signIn(providerCli(payload)));
   handle('echoVision:status', async () => echo().status());
   handle('echoVision:download', async payload => echo().download(z.object({
     noticeAccepted: z.boolean(), revision: z.string().max(64), lowVramAccepted: z.boolean()

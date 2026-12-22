@@ -2570,5 +2570,11 @@
   "Stop": "Ustavi",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se v tem računalniku zažene skupaj z Windows. Tako zagnan ne more načrtovati prek Eve in lahko sam vklopi mikrofon. V meniju Echo izklopite \"Start with Windows\".",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se v tem računalniku zažene skupaj z Windows. Tako zagnan ne more načrtovati prek Eve. V meniju Echo izklopite \"Start with Windows\".",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo lahko tudi prebere besedilo strani ali dokumenta v ospredju, vključno z deli, do katerih se niste pomaknili, in izpiše imena datotek v vaših mapah. Oboje pošlje ponudniku, ki načrtuje, ne da bi prej vprašal."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo lahko tudi prebere besedilo strani ali dokumenta v ospredju, vključno z deli, do katerih se niste pomaknili, in izpiše imena datotek v vaših mapah. Oboje pošlje ponudniku, ki načrtuje, ne da bi prej vprašal.",
+  "{0} sign-in": "Prijava v {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Dokončajte prijavo v brskalniku. Stanje se posodobi, ko končate.",
+  "Not installed, or its signature could not be verified.": "Ni nameščeno ali pa podpisa ni bilo mogoče preveriti.",
+  "Signed in.": "Prijavljeno.",
+  "Not signed in.": "Ni prijavljeno.",
+  "The sign-in did not finish. Try again.": "Prijava ni bila dokončana. Poskusite znova."
 }

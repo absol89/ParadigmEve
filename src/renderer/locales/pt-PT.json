@@ -2570,5 +2570,11 @@
   "Stop": "Parar",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "O Echo inicia com o Windows neste computador. Iniciado assim, não consegue planear através do Eve e pode ligar o microfone sozinho. Desative \"Start with Windows\" no menu do Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "O Echo inicia com o Windows neste computador. Iniciado assim, não consegue planear através do Eve. Desative \"Start with Windows\" no menu do Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "O Echo também pode ler o texto da página ou do documento em primeiro plano, incluindo partes até onde não se deslocou, e listar os nomes dos ficheiros nas suas pastas. Envia ambos ao fornecedor que planeia, sem perguntar primeiro."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "O Echo também pode ler o texto da página ou do documento em primeiro plano, incluindo partes até onde não se deslocou, e listar os nomes dos ficheiros nas suas pastas. Envia ambos ao fornecedor que planeia, sem perguntar primeiro.",
+  "{0} sign-in": "Início de sessão no {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Conclua o início de sessão no navegador. Isto é atualizado quando terminar.",
+  "Not installed, or its signature could not be verified.": "Não instalado ou não foi possível verificar a assinatura.",
+  "Signed in.": "Sessão iniciada.",
+  "Not signed in.": "Sessão não iniciada.",
+  "The sign-in did not finish. Try again.": "O início de sessão não foi concluído. Tente novamente."
 }

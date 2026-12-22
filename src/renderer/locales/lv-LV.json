@@ -2570,5 +2570,11 @@
   "Stop": "Apturēt",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve un var pats ieslēgt mikrofonu. Echo izvēlnē izslēdziet \"Start with Windows\".",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve. Echo izvēlnē izslēdziet \"Start with Windows\".",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo var arī lasīt priekšplānā esošās lapas vai dokumenta tekstu, tostarp daļas, līdz kurām neesat ritinājis, un uzskaitīt failu nosaukumus jūsu mapēs. Abus tas nosūta pakalpojumu sniedzējam, kas plāno, iepriekš nejautājot."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo var arī lasīt priekšplānā esošās lapas vai dokumenta tekstu, tostarp daļas, līdz kurām neesat ritinājis, un uzskaitīt failu nosaukumus jūsu mapēs. Abus tas nosūta pakalpojumu sniedzējam, kas plāno, iepriekš nejautājot.",
+  "{0} sign-in": "Pierakstīšanās: {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Pabeidziet pierakstīšanos pārlūkprogrammā. Statuss atjaunināsies, kad būsiet pabeidzis.",
+  "Not installed, or its signature could not be verified.": "Nav instalēts, vai arī neizdevās pārbaudīt parakstu.",
+  "Signed in.": "Pierakstīšanās veikta.",
+  "Not signed in.": "Pierakstīšanās nav veikta.",
+  "The sign-in did not finish. Try again.": "Pierakstīšanās netika pabeigta. Mēģiniet vēlreiz."
 }

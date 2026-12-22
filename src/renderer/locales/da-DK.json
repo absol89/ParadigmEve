@@ -2570,5 +2570,11 @@
   "Stop": "Stop",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo starter med Windows på denne computer. Når den startes sådan, kan den ikke planlægge via Eve og kan selv tænde mikrofonen. Slå \"Start with Windows\" fra i Echos menu.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo starter med Windows på denne computer. Når den startes sådan, kan den ikke planlægge via Eve. Slå \"Start with Windows\" fra i Echos menu.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan også læse teksten på siden eller i dokumentet forrest, også dele du ikke har rullet til, og vise filnavnene i dine mapper. Begge dele sendes til den udbyder, der planlægger, uden at spørge først."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan også læse teksten på siden eller i dokumentet forrest, også dele du ikke har rullet til, og vise filnavnene i dine mapper. Begge dele sendes til den udbyder, der planlægger, uden at spørge først.",
+  "{0} sign-in": "Login til {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Fuldfør login i din browser. Dette opdateres, når du er færdig.",
+  "Not installed, or its signature could not be verified.": "Ikke installeret, eller signaturen kunne ikke bekræftes.",
+  "Signed in.": "Logget ind.",
+  "Not signed in.": "Ikke logget ind.",
+  "The sign-in did not finish. Try again.": "Login blev ikke fuldført. Prøv igen."
 }

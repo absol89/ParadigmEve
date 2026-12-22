@@ -2570,5 +2570,11 @@
   "Stop": "Durdur",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo bu bilgisayarda Windows ile birlikte başlıyor. Böyle başlatıldığında Eve üzerinden planlama yapamaz ve mikrofonu kendiliğinden açabilir. Echo'nun menüsünde \"Start with Windows\" seçeneğini kapatın.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo bu bilgisayarda Windows ile birlikte başlıyor. Böyle başlatıldığında Eve üzerinden planlama yapamaz. Echo'nun menüsünde \"Start with Windows\" seçeneğini kapatın.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo ayrıca öndeki sayfanın veya belgenin metnini, kaydırmadığınız bölümler dahil okuyabilir ve klasörlerinizdeki dosya adlarını listeleyebilir. İkisini de önceden sormadan planlayan sağlayıcıya gönderir."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo ayrıca öndeki sayfanın veya belgenin metnini, kaydırmadığınız bölümler dahil okuyabilir ve klasörlerinizdeki dosya adlarını listeleyebilir. İkisini de önceden sormadan planlayan sağlayıcıya gönderir.",
+  "{0} sign-in": "{0} oturumu",
+  "Finish signing in in your browser. This updates when you are done.": "Tarayıcınızda oturum açmayı tamamlayın. Bitirdiğinizde burası güncellenir.",
+  "Not installed, or its signature could not be verified.": "Yüklü değil veya imzası doğrulanamadı.",
+  "Signed in.": "Oturum açıldı.",
+  "Not signed in.": "Oturum açılmadı.",
+  "The sign-in did not finish. Try again.": "Oturum açma tamamlanmadı. Yeniden deneyin."
 }

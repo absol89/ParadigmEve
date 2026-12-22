@@ -2570,5 +2570,11 @@
   "Stop": "Ferma",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Su questo computer Echo si avvia con Windows. Avviato così, non può pianificare tramite Eve e potrebbe accendere il microfono da solo. Disattiva \"Start with Windows\" nel menu di Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Su questo computer Echo si avvia con Windows. Avviato così, non può pianificare tramite Eve. Disattiva \"Start with Windows\" nel menu di Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo può anche leggere il testo della pagina o del documento in primo piano, comprese le parti che non hai fatto scorrere, ed elencare i nomi dei file nelle tue cartelle. Invia entrambi al provider che pianifica, senza chiedere prima."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo può anche leggere il testo della pagina o del documento in primo piano, comprese le parti che non hai fatto scorrere, ed elencare i nomi dei file nelle tue cartelle. Invia entrambi al provider che pianifica, senza chiedere prima.",
+  "{0} sign-in": "Accesso a {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Completa l'accesso nel browser. Questo stato si aggiorna quando hai finito.",
+  "Not installed, or its signature could not be verified.": "Non installato, oppure non è stato possibile verificarne la firma.",
+  "Signed in.": "Accesso effettuato.",
+  "Not signed in.": "Accesso non effettuato.",
+  "The sign-in did not finish. Try again.": "L'accesso non è stato completato. Riprova."
 }

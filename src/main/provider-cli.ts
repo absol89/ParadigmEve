@@ -329,6 +329,10 @@ export function parseCodexEvents(stdout: string, exitCode: number): ProviderRunO
     error: ok ? null : error ?? `Codex exited ${exitCode} without a completed turn.` };
 }
 
+export function providerSignInArguments(provider: ProviderCliId): string[] {
+  return provider === 'codex' ? ['login'] : ['auth', 'login'];
+}
+
 export function providerStatusArguments(provider: ProviderCliId): { version: string[]; login: string[] } {
   return provider === 'codex'
     ? { version: ['--version'], login: ['login', 'status'] }

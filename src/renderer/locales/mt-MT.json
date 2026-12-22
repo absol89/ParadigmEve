@@ -2570,5 +2570,11 @@
   "Stop": "Waqqaf",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo jibda ma’ Windows fuq dan il-kompjuter. Meta jinbeda hekk, ma jistax jippjana permezz ta’ Eve u jista’ jixgħel il-mikrofonu waħdu. Itfi \"Start with Windows\" fil-menu ta’ Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo jibda ma’ Windows fuq dan il-kompjuter. Meta jinbeda hekk, ma jistax jippjana permezz ta’ Eve. Itfi \"Start with Windows\" fil-menu ta’ Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo jista’ wkoll jaqra t-test tal-paġna jew tad-dokument ta’ quddiem, inklużi partijiet li ma skrolljajtx sagħhom, u jelenka l-ismijiet tal-fajls fil-folders tiegħek. Jibgħat it-tnejn lill-fornitur li jippjana, mingħajr ma jistaqsi l-ewwel."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo jista’ wkoll jaqra t-test tal-paġna jew tad-dokument ta’ quddiem, inklużi partijiet li ma skrolljajtx sagħhom, u jelenka l-ismijiet tal-fajls fil-folders tiegħek. Jibgħat it-tnejn lill-fornitur li jippjana, mingħajr ma jistaqsi l-ewwel.",
+  "{0} sign-in": "Dħul f’{0}",
+  "Finish signing in in your browser. This updates when you are done.": "Lesti d-dħul fil-browser tiegħek. Dan jiġi aġġornat meta tlesti.",
+  "Not installed, or its signature could not be verified.": "Mhux installat, jew il-firma tiegħu ma setgħetx tiġi vverifikata.",
+  "Signed in.": "Dħalt.",
+  "Not signed in.": "Għadek ma dħaltx.",
+  "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova."
 }

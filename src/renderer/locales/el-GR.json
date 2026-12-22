@@ -2570,5 +2570,11 @@
   "Stop": "Διακοπή",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Σε αυτόν τον υπολογιστή το Echo ξεκινά μαζί με τα Windows. Όταν ξεκινά έτσι, δεν μπορεί να σχεδιάσει μέσω του Eve και ίσως ανοίξει μόνο του το μικρόφωνο. Απενεργοποιήστε το \"Start with Windows\" στο μενού του Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Σε αυτόν τον υπολογιστή το Echo ξεκινά μαζί με τα Windows. Όταν ξεκινά έτσι, δεν μπορεί να σχεδιάσει μέσω του Eve. Απενεργοποιήστε το \"Start with Windows\" στο μενού του Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Το Echo μπορεί επίσης να διαβάσει το κείμενο της σελίδας ή του εγγράφου που βρίσκεται μπροστά, ακόμη και τμήματα στα οποία δεν έχετε κάνει κύλιση, και να παραθέσει τα ονόματα αρχείων στους φακέλους σας. Στέλνει και τα δύο στον πάροχο που σχεδιάζει, χωρίς να ρωτήσει πρώτα."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Το Echo μπορεί επίσης να διαβάσει το κείμενο της σελίδας ή του εγγράφου που βρίσκεται μπροστά, ακόμη και τμήματα στα οποία δεν έχετε κάνει κύλιση, και να παραθέσει τα ονόματα αρχείων στους φακέλους σας. Στέλνει και τα δύο στον πάροχο που σχεδιάζει, χωρίς να ρωτήσει πρώτα.",
+  "{0} sign-in": "Σύνδεση στο {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Ολοκληρώστε τη σύνδεση στο πρόγραμμα περιήγησης. Η κατάσταση ενημερώνεται όταν τελειώσετε.",
+  "Not installed, or its signature could not be verified.": "Δεν είναι εγκατεστημένο ή δεν ήταν δυνατή η επαλήθευση της υπογραφής του.",
+  "Signed in.": "Συνδεδεμένο.",
+  "Not signed in.": "Μη συνδεδεμένο.",
+  "The sign-in did not finish. Try again.": "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
 }

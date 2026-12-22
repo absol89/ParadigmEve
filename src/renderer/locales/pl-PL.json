@@ -2570,5 +2570,11 @@
   "Stop": "Zatrzymaj",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Na tym komputerze Echo uruchamia się wraz z Windows. Tak uruchomione nie może planować przez Eve i może samo włączyć mikrofon. Wyłącz \"Start with Windows\" w menu Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Na tym komputerze Echo uruchamia się wraz z Windows. Tak uruchomione nie może planować przez Eve. Wyłącz \"Start with Windows\" w menu Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo może też odczytać tekst strony lub dokumentu na pierwszym planie, także części, do których nie przewinięto, oraz wyświetlić nazwy plików w Twoich folderach. Wysyła jedno i drugie do dostawcy, który planuje, bez wcześniejszego pytania."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo może też odczytać tekst strony lub dokumentu na pierwszym planie, także części, do których nie przewinięto, oraz wyświetlić nazwy plików w Twoich folderach. Wysyła jedno i drugie do dostawcy, który planuje, bez wcześniejszego pytania.",
+  "{0} sign-in": "Logowanie do {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Dokończ logowanie w przeglądarce. Stan zaktualizuje się po zakończeniu.",
+  "Not installed, or its signature could not be verified.": "Nie zainstalowano lub nie udało się zweryfikować podpisu.",
+  "Signed in.": "Zalogowano.",
+  "Not signed in.": "Nie zalogowano.",
+  "The sign-in did not finish. Try again.": "Logowanie nie zostało ukończone. Spróbuj ponownie."
 }

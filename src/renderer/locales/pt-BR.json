@@ -2570,5 +2570,11 @@
   "Stop": "Parar",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "O Echo inicia com o Windows neste computador. Iniciado assim, ele não pode planejar pelo Eve e pode ligar o microfone sozinho. Desative \"Start with Windows\" no menu do Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "O Echo inicia com o Windows neste computador. Iniciado assim, ele não pode planejar pelo Eve. Desative \"Start with Windows\" no menu do Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "O Echo também pode ler o texto da página ou do documento em primeiro plano, inclusive partes até onde você não rolou, e listar os nomes dos arquivos nas suas pastas. Ele envia ambos ao provedor que planeja, sem perguntar antes."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "O Echo também pode ler o texto da página ou do documento em primeiro plano, inclusive partes até onde você não rolou, e listar os nomes dos arquivos nas suas pastas. Ele envia ambos ao provedor que planeja, sem perguntar antes.",
+  "{0} sign-in": "Login do {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Conclua o login no navegador. Isto será atualizado quando você terminar.",
+  "Not installed, or its signature could not be verified.": "Não instalado ou não foi possível verificar a assinatura.",
+  "Signed in.": "Conectado.",
+  "Not signed in.": "Não conectado.",
+  "The sign-in did not finish. Try again.": "O login não foi concluído. Tente novamente."
 }

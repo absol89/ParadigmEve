@@ -2570,5 +2570,11 @@
   "Stop": "Зупинити",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve і може сам увімкнути мікрофон. Вимкніть \"Start with Windows\" у меню Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve. Вимкніть \"Start with Windows\" у меню Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo також може читати текст сторінки або документа на передньому плані, зокрема частини, до яких ви не прокрутили, і переглядати назви файлів у ваших папках. Він надсилає і те, і те провайдеру, який планує, не запитуючи заздалегідь."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo також може читати текст сторінки або документа на передньому плані, зокрема частини, до яких ви не прокрутили, і переглядати назви файлів у ваших папках. Він надсилає і те, і те провайдеру, який планує, не запитуючи заздалегідь.",
+  "{0} sign-in": "Вхід до {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Завершіть вхід у браузері. Стан оновиться, коли ви закінчите.",
+  "Not installed, or its signature could not be verified.": "Не встановлено, або не вдалося перевірити підпис.",
+  "Signed in.": "Вхід виконано.",
+  "Not signed in.": "Вхід не виконано.",
+  "The sign-in did not finish. Try again.": "Вхід не завершено. Спробуйте ще раз."
 }

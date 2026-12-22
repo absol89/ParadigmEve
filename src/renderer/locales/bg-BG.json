@@ -2570,5 +2570,11 @@
   "Stop": "Спиране",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На този компютър Echo се стартира заедно с Windows. Стартиран така, той не може да планира чрез Eve и може сам да включи микрофона. Изключете \"Start with Windows\" в менюто на Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "На този компютър Echo се стартира заедно с Windows. Стартиран така, той не може да планира чрез Eve. Изключете \"Start with Windows\" в менюто на Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo може също да чете текста на страницата или документа на преден план, включително части, до които не сте превъртели, и да изброява имената на файловете във вашите папки. Изпраща и двете на доставчика, който планира, без да пита предварително."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo може също да чете текста на страницата или документа на преден план, включително части, до които не сте превъртели, и да изброява имената на файловете във вашите папки. Изпраща и двете на доставчика, който планира, без да пита предварително.",
+  "{0} sign-in": "Вход в {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Завършете влизането в браузъра си. Състоянието ще се обнови, когато приключите.",
+  "Not installed, or its signature could not be verified.": "Не е инсталирано или подписът не можа да бъде проверен.",
+  "Signed in.": "Влизането е извършено.",
+  "Not signed in.": "Не сте влезли.",
+  "The sign-in did not finish. Try again.": "Влизането не завърши. Опитайте отново."
 }

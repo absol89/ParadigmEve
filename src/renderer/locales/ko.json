@@ -2570,5 +2570,11 @@
   "Stop": "중지",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "이 컴퓨터에서 Echo가 Windows와 함께 시작됩니다. 이렇게 시작되면 Eve를 통해 계획할 수 없고 마이크가 저절로 켜질 수 있습니다. Echo 메뉴에서 \"Start with Windows\"를 끄세요.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "이 컴퓨터에서 Echo가 Windows와 함께 시작됩니다. 이렇게 시작되면 Eve를 통해 계획할 수 없습니다. Echo 메뉴에서 \"Start with Windows\"를 끄세요.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo는 맨 앞에 있는 페이지나 문서의 텍스트를 스크롤하지 않은 부분까지 읽고, 폴더의 파일 이름을 나열할 수도 있습니다. 둘 다 먼저 묻지 않고 계획을 담당하는 제공업체로 보냅니다."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo는 맨 앞에 있는 페이지나 문서의 텍스트를 스크롤하지 않은 부분까지 읽고, 폴더의 파일 이름을 나열할 수도 있습니다. 둘 다 먼저 묻지 않고 계획을 담당하는 제공업체로 보냅니다.",
+  "{0} sign-in": "{0} 로그인",
+  "Finish signing in in your browser. This updates when you are done.": "브라우저에서 로그인을 완료하세요. 완료되면 상태가 업데이트됩니다.",
+  "Not installed, or its signature could not be verified.": "설치되어 있지 않거나 서명을 확인할 수 없습니다.",
+  "Signed in.": "로그인되었습니다.",
+  "Not signed in.": "로그인되지 않았습니다.",
+  "The sign-in did not finish. Try again.": "로그인이 완료되지 않았습니다. 다시 시도하세요."
 }

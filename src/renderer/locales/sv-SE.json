@@ -2570,5 +2570,11 @@
   "Stop": "Stoppa",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo startar med Windows på den här datorn. När det startas så kan det inte planera via Eve och kan slå på mikrofonen av sig självt. Stäng av \"Start with Windows\" i Echos meny.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo startar med Windows på den här datorn. När det startas så kan det inte planera via Eve. Stäng av \"Start with Windows\" i Echos meny.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan också läsa texten på sidan eller i dokumentet längst fram, även delar du inte har bläddrat till, och lista filnamnen i dina mappar. Båda skickas till leverantören som planerar, utan att fråga först."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan också läsa texten på sidan eller i dokumentet längst fram, även delar du inte har bläddrat till, och lista filnamnen i dina mappar. Båda skickas till leverantören som planerar, utan att fråga först.",
+  "{0} sign-in": "Inloggning för {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Slutför inloggningen i webbläsaren. Det här uppdateras när du är klar.",
+  "Not installed, or its signature could not be verified.": "Inte installerat, eller så gick signaturen inte att verifiera.",
+  "Signed in.": "Inloggad.",
+  "Not signed in.": "Inte inloggad.",
+  "The sign-in did not finish. Try again.": "Inloggningen slutfördes inte. Försök igen."
 }

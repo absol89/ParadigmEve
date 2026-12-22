@@ -2570,5 +2570,11 @@
   "Stop": "Zastavit",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na tomto počítači spouští s Windows. Takto spuštěné nemůže plánovat přes Eve a může samo zapnout mikrofon. Vypněte \"Start with Windows\" v nabídce Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na tomto počítači spouští s Windows. Takto spuštěné nemůže plánovat přes Eve. Vypněte \"Start with Windows\" v nabídce Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo také může číst text stránky nebo dokumentu v popředí, včetně částí, ke kterým jste neposunuli zobrazení, a vypsat názvy souborů ve vašich složkách. Obojí odesílá poskytovateli, který plánuje, bez předchozího dotazu."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo také může číst text stránky nebo dokumentu v popředí, včetně částí, ke kterým jste neposunuli zobrazení, a vypsat názvy souborů ve vašich složkách. Obojí odesílá poskytovateli, který plánuje, bez předchozího dotazu.",
+  "{0} sign-in": "Přihlášení k {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Dokončete přihlášení v prohlížeči. Po dokončení se stav aktualizuje.",
+  "Not installed, or its signature could not be verified.": "Není nainstalováno nebo se nepodařilo ověřit podpis.",
+  "Signed in.": "Přihlášeno.",
+  "Not signed in.": "Nepřihlášeno.",
+  "The sign-in did not finish. Try again.": "Přihlášení nebylo dokončeno. Zkuste to znovu."
 }

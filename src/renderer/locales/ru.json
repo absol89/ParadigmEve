@@ -2570,5 +2570,11 @@
   "Stop": "Остановить",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На этом компьютере Echo запускается вместе с Windows. При таком запуске он не может планировать через Eve и может сам включить микрофон. Выключите \"Start with Windows\" в меню Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "На этом компьютере Echo запускается вместе с Windows. При таком запуске он не может планировать через Eve. Выключите \"Start with Windows\" в меню Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo также может читать текст страницы или документа на переднем плане, включая части, до которых вы не прокрутили, и просматривать имена файлов в ваших папках. И то и другое он отправляет провайдеру, который планирует, не спрашивая заранее."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo также может читать текст страницы или документа на переднем плане, включая части, до которых вы не прокрутили, и просматривать имена файлов в ваших папках. И то и другое он отправляет провайдеру, который планирует, не спрашивая заранее.",
+  "{0} sign-in": "Вход в {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Завершите вход в браузере. Состояние обновится, когда вы закончите.",
+  "Not installed, or its signature could not be verified.": "Не установлено, или не удалось проверить подпись.",
+  "Signed in.": "Вход выполнен.",
+  "Not signed in.": "Вход не выполнен.",
+  "The sign-in did not finish. Try again.": "Вход не завершён. Попробуйте ещё раз."
 }

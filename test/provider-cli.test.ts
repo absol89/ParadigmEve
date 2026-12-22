@@ -7,7 +7,7 @@ import { nativeCommandDetail, type NativeApprovalRequest } from '../src/main/cod
 import { createProviderCliService, type ProviderSessionRecord } from '../src/main/mcp/provider-cli-tool.js';
 import {
   assertMacPublisher, assertWindowsPublisher, isNativeExecutableHeader, parseClaudeResult, parseCodexEvents,
-  providerChildEnvironment, providerCliCandidates, providerRunArguments, subjectFields, summarizeLogin
+  providerChildEnvironment, providerCliCandidates, providerRunArguments, providerSignInArguments, subjectFields, summarizeLogin
 } from '../src/main/provider-cli.js';
 import { validateNewRoot } from '../src/main/sandbox.js';
 import type { Root } from '../src/shared/types.js';
@@ -165,6 +165,45 @@ describe('provider CLI runs', () => {
     expect(await service.start({ provider: 'claude', workdir: '/proj/repo', prompt: 'p', resumeSessionId: null, maxTurns: 3, timeoutMinutes: 1 }))
       .toMatchObject({ ok: false, error: expect.stringContaining('PROVIDER_CLI_MODEL_NOT_APPROVED') });
     expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('starts the CLI own sign-in, reports the state afterwards and lets a second click replace the first', async () => {
+    const calls: string[][] = [];
+    const children: Array<ReturnType<typeof spawn>> = [];
+    let loggedIn = false;
+    const signing = createProviderCliService({
+      authority: () => null, approvedModel: () => '', decide: async () => 'deny',
+      discover: async provider => ({ verified: { ...binary, provider }, rejected: [] }), verify: async () => binary,
+      sessions: { has: () => false, add: () => {} },
+      spawn: ((_command: string, args: readonly string[], options: object) => {
+        calls.push([...args]);
+        const status = args.at(-1) === 'status';
+        const child = spawn(process.execPath, ['-e', status
+          ? `process.stdout.write(${JSON.stringify(JSON.stringify({ loggedIn }))})`
+          : 'process.stdin.resume()'], options);
+        if (!status) children.push(child);
+        return child;
+      }) as unknown as typeof spawn
+    });
+    expect(await signing.signInState('claude')).toEqual({ installed: true, loggedIn: false });
+    const first = signing.signIn('claude');
+    await vi.waitFor(() => expect(children).toHaveLength(1));
+    const second = signing.signIn('claude');
+    await vi.waitFor(() => expect(children).toHaveLength(2));
+    expect(await first).toEqual({ installed: true, loggedIn: false });
+    loggedIn = true;
+    children[1]!.stdin!.end();
+    expect(await second).toEqual({ installed: true, loggedIn: true });
+    expect(calls.filter(args => args.at(-1) === 'login')).toEqual([['auth', 'login'], ['auth', 'login']]);
+    expect(providerSignInArguments('codex')).toEqual(['login']);
+  });
+
+  it('reports a missing CLI instead of starting a sign-in', async () => {
+    const launch = vi.fn();
+    const service = createProviderCliService({ authority: () => null, approvedModel: () => '', decide: async () => 'deny',
+      discover: async () => ({ verified: null, rejected: [] }), sessions: { has: () => false, add: () => {} }, spawn: launch as unknown as typeof spawn });
+    expect(await service.signIn('codex')).toEqual({ installed: false, loggedIn: null });
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it('launches nothing when the user denies the native approval', async () => {

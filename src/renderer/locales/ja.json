@@ -2570,5 +2570,11 @@
   "Stop": "停止",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができず、自動的にマイクがオンになる場合があります。Echo のメニューで \"Start with Windows\" をオフにしてください。",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができません。Echo のメニューで \"Start with Windows\" をオフにしてください。",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo は、前面にあるページや文書のテキストを、まだスクロールしていない部分も含めて読み取り、フォルダー内のファイル名を一覧表示することもできます。どちらも事前の確認なしに、計画を担当するプロバイダーへ送信されます。"
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo は、前面にあるページや文書のテキストを、まだスクロールしていない部分も含めて読み取り、フォルダー内のファイル名を一覧表示することもできます。どちらも事前の確認なしに、計画を担当するプロバイダーへ送信されます。",
+  "{0} sign-in": "{0} のサインイン",
+  "Finish signing in in your browser. This updates when you are done.": "ブラウザーでサインインを完了してください。完了すると表示が更新されます。",
+  "Not installed, or its signature could not be verified.": "インストールされていないか、署名を確認できませんでした。",
+  "Signed in.": "サインイン済みです。",
+  "Not signed in.": "サインインしていません。",
+  "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。"
 }

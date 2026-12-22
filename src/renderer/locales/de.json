@@ -2570,5 +2570,11 @@
   "Stop": "Stoppen",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo startet auf diesem Computer mit Windows. So gestartet kann es nicht über Eve planen und schaltet möglicherweise von selbst das Mikrofon ein. Schalte \"Start with Windows\" im Menü von Echo aus.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo startet auf diesem Computer mit Windows. So gestartet kann es nicht über Eve planen. Schalte \"Start with Windows\" im Menü von Echo aus.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kann auch den Text der Seite oder des Dokuments im Vordergrund lesen, auch Teile, zu denen du nicht gescrollt hast, und die Dateinamen in deinen Ordnern auflisten. Beides sendet es an den Anbieter, der plant, ohne vorher zu fragen."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kann auch den Text der Seite oder des Dokuments im Vordergrund lesen, auch Teile, zu denen du nicht gescrollt hast, und die Dateinamen in deinen Ordnern auflisten. Beides sendet es an den Anbieter, der plant, ohne vorher zu fragen.",
+  "{0} sign-in": "{0}-Anmeldung",
+  "Finish signing in in your browser. This updates when you are done.": "Schließe die Anmeldung in deinem Browser ab. Diese Anzeige wird danach aktualisiert.",
+  "Not installed, or its signature could not be verified.": "Nicht installiert, oder die Signatur konnte nicht überprüft werden.",
+  "Signed in.": "Angemeldet.",
+  "Not signed in.": "Nicht angemeldet.",
+  "The sign-in did not finish. Try again.": "Die Anmeldung wurde nicht abgeschlossen. Versuche es erneut."
 }

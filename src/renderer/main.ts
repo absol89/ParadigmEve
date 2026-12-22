@@ -9,6 +9,7 @@ import { initPets } from './pets.js';
 import { initBrowserPreferences } from './browser-preferences.js';
 import { initLocalVoiceLab } from './local-voice-lab.js';
 import { initEchoVisionSettings } from './echo-vision-settings.js';
+import { initProviderCliSettings, refreshProviderCliSignIn } from './provider-cli-settings.js';
 import { initEchoAppSettings } from './echo-app-settings.js';
 /**
  * Renderer. No Node, no filesystem, no network — everything goes through window.api.
@@ -501,8 +502,10 @@ function showTab(name: string): void {
   document.querySelector<HTMLElement>('.sidebar-sessions')!.hidden = settings;
   $('workspaceQuickRow').hidden = settings;
   $('threadSettingsNav').hidden = !settings;
-  if (name === 'settings') openChatView('settings');
-  else if (name === 'chat') openChatView('timeline');
+  if (name === 'settings') {
+    openChatView('settings');
+    refreshProviderCliSignIn();
+  } else if (name === 'chat') openChatView('timeline');
 
   for (const tab of document.querySelectorAll<HTMLElement>('nav button')) {
     const selected = tab.dataset.tab === name;
@@ -3112,6 +3115,7 @@ initSidebarResize();
 initUsage();
 initPlugins(apply);
 initTranscriptionSettings(apply);
+initProviderCliSettings();
 initEchoVisionSettings();
 initEchoAppSettings(() => openVoiceControl());
 // Desktop pets: the overlay is a separate native window; this window only lists and toggles them.

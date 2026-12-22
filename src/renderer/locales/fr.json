@@ -2570,5 +2570,11 @@
   "Stop": "Arrêter",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo démarre avec Windows sur cet ordinateur. Démarré ainsi, il ne peut pas planifier via Eve et pourrait activer le microphone de lui-même. Désactivez \"Start with Windows\" dans le menu d'Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo démarre avec Windows sur cet ordinateur. Démarré ainsi, il ne peut pas planifier via Eve. Désactivez \"Start with Windows\" dans le menu d'Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo peut aussi lire le texte de la page ou du document au premier plan, y compris les parties que vous n'avez pas fait défiler, et lister les noms de fichiers de vos dossiers. Il envoie les deux au fournisseur qui planifie, sans demander d'abord."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo peut aussi lire le texte de la page ou du document au premier plan, y compris les parties que vous n'avez pas fait défiler, et lister les noms de fichiers de vos dossiers. Il envoie les deux au fournisseur qui planifie, sans demander d'abord.",
+  "{0} sign-in": "Connexion à {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Terminez la connexion dans votre navigateur. Cet état sera mis à jour ensuite.",
+  "Not installed, or its signature could not be verified.": "Non installé, ou sa signature n’a pas pu être vérifiée.",
+  "Signed in.": "Connecté.",
+  "Not signed in.": "Non connecté.",
+  "The sign-in did not finish. Try again.": "La connexion n’a pas abouti. Réessayez."
 }

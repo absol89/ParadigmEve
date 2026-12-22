@@ -2570,5 +2570,11 @@
   "Stop": "Dừng",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve và có thể tự bật micrô. Hãy tắt \"Start with Windows\" trong menu của Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve. Hãy tắt \"Start with Windows\" trong menu của Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo cũng có thể đọc văn bản của trang hoặc tài liệu ở phía trước, kể cả những phần bạn chưa cuộn tới, và liệt kê tên tệp trong các thư mục của bạn. Nó gửi cả hai đến nhà cung cấp lập kế hoạch mà không hỏi trước."
+  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo cũng có thể đọc văn bản của trang hoặc tài liệu ở phía trước, kể cả những phần bạn chưa cuộn tới, và liệt kê tên tệp trong các thư mục của bạn. Nó gửi cả hai đến nhà cung cấp lập kế hoạch mà không hỏi trước.",
+  "{0} sign-in": "Đăng nhập {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Hoàn tất đăng nhập trong trình duyệt. Trạng thái sẽ cập nhật khi bạn xong.",
+  "Not installed, or its signature could not be verified.": "Chưa cài đặt hoặc không thể xác minh chữ ký.",
+  "Signed in.": "Đã đăng nhập.",
+  "Not signed in.": "Chưa đăng nhập.",
+  "The sign-in did not finish. Try again.": "Chưa hoàn tất đăng nhập. Hãy thử lại."
 }
