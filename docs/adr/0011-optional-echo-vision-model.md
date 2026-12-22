@@ -1,0 +1,90 @@
+# 0011: Echo Vision 1 is an optional download that Eve drives itself
+
+Status: accepted, experimental
+
+## Decision
+
+Eve can run Echo Vision 1 on the user's own computer, to describe an image or find something in it.
+It is off until the user accepts a notice and presses Download in **Settings → Echo Vision 1**.
+
+- **Weights stay outside Eve.** They are downloaded from Hugging Face to the user's data folder. Eve never bundles
+  or re-hosts them. Eve treats them as research and non-commercial use only, whatever the model page says at the
+  time, because the terms of some training data are unclear.
+- **Everything is pinned.** `src/main/echo-vision-manifest.json` fixes the Hugging Face revision, the llama.cpp
+  release and the size and SHA-256 of every file. Accepting the notice counts only for that revision. A file that
+  does not match is deleted. An interrupted download continues from its `.part` file.
+- **Eve's own code drives the model.** The prompt, the 1280-pixel image width and the 0–999 answer grid follow the
+  MIT-licensed `eve` branch of `absol89/echo`. No Echo updater or installer is included or started.
+- **The server is private.** Upstream `llama-server` listens on a random `127.0.0.1` port with a random key for each
+  start, in offline mode and without its web page. Eve stops it on Stop and when Eve quits.
+- **Eve's own panel only looks.** It returns text or a position. It does not click or type, and no chat or worker
+  uses it yet. Clicking and typing belong to the Echo app below.
+
+## The Echo app
+
+Talking to Echo while it uses the mouse and keyboard is the point of Echo, so the `eve` branch keeps that on by
+default. Risky steps ask first, Esc twice stops it, and the user's own input takes over. Eve treats it like FreeFall:
+a separate app with its own process and safety stops, not code inside Eve.
+
+- `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org
+  embeddable Python and the packages in `scripts/echo-app-python.lock`. It runs no installer and changes no registry
+  or `PATH`.
+- The archive is a pre-release on `absol89/echo`. The manifest pins its release tag, size and SHA-256. Eve downloads
+  that exact asset, or takes the same file from disk, accepts no other file, unpacks it into the user's data folder
+  and starts `Echo.exe` directly. A new `eve` commit needs a new build, a new release and a new pin.
+- Eve starts Echo only when the user ticks the control notice and presses Start, and passes it none of the keys in
+  Eve's own environment. Echo still reads keys that the user saved in Echo or in their Windows user environment.
+- Echo gets a hard link to the model and a copy of the llama.cpp runtime that Eve already downloaded, and shares the
+  Parakeet speech model with FreeFall.
+- Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
+  shows its answers as text.
+
+## Planning through Eve
+
+Echo needs a language model to choose each next step. Eve already has signed-in chat providers, so Echo asks Eve
+instead of a paid API. An API key of the user's own stays possible in Echo's menu.
+
+- The planner only chooses steps. Echo Vision finds the spot on the screen, and Echo moves the mouse and types.
+- `src/main/echo-planner.ts` listens on a random `127.0.0.1` port. Each start of Echo gets its own random token in its
+  environment, compared in constant time and dropped when that `Echo.exe` exits. Requests with another `Host` or any
+  `Origin` header are refused.
+- Eve accepts four kinds of request: plan, interpret speech, answer a question, and check whether a task is done. Each
+  answer must match a strict JSON schema. A malformed answer is asked for once more, then Echo stops with a message. Eve
+  never guesses and never switches to another provider. Both tries share one deadline, and Eve cancels when Echo does.
+- ChatGPT uses the existing Temporary Chat lane with the Goal helper's model and reasoning. Echo never lowers them by
+  itself, because a model change needs the user's consent. Screenshots are kept in memory only until the answer arrives.
+- ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
+  get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
+- Antigravity runs without a project, without tools and with every permission request declined.
+- Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
+- With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
+  models get wrong, and turning Live on by itself would open the microphone without asking.
+
+## Platforms
+
+| Computer | What is offered |
+| --- | --- |
+| Windows x64 | Vulkan build |
+| Linux x64 (Debian, Ubuntu) | Vulkan build; the user installs the driver, Eve never runs `sudo` |
+| Mac with Apple silicon | Metal build, not yet tested on a Mac |
+| Intel Mac, Windows or Linux on ARM | Not offered |
+
+The Echo app, with voice, mouse and keyboard control, is Windows x64 only. Elsewhere the panel says so.
+
+The Q4 model needs a graphics card with 8 GB of its own memory. Memory shared with the processor does not count,
+although Vulkan reports it. With less, the user must tick a second box, and llama.cpp decides what fits on the card.
+
+## Taking a new version
+
+Nothing follows a branch. When Echo's `main` moves, review the difference, merge it into the `eve` branch by hand,
+and then change the pinned commit in the manifest. A new model revision gets the same treatment: read its licence and
+files, then update the revision, sizes and hashes together.
+
+## Limits
+
+- If Eve is killed rather than closed, `llama-server` can keep running until the user ends it.
+- After download, starting the model checks file sizes, not the full 5 GB hash. Download checks the hash.
+- The panel is in English only while the feature is experimental.
+- `test/echo-vision.test.ts` covers pins, verification, consent, platforms and answer parsing. It does not load the model.
+- `test/echo-planner.test.ts` and `test/echo-planner-providers.test.ts` use fake providers. No real provider, no upload to a
+  Temporary Chat and no real step time has been measured.

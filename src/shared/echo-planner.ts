@@ -1,0 +1,26 @@
+export const ECHO_PLANNER_PROVIDERS = ['chatgpt', 'antigravity', 'copilot', 'ollama', 'llamacpp'] as const;
+export type EchoPlannerProvider = (typeof ECHO_PLANNER_PROVIDERS)[number];
+
+export interface EchoPlannerSettings {
+  provider: EchoPlannerProvider;
+  model: string;
+}
+
+export const DEFAULT_ECHO_PLANNER_SETTINGS: EchoPlannerSettings = { provider: 'chatgpt', model: '' };
+
+export const ECHO_PLANNER_LABELS: Record<EchoPlannerProvider, string> = {
+  chatgpt: 'ChatGPT',
+  antigravity: 'Antigravity (Gemini)',
+  copilot: 'Microsoft Copilot',
+  ollama: 'Ollama',
+  llamacpp: 'llama.cpp'
+};
+
+export function echoPlannerProvidersFor(platform: string): EchoPlannerProvider[] {
+  return ECHO_PLANNER_PROVIDERS.filter(provider => provider !== 'copilot' || platform === 'win32');
+}
+
+export interface EchoPlannerView extends EchoPlannerSettings {
+  providers: EchoPlannerProvider[];
+  helper: { model: string | null; reasoningEffort: string | null };
+}

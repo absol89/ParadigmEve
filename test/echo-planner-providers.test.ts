@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+
+const mocks = vi.hoisted(() => ({
+  config: { agentRuntime: {} } as Record<string, any>,
+  decide: vi.fn(), complete: vi.fn(), capabilities: vi.fn(), native: vi.fn(), stage: vi.fn(), acp: vi.fn(), copilot: vi.fn(), health: vi.fn()
+}));
+vi.mock('electron', () => ({ app: { getPath: () => 'user-data' } }));
+vi.mock('../src/main/config.js', () => ({ getConfig: () => mocks.config }));
+vi.mock('../src/main/goal.js', () => ({ goalHelperSelection: () => ({ model: 'gpt-6-thinking', reasoningEffort: 'high' }), goalRequestTimeoutMs: () => 720_000 }));
+vi.mock('../src/main/session/input.js', () => ({ requestBrowserDecision: mocks.decide }));
+vi.mock('../src/main/session/provider-history.js', () => ({ providerRoute: ({ model }: { model: string }) => model.endsWith('cloud') ? 'ollama-cloud' : 'ollama-local' }));
+vi.mock('../src/main/ollama-client.js', () => ({ resolveOllamaEndpoint: () => 'http://127.0.0.1:11434/v1', ensureOllamaModel: vi.fn(), ollamaModelCapabilities: mocks.capabilities }));
+vi.mock('../src/main/ollama-agent-runtime.js', () => ({ createOllamaAgentModelRuntime: (_fetch: unknown, options: unknown) => { mocks.native(options); return { complete: mocks.complete }; } }));
+vi.mock('../src/main/llamacpp-client.js', () => ({ LLAMACPP_ENDPOINT: 'http://127.0.0.1:8080/v1', listLlamaCppModels: async () => [{ id: 'loaded' }], createLlamaCppAgentModelRuntime: () => ({ complete: mocks.complete }) }));
+vi.mock('../src/main/copilot-gateway.js', () => ({ ensureCopilotGateway: vi.fn() }));
+vi.mock('../src/main/copilot-client.js', () => ({ copilotChat: mocks.copilot, copilotHealth: mocks.health, copilotRenewalRefusal: (state: string) => state,
+  listCopilotModels: async () => [{ id: 'smart', name: 'Smart' }], renewCopilotAuth: async () => ({ state: 'reauth_required' }) }));
+vi.mock('../src/main/antigravity-run.js', () => ({ stageAntigravityRun: mocks.stage }));
+vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: mocks.acp }));
+vi.mock('../src/main/antigravity-cli-integrity.js', () => ({ verifyOfficialAntigravityExecutable: vi.fn() }));
+vi.mock('../src/main/secrets.js', () => ({ getSecret: async () => 'key' }));
+
+const { echoPlannerRoute } = await import('../src/main/echo-planner-providers.js');
+const signal = new AbortController().signal;
+const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#123456' } }).jpeg().toBuffer();
+const use = (provider: string, model = ''): void => { mocks.config = { agentRuntime: {}, echoPlanner: { provider, model } }; };
+beforeEach(() => { vi.clearAllMocks(); mocks.config = { agentRuntime: {} }; });
+
+describe('Echo planner providers', () => {
+  it('plans with ChatGPT by default, in a Temporary Chat with the saved helper model', async () => {
+    mocks.decide.mockResolvedValue('{}');
+    const route = await echoPlannerRoute(signal);
+    expect(route).toMatchObject({ provider: 'chatgpt', images: true, timeoutMs: 300_000 });
+    await route.ask({ system: 'S', text: 'T', images: [image] }, signal);
+    expect(mocks.decide).toHaveBeenCalledWith('S\n\nT', signal, { lifetime: 'temporary-planner', model: 'gpt-6-thinking', reasoningEffort: 'high',
+      images: [{ name: 'screen-1.webp', dataUrl: expect.stringMatching(/^data:image\/webp;base64,/) }] });
+  });
+
+  it('repeats what ChatGPT said when it refuses', async () => {
+    mocks.decide.mockRejectedValue(new Error('goal_browser_send_failed', { cause: 'You have reached your limit.' }));
+    await expect((await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, signal)).rejects.toThrow('You have reached your limit.');
+  });
+
+  it('sends screenshots to Ollama only for a model that can see', async () => {
+    mocks.complete.mockResolvedValue({ type: 'final', content: '{}' });
+    use('ollama', 'eyes');
+    mocks.capabilities.mockResolvedValueOnce(['completion', 'vision']);
+    const seeing = await echoPlannerRoute(signal);
+    expect(seeing.images).toBe(true);
+    await seeing.ask({ system: 'S', text: 'T', images: [image] }, signal);
+    expect(mocks.complete.mock.calls[0]![0].messages[1].content[0].image_url.url).toMatch(/^data:image\/jpeg/);
+    expect(mocks.native).toHaveBeenLastCalledWith({ native: true });
+    for (const unsure of [['completion'], null]) {
+      mocks.capabilities.mockResolvedValueOnce(unsure);
+      expect((await echoPlannerRoute(signal)).images).toBe(false);
+    }
+  });
+
+  it('keeps llama.cpp, Copilot and Antigravity on text', async () => {
+    use('llamacpp', 'loaded');
+    expect((await echoPlannerRoute(signal)).images).toBe(false);
+    use('llamacpp', 'other');
+    await expect(echoPlannerRoute(signal)).rejects.toThrow('not loaded in llama.cpp');
+    use('antigravity');
+    await expect(echoPlannerRoute(signal)).rejects.toThrow('Antigravity is not set up');
+    mocks.config.agentRuntime = { antigravity: { executablePath: 'agy', authMode: 'gemini-api-key' } };
+    const remove = vi.fn(async () => {});
+    mocks.stage.mockResolvedValue({ launch: {}, remove });
+    mocks.acp.mockRejectedValue(new Error('ANTIGRAVITY_ACP_ERROR_429'));
+    const route = await echoPlannerRoute(signal);
+    expect(route.images).toBe(false);
+    await expect(route.ask({ system: 'S', text: 'T', images: [] }, signal)).rejects.toThrow('ANTIGRAVITY_ACP_ERROR_429');
+    expect(mocks.stage.mock.calls[0]![0].projectReal).toBeNull();
+    expect(mocks.acp.mock.calls[0]![0].decidePermission).toBeUndefined();
+    expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it('uses Copilot only on Windows and only when signed in', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    use('copilot', 'smart');
+    await expect(echoPlannerRoute(signal)).rejects.toThrow('only on Windows');
+    platform.mockReturnValue('win32');
+    mocks.health.mockResolvedValueOnce({ authenticated: false, accountType: 'unknown' });
+    await expect(echoPlannerRoute(signal)).rejects.toThrow('not signed in');
+    mocks.health.mockResolvedValueOnce({ authenticated: false, accountType: 'consumer' });
+    await expect(echoPlannerRoute(signal)).rejects.toThrow('reauth_required');
+    mocks.health.mockResolvedValue({ authenticated: true, accountType: 'consumer' });
+    mocks.copilot.mockResolvedValue('{}');
+    const route = await echoPlannerRoute(signal);
+    expect(route.images).toBe(false);
+    expect(await route.ask({ system: 'S', text: 'T', images: [] }, signal)).toBe('{}');
+    platform.mockRestore();
+  });
+
+  it('asks for a model instead of picking one', async () => {
+    for (const provider of ['ollama', 'copilot', 'llamacpp']) {
+      use(provider);
+      await expect(echoPlannerRoute(signal)).rejects.toThrow('Choose a');
+    }
+  });
+});

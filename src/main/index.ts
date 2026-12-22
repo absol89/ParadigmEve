@@ -112,6 +112,7 @@ import {
 } from './chat-review-heartbeat.js';
 import { configureLanPeerRuntime, publishLanPeerRuntime, stopLanPeerRuntime } from './lan-peer-runtime.js';
 import { runShutdownSequence } from './shutdown.js';
+import { stopEchoVision } from './echo-vision.js';
 import { applyStagedUpdate, startUpdateChecks } from './update.js';
 import { UI_BASE_ZOOM, windowLayoutForWorkArea, titleBarOverlayForTheme } from './window-layout.js';
 import { initializeDefaultThreads } from './pins.js';
@@ -1362,6 +1363,7 @@ app.on('will-quit', (event) => {
           unifiedExecManager.terminateAllProcesses(),
           stopComputerHelper(),
           shutdownPetOverlay(),
+          stopEchoVision(),
           pluginManager.close()
         ]
       },

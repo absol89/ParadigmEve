@@ -2,6 +2,7 @@ import type { ReasoningEffort } from './session.js';
 import type { AgentBackendExecutionStatus, AgentExecutionSettings, AgentRuntimeSettings } from './agent-backends.js';
 import type { LanPeerPresence } from './lan-peer.js';
 import type { ConceptPinPreviewDensity, ConceptPreviewTextSize } from './concept-settings.js';
+import type { EchoPlannerSettings } from './echo-planner.js';
 import type { TranscriptionGpuCapability, TranscriptionSettings } from './transcription.js';
 import { WINDOWS_COMPUTER_READ_METHODS, WINDOWS_COMPUTER_INPUT_METHODS } from './windows-computer.js';
 /** Types shared between the main process and the renderer. No runtime logic here. */
@@ -466,6 +467,7 @@ export interface Config {
   lan: LanSettings;
   /** Missing only in configs written before 2.4.0; readers fall back to DEFAULT_TRANSCRIPTION_SETTINGS. */
   transcription?: TranscriptionSettings;
+  echoPlanner?: EchoPlannerSettings;
 }
 
 export type ConnectionState =
