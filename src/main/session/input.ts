@@ -2066,12 +2066,15 @@ function restartWakeRow(row: Pick<InputEntry, 'restartWake' | 'text'>): boolean 
   return row.restartWake === true || row.text.startsWith('[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]]');
 }
 
+const SAME_RESTART_WAKE_MS = 60_000;
+
 function retireUntouchedDuplicateRestartWakes(current: InputEntry[], confirmed: InputEntry): InputEntry[] {
   if (!restartWakeRow(confirmed) || confirmed.state !== 'sent' || confirmed.deliveredAt === undefined ||
       !confirmed.sessionId || !confirmed.conversationId) return current;
+  const sameRestartUntil = confirmed.deliveredAt + SAME_RESTART_WAKE_MS;
   return current.map((row) => {
     if (row === confirmed || !restartWakeRow(row) || row.sessionId !== confirmed.sessionId ||
-        row.conversationId !== confirmed.conversationId) return row;
+        row.conversationId !== confirmed.conversationId || row.createdAt > sameRestartUntil) return row;
     const untouched = (row.state === 'queued' || row.state === 'failed') && row.owner === null &&
       row.offeredAt === undefined && row.sendAuthorizedAt === undefined && !row.messageId && row.deliveredAt === undefined;
     return untouched ? { ...row, state: 'cancelled', error: 'Duplicate restart wake retired because this session already confirmed a wake send.' } : row;
