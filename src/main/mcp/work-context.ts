@@ -24,13 +24,14 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   const connectorName = config.mcp?.connectorName ?? DEFAULT_CORE_CONNECTOR_NAME;
   const caps = effectiveCapabilities({ ...config, capabilities: ctx.caps, readOnly: ctx.readOnly }, platform);
   const caller = currentCall()?.caller;
-  const exact = !!(caller?.requestId && caller.conversationId && caller.sessionId);
-  const shared = !exact && sharedEveOwnerForCurrentCall() !== null;
+  const linked = caller?.directProofMissing === true;
+  const exact = !linked && !!(caller?.requestId && caller.conversationId && caller.sessionId);
+  const shared = !exact && !linked && sharedEveOwnerForCurrentCall() !== null;
   // An account-wide Eve grant permits some operations, but it is not proof that
   // the call came from Prime, a worker, or any particular browser conversation.
   // Keep the upstream request id available for later exact recorder correlation.
   const callerProof = {
-    kind: exact ? 'exact_companion' : shared ? 'shared_authority_unattributed' : 'unproven',
+    kind: exact ? 'exact_companion' : linked ? 'linked_session' : shared ? 'shared_authority_unattributed' : 'unproven',
     requestId: caller?.requestId ?? null,
     conversationId: exact ? caller!.conversationId : null,
     sessionId: exact ? caller!.sessionId : null,
@@ -89,6 +90,8 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
   );
   steps.push(exact
     ? 'This call has exact Companion conversation/session proof. Every later action still checks current identity, permissions and target state.'
+    : linked
+    ? 'This message is linked to its chat through an earlier request, but the connected Eve Browser has not shown this message yet. This is not a loss of Computer Use, file or terminal access: continue with the concrete tool, which checks its own permission. run_program, run_project_command, sandbox_project, provider_cli and move_eve_here need the direct proof and may refuse until the browser shows this conversation.'
     : shared
     ? 'This call has no exact Companion session proof, but the user enabled Eve in other ChatGPT chats/devices. Connector-authenticated work may borrow Eve’s shared local authority while this setting remains enabled.'
     : 'This call reached the computer but lacks exact Companion conversation/session proof. Identity-sensitive tools remain restricted until the same conversation is observed in the connected Eve Browser.');
@@ -113,7 +116,7 @@ export function workContext(ctx: ToolContext, platform: NodeJS.Platform = proces
     execution,
     recordingEnabled: history,
     workersEnabled: workers,
-    callerIdentity: exact ? 'proven' : shared ? 'shared-eve' : 'unproven',
+    callerIdentity: exact ? 'proven' : linked ? 'linked' : shared ? 'shared-eve' : 'unproven',
     callerProof,
     ...(exact ? { sessionId: caller!.sessionId, conversationId: caller!.conversationId } : {}),
     guidance: connectedWorkGuidance(connectorName),

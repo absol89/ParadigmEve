@@ -603,6 +603,7 @@ async function dispatchTracked(
       (!context.caller.conversationId || context.caller.providerSessionAnchor)) {
     const direct = await awaitRequestCorrelation(requestId, IDENTITY_EVIDENCE_MS, { directOnly: true });
     if (direct) setCallerConversation(context, direct.conversationId);
+    else if (name === 'work_context') context.caller.directProofMissing = true;
     else exactProofMissing = true;
   }
   const installationPrimeEligible = name !== 'update_plan' && !programLaunch;

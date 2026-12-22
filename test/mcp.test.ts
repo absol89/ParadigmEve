@@ -570,6 +570,36 @@ describe('endpoint hardening', () => {
     }
   });
 
+  it('reports a linked chat as unproven status, not as a refusal, when the direct proof never arrives', async () => {
+    const anchor = 'wfr_status_linked_anchor';
+    const requestId = 'wfr_status_linked_later';
+    const conversationId = 'conv-status-linked';
+    const sessionId = 'session-status-linked';
+    const meta = { 'openai/session': 'provider-linked-session', 'openai/subject': 'provider-linked-subject' };
+    const call = async (id: string, name: string, args: object) => decode(await rawPost(endpoint.urls.core, JSON.stringify({
+      jsonrpc: '2.0', id: nextId++, method: 'tools/call',
+      params: { name, arguments: args, _meta: meta }
+    }), { 'x-request-id': `${id}/hop`, 'x-openai-session': meta['openai/session'],
+      'x-openai-subject': meta['openai/subject'] }));
+    observeRequestCorrelation({ requestId: anchor, conversationId, sessionId, tool: 'read',
+      messageId: 'message-' + anchor, observedAt: Date.now() });
+    await call(anchor, 'read', { paths: ['/workspace/src/app.ts'] });
+
+    const status = await call(requestId, 'work_context', {});
+    expect(requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchor);
+    expect(status.result?.isError).not.toBe(true);
+    const value = status.result?.structuredContent as Record<string, unknown>;
+    expect(value).toMatchObject({ callerIdentity: 'linked',
+      callerProof: { kind: 'linked_session', requestId, conversationId: null, sessionId: null } });
+    expect(value).not.toHaveProperty('conversationId');
+    expect(value).not.toHaveProperty('sessionId');
+    expect(JSON.stringify(value.nextSteps)).toContain('not a loss of Computer Use');
+
+    const move = await call(requestId, 'move_eve_here', { user_request: 'move eve here' });
+    expect(move.result?.isError).toBe(true);
+    expect(JSON.stringify(move.result)).toContain('CALLER_IDENTITY_REQUIRED');
+  }, 60_000);
+
   it('waits for the direct Companion proof before using a provisional provider owner in work_context', async () => {
     const anchor = 'wfr_status_provisional_anchor';
     const requestId = 'wfr_status_provisional_direct';
