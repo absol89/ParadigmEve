@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Mhux offrut fuq dan il-kompjuter. Jeħtieġ Windows x64, Linux x64 jew Mac b’Apple silicon.",
   "Start": "Ibda",
   "Stop": "Waqqaf",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo jibda ma’ Windows fuq dan il-kompjuter. Meta jinbeda hekk, ma jistax jippjana permezz ta’ Eve u jista’ jixgħel il-mikrofonu waħdu. Itfi \"Start with Windows\" fil-menu ta’ Echo."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo jibda ma’ Windows fuq dan il-kompjuter. Meta jinbeda hekk, ma jistax jippjana permezz ta’ Eve u jista’ jixgħel il-mikrofonu waħdu. Itfi \"Start with Windows\" fil-menu ta’ Echo.",
+  "{0} sign-in": "Dħul f’{0}",
+  "Finish signing in in your browser. This updates when you are done.": "Lesti d-dħul fil-browser tiegħek. Dan jiġi aġġornat meta tlesti.",
+  "Not installed, or its signature could not be verified.": "Mhux installat, jew il-firma tiegħu ma setgħetx tiġi vverifikata.",
+  "Signed in.": "Dħalt.",
+  "Not signed in.": "Għadek ma dħaltx.",
+  "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova."
 }

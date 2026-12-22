@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "このコンピューターでは提供されていません。Windows x64、Linux x64、または Apple シリコン搭載 Mac が必要です。",
   "Start": "起動",
   "Stop": "停止",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができず、自動的にマイクがオンになる場合があります。Echo のメニューで \"Start with Windows\" をオフにしてください。"
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができず、自動的にマイクがオンになる場合があります。Echo のメニューで \"Start with Windows\" をオフにしてください。",
+  "{0} sign-in": "{0} のサインイン",
+  "Finish signing in in your browser. This updates when you are done.": "ブラウザーでサインインを完了してください。完了すると表示が更新されます。",
+  "Not installed, or its signature could not be verified.": "インストールされていないか、署名を確認できませんでした。",
+  "Signed in.": "サインイン済みです。",
+  "Not signed in.": "サインインしていません。",
+  "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。"
 }

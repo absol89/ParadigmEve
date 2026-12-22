@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Šiame kompiuteryje nesiūloma. Reikia „Windows x64“, „Linux x64“ arba „Mac“ su „Apple silicon“.",
   "Start": "Paleisti",
   "Stop": "Stabdyti",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šiame kompiuteryje „Echo“ paleidžiama kartu su „Windows“. Taip paleista ji negali planuoti per Eve ir gali pati įjungti mikrofoną. Išjunkite „Start with Windows“ „Echo“ meniu."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šiame kompiuteryje „Echo“ paleidžiama kartu su „Windows“. Taip paleista ji negali planuoti per Eve ir gali pati įjungti mikrofoną. Išjunkite „Start with Windows“ „Echo“ meniu.",
+  "{0} sign-in": "Prisijungimas prie {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Užbaikite prisijungimą naršyklėje. Būsena atsinaujins, kai baigsite.",
+  "Not installed, or its signature could not be verified.": "Neįdiegta arba nepavyko patikrinti parašo.",
+  "Signed in.": "Prisijungta.",
+  "Not signed in.": "Neprisijungta.",
+  "The sign-in did not finish. Try again.": "Prisijungimas nebaigtas. Bandykite dar kartą."
 }

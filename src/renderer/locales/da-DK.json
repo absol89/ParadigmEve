@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Tilbydes ikke på denne computer. Kræver Windows x64, Linux x64 eller en Mac med Apple-chip.",
   "Start": "Start",
   "Stop": "Stop",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo starter med Windows på denne computer. Når den startes sådan, kan den ikke planlægge via Eve og kan selv tænde mikrofonen. Slå \"Start with Windows\" fra i Echos menu."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo starter med Windows på denne computer. Når den startes sådan, kan den ikke planlægge via Eve og kan selv tænde mikrofonen. Slå \"Start with Windows\" fra i Echos menu.",
+  "{0} sign-in": "Login til {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Fuldfør login i din browser. Dette opdateres, når du er færdig.",
+  "Not installed, or its signature could not be verified.": "Ikke installeret, eller signaturen kunne ikke bekræftes.",
+  "Signed in.": "Logget ind.",
+  "Not signed in.": "Ikke logget ind.",
+  "The sign-in did not finish. Try again.": "Login blev ikke fuldført. Prøv igen."
 }

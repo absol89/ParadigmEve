@@ -9,7 +9,7 @@ import type { CommandApprovalOwner } from '../codex/command-approval.js';
 import type { NativeApprovalRequest } from '../codex/command-approval-native.js';
 import {
   PROVIDER_CLI_IDS, PROVIDER_CLI_LABELS, discoverProviderCli, parseClaudeResult, parseCodexEvents,
-  providerChildEnvironment, providerRunArguments, providerStatusArguments, summarizeLogin, verifyProviderCli,
+  providerChildEnvironment, providerRunArguments, providerSignInArguments, providerStatusArguments, summarizeLogin, verifyProviderCli,
   type DiscoveryResult, type ProviderCliId, type ProviderRunOutcome, type VerifiedProviderCli
 } from '../provider-cli.js';
 import { RESERVED_ROOT_NAMES, resolvePath, resolveRoot } from '../sandbox.js';
@@ -22,6 +22,7 @@ const MAX_STDERR = 64 * 1024;
 const MAX_ANSWER = 40_000;
 const MAX_FINISHED_RUNS = 20;
 const STATUS_TIMEOUT_MS = 15_000;
+const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 
 export interface ProviderCliAuthority {
   owner: CommandApprovalOwner;
@@ -47,6 +48,8 @@ export interface ProviderCliDependencies {
   spawn?: typeof spawn;
   now?: () => number;
 }
+
+export interface ProviderSignIn { installed: boolean; loggedIn: boolean | null }
 
 type RunState = 'running' | 'finished' | 'failed' | 'cancelled' | 'timed-out';
 
@@ -133,6 +136,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
   const spawnImpl = deps.spawn ?? spawn;
   const now = deps.now ?? Date.now;
   const runs = new Map<string, Run>();
+  const signIns = new Map<ProviderCliId, ChildProcess>();
 
   function prune(): void {
     const finished = [...runs.values()].filter(run => run.state !== 'running').sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
@@ -155,6 +159,32 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
       version: version.exitCode === 0 ? version.stdout.trim().split(/\r?\n/)[0]?.slice(0, 120) ?? null : null,
       login: summarizeLogin(provider, login.stdout, login.stderr, login.exitCode)
     };
+  }
+
+  async function signInState(provider: ProviderCliId): Promise<ProviderSignIn> {
+    const found = await discover(provider);
+    if (!found.verified) return { installed: false, loggedIn: null };
+    const login = await probe(spawnImpl, found.verified.executable, providerStatusArguments(provider).login);
+    return { installed: true, loggedIn: summarizeLogin(provider, login.stdout, login.stderr, login.exitCode).loggedIn };
+  }
+
+  async function signIn(provider: ProviderCliId): Promise<ProviderSignIn> {
+    const found = await discover(provider);
+    if (!found.verified) return { installed: false, loggedIn: null };
+    signIns.get(provider)?.kill();
+    const child = spawnImpl(found.verified.executable, providerSignInArguments(provider), { cwd: os.tmpdir(),
+      env: providerChildEnvironment(), shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+    signIns.set(provider, child);
+    child.stdin?.on('error', () => {});
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS);
+      timer.unref?.();
+      const settle = () => { clearTimeout(timer); resolve(); };
+      child.once('error', settle);
+      child.once('close', settle);
+    });
+    if (signIns.get(provider) === child) signIns.delete(provider);
+    return signInState(provider);
   }
 
   function view(run: Run) {
@@ -316,7 +346,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     return view(run);
   }
 
-  return { status, start, wait, cancel };
+  return { status, signInState, signIn, start, wait, cancel };
 }
 
 export type ProviderCliService = ReturnType<typeof createProviderCliService>;

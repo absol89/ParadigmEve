@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Ezen a számítógépen nem érhető el. Windows x64, Linux x64 vagy Apple silicon Mac szükséges.",
   "Start": "Indítás",
   "Stop": "Leállítás",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni, és magától bekapcsolhatja a mikrofont. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni, és magától bekapcsolhatja a mikrofont. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében.",
+  "{0} sign-in": "{0}-bejelentkezés",
+  "Finish signing in in your browser. This updates when you are done.": "Fejezd be a bejelentkezést a böngészőben. Az állapot frissül, amint kész vagy.",
+  "Not installed, or its signature could not be verified.": "Nincs telepítve, vagy az aláírását nem sikerült ellenőrizni.",
+  "Signed in.": "Bejelentkezve.",
+  "Not signed in.": "Nincs bejelentkezve.",
+  "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra."
 }

@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Šajā datorā netiek piedāvāts. Nepieciešams Windows x64, Linux x64 vai Mac ar Apple silicon.",
   "Start": "Palaist",
   "Stop": "Apturēt",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve un var pats ieslēgt mikrofonu. Echo izvēlnē izslēdziet \"Start with Windows\"."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve un var pats ieslēgt mikrofonu. Echo izvēlnē izslēdziet \"Start with Windows\".",
+  "{0} sign-in": "Pierakstīšanās: {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Pabeidziet pierakstīšanos pārlūkprogrammā. Statuss atjaunināsies, kad būsiet pabeidzis.",
+  "Not installed, or its signature could not be verified.": "Nav instalēts, vai arī neizdevās pārbaudīt parakstu.",
+  "Signed in.": "Pierakstīšanās veikta.",
+  "Not signed in.": "Pierakstīšanās nav veikta.",
+  "The sign-in did not finish. Try again.": "Pierakstīšanās netika pabeigta. Mēģiniet vēlreiz."
 }

@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Δεν διατίθεται σε αυτόν τον υπολογιστή. Απαιτείται Windows x64, Linux x64 ή Mac με Apple silicon.",
   "Start": "Εκκίνηση",
   "Stop": "Διακοπή",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Σε αυτόν τον υπολογιστή το Echo ξεκινά μαζί με τα Windows. Όταν ξεκινά έτσι, δεν μπορεί να σχεδιάσει μέσω του Eve και ίσως ανοίξει μόνο του το μικρόφωνο. Απενεργοποιήστε το \"Start with Windows\" στο μενού του Echo."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Σε αυτόν τον υπολογιστή το Echo ξεκινά μαζί με τα Windows. Όταν ξεκινά έτσι, δεν μπορεί να σχεδιάσει μέσω του Eve και ίσως ανοίξει μόνο του το μικρόφωνο. Απενεργοποιήστε το \"Start with Windows\" στο μενού του Echo.",
+  "{0} sign-in": "Σύνδεση στο {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Ολοκληρώστε τη σύνδεση στο πρόγραμμα περιήγησης. Η κατάσταση ενημερώνεται όταν τελειώσετε.",
+  "Not installed, or its signature could not be verified.": "Δεν είναι εγκατεστημένο ή δεν ήταν δυνατή η επαλήθευση της υπογραφής του.",
+  "Signed in.": "Συνδεδεμένο.",
+  "Not signed in.": "Μη συνδεδεμένο.",
+  "The sign-in did not finish. Try again.": "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
 }

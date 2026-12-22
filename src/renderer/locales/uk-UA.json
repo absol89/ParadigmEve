@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Недоступно на цьому комп’ютері. Потрібен Windows x64, Linux x64 або Mac з Apple silicon.",
   "Start": "Запустити",
   "Stop": "Зупинити",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve і може сам увімкнути мікрофон. Вимкніть \"Start with Windows\" у меню Echo."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve і може сам увімкнути мікрофон. Вимкніть \"Start with Windows\" у меню Echo.",
+  "{0} sign-in": "Вхід до {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Завершіть вхід у браузері. Стан оновиться, коли ви закінчите.",
+  "Not installed, or its signature could not be verified.": "Не встановлено, або не вдалося перевірити підпис.",
+  "Signed in.": "Вхід виконано.",
+  "Not signed in.": "Вхід не виконано.",
+  "The sign-in did not finish. Try again.": "Вхід не завершено. Спробуйте ще раз."
 }

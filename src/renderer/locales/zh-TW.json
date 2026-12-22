@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "不適用於這部電腦。需要 Windows x64、Linux x64 或搭載 Apple 晶片的 Mac。",
   "Start": "啟動",
   "Stop": "停止",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "在這部電腦上，Echo 會隨 Windows 啟動。以這種方式啟動時，它無法透過 Eve 進行規劃，而且可能自行開啟麥克風。請在 Echo 選單中關閉 \"Start with Windows\"。"
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "在這部電腦上，Echo 會隨 Windows 啟動。以這種方式啟動時，它無法透過 Eve 進行規劃，而且可能自行開啟麥克風。請在 Echo 選單中關閉 \"Start with Windows\"。",
+  "{0} sign-in": "{0} 登入",
+  "Finish signing in in your browser. This updates when you are done.": "請在瀏覽器中完成登入。完成後此處會更新。",
+  "Not installed, or its signature could not be verified.": "未安裝，或無法驗證其簽章。",
+  "Signed in.": "已登入。",
+  "Not signed in.": "未登入。",
+  "The sign-in did not finish. Try again.": "登入未完成。請再試一次。"
 }

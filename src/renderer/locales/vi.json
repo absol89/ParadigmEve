@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Không được cung cấp trên máy tính này. Cần Windows x64, Linux x64 hoặc máy Mac dùng Apple silicon.",
   "Start": "Khởi động",
   "Stop": "Dừng",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve và có thể tự bật micrô. Hãy tắt \"Start with Windows\" trong menu của Echo."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve và có thể tự bật micrô. Hãy tắt \"Start with Windows\" trong menu của Echo.",
+  "{0} sign-in": "Đăng nhập {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Hoàn tất đăng nhập trong trình duyệt. Trạng thái sẽ cập nhật khi bạn xong.",
+  "Not installed, or its signature could not be verified.": "Chưa cài đặt hoặc không thể xác minh chữ ký.",
+  "Signed in.": "Đã đăng nhập.",
+  "Not signed in.": "Chưa đăng nhập.",
+  "The sign-in did not finish. Try again.": "Chưa hoàn tất đăng nhập. Hãy thử lại."
 }

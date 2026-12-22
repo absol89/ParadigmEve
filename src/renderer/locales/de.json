@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Auf diesem Computer nicht verfügbar. Benötigt Windows x64, Linux x64 oder einen Mac mit Apple Silicon.",
   "Start": "Starten",
   "Stop": "Stoppen",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo startet auf diesem Computer mit Windows. So gestartet kann es nicht über Eve planen und schaltet möglicherweise von selbst das Mikrofon ein. Schalte \"Start with Windows\" im Menü von Echo aus."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo startet auf diesem Computer mit Windows. So gestartet kann es nicht über Eve planen und schaltet möglicherweise von selbst das Mikrofon ein. Schalte \"Start with Windows\" im Menü von Echo aus.",
+  "{0} sign-in": "{0}-Anmeldung",
+  "Finish signing in in your browser. This updates when you are done.": "Schließe die Anmeldung in deinem Browser ab. Diese Anzeige wird danach aktualisiert.",
+  "Not installed, or its signature could not be verified.": "Nicht installiert, oder die Signatur konnte nicht überprüft werden.",
+  "Signed in.": "Angemeldet.",
+  "Not signed in.": "Nicht angemeldet.",
+  "The sign-in did not finish. Try again.": "Die Anmeldung wurde nicht abgeschlossen. Versuche es erneut."
 }

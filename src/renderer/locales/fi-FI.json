@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Ei saatavilla tälle tietokoneelle. Vaatii Windows x64:n, Linux x64:n tai Apple silicon -Macin.",
   "Start": "Käynnistä",
   "Stop": "Pysäytä",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo käynnistyy tällä tietokoneella Windowsin mukana. Näin käynnistettynä se ei voi suunnitella Even kautta ja voi kytkeä mikrofonin itse päälle. Poista \"Start with Windows\" käytöstä Echon valikossa."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo käynnistyy tällä tietokoneella Windowsin mukana. Näin käynnistettynä se ei voi suunnitella Even kautta ja voi kytkeä mikrofonin itse päälle. Poista \"Start with Windows\" käytöstä Echon valikossa.",
+  "{0} sign-in": "Kirjautuminen: {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Viimeistele kirjautuminen selaimessa. Tila päivittyy, kun olet valmis.",
+  "Not installed, or its signature could not be verified.": "Ei asennettu, tai allekirjoitusta ei voitu vahvistaa.",
+  "Signed in.": "Kirjautunut sisään.",
+  "Not signed in.": "Ei kirjautunut sisään.",
+  "The sign-in did not finish. Try again.": "Kirjautuminen jäi kesken. Yritä uudelleen."
 }

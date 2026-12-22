@@ -2568,5 +2568,11 @@
   "Not offered on this computer. It needs Windows x64, Linux x64 or an Apple silicon Mac.": "Na tomto počítači sa neponúka. Vyžaduje Windows x64, Linux x64 alebo Mac s Apple silicon.",
   "Start": "Spustiť",
   "Stop": "Zastaviť",
-  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo sa na tomto počítači spúšťa s Windows. Takto spustené nemôže plánovať cez Eve a môže samo zapnúť mikrofón. Vypnite \"Start with Windows\" v ponuke Echo."
+  "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo sa na tomto počítači spúšťa s Windows. Takto spustené nemôže plánovať cez Eve a môže samo zapnúť mikrofón. Vypnite \"Start with Windows\" v ponuke Echo.",
+  "{0} sign-in": "Prihlásenie do {0}",
+  "Finish signing in in your browser. This updates when you are done.": "Dokončite prihlásenie v prehliadači. Po dokončení sa stav aktualizuje.",
+  "Not installed, or its signature could not be verified.": "Nie je nainštalované alebo sa nepodarilo overiť podpis.",
+  "Signed in.": "Prihlásené.",
+  "Not signed in.": "Neprihlásené.",
+  "The sign-in did not finish. Try again.": "Prihlásenie sa nedokončilo. Skúste to znova."
 }
