@@ -2300,6 +2300,7 @@ var CLF_DOM = (() => {
     return host ? [...host.querySelectorAll('button[aria-label]')].map(composerFileName).filter(Boolean).slice(0, 20).sort() : [];
   }
   /** Observed ChatGPT Plugins settings surface. Missing/ambiguous structure is not proof. */
+  let pluginViewProblem = null;
   async function pluginRefreshView(connectorName, expectedTools = [], expectedAppId = null) {
     const externalPlugins = connectorName === 'ParadigmEve Plugins';
     const snapshot = await new Promise(resolve => {
@@ -2307,9 +2308,12 @@ var CLF_DOM = (() => {
       const finish = value => { clearTimeout(timer); window.removeEventListener('message', receive); resolve(value); };
       const receive = event => {
         const data = event.data;
-        if (event.source === window && event.origin === location.origin && data?.source === 'clf-plugin-reply' && data.nonce === nonce && data.v === 1) finish(data.plugin);
+        if (event.source === window && event.origin === location.origin && data?.source === 'clf-plugin-reply' && data.nonce === nonce && data.v === 1) {
+          pluginViewProblem = typeof data.problem === 'string' && /^[a-z_-]{1,40}$/.test(data.problem) ? data.problem : null;
+          finish(data.plugin);
+        }
       };
-      const timer = setTimeout(() => finish(null), 1500);
+      const timer = setTimeout(() => { pluginViewProblem = 'no-answer'; finish(null); }, 1500);
       window.addEventListener('message', receive); window.postMessage({ source: 'clf-plugin-ask', nonce }, location.origin);
     });
     const route = /^#settings\/Plugins\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(location.hash) ||
@@ -3488,6 +3492,7 @@ var CLF_DOM = (() => {
     hasComposerAttachments,
     composerAttachmentNames,
     pluginRefreshView,
+    pluginRefreshProblem: () => pluginViewProblem,
     pluginInstalledButtons,
     pluginManagementIdle,
     selectModelSettings,

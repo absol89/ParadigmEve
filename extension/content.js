@@ -12371,7 +12371,10 @@
         const appId = pluginViewAppId(location.href);
         return appId && next?.appId === appId && Array.isArray(next.tools) && next.tools.length > 0 ? next : null;
       }, current, 60000, 250);
-      if (!view) return false;
+      if (!view) {
+        await fail(`The plugin page could not be read (${CLF_DOM.pluginManagementIdle() ? CLF_DOM.pluginRefreshProblem?.() ?? 'mismatch' : 'page-busy'})`);
+        return false;
+      }
       if (!current()) return false;
       if (request.appId && view.appId !== request.appId) { await fail('Exact connector settings could not be verified'); return false; }
       const ownedEpoch = epoch, appId = view.appId;

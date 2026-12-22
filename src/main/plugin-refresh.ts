@@ -242,7 +242,9 @@ export function failPluginRefresh(input: { id: string; error: string }): Promise
     // Only claimPluginRefresh records an attempted click. Pre-claim failures remain
     // diagnostic errors, distinct from an ambiguous post-click outcome. Existing
     // maintenance may reobserve the same owned page until a claim actually succeeds.
-    row.error = input.error.slice(0, 200); await writeDurableNow('plugin-refresh', current); return true;
+    const error = input.error.slice(0, 200);
+    if (row.error !== error) logWarn(`plugin refresh stopped surface=${row.surface}: ${error}`);
+    row.error = error; await writeDurableNow('plugin-refresh', current); return true;
   });
 }
 export function resetPluginRefreshForTests(): void { for (const row of settling.values()) if (row.timer) clearTimeout(row.timer); settling.clear(); publications.clear(); initialPublicationSchemas.clear(); forcedRecovery.clear(); chain = Promise.resolve(); }

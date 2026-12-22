@@ -2512,7 +2512,9 @@
    * (`aria-haspopup`). Delete and Uninstall are `danger*` coloured; either marker disqualifies a
    * control in any language. Ported from upstream chat-on-steroids 839716d.
    */
+  let pluginProblem = null;
   function pagePluginSnapshot(appId) {
+    const unreadable = why => { pluginProblem = why; return null; };
     const buttons = [...document.querySelectorAll('main button')].slice(0, 200);
     let connector = null, control = null;
     for (const button of buttons) {
@@ -2528,21 +2530,22 @@
         if (props.connector && typeof props.connector === 'object') { owner = props.connector; break; }
       }
       if (!owner || owner.id !== appId) continue;
-      if (connector && connector !== owner) return null;
+      if (connector && connector !== owner) return unreadable('two-connectors');
       connector = owner;
       // Never a destructive control, whatever its wrapper looks like.
       if (loading && !unsafe && !/\b(?:delete|remove|uninstall|disconnect)\b/i.test(button.textContent || '')) {
-        if (control && control !== button) return null;
+        if (control && control !== button) return unreadable('two-refresh-controls');
         control = button;
       }
     }
-    if (!connector || !Array.isArray(connector.actions) || typeof connector.name !== 'string') return null;
+    if (!connector) return unreadable(buttons.length ? 'connector-not-found' : 'no-buttons');
+    if (!Array.isArray(connector.actions) || typeof connector.name !== 'string') return unreadable('no-tool-list');
     const externalPlugins = /Plugins$/.test(connector.name);
-    if ((!connector.actions.length && !externalPlugins) || connector.actions.length > (externalPlugins ? 257 : 64)) return null;
+    if ((!connector.actions.length && !externalPlugins) || connector.actions.length > (externalPlugins ? 257 : 64)) return unreadable('tool-count');
     const budget = { bytes: 280000, nodes: 20000 };
     const tools = connector.actions.map(action => ({ name: action.name, description: copySchema(action.description_model ?? action.description, budget), inputSchema: copySchema(action.params, budget) }));
     if (tools.some(tool => !NAME.test(tool.name) || typeof tool.description !== 'string' || !tool.inputSchema || tool.inputSchema.type !== 'object') ||
-        new Set(tools.map(tool => tool.name)).size !== tools.length) return null;
+        new Set(tools.map(tool => tool.name)).size !== tools.length) return unreadable('tool-shape');
     if (control && control.getAttribute('data-clf-plugin-refresh') !== appId) control.setAttribute('data-clf-plugin-refresh', appId);
     return { appId, connectorName: connector.name.slice(0, 100), versionId: str(connector.app_metadata?.version_id), tools, refreshAvailable: !!control };
   }
@@ -2607,8 +2610,9 @@
     if (!nonce) return;
     if (data.source === 'clf-plugin-ask') {
       let plugin = null;
-      try { plugin = pluginSnapshot(); } catch { /* Unrecognized installed settings. */ }
-      post({ source: 'clf-plugin-reply', nonce, v: 1, plugin }, location.origin);
+      pluginProblem = null;
+      try { plugin = pluginSnapshot(); } catch (error) { pluginProblem = error?.message?.startsWith('schema_') ? error.message : 'page-error'; }
+      post({ source: 'clf-plugin-reply', nonce, v: 1, plugin, problem: plugin ? null : pluginProblem ?? 'unrecognized-page' }, location.origin);
       return;
     }
     if (data.source === 'clf-picker-ask') {
