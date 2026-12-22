@@ -150,5 +150,6 @@ export function initEchoVisionSettings(): void {
   });
   describe.addEventListener('click', () => void ask('describe'));
   locate.addEventListener('click', () => void ask('locate'));
+  pane.addEventListener('pointerenter', () => { if (!busy && status?.server === 'running') void refresh(); });
   void refresh();
 }

@@ -223,8 +223,14 @@ function serverEnvironment(apiKey?: string): NodeJS.ProcessEnv {
   return apiKey ? { ...env, LLAMA_API_KEY: apiKey } : env;
 }
 
-export function createEchoVision(options: { root: string; platform?: string; arch?: string; fetchImpl?: typeof fetch }) {
-  const { root, platform = process.platform, arch = process.arch, fetchImpl = fetch } = options;
+async function listDevices(executable: string, extra: NodeJS.ProcessEnv = {}): Promise<EchoVisionDevice[]> {
+  const { stdout, stderr } = await execFileAsync(executable, ['--list-devices'],
+    { cwd: path.dirname(executable), env: { ...serverEnvironment(), ...extra }, windowsHide: true, timeout: 30_000, maxBuffer: 1_000_000 });
+  return parseEchoVisionDevices(`${stdout}\n${stderr}`);
+}
+
+export function createEchoVision(options: { root: string; platform?: string; arch?: string; fetchImpl?: typeof fetch; devices?: typeof listDevices }) {
+  const { root, platform = process.platform, arch = process.arch, fetchImpl = fetch, devices = listDevices } = options;
   const offer = echoVisionOffer(platform, arch);
   const files = echoVisionModelFiles();
   const modelFolder = path.join(root, 'models', manifest.huggingFace.revision);
@@ -262,9 +268,19 @@ export function createEchoVision(options: { root: string; platform?: string; arc
   const detect = async (): Promise<void> => {
     const executable = await findServer(runtimeBin, platform);
     if (!executable) return;
-    const { stdout, stderr } = await execFileAsync(executable, ['--list-devices'],
-      { cwd: path.dirname(executable), env: serverEnvironment(), windowsHide: true, timeout: 30_000, maxBuffer: 1_000_000 });
-    detected = chooseEchoVisionDevice(parseEchoVisionDevices(`${stdout}\n${stderr}`), platform);
+    detected = chooseEchoVisionDevice(await devices(executable), platform);
+  };
+
+  const onlyVisibleCard = async (): Promise<string | null> => {
+    try {
+      const executable = await findServer(runtimeBin, platform);
+      await detect();
+      const card = detected.device;
+      const index = /^Vulkan([1-9]\d*)$/.exec(card?.id ?? '')?.[1];
+      if (!executable || !card || !index) return null;
+      const [only, ...others] = await devices(executable, { GGML_VK_VISIBLE_DEVICES: index });
+      return only && !others.length && only.name === card.name && only.totalMiB === card.totalMiB ? index : null;
+    } catch { return null; }
   };
 
   const track = (file: PinnedFile) => (received: number): void => { downloading = { file: file.name, received, total: file.size }; };
@@ -407,7 +423,7 @@ export function createEchoVision(options: { root: string; platform?: string; arc
     return executable && path.dirname(executable);
   };
 
-  return { status, download, start, stop, ask, remove, installedFiles, installedRuntime, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
+  return { status, download, start, stop, ask, remove, installedFiles, installedRuntime, onlyVisibleCard, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
 }
 
 let shared: ReturnType<typeof createEchoVision> | null = null;

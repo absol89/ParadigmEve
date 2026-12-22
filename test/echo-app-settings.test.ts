@@ -39,6 +39,10 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   expect(start.disabled).toBe(false);
   start.click();
   expect(echoAppStart).toHaveBeenCalledWith(true);
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('turn on Live conversation'));
+  echoAppStart.mockResolvedValueOnce({ ok: false, error: 'ECHO_APP_ALREADY_RUNNING' } as never);
+  start.click();
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Echo is already running'));
 });
 
 it('says on macOS and Linux that voice and control are Windows only', async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -116,6 +116,28 @@ describe('Echo Vision 1 consent and platforms', () => {
     expect(pick('AMD Radeon(TM) Graphics', 16000).device).toBeNull();
     expect(pick('llvmpipe (LLVM 19)', 16000).device).toBeNull();
     expect(chooseEchoVisionDevice([], 'win32')).toEqual({ device: null, vram: 'low' });
+  });
+
+  it('hides other graphics cards only when that leaves exactly the chosen one', async () => {
+    const root = path.join(await temp(), 'echo');
+    const bin = path.join(root, 'runtime', ECHO_VISION_MANIFEST.llamaCpp.release, 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(path.join(bin, 'llama-server.exe'), 'server');
+    const intel = { id: 'Vulkan0', name: 'Intel(R) UHD Graphics 630', totalMiB: 8248, freeMiB: 7458 };
+    const nvidia = { id: 'Vulkan1', name: 'NVIDIA GeForce RTX 3070', totalMiB: 8192, freeMiB: 7000 };
+    const visible = async (all: typeof intel[], only: typeof intel[] | Error) => createEchoVision({ root, platform: 'win32', arch: 'x64',
+      devices: async (_executable, extra) => {
+        if (!extra) return all;
+        expect(extra).toEqual({ GGML_VK_VISIBLE_DEVICES: '1' });
+        if (only instanceof Error) throw only;
+        return only;
+      } }).onlyVisibleCard();
+    expect(await visible([intel, nvidia], [{ ...nvidia, id: 'Vulkan0' }])).toBe('1');
+    expect(await visible([intel, nvidia], [intel])).toBeNull();
+    expect(await visible([intel, nvidia], [])).toBeNull();
+    expect(await visible([intel, nvidia], new Error('driver'))).toBeNull();
+    expect(await visible([{ ...nvidia, id: 'Vulkan0' }, { ...intel, id: 'Vulkan1' }], [])).toBeNull();
+    expect(await visible([intel], [])).toBeNull();
   });
 });
 
