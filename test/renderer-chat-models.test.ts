@@ -946,3 +946,54 @@ it('never holds a Free or Go account, whose ChatGPT has no model picker', async 
   expect(firstModelChoiceNeeded()).toBe(false);
   expect(confirmedComposerModel()).toEqual({ model: null, reasoningEffort: null });
 });
+
+it('drops GPT-5.6 from the picker once ChatGPT retires it and uses GPT-6 for saved GPT-5.6 choices', async () => {
+  const { CHATGPT_SOL_RETIREMENT_AT } = await import('../src/shared/chat-models.js');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(CHATGPT_SOL_RETIREMENT_AT);
+  try {
+    dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
+    vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
+    const models = [
+      { id: 'gpt-6', label: 'GPT-6', efforts: ['none', 'medium', 'high'], aliases: ['gpt-6-thinking'] },
+      { id: 'gpt-6-2', label: 'GPT-6.2', efforts: ['none', 'medium', 'high'] },
+      { id: 'gpt-5-6', label: 'GPT-5.6', efforts: ['none', 'medium', 'high'], aliases: ['gpt-5-6-thinking'] }
+    ];
+    Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }) } });
+    const { initChatModels, applyChatModels, applyComposerSessionModel, confirmedComposerModel } = await import('../src/renderer/chat-models.js');
+    initChatModels();
+    applyChatModels({ ui: { chatModel: '5.6', chatReasoning: 'high' }, multiAgent: { defaultModel: '5.6', defaultReasoning: 'medium' }, goal: { helperModel: 'gpt-5-6-thinking' } } as Config);
+    await Promise.resolve(); await Promise.resolve();
+    expect(confirmedComposerModel()).toEqual({ model: 'gpt-6', reasoningEffort: 'high' });
+    for (const id of ['composerModel', 'workerModel', 'helperModel']) {
+      const select = dom.window.document.getElementById(id) as HTMLSelectElement;
+      expect(select.value).toBe('gpt-6');
+      expect([...select.options].map(option => option.text).join()).not.toContain('5.6');
+    }
+    applyComposerSessionModel('session:old', { model: 'gpt-5-6-thinking', reasoningEffort: 'high', observedAt: 1 });
+    expect(confirmedComposerModel()).toEqual({ model: 'gpt-6', reasoningEffort: 'high' });
+    const slider = dom.window.document.querySelector<HTMLInputElement>('#composerPowerChoices input')!;
+    const labels: string[] = [];
+    for (let index = 0; index <= Number(slider.max); index++) {
+      slider.value = String(index); slider.dispatchEvent(new dom.window.Event('input'));
+      labels.push(slider.getAttribute('aria-valuetext') ?? '');
+    }
+    expect(labels).toEqual(['GPT-6', 'GPT-6.2'].flatMap(family => ['Instant', 'Medium', 'High'].map(level => `${family} · ${level}`)));
+  } finally { vi.useRealTimers(); }
+});
+
+it('recommends GPT-6 to a new Plus account once GPT-5.6 is retired', async () => {
+  const { CHATGPT_SOL_RETIREMENT_AT } = await import('../src/shared/chat-models.js');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(CHATGPT_SOL_RETIREMENT_AT);
+  try {
+    dom = new JSDOM(await readFile('src/renderer/index.html', 'utf8'));
+    vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.window.document);
+    const models = ['gpt-6-2', 'gpt-6'].map(id => ({ id, label: id === 'gpt-6' ? 'GPT-6' : 'GPT-6.2', efforts: ['none', 'medium', 'high'] }));
+    Object.assign(dom.window, { api: { getChatModels: async () => ({ ok: true, data: { state: 'ready', requestedAt: 1, observedAt: 2, models } }) } });
+    const { initChatModels, applyChatModels, firstModelChoiceNeeded } = await import('../src/renderer/chat-models.js');
+    initChatModels(); applyChatModels({ multiAgent: {}, goal: {} } as Config); await Promise.resolve(); await Promise.resolve();
+    expect(firstModelChoiceNeeded()).toBe(true);
+    expect(dom.window.document.getElementById('composerPowerModel')!.textContent).toBe('Recommended: GPT-6 · Medium');
+  } finally { vi.useRealTimers(); }
+});

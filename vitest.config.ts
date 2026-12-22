@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const fullVerifySkips = JSON.parse(readFileSync('test/skip-in-full-verify.json', 'utf8')) as { files: Array<{ file: string }> };
 
 export default defineConfig(({ mode }) => ({
+  define: { __TEST_SOL_RETIREMENT_AT__: String(Date.UTC(2100, 0, 1)) },
   test: {
     include: ['test/**/*.test.ts'],
     // Fails any run, even a single test file, when a text file has CRLF (`npm run fix:eol`).

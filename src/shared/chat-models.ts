@@ -4,7 +4,11 @@ export const CHATGPT_DEFAULT_MODEL_ID = 'chatgpt-default';
 // Stable app-facing identity for the GPT-5.6 Sol family. Reasoning level is selected
 // independently (Medium/High); do not encode a reasoning lane into the model id.
 export const CHATGPT_SOL_MODEL_ID = '5.6';
-export const CHATGPT_SOL_RETIREMENT_AT = Date.UTC(2026, 11, 22, 23);
+declare const __TEST_SOL_RETIREMENT_AT__: number | undefined;
+export const CHATGPT_SOL_RETIREMENT_AT = typeof __TEST_SOL_RETIREMENT_AT__ === 'number'
+  ? __TEST_SOL_RETIREMENT_AT__ : Date.UTC(2026, 11, 22, 23);
+export const CHATGPT_SOL_SUCCESSOR_MODEL_ID = 'gpt-6';
+export const solRetired = (now = Date.now()): boolean => now >= CHATGPT_SOL_RETIREMENT_AT;
 const CHATGPT_SOL_COMPAT_IDS = new Set([
   'gpt-5.6-sol',
   'gpt-5-6',
@@ -14,6 +18,7 @@ const CHATGPT_SOL_COMPAT_IDS = new Set([
   'gpt-5.6 sol',
   'chatgpt 5.6 sol'
 ]);
+export const isSolModel = (model: string | null | undefined): boolean => CHATGPT_SOL_COMPAT_IDS.has((model ?? '').trim().toLowerCase());
 /** GPT-6 Pro is Astra. Compare exact picker names/slugs, never arbitrary substring matches. */
 export function isAstraModel(model: string | null | undefined, effort?: ReasoningEffort): boolean {
   const normalized = (model ?? '').trim().toLowerCase().replace(/\s+/g, '-');
@@ -29,10 +34,11 @@ export const CHATGPT_SETTINGS_MODELS: readonly ChatModelOption[] = [
 ];
 
 /** Convert stored/app-facing compatibility ids into the provider request identity. */
-export function configuredChatModelRequest(model: string | null | undefined): string | null {
+export function configuredChatModelRequest(model: string | null | undefined, now = Date.now()): string | null {
   const value = (model ?? '').trim();
   if (!value || value === CHATGPT_DEFAULT_MODEL_ID) return null;
-  return CHATGPT_SOL_COMPAT_IDS.has(value.toLowerCase()) ? CHATGPT_SOL_MODEL_ID : value;
+  if (!isSolModel(value)) return value;
+  return solRetired(now) ? CHATGPT_SOL_SUCCESSOR_MODEL_ID : CHATGPT_SOL_MODEL_ID;
 }
 
 export function pickerModelFamily(value: string | null | undefined): string {
@@ -56,8 +62,8 @@ export function validExplicitPickerProof(request: { model: string | null; reason
       (request.reasoningEffort !== null && request.reasoningEffort !== p.visibleEffort) ||
       !Array.isArray(p.steps) || p.steps.length < 8 || p.steps.length > 64) return false;
   const family = pickerModelFamily(p.visibleModel);
-  const retired = now >= CHATGPT_SOL_RETIREMENT_AT;
-  const preselected = retired && fresh;
+  const retired = solRetired(now);
+  const preselected = retired && fresh && pickerModelFamily(request.model) === 'gpt-5-6';
   if (retired && family === 'gpt-5-6') return false;
   if (preselected) {
     if (p.policy !== 'provider-preselected' || p.initialVersion !== p.version ||
@@ -82,16 +88,12 @@ export function validExplicitPickerProof(request: { model: string | null; reason
 }
 
 export function configuredChatSettingsModel(model: string | null | undefined): string {
-  const value = (model ?? '').trim();
-  if (!value || value === CHATGPT_DEFAULT_MODEL_ID) return CHATGPT_DEFAULT_MODEL_ID;
-  return configuredChatModelRequest(value) === CHATGPT_SOL_MODEL_ID ? CHATGPT_SOL_MODEL_ID : value;
+  return configuredChatModelRequest(model) ?? CHATGPT_DEFAULT_MODEL_ID;
 }
 
 export function configuredChatModelLabel(model: string | null | undefined): string {
-  const requested = configuredChatModelRequest(model);
-  if (requested === null) return 'ChatGPT default';
-  if (requested === CHATGPT_SOL_MODEL_ID) return 'GPT-5.6 Sol';
-  return requested;
+  if (isSolModel(model)) return 'GPT-5.6 Sol';
+  return configuredChatModelRequest(model) ?? 'ChatGPT default';
 }
 /** Pro silence policy follows the selected provider identity, including the older generation. */
 export function isProModel(model: string | null | undefined, effort?: ReasoningEffort): boolean {
