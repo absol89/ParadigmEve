@@ -201,8 +201,8 @@ describe('Echo starting together with Windows', () => {
       expect(await echoStartsWithWindows(reader(entry, '020000000000000000000000'))).toBe(true);
       expect(await echoStartsWithWindows(reader(entry, '030000001122334455667788'))).toBe(false);
     }
-    expect(await echoStartsWithWindows(reader('"C:\\Users\\Jos?\\Echo.exe" --autostart'))).toBe(true);
-    expect(await echoStartsWithWindows(reader('"C:\\Users\\Jos?\\Echo.exe" --autostart', '03'))).toBe(false);
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe" --autostart'))).toBe(true);
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe" --autostart', '03'))).toBe(false);
     expect(await echoStartsWithWindows(reader('"C:\\gone\\Echo.exe" --autostart'))).toBe(false);
     expect(await echoStartsWithWindows(reader('"C:\\Jos?\\OtherEcho.exe" --autostart'))).toBe(false);
     expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe"'))).toBe(false);
