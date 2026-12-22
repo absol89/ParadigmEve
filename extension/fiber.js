@@ -2513,6 +2513,27 @@
    * control in any language. Ported from upstream chat-on-steroids 839716d.
    */
   let pluginProblem = null;
+  function missingConnector(buttons, appId) {
+    let fibers = 0, other = false;
+    for (const button of buttons) {
+      let fiber = fiberOf(button);
+      if (fiber) fibers += 1;
+      for (let up = 0; fiber && up < 40; up++, fiber = fiber.return) {
+        const props = fiber.memoizedProps;
+        if (!props || typeof props !== 'object') continue;
+        for (const key of Object.keys(props).slice(0, 60)) {
+          const value = props[key];
+          if (!value || typeof value !== 'object') continue;
+          if (value.id === appId) {
+            const actions = Array.isArray(value.actions) ? 'own' : Array.isArray(props.actions) ? 'beside' : 'none';
+            return `entry-in-${key.replace(/[^A-Za-z]/g, '').slice(0, 16)}-up${up}-actions-${actions}`;
+          }
+          if (key === 'connector') other = true;
+        }
+      }
+    }
+    return !buttons.length ? 'no-buttons' : !fibers ? 'no-page-data' : other ? 'other-connector' : 'connector-not-found';
+  }
   function pagePluginSnapshot(appId) {
     const unreadable = why => { pluginProblem = why; return null; };
     const buttons = [...document.querySelectorAll('main button')].slice(0, 200);
@@ -2538,7 +2559,7 @@
         control = button;
       }
     }
-    if (!connector) return unreadable(buttons.length ? 'connector-not-found' : 'no-buttons');
+    if (!connector) return unreadable(missingConnector(buttons, appId));
     if (!Array.isArray(connector.actions) || typeof connector.name !== 'string') return unreadable('no-tool-list');
     const externalPlugins = /Plugins$/.test(connector.name);
     if ((!connector.actions.length && !externalPlugins) || connector.actions.length > (externalPlugins ? 257 : 64)) return unreadable('tool-count');
