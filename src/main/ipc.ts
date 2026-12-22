@@ -48,7 +48,7 @@ import { stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { startTranscriptionJob, getTranscriptionJob, cancelTranscriptionJob, probeTranscriptionGpu, transcriptionGpuCapability } from './transcription-runner.js';
 import { voiceTranscribe, voiceReply, voicePlatoTurn, voiceSynthesize, voiceModels, voiceSetup, cancelLocalVoiceRequest } from './local-voice-lab.js';
-import { freefallSetupStatus, downloadLatestFreefall, downloadParakeetV3, importParakeetV3, cancelFreefallDownload } from './freefall-setup.js';
+import { freefallSetupStatus, downloadLatestFreefall, downloadParakeetV3, importParakeetV3, cancelFreefallDownload, freefallDownloadProgress } from './freefall-setup.js';
 import { armLocalVoiceMicrophone, revokeLocalVoiceMicrophonePermission } from './local-voice-mic-permission.js';
 import { appendEvent, writeAsset } from './session/store.js';
 import { BUILD_FLAVOR } from '../shared/build-flavor.js';
@@ -855,6 +855,8 @@ export function registerIpc(
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
       releaseCard: () => echo().stop(), onlyVisibleCard: () => echo().onlyVisibleCard() } });
   handle('echoApp:status', async () => echoApp().status());
+  handle('echoApp:supported', async () => echoApp().supported);
+  handle('echoApp:progress', async () => echoApp().progress() ?? freefallDownloadProgress());
   handle('echoApp:setup', async payload => {
     const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);
     const before = await echoApp().status();

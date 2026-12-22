@@ -48,6 +48,21 @@ a separate app with its own process and safety stops, not code inside Eve.
 - Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
   shows its answers as text.
 
+## Where the user finds it
+
+FreeFall on Windows has no voice or approval prompts yet, so on Windows x64 its top bar button leads to Echo until it does.
+
+- The button reads **Echo / FreeFall**. The dialog opens on Echo, and FreeFall's own steps are in a collapsed preview section
+  below. FreeFall's files are checked only when that section is opened. Elsewhere the FreeFall button and dialog are unchanged,
+  apart from one line saying that Echo is Windows-only.
+- One button does the next needed step: download the model, set up Echo, allow the mouse and keyboard, start Echo. The order comes
+  from what is on disk, so a half-finished setup continues where it stopped.
+- The notice and the permission are never ticked for the user, and the permission is asked again each time the dialog opens.
+  Pressing the button too early moves the focus to the missing tick instead of doing nothing.
+- The graphics card can only be read with the small llama.cpp program, which is downloaded first. If the card is too small, the
+  large model download stops there until the user ticks a second box.
+- **Settings → Echo** keeps every separate control and links to the same dialog.
+
 ## Planning through Eve
 
 Echo needs a language model to choose each next step. Eve already has signed-in chat providers, so Echo asks Eve
@@ -93,7 +108,7 @@ files, then update the revision, sizes and hashes together.
 
 - If Eve is killed rather than closed, `llama-server` can keep running until the user ends it.
 - After download, starting the model checks file sizes, not the full 5 GB hash. Download checks the hash.
-- The panel is in English only while the feature is experimental.
+- The panels use the translation catalogs, but the catalogs still hold the English text.
 - `test/echo-vision.test.ts` covers pins, verification, consent, platforms and answer parsing. It does not load the model.
 - `test/echo-planner.test.ts` and `test/echo-planner-providers.test.ts` use fake providers. No real provider, no upload to a
   Temporary Chat and no real step time has been measured.

@@ -1,11 +1,12 @@
 import { DEFAULT_VOICE_GATE, LocalVoiceTurnGate } from '../shared/local-voice-turn.js';
+import { createEchoGuide, echoWindowsOnly, freefallPreviewLabel, voiceControlLabel, voiceControlTitle } from './echo-guide.js';
 import { t, ui } from './i18n.js';
 
-export function initLocalVoiceLab(openSettings: () => void): void {
+export function initLocalVoiceLab(openSettings: () => void): () => void {
   const opener = document.createElement('button');
   opener.className = 'btn';
   opener.type = 'button';
-  opener.textContent = 'FreeFall';
+  opener.textContent = voiceControlLabel(false);
   ui(opener, 'title', () => t('Set up the independent Freefall voice-control app'));
   document.querySelector('.app-topbar')?.append(opener);
 
@@ -698,5 +699,43 @@ export function initLocalVoiceLab(openSettings: () => void): void {
     cancel();
     if (freefallDownloading) void window.api.freefallCancelDownload();
   });
-  opener.addEventListener('click', () => { dialog.showModal(); void checkFreefall(); void checkFreefallKey(); });
+  const checkExternal = (): void => { void checkFreefall(); void checkFreefallKey(); };
+  let echo: ReturnType<typeof createEchoGuide> | null = null;
+  let preview: HTMLDetailsElement | null = null;
+  const placeEcho = async (): Promise<void> => {
+    const reply = await window.api.echoAppSupported?.();
+    if (!reply?.ok) return;
+    const body = dialog.querySelector('.plugin-dialog-body')!;
+    if (!reply.data) {
+      const line = document.createElement('p');
+      line.className = 'muted echo-elsewhere';
+      ui(line, 'textContent', echoWindowsOnly);
+      body.prepend(line);
+      return;
+    }
+    opener.textContent = voiceControlLabel(true);
+    opener.classList.add('echo-opener');
+    ui(opener, 'title', voiceControlTitle);
+    ui(field<HTMLButtonElement>('close'), 'aria-label', () => t('Close'));
+    dialog.querySelector('#freefallTitle')!.textContent = voiceControlLabel(true);
+    echo = createEchoGuide(() => dialog.open);
+    preview = document.createElement('details');
+    preview.className = 'local-voice-legacy freefall-preview';
+    const summary = document.createElement('summary');
+    ui(summary, 'textContent', freefallPreviewLabel);
+    preview.append(summary, ...body.children);
+    body.append(echo.section, preview);
+    preview.addEventListener('toggle', () => { if (preview!.open && dialog.open) checkExternal(); });
+  };
+  const placed = placeEcho();
+  const open = (): void => {
+    if (!dialog.open) dialog.showModal();
+    void placed.then(() => {
+      if (!dialog.open) return;
+      if (echo) echo.open();
+      if (!echo || preview!.open) checkExternal();
+    });
+  };
+  opener.addEventListener('click', open);
+  return open;
 }

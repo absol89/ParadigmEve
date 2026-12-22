@@ -45,6 +45,9 @@ export interface FreefallRelease { version: string; tag: string; asset: Asset }
 const MAX_RELEASE_INFO = 256_000;
 let downloadBusy = false;
 let downloadAbort: AbortController | null = null;
+let downloadProgress: { received: number; total: number } | null = null;
+
+export function freefallDownloadProgress(): { received: number; total: number } | null { return downloadProgress; }
 
 export function freefallModelDirectory(home = os.homedir()): string {
   return path.join(home, '.freefall', 'models', PARAKEET_MODEL);
@@ -178,6 +181,7 @@ export async function downloadVerifiedFile(destination: string, sourceUrl: strin
         bytes += chunk.length;
         if (bytes > expected.size) { callback(new Error('FREEFALL_DOWNLOAD_TOO_LARGE')); return; }
         digest.update(chunk);
+        downloadProgress = { received: bytes, total: expected.size };
         callback(null, chunk);
       }
     });
@@ -187,7 +191,10 @@ export async function downloadVerifiedFile(destination: string, sourceUrl: strin
       throw new Error('FREEFALL_DOWNLOAD_HASH_MISMATCH');
     }
     await rename(tmp, destination);
-  } finally { await rm(tmp, { force: true }).catch(() => undefined); }
+  } finally {
+    downloadProgress = null;
+    await rm(tmp, { force: true }).catch(() => undefined);
+  }
 }
 
 async function downloadExclusive<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {

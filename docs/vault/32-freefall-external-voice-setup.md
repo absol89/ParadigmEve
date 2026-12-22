@@ -2,6 +2,13 @@
 
 Back to [Vault index](README.md).
 
+## On Windows x64, Echo comes first
+
+The top-bar button reads **Echo / FreeFall** there, and its dialog opens on Echo's guided setup. The FreeFall steps
+described on this page are in a collapsed preview section below it, and are checked only when that section is opened.
+On Linux and macOS the button and dialog are still FreeFall's, with one line saying that Echo is Windows-only for now.
+See [ADR 0011](../adr/0011-optional-echo-vision-model.md).
+
 ## Separation of authority
 
 Eve's top-bar **FreeFall** tab supersedes the former **Local Voice (test)** tab.
