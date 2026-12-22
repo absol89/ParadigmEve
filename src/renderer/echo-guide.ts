@@ -1,7 +1,7 @@
 import type { EchoAppStatus } from '../main/echo-app.js';
 import type { EchoVisionStatus } from '../main/echo-vision.js';
 import { el } from './dom.js';
-import { ECHO_CONTROL, echoAppError, echoSetupSize, plannerSettings } from './echo-app-settings.js';
+import { ECHO_CONTROL, echoAppError, echoSetupSize, plannerSettings, startupWarning } from './echo-app-settings.js';
 import { announceEcho, ECHO_VISION_ACCEPT, ECHO_VISION_SLOW, echoVisionDownloadText, echoVisionError, echoVisionNotice, gigabytes, tickRow } from './echo-vision-settings.js';
 import { onLanguageChange, t, ui } from './i18n.js';
 
@@ -32,6 +32,8 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   const title = el('h3', '', () => t('On Windows, use Echo'));
   title.id = 'echoGuideTitle';
   const intro = el('p', '', () => t('Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.'));
+
+  const startup = startupWarning('echoGuideStartup');
 
   const list = el('ol', 'echo-steps');
   const rows = ECHO_STEPS.map(({ id, label }) => {
@@ -78,7 +80,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
     el('li', '', () => t('Leave "Start with Windows" off in Echo\'s menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve and may turn on the microphone by itself.')));
   after.append(el('h4', '', () => t('Echo is running. What to do now')), tips);
   const plannerSlot = el('div');
-  section.append(title, intro, list, detail, requirement, warning, accept.row, slow.row, control.row, actions, bar, progress, note, after, plannerSlot);
+  section.append(title, intro, startup.node, list, detail, requirement, warning, accept.row, slow.row, control.row, actions, bar, progress, note, after, plannerSlot);
 
   let vision: EchoVisionStatus | null = null;
   let app: EchoAppStatus | null = null;
@@ -223,6 +225,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
     section,
     open: () => {
       if (!plannerSlot.firstChild) plannerSlot.append(plannerSettings('echoGuidePlanner'));
+      void startup.refresh();
       if (busy) { paint(); watch(); return; }
       control.input.checked = false;
       started = false;

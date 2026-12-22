@@ -2309,7 +2309,7 @@ var CLF_DOM = (() => {
       const receive = event => {
         const data = event.data;
         if (event.source === window && event.origin === location.origin && data?.source === 'clf-plugin-reply' && data.nonce === nonce && data.v === 1) {
-          pluginViewProblem = typeof data.problem === 'string' && /^[a-z_-]{1,40}$/.test(data.problem) ? data.problem : null;
+          pluginViewProblem = typeof data.problem === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(data.problem) ? data.problem : null;
           finish(data.plugin);
         }
       };

@@ -84,6 +84,14 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
 - With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
   models get wrong, and turning Live on by itself would open the microphone without asking.
 
+## When Windows starts Echo
+
+Echo's menu has its own "Start with Windows". Started that way, Echo does not get Eve's setting that keeps the
+microphone off, nor the address it plans through. Eve cannot change that from outside, so it warns in the guide and in
+Settings. It only reads the `Echo` entry in the user's own startup list and whether Task Manager has turned it off.
+It never changes or removes the entry, because the user may have made that choice on purpose. The warning disappears
+once the entry is off. The lasting fix belongs in Echo itself.
+
 ## Platforms
 
 | Computer | What is offered |
@@ -108,7 +116,10 @@ files, then update the revision, sizes and hashes together.
 
 - If Eve is killed rather than closed, `llama-server` can keep running until the user ends it.
 - After download, starting the model checks file sizes, not the full 5 GB hash. Download checks the hash.
-- The panels use the translation catalogs, but the catalogs still hold the English text.
+- The panels are localized in every language Eve offers. The translations are machine-made and have not been reviewed by
+  native speakers.
+- Echo's own window and menu are in English, so the translations keep "Live conversation" and "Start with Windows" as they
+  appear there. Messages Eve sends to Echo while it plans, and details a provider reports, are also in English.
 - `test/echo-vision.test.ts` covers pins, verification, consent, platforms and answer parsing. It does not load the model.
 - `test/echo-planner.test.ts` and `test/echo-planner-providers.test.ts` use fake providers. No real provider, no upload to a
   Temporary Chat and no real step time has been measured.

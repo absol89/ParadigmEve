@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, launchDetached, verifyEchoArchive } from '../src/main/echo-app.js';
+import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, echoStartsWithWindows, launchDetached, verifyEchoArchive } from '../src/main/echo-app.js';
 import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -179,5 +179,42 @@ describe('Echo app start', () => {
     const { echo, root } = await fixture();
     expect(await echo.remove()).toMatchObject({ installed: false });
     expect(await readdir(root)).toEqual([]);
+  });
+});
+
+describe('Echo starting together with Windows', () => {
+  const run = (value: string) => `\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    Echo    REG_SZ    ${value}\r\n\r\n`;
+  const reader = (value: string | null, approved: string | null = null) => async (key: string): Promise<string> => {
+    const found = key.includes('StartupApproved') ? approved && `    Echo    REG_BINARY    ${approved}\r\n` : value && run(value);
+    if (!found) throw new Error('not found');
+    return found;
+  };
+
+  it('is noticed only for an Echo that exists and that Windows really starts', async () => {
+    const folder = path.join(await temp(), 'with space');
+    await mkdir(folder);
+    const executable = path.win32.join(folder, 'Echo.exe');
+    await writeFile(path.join(folder, 'Echo.exe'), 'exe');
+    const entry = `"${executable}" --autostart`;
+    if (process.platform === 'win32') {
+      expect(await echoStartsWithWindows(reader(entry))).toBe(true);
+      expect(await echoStartsWithWindows(reader(entry, '020000000000000000000000'))).toBe(true);
+      expect(await echoStartsWithWindows(reader(entry, '030000001122334455667788'))).toBe(false);
+    }
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe" --autostart'))).toBe(true);
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe" --autostart', '03'))).toBe(false);
+    expect(await echoStartsWithWindows(reader('"C:\\gone\\Echo.exe" --autostart'))).toBe(false);
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\OtherEcho.exe" --autostart'))).toBe(false);
+    expect(await echoStartsWithWindows(reader('"C:\\Jos?\\Echo.exe"'))).toBe(false);
+    expect(await echoStartsWithWindows(reader(null))).toBe(false);
+  });
+
+  it('never looks for it outside Windows', async () => {
+    const readRunValue = vi.fn(async () => run('"C:\\Jos?\\Echo.exe" --autostart'));
+    const parts = { visionFiles: async () => null, runtimeFolder: async () => null, speechReady: async () => false };
+    const root = await temp();
+    expect(await createEchoApp({ root, build, parts, readRunValue, platform: 'linux', arch: 'x64' }).startsWithWindows()).toBe(false);
+    expect(readRunValue).not.toHaveBeenCalled();
+    expect(await createEchoApp({ root, build, parts, readRunValue, platform: 'win32', arch: 'x64' }).startsWithWindows()).toBe(true);
   });
 });

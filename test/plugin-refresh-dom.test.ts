@@ -57,6 +57,15 @@ it('names why the plugin page could not be read', async () => {
   dom.window.history.replaceState(null, '', '/plugins/plugin_asdk_app_synthetic');
   expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
   expect(api.pluginRefreshProblem()).toBe('no-buttons');
+  const main = dom.window.document.createElement('main');
+  main.innerHTML = '<button>Refresh</button>';
+  dom.window.document.body.append(main);
+  const button = main.firstElementChild as any;
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('no-page-data');
+  button.__reactFiber$fixture = { memoizedProps: {}, return: { memoizedProps: { app: { id: 'asdk_app_synthetic' }, actions: [] } } };
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('entry-in-app-up1-actions-beside');
 });
 it('accepts the current Core declaration while keeping a bounded action-count guard', async () => {
   const { api, props } = page();
