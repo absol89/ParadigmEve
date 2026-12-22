@@ -24,7 +24,8 @@ async function open(options: State & { supported?: boolean } = {}) {
     echoAppSupported: vi.fn(async () => ok(supported)),
     echoVisionStatus: vi.fn(async () => ok({ ...vision })),
     echoAppStatus: vi.fn(async () => ok({ ...app })),
-    echoAppProgress: vi.fn(async () => ok(null)),
+    echoAppProgress: vi.fn(async (): Promise<unknown> => ok(null)),
+    echoAppStartsWithWindows: vi.fn(async () => ok(false)),
     echoVisionDownload: vi.fn(async (): Promise<unknown> => { Object.assign(vision, { model: 'ready', runtime: 'ready' }); return ok({ ...vision }); }),
     echoVisionCancel: vi.fn(async () => ok(true)),
     echoAppSetup: vi.fn(async (): Promise<unknown> => { Object.assign(app, { installed: true, speech: true }); return ok({ ...app }); }),
@@ -182,6 +183,106 @@ describe('the FreeFall button on Windows', () => {
   });
 });
 
+const translated = (language: string): Record<string, string> => JSON.parse(readFileSync(`src/renderer/locales/${language}.json`, 'utf8')) as Record<string, string>;
+
+describe('changing the language while Echo is open', () => {
+  const visible = (root: Element): string[] => {
+    const texts: string[] = [];
+    const walk = (element: Element): void => {
+      if ((element as HTMLElement).hidden) return;
+      for (const name of ['aria-label', 'placeholder', 'title']) if (element.getAttribute(name)) texts.push(element.getAttribute(name)!);
+      for (const child of element.childNodes) {
+        if (child.nodeType === 3 && child.textContent!.trim()) texts.push(child.textContent!.trim());
+        else if (child.nodeType === 1) walk(child as Element);
+      }
+    };
+    walk(root);
+    return texts;
+  };
+  const english = (roots: Element[]): string[] => {
+    const same = new Set(Object.entries(translated('ja')).filter(([key, value]) => key === value).map(([key]) => key));
+    return roots.flatMap(visible).filter(text => /[A-Za-z]{3}/.test(text) && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(text) && !same.has(text));
+  };
+
+  it('translates the dialog, both Settings panels, warnings, errors and progress at once, and back', async () => {
+    const { api, vision, show, node, current, body } = await open();
+    const { initEchoVisionSettings } = await import('../src/renderer/echo-vision-settings.js');
+    const { initEchoAppSettings } = await import('../src/renderer/echo-app-settings.js');
+    const { setLanguage } = await import('../src/renderer/i18n.js');
+    const ja = translated('ja');
+    api.echoAppStartsWithWindows.mockResolvedValue(ok(true));
+    initEchoVisionSettings();
+    initEchoAppSettings(show);
+    show();
+    const guide = () => body().querySelector('.echo-guide')!;
+    const panes = () => [guide(), node('echoVisionPane'), node('echoAppPane')];
+    await vi.waitFor(() => { expect(current()).toBe('vision'); expect(node('echoGuideStartup').hidden).toBe(false); expect(node('echoAppStartup').hidden).toBe(false); expect(node('echoAppGuide').hidden).toBe(false); });
+
+    setLanguage('ja');
+    await vi.waitFor(() => expect(english(panes())).toEqual([]));
+    expect(node('echoGuideNext').textContent).toBe(ja['Download Echo Vision 1 ({0})']!.replace('{0}', '6.1 GB'));
+    expect(node('echoGuideStartup').textContent).toContain('"Start with Windows"');
+
+    api.echoVisionDownload.mockImplementationOnce(async () => {
+      Object.assign(vision, { runtime: 'ready', vram: 'low' });
+      return { ok: false, error: 'ECHO_VISION_LOW_VRAM' };
+    });
+    node('echoGuideAccept').click();
+    node('echoGuideNext').click();
+    await vi.waitFor(() => expect(node('echoGuideWarning').hidden).toBe(false));
+    await vi.waitFor(() => expect(english(panes())).toEqual([]));
+    const lowMemory = node('echoGuideNote').textContent!;
+    setLanguage('en');
+    expect(node('echoGuideNote').textContent).toContain('No graphics card with 8 GB');
+    expect(node('echoGuideWarning').textContent).toContain('less than 8 GB');
+    setLanguage('ja');
+    expect(node('echoGuideNote').textContent).toBe(lowMemory);
+
+    vision.downloading = { file: 'model.gguf', received: 2e9, total: 5e9 };
+    dom.window.document.querySelector('dialog')!.close();
+    show();
+    await vi.waitFor(() => expect(node('echoGuideProgress').textContent).toContain('2.0 GB'));
+    setLanguage('de');
+    expect(node('echoGuideProgress').textContent).toBe(translated('de')['Downloading {0}: {1} of {2}']!.replace('{0}', 'model.gguf').replace('{1}', '2.0 GB').replace('{2}', '5.0 GB'));
+    expect(node('echoGuideBar').getAttribute('aria-label')).toBe(translated('de')['Download progress']);
+    setLanguage('en');
+    expect(node('echoGuideProgress').textContent).toBe('Downloading model.gguf: 2.0 GB of 5.0 GB');
+  });
+
+  it('keeps an accepted permission and a start error when the language changes', async () => {
+    const { api, opener, node, current } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
+    const { setLanguage } = await import('../src/renderer/i18n.js');
+    opener.click();
+    await vi.waitFor(() => expect(current()).toBe('allow'));
+    node('echoGuideAllow').click();
+    api.echoAppStart.mockResolvedValueOnce({ ok: false, error: 'ECHO_APP_ALREADY_RUNNING' });
+    node('echoGuideNext').click();
+    await vi.waitFor(() => expect(node('echoGuideNote').textContent).toContain('Echo is already running'));
+    setLanguage('sv-SE');
+    expect(node('echoGuideNote').textContent).toBe(translated('sv-SE')['Echo is already running. If it cannot reach Eve, quit it from its own menu, then press Start Echo again.']);
+    expect(node<HTMLInputElement>('echoGuideAllow').checked).toBe(true);
+    expect(api.echoAppStart).toHaveBeenCalledOnce();
+    expect(api.echoPlannerSet).not.toHaveBeenCalled();
+    node('echoGuideNext').click();
+    await vi.waitFor(() => expect(node('echoGuideAfter').hidden).toBe(false));
+    expect(node('echoGuideAfter').querySelector('h4')!.textContent).toBe(translated('sv-SE')['Echo is running. What to do now']);
+    setLanguage('en');
+    expect(node('echoGuideAfter').querySelector('h4')!.textContent).toBe('Echo is running. What to do now');
+  });
+});
+
+it('warns when Windows starts Echo by itself, and clears the warning once that is off', async () => {
+  const { api, opener, node } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
+  await vi.waitFor(() => expect(opener.textContent).toBe('Echo / FreeFall'));
+  api.echoAppStartsWithWindows.mockResolvedValue(ok(true));
+  opener.click();
+  await vi.waitFor(() => expect(node('echoGuideStartup').hidden).toBe(false));
+  expect(node('echoGuideStartup').textContent).toContain('may turn on the microphone by itself');
+  api.echoAppStartsWithWindows.mockResolvedValue(ok(false));
+  dom.window.dispatchEvent(new dom.window.Event('focus'));
+  await vi.waitFor(() => expect(node('echoGuideStartup').hidden).toBe(true));
+});
+
 it('keeps the FreeFall button and dialog on Linux and macOS, with one line about Echo', async () => {
   const { api, opener, node, body } = await open({ supported: false });
   opener.click();
@@ -206,7 +307,12 @@ it('has every Echo string in every language catalog with the same placeholders',
   expect(keys.size).toBeGreaterThan(100);
   const slots = (text: string) => [...text.matchAll(/\{\d+\}/g)].map(match => match[0]).sort().join();
   for (const language of UI_LANGUAGES.filter(name => name !== 'en')) {
-    const catalog = JSON.parse(readFileSync(`src/renderer/locales/${language}.json`, 'utf8')) as Record<string, string>;
+    const catalog = translated(language);
     expect([...keys].filter(key => !catalog[key] || slots(catalog[key]!) !== slots(key)), language).toEqual([]);
+    expect([...keys].filter(key => key.split(' ').length > 5 && catalog[key] === key), language).toEqual([]);
+    for (const [part, label] of [['Press Set up Echo again', 'Set up Echo'], ['press Start Echo again', 'Start Echo'], ['and tick "Use it anyway', 'Use it anyway on this computer'],
+      ['own memory was found', 'Use it anyway on this computer'], ['tick this and press Download', 'Download']] as const) {
+      expect(catalog[[...keys].find(key => key.includes(part))!], `${language}: ${part}`).toContain(catalog[label]);
+    }
   }
 });

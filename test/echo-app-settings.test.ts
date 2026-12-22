@@ -11,7 +11,7 @@ async function open(status: Record<string, unknown>) {
   const echoPlannerSet = vi.fn(async (next: { provider: string; model: string }) => { planner = { ...planner, ...next }; return { ok: true as const, data: planner }; });
   Object.assign(dom.window, { api: { echoPlannerSet, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
     listOllamaModels: vi.fn(async () => ({ ok: true, data: [{ id: 'eyes', vision: true, cloud: false }, { id: 'words:cloud', vision: false, cloud: true }] })),
-    listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStart, echoAppSetup } });
+    listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStartsWithWindows: vi.fn(async () => ({ ok: true, data: false })), echoAppStart, echoAppSetup } });
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.window.document);
   vi.stubGlobal('Option', dom.window.Option);

@@ -56,13 +56,31 @@ export async function verifyEchoArchive(file: string, build: EchoAppBuild): Prom
   if (hash.digest('hex') !== build.sha256) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
 }
 
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const RUN_APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+
+export async function readEchoRunValue(key: string): Promise<string> {
+  const reg = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
+  return (await execFileAsync(reg, ['query', key, '/v', 'Echo'], { windowsHide: true, timeout: 5000 })).stdout;
+}
+
+export async function echoStartsWithWindows(readValue: (key: string) => Promise<string> = readEchoRunValue): Promise<boolean> {
+  const [run, approved] = await Promise.all([RUN_KEY, RUN_APPROVED_KEY].map(key => readValue(key).catch(() => '')));
+  const executable = /REG_(?:EXPAND_)?SZ\s+"?([^"\r\n]*\\Echo\.exe)"?\s+--autostart\s*$/im.exec(run!)?.[1];
+  if (!executable) return false;
+  const state = /REG_BINARY\s+([0-9a-f]{2})/i.exec(approved!)?.[1];
+  if (state && Number.parseInt(state, 16) % 2 === 1) return false;
+  return !/^[\x20-\x3e\x40-\x7e]+$/.test(executable) || isFile(executable);
+}
+
 export function createEchoApp(options: {
   root: string; parts: EchoAppParts; platform?: string; arch?: string; build?: EchoAppBuild;
   launch?: (executable: string, env: NodeJS.ProcessEnv, onExit: () => void) => Promise<void>;
   planner?: () => Promise<EchoPlannerSession>;
   fetchImpl?: typeof fetch;
+  readRunValue?: (key: string) => Promise<string>;
 }) {
-  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch } = options;
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch, readRunValue } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
@@ -156,7 +174,9 @@ export function createEchoApp(options: {
 
   const progress = (): EchoAppProgress | null => received === null ? null : { received, total: build.size };
 
-  return { supported, progress, status, setup, start, remove };
+  const startsWithWindows = async (): Promise<boolean> => supported && await echoStartsWithWindows(readRunValue);
+
+  return { supported, progress, status, startsWithWindows, setup, start, remove };
 }
 
 export function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void, settleMs = 2000): Promise<void> {

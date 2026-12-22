@@ -843,8 +843,8 @@ export function registerIpc(
     const { mode, text } = z.object({ mode: z.enum(['describe', 'locate']), text: z.string().trim().max(500) }).strict().parse(payload);
     const window = getWindow();
     if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
-    const chosen = await dialog.showOpenDialog(window, { title: 'Choose an image', properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    const chosen = await dialog.showOpenDialog(window, { properties: ['openFile'],
+      filters: [{ name: 'PNG, JPEG, WebP', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
     const image = chosen.canceled ? undefined : chosen.filePaths[0];
     return image ? echo().ask(image, { mode, text: text || 'Describe this image.' }) : null;
   });
@@ -856,6 +856,7 @@ export function registerIpc(
       releaseCard: () => echo().stop(), onlyVisibleCard: () => echo().onlyVisibleCard() } });
   handle('echoApp:status', async () => echoApp().status());
   handle('echoApp:supported', async () => echoApp().supported);
+  handle('echoApp:startsWithWindows', async () => echoApp().startsWithWindows());
   handle('echoApp:progress', async () => echoApp().progress() ?? freefallDownloadProgress());
   handle('echoApp:setup', async payload => {
     const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);
@@ -864,8 +865,8 @@ export function registerIpc(
     if (!before.installed && source === 'file') {
       const window = getWindow();
       if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
-      const chosen = await dialog.showOpenDialog(window, { title: `Choose ${ECHO_APP_BUILD.name}`, properties: ['openFile'],
-        filters: [{ name: 'Echo build', extensions: ['zip'] }] });
+      const chosen = await dialog.showOpenDialog(window, { defaultPath: ECHO_APP_BUILD.name, properties: ['openFile'],
+        filters: [{ name: 'ZIP', extensions: ['zip'] }] });
       const archive = chosen.canceled ? undefined : chosen.filePaths[0];
       if (!archive) return null;
       await echoApp().setup(archive);

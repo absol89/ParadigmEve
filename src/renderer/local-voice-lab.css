@@ -36,7 +36,7 @@
 .local-voice-lab .echo-steps { display: grid; gap: 4px; margin: 0; padding-left: 1.6em; color: var(--soft); }
 .local-voice-lab .echo-steps [aria-current] { color: var(--ink); font-weight: 650; }
 .local-voice-lab .echo-steps .is-done { list-style-type: '\2713\00a0\00a0'; }
-.local-voice-lab .echo-warning { padding: 10px 12px; border: 1px solid currentColor; border-radius: 7px; font-weight: 600; }
+.echo-warning { padding: 10px 12px; border: 1px solid currentColor; border-radius: 7px; font-weight: 600; }
 .local-voice-lab .echo-guide [aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .local-voice-lab .echo-guide progress { width: 100%; }
 .local-voice-lab .echo-note:empty { display: none; }
