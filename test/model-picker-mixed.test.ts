@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { it, expect } from 'vitest';
 import { CHATGPT_SOL_RETIREMENT_AT, validExplicitPickerProof } from '../src/shared/chat-models.js';
-const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
+const shippedCutoff = 'Date.UTC(2026, 11, 22, 23)';
+const shippedDomSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
+const domSource = shippedDomSource.replace(shippedCutoff, String(CHATGPT_SOL_RETIREMENT_AT));
 const fiberSource = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
 function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh = false, now = Date.now(), closeOnEffort = false) {
   const page = new JSDOM('<form data-chatgpt-composer><div contenteditable="true" role="textbox" id="prompt-textarea"></div><button type="button" data-codex-intelligence-trigger>Select ChatGPT model</button><button type="submit">Send</button></form>', { url: 'https://chatgpt.com/?clf=w30&reasoning_effort=high#clf=w30', runScripts: 'outside-only' });
@@ -85,6 +87,11 @@ function setup(landing: number, revert: boolean, startOn62 = false, omitSolHigh 
   win.eval(fiberSource); win.eval(domSource);
   return { api: (win as any).CLF_DOM, props, actions, page, setVersion };
 }
+it('ships the same GPT-5.6 cutoff in the app and the extension', () => {
+  const app = readFileSync(new URL('../src/shared/chat-models.ts', import.meta.url), 'utf8');
+  expect(shippedDomSource.split(shippedCutoff)).toHaveLength(2);
+  expect(app.split(shippedCutoff)).toHaveLength(2);
+});
 for (const revert of [false, true]) for (const landing of [0, 1, 2])
 it(`moves a GPT-5.6 High chat to GPT-6 High (lands on lane ${landing}${revert ? ', provider reverts after close' : ''})`, async () => {
   const f = setup(landing, revert);
@@ -132,6 +139,17 @@ it('at the Stockholm cutoff explicitly reselects the preselected GPT-6.2 and exa
   expect(validExplicitPickerProof({ model: '5.6', reasoningEffort: 'high' }, true, proof, CHATGPT_SOL_RETIREMENT_AT)).toBe(true);
   expect(validExplicitPickerProof({ model: '5.6', reasoningEffort: 'high' }, true, proof, CHATGPT_SOL_RETIREMENT_AT - 1)).toBe(false);
   expect(validExplicitPickerProof({ model: '5.6', reasoningEffort: 'high' }, false, proof, CHATGPT_SOL_RETIREMENT_AT)).toBe(false);
+  f.page.window.close();
+}, 30000);
+for (const landing of [1, 2])
+it(`after the cutoff still selects an explicitly requested GPT-6 when ChatGPT preselected GPT-5.6 (lane ${landing})`, async () => {
+  const f = setup(landing, false, false, false, CHATGPT_SOL_RETIREMENT_AT);
+  expect(await f.api.selectModelSettings('gpt-6', 'high')).toBe(true);
+  expect(f.props.selectedPowerSelection.model).toBe('gpt-6-thinking');
+  const proof = await f.api.modelSelectionProof('gpt-6', 'high');
+  expect(proof).toMatchObject({ matches: true, policy: 'explicit', visibleModel: 'gpt-6-thinking', visibleEffort: 'high' });
+  expect(validExplicitPickerProof({ model: 'gpt-6', reasoningEffort: 'high' }, true, proof, CHATGPT_SOL_RETIREMENT_AT)).toBe(true);
+  expect(validExplicitPickerProof({ model: 'gpt-6-2', reasoningEffort: 'high' }, true, proof, CHATGPT_SOL_RETIREMENT_AT)).toBe(false);
   f.page.window.close();
 }, 30000);
 it('after the cutoff refuses a retired preselected model instead of guessing another version', async () => {

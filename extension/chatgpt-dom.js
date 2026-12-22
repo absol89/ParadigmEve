@@ -2996,7 +2996,7 @@ var CLF_DOM = (() => {
     const fresh = !/\/c\//.test(location.pathname);
     const retired = retirementActive();
     if (retired && !fresh && retiredSol(model)) return noteModelSelectionFailure('retired_model');
-    const preselected = retired && fresh;
+    const preselected = retired && fresh && retiredSol(model);
     if (await nativeDefaultModelSurface(stillCurrent)) {
       const hydrated = await new Promise(resolve => {
         let done = false;
@@ -3479,7 +3479,7 @@ var CLF_DOM = (() => {
         choice.id === evidence.selectedModel && choice.effort === evidence.selectedEffort &&
         visible?.model === choice.id && visible?.reasoningEffort === choice.effort && nativeAgrees &&
         (!retirementActive() || !retiredSol(choice.id)) &&
-        (evidence.policy === 'provider-preselected') === (retirementActive() && !/\/c\//.test(location.pathname));
+        (evidence.policy === 'provider-preselected') === (retirementActive() && retiredSol(model) && !/\/c\//.test(location.pathname));
       return { path: modelSelectionPath, visibleModel: visible?.model ?? null, visibleEffort: visible?.reasoningEffort ?? null,
         matches, version: state?.version ?? null, initialVersion: evidence?.initialVersion ?? null, initialModel: evidence?.initialModel ?? null,
         policy: evidence?.policy ?? null, steps: modelSelectionSteps.slice() };
