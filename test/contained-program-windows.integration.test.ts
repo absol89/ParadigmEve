@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createWindowsSnapshotNode } from '../src/main/codex/windows-program-snapshot.mjs';
@@ -76,6 +76,46 @@ it.runIf(process.platform === 'win32' && Boolean(fixture))('integrates the Eve c
     expect(launches).toBe(1);
     expect(await readFile(entry, 'utf8')).toBe(script);
     expect(await readFile(outside, 'utf8')).toBe('test only');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}, 65000);
+
+it.runIf(process.platform === 'win32' && Boolean(fixture))('keeps a named new file from a real contained Windows process', async () => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'eve-mxc-keep-integration-')));
+  try {
+    const staged = path.join(base, 'stage');
+    const root = path.join(base, 'approved');
+    const child = path.join(root, 'child');
+    await mkdir(staged);
+    await mkdir(child, { recursive: true });
+    await writeFile(path.join(child, 'make.mjs'), [
+      "import { writeFileSync } from 'node:fs';",
+      "import path from 'node:path';",
+      "const out = process.env.EVE_PROGRAM_SCRATCH;",
+      "writeFileSync(path.join(out, 'result.txt'), 'made in the sandbox');",
+      "writeFileSync(path.join(out, 'extra.txt'), 'not requested');"
+    ].join('\n'));
+    const native = await createWindowsSnapshotNode({ stageBase: staged, trustedToolDirectory: fixture! });
+    const backend: QualifiedSnapshotBackend = { ...native, executable: 'C:/Program Files/nodejs/node.exe',
+      executableIdentity: 'fixture-verified-node', policyFingerprint: 'fixture-verified-offline' };
+    const generation = {};
+    const runtime = createContainedProgramRuntime({
+      authority: () => ({ generation, roots: [{ name: 'project', path: root }], create: true,
+        owner: { sessionId: 'native-test-owner', runId: null, workerId: null } }),
+      backend: () => backend,
+      decideNative: async () => 'allow_once'
+    });
+    const result = await runContainedProgramTool(runtime, {
+      workdir: '/project/child', script: 'make.mjs', inputs: ['make.mjs'], args: [], keep: ['result.txt', 'absent.txt']
+    });
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject({
+      exitCode: 0, kept: [{ file: '/project/child/result.txt' }], notKept: [{ file: '/project/child/absent.txt', reason: 'missing' }]
+    });
+    expect(await readFile(path.join(child, 'result.txt'), 'utf8')).toBe('made in the sandbox');
+    await expect(readFile(path.join(child, 'extra.txt'))).rejects.toThrow();
+    expect(await readdir(staged)).toEqual([]);
   } finally {
     await rm(base, { recursive: true, force: true });
   }

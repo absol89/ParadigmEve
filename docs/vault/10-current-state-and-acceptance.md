@@ -2,7 +2,15 @@
 
 Back to [vault index](README.md).
 
-**Current 2.5.1 evidence:** See [2.5.1 supported workflows and self tests](29-2.5.1-workflows-and-self-tests.md) for the private `release/2.5.1` checkout, recent source self-tests, installed C3 boundary and open gates. The detailed sections below preserve **historical** 2.4.1–2.4.8 acceptance cases, not a current release status. A Git commit, passing source tests, local installer, installed bytes and actual provider/browser acceptance are separate levels of proof; never substitute one for another. Only independently verified GitHub Release assets count as public downloads.
+**Current 2.5.3 development evidence (22 December 2026):** The checkout is `release/2.5.3`, not yet tagged. The latest installed private candidate is **C14** for Windows x64; its full `verify:ci` and packaging passed, and the installed executable and `app.asar` match the packaged files. The source is newer than C14: clearing leftover drafts on restart ([ADR 0014](../adr/0014-clear-leftover-drafts-on-restart.md)) and closing the first turn after a compaction ([ADR 0013](../adr/0013-read-the-committed-page-copy.md)) have source tests only. See the [2.5.3 release preparation notes](../release-notes/v2.5.3.md). The 2.4.1–2.4.8 cases below are **historical**. Source, tests, packages, installed bytes, provider replies and GitHub Release assets are separate levels of proof; never substitute one for another.
+
+### 2.5.3 outstanding verification: Echo and the 33 UI languages
+
+- **Languages:** the app offers 33: English source strings and 32 catalogs. `node scripts/audit-locales.mjs --strict` passed with 2,570 keys per catalog. Matching keys do not prove native-speaker quality.
+- **Echo panels:** their text is translated and follows language changes in source. Switching among all 33 languages with each Echo state has not been checked in the installed app.
+- **Echo itself:** [ADR 0011](../adr/0011-optional-echo-vision-model.md) owns its contracts. The installed C14 app shows the **Echo / FreeFall** shortcut and both Echo panels under **Settings → Agents & automation**. The model download, Echo app, microphone, desktop control and planning with a real provider have not been tried.
+- **Terminal and caller proof:** in the installed C14 app, exact Companion caller proof, a read-only `provider_cli` status check for Claude Code and an approved-folder `exec_command` with auto-approve all worked in one resumed chat. No model is approved for CLI runs there, so no delegated run was tested. A message sent from the ChatGPT phone app still needs its own check.
+- **Kept sandbox files:** `test/contained-program-windows.integration.test.ts` covers `run_program` with `keep` in the real Windows sandbox. It runs only when `EVE_VERIFY_MXC_FIXTURE` holds the full path, with backslashes, of a packaged `contained-programs` folder, and needs Node in `C:/Program Files/nodejs`. Set `TEMP` and `TMP` to a folder outside `AppData`: started from a coding agent's shell, Node could not read `AppData` inside the sandbox and the test failed. It passed from two other folders on 22 December. A normal test run skips it.
 
 Current 2.4.6 Guided setup evidence is split deliberately by level. The release line passed full
 `verify:ci`, packaging checks, the real Windows `Load unpacked` picker (`1152` via focus → `Ctrl+A` → type,
