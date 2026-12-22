@@ -8,6 +8,8 @@
 Eve gives your AI work a home on the computer you already use: visible Plans, saved context, local tools and conversations you can return to. Choose supported ChatGPT, Gemini, OpenRouter, Copilot or local-model routes without starting over whenever a provider changes. Actual features, quotas and permissions depend on the chosen route.</p>
 
 <p align="center">
+  <a href="https://absol89.github.io/ParadigmEve/"><strong>Website</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/absol89/ParadigmEve/releases"><strong>Downloads</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/release-notes/v2.5.2.md">2.5.2 release notes</a>
