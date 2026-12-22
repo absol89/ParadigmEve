@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, verifyEchoArchive } from '../src/main/echo-app.js';
+import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, launchDetached, verifyEchoArchive } from '../src/main/echo-app.js';
 import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -114,6 +114,47 @@ describe('Echo app start', () => {
     expect(echoAppEnvironment({ Path: 'p', APPDATA: 'a', ANTHROPIC_API_KEY: '1', GITHUB_TOKEN: '2', ECHO_SERVICE_MODE: '3',
       ELECTRON_RUN_AS_NODE: '4', PYTHONPATH: '5' })).toEqual({ Path: 'p', APPDATA: 'a' });
   });
+
+  it.each([undefined, '0'])('never lets Echo open the microphone by itself (inherited value %s)', async inherited => {
+    vi.stubEnv('ECHO_BAR_NO_AUTO_LISTEN', inherited);
+    try {
+      const { echo, launch } = await fixture();
+      await echo.start({ controlAccepted: true });
+      expect(launch.mock.calls[0]![1].ECHO_BAR_NO_AUTO_LISTEN).toBe('1');
+      expect(Object.keys(launch.mock.calls[0]![1]).filter(key => /^echo_bar_no_auto_listen$/i.test(key))).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it.each([['1', '1'], [null, undefined]])('frees the graphics card first and shows Echo only the chosen one (%s)', async (card, visible) => {
+    const { app, root } = await fixture();
+    const order: string[] = [];
+    const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => { order.push('launch'); });
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
+      visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
+      releaseCard: async () => { order.push('release'); }, onlyVisibleCard: async () => { order.push('card'); return card; }
+    } });
+    await echo.start({ controlAccepted: true });
+    expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
+    expect(order).toEqual(['release', 'card', 'launch']);
+    expect(launch.mock.calls[0]![1].GGML_VK_VISIBLE_DEVICES).toBe(visible);
+  });
+
+  it('says when Echo was already running or closed at once, and waits only briefly otherwise', async () => {
+    const folder = await temp();
+    const script = async (name: string, code: string): Promise<NodeJS.ProcessEnv> => {
+      await writeFile(path.join(folder, name), code);
+      return { ...process.env, NODE_OPTIONS: `--require "${path.join(folder, name).replaceAll('\\', '/')}"` };
+    };
+    const exited = vi.fn();
+    await expect(launchDetached(process.execPath, await script('zero.cjs', 'process.exit(0)'), exited, 20_000)).rejects.toThrow('ECHO_APP_ALREADY_RUNNING');
+    await expect(launchDetached(process.execPath, await script('one.cjs', 'process.exit(1)'), exited, 20_000)).rejects.toThrow('ECHO_APP_STOPPED_AT_START');
+    expect(exited).toHaveBeenCalledTimes(2);
+    const later = new Promise<void>(resolve => {
+      void script('stay.cjs', 'setTimeout(() => process.exit(0), 3000)').then(env => launchDetached(process.execPath, env, resolve, 100)).then(() => exited('started'));
+    });
+    await vi.waitFor(() => expect(exited).toHaveBeenLastCalledWith('started'), { timeout: 2500 });
+    await later;
+  }, 30_000);
 
   it('gives Echo its own planner address and ends it when Echo exits', async () => {
     const { app, root } = await fixture();

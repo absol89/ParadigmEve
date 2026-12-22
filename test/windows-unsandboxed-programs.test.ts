@@ -488,7 +488,7 @@ describe('unsandboxed config isolation and real HTTP MCP entrypoint', () => {
     if (endpoint) await endpoint.stop();
     resetBlockedChatsForTests();
     resetAgentIdentityForTests();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it('defaults unsandboxed config off and never inherits sandbox-only settings', async () => {

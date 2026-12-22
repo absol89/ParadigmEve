@@ -9,6 +9,7 @@ import type { ProgramApprovalDecision } from '../codex/command-approval-coordina
 import type { Root } from '../../shared/types.js';
 import { RESERVED_ROOT_NAMES, resolvePath, resolveRoot } from '../sandbox.js';
 import { TEMPORARY_OUTSIDE_GRANT, type CommandApprovalOwner } from '../codex/command-approval.js';
+import { joinDeferred } from './deferred-call.js';
 import { fail, ok, type SurfaceRegistrar, type ToolResult } from './kernel.js';
 
 export const MAX_KEPT_FILES = 4;
@@ -176,6 +177,19 @@ export async function runContainedProgramTool(runtime: ContainedProgramToolRunti
   return runScoped(runtime, input);
 }
 
+const RESULT_KEEP_MS = 10 * 60_000;
+
+export async function joinContainedProgramTool(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
+  const authority = runtime?.authority();
+  const key = authority?.owner.sessionId && !authority.appTurn
+    ? JSON.stringify([authority.owner.sessionId, authority.owner.runId, authority.owner.workerId, 'run_program', raw]) : null;
+  const joined = await joinDeferred(key, () => runContainedProgramTool(runtime, raw), { keepMs: RESULT_KEEP_MS });
+  return joined.state === 'ready' ? joined.value : ok(JSON.stringify({
+    status: 'pending',
+    next: 'Still working or waiting for the user\'s approval. Call run_program again with exactly the same arguments to get the result. It does not start again.'
+  }));
+}
+
 export async function runProjectCommand(runtime: ContainedProgramToolRuntime | null, raw: unknown): Promise<ToolResult> {
   const parsed = projectSchema.safeParse(raw);
   if (!parsed.success) return fail('INVALID_PROJECT_COMMAND');
@@ -310,7 +324,7 @@ export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => 
   reg.register('run_program', {
     description: unsandboxed
       ? 'Run one Node script directly in a child of an approved folder in Windows unsandboxed mode, only after the user explicitly enables it. Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
-      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network.',
+      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network. status "pending" means repeat the same call for the result.',
     inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: unsandboxed, idempotentHint: false, openWorldHint: unsandboxed }
   }, async input => {
@@ -318,6 +332,6 @@ export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => 
     if ((runtime?.mode?.() === 'unsandboxed') !== unsandboxed) {
       return fail('PROGRAM_EXECUTION_MODE_CHANGED: request the current tool catalog before retrying.');
     }
-    return runContainedProgramTool(runtime, input);
+    return joinContainedProgramTool(runtime, input);
   });
 }
