@@ -32,5 +32,7 @@ turn was closed as failed although the finished answer was there.
 
 ## Consequences
 
-The live page could not be inspected directly, so which answer check refused the answer is read from the
-new counts. The installed test of a new GPT-6 chat is the proof.
+The installed test on Windows confirmed the cause: in a new GPT-6 chat the only answer check that applied
+was the temporary chat id. The turn then closed as completed when ChatGPT finished, without a reload.
+An earlier build with only the committed-copy change still missed the answer, so that change is a
+safeguard and not the fix. macOS and Linux run the same Companion code but were not tested live.
