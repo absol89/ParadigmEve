@@ -23,6 +23,9 @@ turn was closed as failed although the finished answer was there.
   latest id when it has none. Differing latest or source ids, or a temporary chat id, no longer refuse
   it. A real id of another chat, an unknown phase or a missing text still does. Items found outside the
   turn record keep the strict rules.
+- The confirmed answer to a compaction's carried brief no longer blocks the check that ties a finished
+  answer to the open turn. That check still needs the exact question, chat and answered calls, and it
+  must find that same answer.
 - After a reload, a recoverable load notice on the resumed turn waits eight seconds for ChatGPT's own
   record of a finished answer. A turn that closes as completed never gets that notice as an error. If no
   finished answer appears, the turn fails as before. Turns the page saw start are unaffected.

@@ -4163,7 +4163,8 @@
     // scan-stamped provider descriptor, containing that user id and its terminal response.
     // DOM adjacency or a previously unseen final alone never proves this relation.
     let recoveredTerminalOwner = null;
-    if (!ownedPageTurn && !settled && askedGeneration && generating &&
+    const resumeAnswer = !exactOwner && committedResumeOwner?.answer || null;
+    if ((!ownedPageTurn || ownedPageTurn === resumeAnswer) && !settled && askedGeneration && generating &&
         turnId === askedGeneration && askedUserMessageId && openedUserMessageId === askedUserMessageId) {
       const pageSections = CLF_DOM.turns();
       const userRows = pageSections.filter(section => section.role === 'user');
@@ -4176,6 +4177,7 @@
         if (subsequent.length === 1) {
           const candidate = stampedFiberTurn(subsequent[0], answer.turns, answer.scanToken);
           if (candidate && candidate === questionDescriptor && candidate.endMessageId &&
+              (!resumeAnswer || candidate === resumeAnswer) &&
               !settledFinals.has(candidate.endMessageId) && candidate.conversationConflict !== true &&
               !(candidate.calls || []).some(call => !call || call.answered !== true) &&
               (!askedConversation || concreteConversation(candidate.conversationId) === askedConversation) &&
