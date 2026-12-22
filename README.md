@@ -175,6 +175,7 @@ FreeFall setup guidance. These are source changes pending local candidate and
 installed acceptance; macOS/Linux do not yet have a qualified contained runner.
 
 The 2.5.3 source also restores the 2.5.0 terminal behind the **Run unsandboxed** opt-in, with Run once approval outside approved folders.
+It also adds the optional, experimental Echo Vision 1 model and, on Windows x64, the Echo app for voice control of the mouse and keyboard; both are off by default and not yet tested end to end.
 
 The optional **Windows x64 CopilotEve gateway is separately versioned C28**,
 pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
