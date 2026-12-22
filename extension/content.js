@@ -3819,7 +3819,8 @@
         const diagnostic = {};
         if (debug) {
           for (const key of ['helperSchema', 'sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedAccepted',
-            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'typedAssistant', 'typedComplete', 'turnErrors',
+            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'typedAssistant', 'typedComplete',
+            'answerNoId', 'answerOtherId', 'answerOtherSource', 'answerTemporaryChat', 'answerForeignChat', 'answerNoText', 'answerPhase', 'turnErrors',
             'sourceAssistant', 'renderedAssistant', 'terminal']) {
             const value = data.diagnostic?.[key];
             if (Number.isSafeInteger(value) && value >= 0 && value <= 100000) diagnostic[key] = value;

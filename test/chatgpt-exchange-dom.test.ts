@@ -510,6 +510,23 @@ describe('fiber evidence on the render-item renderer', () => {
       .toMatchObject({ rawText: 'The finished answer.', stable: true });
   });
 
+  it.each([
+    ['a temporary chat id', {}, { conversationId: 'local-chatgpt:fixture' }, true],
+    ['a temporary WEB chat id', {}, { conversationId: 'WEB:fixture' }, true],
+    ['a newer message id', { latestMessageId: INTERIM_ID }, {}, true],
+    ['several source messages', { sourceMessageIds: [INTERIM_ID, REPLY_ID] }, {}, true],
+    ['only its latest message id', { messageId: undefined }, {}, true],
+    ['another chat', {}, { conversationId: 'b0000009-0000-4000-8000-000000000009' }, false],
+    ['an unknown phase', { phase: 'reasoning' }, {}, false]
+  ] as const)('reads the finished answer of the owned turn record when it carries %s', async (_name, overrides, place, readable) => {
+    const reply = assistantItem({ content: '2', ...overrides });
+    const data = await scan(reply, context(place), userItem(), { entry: typedEntry('complete', [userItem(), reply]) });
+    const answers = data.turns[0].messages.filter((message: any) => message.role === 'assistant');
+    expect(answers).toHaveLength(readable ? 1 : 0);
+    expect(data.turns[0].endMessageId ?? null).toBe(readable ? REPLY_ID : null);
+    if (readable) expect(answers[0]).toMatchObject({ rawMessageId: REPLY_ID, rawText: '2', stable: true });
+  });
+
   it.each([false, true])('reads the committed React copy when the page node still points at the previous one (uncommitted=%s)', async uncommitted => {
     const reply = assistantItem({ content: '2' });
     const data = await scan(reply, null, userItem(), {
