@@ -61,6 +61,7 @@
    * for the shape it wants; this number only keeps a detached or cyclic tree from looping.
    */
   const MAX_CLIMB = 80;
+  const MAX_ROOT_DEPTH = 2048;
   const MAX_TEXT = 200;
   /** A page with more connector rows than this is not one we need to read exhaustively. */
   const MAX_ROWS = 400;
@@ -167,6 +168,50 @@
     return raw === null ? 0 : Math.max(0, Math.min(999, Math.round(raw)));
   }
 
+  let currentPaths = null;
+  function committedPath(fiber) {
+    const path = [], seen = new Set();
+    let at = fiber, base = null, paired = false;
+    const view = (node, parent) => ({ key: node.key, memoizedProps: node.memoizedProps,
+      memoizedState: node.memoizedState, updateQueue: node.updateQueue, dependencies: node.dependencies,
+      tag: node.tag, stateNode: node.stateNode, child: node.child, sibling: node.sibling, return: parent });
+    const remember = (node, value) => {
+      currentPaths?.set(node, value);
+      if (node.alternate) currentPaths?.set(node.alternate, value);
+    };
+    while (at && path.length < MAX_ROOT_DEPTH) {
+      if (seen.has(at)) return null;
+      seen.add(at);
+      const cached = currentPaths?.get(at);
+      if (cached && cached.root.current === cached.current) { base = cached; break; }
+      paired ||= !!at.alternate;
+      if (at.tag === 3) {
+        const root = at.stateNode, current = root?.current;
+        if (!current || (current !== at && current !== at.alternate)) return null;
+        base = { root, current, node: current, view: view(current, null) };
+        remember(at, base);
+        break;
+      }
+      path.push(at); at = at.return;
+    }
+    if (!base) return !paired && !at && path.every(node => typeof node.tag !== 'number') ? fiber : null;
+    let budget = 4096;
+    for (let index = path.length - 1; index >= 0; index--) {
+      const wanted = path[index];
+      let selected = null;
+      for (let child = base.node.child; child; child = child.sibling) {
+        if (--budget < 0) return null;
+        if (child !== wanted && child !== wanted.alternate) continue;
+        if (selected) return null;
+        selected = child;
+      }
+      if (!selected || base.root.current !== base.current) return null;
+      base = { root: base.root, current: base.current, node: selected, view: view(selected, base.view) };
+      remember(wanted, base);
+    }
+    return base.view;
+  }
+
   /**
    * The React Fiber node for a DOM element.
    *
@@ -175,7 +220,7 @@
    */
   function fiberOf(node) {
     for (const key in node) {
-      if (key.charCodeAt(0) === 95 && key.indexOf('__reactFiber$') === 0) return node[key];
+      if (key.charCodeAt(0) === 95 && key.indexOf('__reactFiber$') === 0) return committedPath(node[key]);
     }
     return null;
   }
@@ -2046,6 +2091,10 @@
         const imageTraces = [];
         const typed = group.exchange ? typedTurnOf(fiber, group.turnId, section, diagnostic) : null;
         const messages = group.exchange ? exchangeMessagesOf(fiber, section, imageTraces, typed) || turnMessagesOf(fiber) : turnMessagesOf(fiber);
+        if (diagnostic && typed) {
+          diagnostic.typedAssistant += typed.items.filter(item => item?.type === 'assistant-message').length;
+          diagnostic.typedComplete += Number(typed.complete === true);
+        }
         if (diagnostic && Array.isArray(messages)) diagnostic.sourceAssistant += messages.filter(message => message?.author?.role === 'assistant').length;
         const calls = callsOf(messages);
         const requests = requestIdsOf(messages);
@@ -2174,9 +2223,16 @@
    * DOM at the same instant — React can re-render between the two.
    */
   function scan(nonce, debug = false) {
+    const previousPaths = currentPaths;
+    currentPaths = new WeakMap();
+    try { return scanMounted(nonce, debug); }
+    finally { currentPaths = previousPaths; }
+  }
+
+  function scanMounted(nonce, debug) {
     const diagnostic = debug ? { helperSchema: 1, sections: 0, groups: 0, fiberMissing: 0, typedCandidates: 0,
       typedAccepted: 0, typedKeyRefused: 0, typedOwnerRefused: 0, typedConversationRefused: 0,
-      typedTooLarge: 0, turnErrors: 0, sourceAssistant: 0, renderedAssistant: 0, terminal: 0 } : null;
+      typedTooLarge: 0, typedAssistant: 0, typedComplete: 0, turnErrors: 0, sourceAssistant: 0, renderedAssistant: 0, terminal: 0 } : null;
     // The existing scan also refreshes mounted-picker evidence; no new poll timer.
     try { pickerSnapshot(); } catch { /* An unknown picker cannot affect recording. */ }
     // The request nonce already uniquely names this scan across the two worlds. Reuse it as
