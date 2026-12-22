@@ -2,14 +2,16 @@
 
 Back to [vault index](README.md).
 
-ParadigmEve offers an English source UI and twelve shipped locale catalogs: **Svenska** (`sv-SE`),
-**Español (Latinoamérica)** (`es-419`), **Deutsch** (`de`), **Français** (`fr`),
-**Português (Brasil)** (`pt-BR`), **日本語** (`ja`), **한국어** (`ko`), **简体中文** (`zh-CN`),
-**繁體中文** (`zh-TW`), **Русский** (`ru`), **Türkçe** (`tr`) and **Tiếng Việt** (`vi`).
-All twelve catalogs currently have the same **2,139 English source keys** with no empty entries
-(source-file check, 18 November 2026). Key parity does not prove every translation has passed
-human-language review; reviewed Swedish/Spanish remain the primary guide languages, and the ten
-other locales may still have untranslated or English-identical wording. This page explains who owns each piece of text, how
+ParadigmEve offers an English source UI plus **32 non-English catalogs**, for **33 selectable languages**.
+The original twelve are Svenska (`sv-SE`), Español (Latinoamérica) (`es-419`),
+Deutsch (`de`), Français (`fr`), Português (Brasil) (`pt-BR`), 日本語 (`ja`),
+한국어 (`ko`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Русский (`ru`),
+Türkçe (`tr`) and Tiếng Việt (`vi`). The 20 newer languages come from
+`src/shared/parakeet-ui-locales.json`, which also lists some of the originals, and are registered in the app language selectors.
+On 22 December 2026, `node scripts/audit-locales.mjs --strict` passed with **2,570 source keys**
+in each catalog, including Echo strings. Key parity does not prove native-speaker review or
+live translation of every dynamic state; English-identical terms require contextual review.
+This page explains who owns each piece of text, how
 a string reaches the screen, how the agent's own name is applied, how the browser setup guide is
 localized, and how localized spellings of the built-in `%`/`#` names reach the same context as
 the English ones.
@@ -19,7 +21,7 @@ the English ones.
 | Fact | Authority | Projections |
 | --- | --- | --- |
 | App language | The user's choice in **Settings → Setup** or **Settings → Appearance → Language**, stored as `cos.ui.language` in the renderer | `document.documentElement.lang`, both language selectors and flags, every bound label |
-| Text of a language | `src/renderer/locales/*.json`, **keyed by the exact English source string**. All twelve files have source-key parity; actual language review and guide/splash coverage are separate. | The renderer, the setup guide's embedded tables where supported, tests |
+| Text of a language | `src/renderer/locales/*.json`, **keyed by the exact English source string**. All 32 files passed strict source-key audit; actual language review and guide/splash coverage are separate. | The renderer, the setup guide's embedded tables where supported, tests |
 | The agent's name | `config.mcp.connectorName` (default `Eve`) | Every catalog string through `setAgentName()` |
 | What a starter is called | The stored Thread title (`how`, `expenses`, `organize`, `plans`) | Localized aliases and display names from `src/shared/reference-aliases.ts` |
 
@@ -36,13 +38,13 @@ Every shipped language also has explicit translations for the top workspace dest
 (View, Pins, Plans, Schedule and the Archive workspace) and for the complete View submenu:
 sidebar, zoom, actual size, desktop avatar, static chat archive and the changing Eve Browser
 recovery action. Keyboard shortcuts stay literal. The live-DOM regression in
-`test/renderer-i18n.test.ts` cycles all twelve non-English locales and returns to English,
+`test/renderer-i18n.test.ts` cycles all 32 non-English locales and returns to English,
 checking labels and stable controls. The tests do not certify native-speaker translation quality.
 
 ## Adding or changing text
 
 1. Write the English once, at the call site or in `index.html`.
-2. Add the same key to **all twelve shipped locale files**. Keep the placeholder set identical;
+2. Add the same key to **all 32 shipped non-English locale files**. Keep the placeholder set identical;
    `test/renderer-i18n.test.ts` strictly checks the Swedish/Spanish core catalog contract and
    the tested shared controls in every additional locale. Missing runtime keys still fall back
    to English, but that fallback should not become an excuse to regress today's source-key parity.
@@ -171,7 +173,7 @@ generated CSS or the filter silently stops working.
    English, which is the usual cause of one untranslated line.
 2. If the string has a name or count baked in by the main process, look for a `{0}` template instead
    of the literal text.
-3. Check that all twelve locale files retain the source-key set and equivalent placeholders.
+3. Check that all 32 non-English locale files retain the source-key set and equivalent placeholders.
    An English-identical translation may be legitimate terminology or text awaiting review;
    neither the key count nor the fallback alone proves localization quality.
 4. Restart the app: the main process bundles the catalogs at build time.
