@@ -60,6 +60,13 @@ further linked calls and is dropped when the direct proof arrives. It holds for 
 attachment, Voice, an approval card or a visible running answer, and it runs only while **Restore missing
 or unresponsive work chats** is on, because it reloads a page.
 
+In C10 the first real phone message was refused: the page gave no answer to ten refresh offers, and nothing
+said why. A page can be silent because Chrome unloaded it, because Chrome froze it, or because an update
+replaced its Companion. For this recovery only, Eve reloads an unloaded tab, selects a frozen tab to wake it
+(never in a window someone is using) and reconnects a disconnected page in place. The page must then answer
+the usual draft, Voice and running-answer checks before a refresh. A page that stays silent is never
+reloaded, because it may hold a draft, and the log names its state.
+
 Turning Run unsandboxed off no longer removes the terminal from the list ChatGPT stores for as long as
 Eve runs, nor the sandbox tools when it is turned on again. The handlers refuse by the live setting. A
 stored list can only be replaced by a Refresh in ChatGPT, and when that failed after a switch Eve lost the

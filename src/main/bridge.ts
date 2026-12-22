@@ -2299,6 +2299,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // mean the last repair did not happen. Empty, which is almost always, costs one request.
     const repaired = url.searchParams.get('repaired');
     const repairFailed = url.searchParams.get('repairFailed');
+    const repairSilent = url.searchParams.get('repairSilent');
     const repairAction = url.searchParams.get('repairAction');
     const action = repairAction === 'reloaded' || repairAction === 'reopened' || repairAction === 'resumed' ||
       repairAction === 'preserved' || repairAction === 'continued' || repairAction === 'blocked' ||
@@ -2309,6 +2310,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       await confirmRepair(repaired.slice(0, 64), action === 'held' ? null : action, repairWhy);
     } else if (repairFailed) {
       await failRepairAttempt(repairFailed.slice(0, 64), action, repairWhy);
+    } else if (repairSilent && repairWhy) {
+      noteSilentRepairPage(repairSilent.slice(0, 64), repairWhy);
     }
     // `/status` is the browser's authoritative current census. Reconsider durable worker inboxes
     // here as well as at the instant Prime enqueues them: after restart the initial enqueue may
@@ -2411,7 +2414,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         attributionReconnects: pendingAttributionReconnects(),
         // A failure report closes this request. Reissuing the repair in the same response would
         // replace the visible failure with "Trying" before a renderer could ever observe it.
-        repairs: repairFailed ? [] : await takePendingRepairs(),
+        repairs: repairFailed || repairSilent ? [] : await takePendingRepairs(),
         ...tabPolicy,
         recoveryMonitoring: browserRecoveryMonitoring(),
         // Installer/update recovery needs one browser-supplied live document from this exact
@@ -7052,6 +7055,7 @@ interface Repair {
   offers?: number;
   /** The last hold the browser named for this repair, so the log says each new wait once. */
   heldWhy?: string;
+  silentWhy?: string;
 }
 
 /**
@@ -9149,6 +9153,15 @@ async function confirmRepair(token: string, action: RepairAction | null, why: st
 }
 
 /** An exact browser action failed; keep the episode queued and replace its one debug row. */
+function noteSilentRepairPage(token: string, why: string): void {
+  for (const [conversationId, repair] of repairsInFlight) {
+    if (repair.state !== 'handed' || repair.token !== token) continue;
+    if (repair.silentWhy !== why) logInfo(`bridge: browser repair for ${conversationId} (${repair.reason}) got no answer from its page: ${why}`);
+    repair.silentWhy = why;
+    return;
+  }
+}
+
 async function failRepairAttempt(token: string, action: RepairAction | null, why: string | null = null): Promise<void> {
   for (const [conversationId, repair] of repairsInFlight) {
     if ((repair.state !== 'handed' && repair.state !== 'claimed') || repair.token !== token) continue;

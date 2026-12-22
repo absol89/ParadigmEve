@@ -3739,6 +3739,25 @@ async function browserRepairHold(target, conversationId) {
   }
 }
 
+async function wakeSilentChatTab(target, conversationId) {
+  let tab;
+  try { tab = await chrome.tabs.get(target.id); } catch { return 'tab-gone'; }
+  if (tab.pendingUrl || tab.status === 'loading' || conversationForTab(tab) !== conversationId) return 'tab-loading';
+  if (tab.discarded === true) return 'tab-unloaded';
+  try {
+    if (tab.frozen === true) {
+      if (!(await foregroundTabAllowsSelection(tab))) return 'tab-frozen';
+      await chrome.tabs.update(tab.id, { active: true });
+      return 'tab-frozen';
+    }
+    await Promise.race([
+      restoreChatgptTab(tab.id, { allowReload: false }),
+      new Promise(resolve => setTimeout(resolve, 3000))
+    ]);
+  } catch { return 'tab-gone'; }
+  return 'tab-silent';
+}
+
 async function performBrowserRepairs(repairs, policy) {
   for (const { conversationId, token, reason, focus } of repairs) {
     // Re-scanned per repair rather than reused from above. Earlier entries in this same batch
@@ -3788,6 +3807,36 @@ async function performBrowserRepairs(repairs, policy) {
     let hold = !target ? null
       : target.audible === true ? 'voice-active'
         : await browserRepairHold(target, conversationId);
+    if (reason === 'identity-probe' && hold === 'status-unknown') {
+      const state = await wakeSilentChatTab(target, conversationId);
+      if (state === 'tab-unloaded') {
+        const claim = await call('/browser-repair/claim', {
+          method: 'POST',
+          body: JSON.stringify({ conversationId, token })
+        });
+        if (!claim.ok || claim.data?.ok !== true) continue;
+        let reloaded = false;
+        try {
+          const latest = await chrome.tabs.get(target.id);
+          if (latest.discarded === true && !latest.pendingUrl && conversationForTab(latest) === conversationId) {
+            await chrome.tabs.reload(target.id);
+            reloaded = true;
+          }
+        } catch { reloaded = false; }
+        await call(`/status?${reloaded ? 'repaired' : 'repairFailed'}=${encodeURIComponent(token)}&repairAction=reloaded`);
+        continue;
+      }
+      if (state === 'tab-frozen' || state === 'tab-silent') {
+        for (let attempt = 0; attempt < 3 && hold === 'status-unknown'; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          hold = await browserRepairHold(target, conversationId);
+        }
+        if (hold === null) {
+          try { target.active = (await chrome.tabs.get(target.id)).active === true; } catch { hold = 'status-unknown'; }
+        }
+      }
+      if (hold === 'status-unknown') await call(`/status?repairSilent=${encodeURIComponent(token)}&why=${state}`);
+    }
     if (!hold && target?.active === true && reason !== 'compaction' &&
         !(await selectedTabQuiet(target, conversationId))) hold = 'tab-active';
     // A page that cannot answer, or that shows another chat, is not a human hold: it stays an
