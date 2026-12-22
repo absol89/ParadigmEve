@@ -88,6 +88,7 @@ import {
   startGoalDraft
 } from './goal.js';
 import { logInfo, logWarn } from './logger.js';
+import { keepRestartDraft, MAX_RESTART_DRAFT, restartDrafts, settleRestartDraft } from './restart-drafts.js';
 import { approvalCardWaiting, noteApprovalCard, notifyApprovalWaiting, resetApprovalWaits, takeApprovalTabFocus, type ApprovalWaitDeps } from './approval-wait.js';
 import { bindSessionNativeProject, noteNativeProjectEntry } from './projects.js';
 import {
@@ -2398,6 +2399,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         // The Companion's browser-window owner is the exact current Prime, not a remembered
         // helper window. A helper must never pull Prime into a second background window.
         primeConversationId: currentAgentConversationId(),
+        restartDrafts: restartDrafts([...tabPolicy.managedConversations, ...ownerConversations(), currentAgentConversationId()]
+          .filter((id): id is string => typeof id === 'string' && openConversations.includes(id))),
         browserOnly: getConfig().ui.browserOnly === true,
         browserWorkArea: currentBrowserWorkArea(),
         browserWindowBounds: browserWindowBounds(),
@@ -2545,6 +2548,21 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const input = await claimBrowserInput(body.id, body.owner, target, body.requiresAuthorization === true);
     if (input && target) noteRouteExistingChatSend(target);
     return json(res, 200, { input, ...(input && BUILD_FLAVOR === 'debug' ? { pickerDiagnostics: true } : {}) }, origin);
+  }
+
+  if (route === '/restart-draft' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => null) as Record<string, unknown> | null;
+    const target = conversationId(body?.['conversationId']);
+    const text = body?.['text'];
+    const cleared = body?.['cleared'];
+    if (!target || (text === undefined) === (cleared === undefined) ||
+        (text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > MAX_RESTART_DRAFT)) ||
+        (cleared !== undefined && (!Number.isSafeInteger(cleared) || (cleared as number) < 0))) {
+      return json(res, 400, { error: 'invalid_restart_draft' }, origin);
+    }
+    if (typeof text === 'string') await keepRestartDraft(target, text);
+    else settleRestartDraft(target, cleared as number);
+    return json(res, 200, { ok: true }, origin);
   }
 
   if (route === '/input/own-unsent' && req.method === 'POST') {

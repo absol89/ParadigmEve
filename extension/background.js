@@ -3325,6 +3325,25 @@ async function applyRequestedBrowserPreferences(request) {
   await call('/browser/preferences', { method: 'POST', body: JSON.stringify(receipt) });
 }
 
+async function clearRestartDrafts(offer, tabs) {
+  if (!offer || !Number.isSafeInteger(offer.since) || !Array.isArray(offer.conversations)) return;
+  await Promise.all(offer.conversations.map(cleanConversationId).filter(Boolean).map(async conversationId => {
+    const report = body => call('/restart-draft', { method: 'POST', body: JSON.stringify({ conversationId, ...body }) });
+    const shown = tabs.filter(tab => Number.isInteger(tab.id) && !tab.pendingUrl && conversationFromUrl(tab.url) === conversationId);
+    let settled = shown.length > 0, cleared = 0;
+    for (const tab of shown) {
+      const ask = extra => tabReply(tab.id, { type: 'clf-restart-draft', conversationId, since: offer.since, ...extra });
+      const found = await ask();
+      if (found?.state === 'draft') {
+        const kept = await report({ text: found.text });
+        if (kept.ok && (await ask({ clear: found.text }))?.state === 'cleared') cleared += found.text.length;
+        else settled = false;
+      } else if (found?.state !== 'none' && found?.state !== 'keep') settled = false;
+    }
+    if (settled) await report({ cleared });
+  }));
+}
+
 /** Retire idle app-owned documents and redundant copies, preserving exact unsent drafts. */
 async function pruneManagedTabs(tabs, policy, protectedChats, closable) {
   const retired = new Set((Array.isArray(policy.retiredConversations) ? policy.retiredConversations : []).map(cleanConversationId).filter(Boolean));
@@ -3519,6 +3538,7 @@ async function maintainOnce(includeAuxiliary = true) {
   // app still spends its sole durable claim + native authorization. If the tab
   // is absent/loading or itself needs repair, defer to the regular maintenance
   // path; do not invent a second tab or skip the required repair.
+  await clearRestartDrafts(reply.data.restartDrafts, observedTabs);
   const priorityWakeIds = new Set();
   let priorityWakeSpent = false;
   const repairTargets = new Set([...repairs, ...attributionReconnects].map(entry => entry.conversationId));
