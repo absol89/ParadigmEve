@@ -12451,6 +12451,16 @@
     return lastTrustedComposerInteractionAt > 0 &&
       Date.now() - lastTrustedComposerInteractionAt < BROWSER_REPAIR_TYPING_GRACE_MS;
   }
+  function restartDraft(message) {
+    const composer = CLF_DOM.composer();
+    if (!alive || CLF_DOM.conversationId() !== message.conversationId || !composer || desktopInputBusy || modelCatalogBusy ||
+        pluginRefreshBusy || desktopDecision || commandAttempt || commandJournalGate || activeVoiceSession()) return { state: 'busy' };
+    if (lastTrustedComposerInteractionAt >= message.since || CLF_DOM.hasComposerAttachments()) return { state: 'keep' };
+    const text = CLF_DOM.editorAuthoredText(composer).trim();
+    if (!text) return { state: performance.now() > 15000 ? 'none' : 'busy' };
+    if (message.clear === undefined) return text.length <= 200000 ? { state: 'draft', text } : { state: 'keep' };
+    return { state: message.clear === text && CLF_DOM.clearPromptExact(text) ? 'cleared' : 'busy' };
+  }
   function appInternalDraft(text) {
     const value = typeof text === 'string' ? text.trim() : '';
     return value.startsWith('[[PARADIGMEVE-CHAT-REVIEW:v1]]') ||
@@ -12701,6 +12711,10 @@
         // (upstream chat-on-steroids #1874). Reported beside `protect`, which app input also reads,
         // so only browser repair waits on it.
         sendResponse({ ok: true, ...browserRepairState(expectedConversationId), approvalWaiting: CLF_DOM.approvalWaiting() });
+        return false;
+      }
+      if (message.type === 'clf-restart-draft') {
+        sendResponse(restartDraft(message));
         return false;
       }
       if (message.type === 'clf-restart-wake-readiness') {
