@@ -67,6 +67,21 @@ it('names why the plugin page could not be read', async () => {
   expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
   expect(api.pluginRefreshProblem()).toBe('entry-in-app-up1-actions-beside');
 });
+it('reads the settings page when ChatGPT sends an empty model description', async () => {
+  const { api } = page();
+  dom.window.history.replaceState(null, '', '/settings/plugins-settings/plugin_asdk_app_synthetic');
+  const main = dom.window.document.createElement('main');
+  main.innerHTML = '<button>Refresh tools</button><button>Delete</button>';
+  dom.window.document.body.append(main);
+  const connector = { id: 'asdk_app_synthetic', name: 'Eve', app_metadata: { version_id: 'v' },
+    actions: [{ name: tool.name, description: tool.description, description_model: '', params: tool.inputSchema }] };
+  const [refresh, remove] = [...main.children] as any[];
+  refresh.__reactFiber$fixture = { memoizedProps: { loading: false }, return: { memoizedProps: { connector } } };
+  remove.__reactFiber$fixture = { memoizedProps: { color: 'danger' }, return: { memoizedProps: { connector } } };
+  const view = await api.pluginRefreshView('Eve', [tool], 'asdk_app_synthetic');
+  expect(view).toMatchObject({ appId: 'asdk_app_synthetic', tools: [tool] });
+  expect(view.refresh).toBe(refresh);
+});
 it('accepts the current Core declaration while keeping a bounded action-count guard', async () => {
   const { api, props } = page();
   const base = props.actions[0]!;

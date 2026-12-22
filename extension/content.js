@@ -12288,6 +12288,17 @@
     return (url.pathname === '/' && /^#settings\/Plugins\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.hash)?.[1]) ||
       (!url.hash && /^\/(?:settings\/plugins-settings|plugins)\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.pathname)?.[1]) || null;
   }
+  function otherPluginPage(request) {
+    const url = new URL(location.href), key = `clf-plugin-page:${request.id}`;
+    const route = /^\/(settings\/plugins-settings|plugins)\/(plugin_asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.pathname);
+    if (!route || url.hash) return null;
+    try {
+      if (sessionStorage.getItem(key)) return null;
+      sessionStorage.setItem(key, '1');
+    } catch { return null; }
+    url.pathname = `/${route[1] === 'plugins' ? 'settings/plugins-settings' : 'plugins'}/${route[2]}`;
+    return url.href;
+  }
   async function refreshManagedPlugin(request) {
     if (pluginRefreshBusy || !request || !/^[a-f0-9-]{36}$/i.test(request.id) || !ownsPluginRefreshPage(request.id)) return false;
     pluginRefreshBusy = true;
@@ -12311,8 +12322,7 @@
         if (request.appId && !installedAppId) {
           if (!/^asdk_app_[A-Za-z0-9_-]{1,160}$/.test(request.appId)) return false;
           const url = new URL(location.href);
-          // The installed plugin's own page, not its settings view (see background exactPluginPath).
-          if (pathList) url.pathname = `/plugins/plugin_${request.appId}`;
+          if (pathList) url.pathname = `/settings/plugins-settings/plugin_${request.appId}`;
           else url.hash = `settings/Plugins/plugin_${request.appId}`;
           if (!current()) return false;
           location.assign(url.href); return true;
@@ -12328,8 +12338,6 @@
         }
         const button = buttons[0];
         if (button.tagName === 'A') {
-          // Keep the same native link and href across the wait. Attach custody before
-          // navigating to Eve's known-good /plugins/plugin_<appId> management route.
           const found = CLF_DOM.pluginInstalledButtons(request.connectorName, installedAppId, installedSurface);
           if (!stillOnList() || button.isConnected === false || found?.length !== 1 || found[0] !== button) return false;
           const native = new URL(button.href, listHref);
@@ -12337,7 +12345,7 @@
           if (native.origin !== listUrl.origin || native.hash || native.search || !route ||
               (installedAppId && route[1] !== installedAppId)) return false;
           const url = new URL(listHref);
-          url.pathname = `/plugins/plugin_${route[1]}`;
+          url.pathname = `/settings/plugins-settings/plugin_${route[1]}`;
           url.hash = '';
           url.searchParams.delete(LEGACY_PLUGIN_REFRESH_MARKER);
           url.searchParams.set(PLUGIN_REFRESH_MARKER, request.id);
@@ -12373,6 +12381,8 @@
       }, current, 60000, 250);
       if (!view) {
         await fail(`The plugin page could not be read (${CLF_DOM.pluginManagementIdle() ? CLF_DOM.pluginRefreshProblem?.() ?? 'mismatch' : 'page-busy'})`);
+        const other = otherPluginPage(request);
+        if (other && current()) location.assign(other);
         return false;
       }
       if (!current()) return false;

@@ -64,3 +64,7 @@ Turning Run unsandboxed off no longer removes the terminal from the list ChatGPT
 Eve runs, nor the sandbox tools when it is turned on again. The handlers refuse by the live setting. A
 stored list can only be replaced by a Refresh in ChatGPT, and when that failed after a switch Eve lost the
 terminal without notice. When the automatic Refresh cannot read the plugin page it now logs why.
+On 2026-12-22 the installed build found no connector on `/plugins/plugin_<app>`. The helper therefore opens
+`/settings/plugins-settings/plugin_<app>`, as upstream does. ChatGPT has moved this page before, so when one
+of the two cannot be read the helper tries the other once per request, then stays there and logs why. The
+settings page can send an empty `description_model`; the plain description is used then.

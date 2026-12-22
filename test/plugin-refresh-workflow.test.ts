@@ -147,7 +147,7 @@ it('opens an enrolled exact App Id directly on its own marked plugin page withou
   });
   vm.runInContext(`${tabLog}\n${code}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
   await (context.run as Function)([{ surface: 'core' }], true);
-  expect(create).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}`, true, false);
+  expect(create).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/settings/plugins-settings/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}`, true, false);
 });
 it.each([
   { label: 'retained verify-only owner', retainedOwner: true, verifyOnly: true },
@@ -167,7 +167,7 @@ it.each([
   });
   vm.runInContext(`${tabLog}\n${code}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
   await (context.run as Function)([{ surface: 'core' }], false);
-  expect(update).toHaveBeenCalledExactlyOnceWith(7, { url: `https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}` });
+  expect(update).toHaveBeenCalledExactlyOnceWith(7, { url: `https://chatgpt.com/settings/plugins-settings/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}` });
   expect(create).not.toHaveBeenCalled();
   expect(sendMessage).not.toHaveBeenCalled();
   expect(saved.pluginRefreshOwner).toEqual({ id, tab: 7, ...(verifyOnly ? { verifyOnly: true } : {}) });
@@ -209,7 +209,7 @@ it('restores the known plugin route and verify-only fence together after the ref
   });
   vm.runInContext(`${tabLog}\n${code}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
   await (context.run as Function)([{ surface: 'core' }], false);
-  expect(update).toHaveBeenCalledExactlyOnceWith(7, { url: `https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}` });
+  expect(update).toHaveBeenCalledExactlyOnceWith(7, { url: `https://chatgpt.com/settings/plugins-settings/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}` });
   expect(sendMessage).not.toHaveBeenCalled();
   expect(saved.pluginRefreshOwner).toEqual({ id, tab: 7, verifyOnly: true });
 });

@@ -86,7 +86,7 @@ describe('enrolled plugin identity on the installed-app list (64b0a8e2)', () => 
     vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
     const request = { id, appId: app, surface: 'core', connectorName: 'ParadigmEve', tools: [], observeOnly: true };
     expect(await (context.run as Function)(request)).toBe(true);
-    expect(assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/plugins/plugin_${app}?eve-plugin-refresh=${id}`);
+    expect(assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/settings/plugins-settings/plugin_${app}?eve-plugin-refresh=${id}`);
     expect(ask).not.toHaveBeenCalled();
 
     // A stale native link whose href changes after the first read cannot be followed.
@@ -111,7 +111,10 @@ describe('plugin refresh page custody and read-only observation', () => {
   const tools = [{ name: 'read', description: 'Current schema', inputSchema: { type: 'object' } }];
 
   function runRefresh(options: { observeOnly?: boolean; changeUrlOnClaim?: boolean; unchanged?: boolean; unreadable?: string } = {}) {
-    const location = { pathname: `/plugins/plugin_${appId}`, href: page };
+    const kept = new Map<string, string>();
+    const sessionStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+    const location = { pathname: `/plugins/plugin_${appId}`, href: page,
+      assign: vi.fn((href: string) => { location.href = href; location.pathname = new URL(href).pathname; }) };
     let refreshed = false;
     const click = vi.fn(() => { refreshed = true; });
     const ask = vi.fn(async (message: { action: string }) => {
@@ -123,14 +126,14 @@ describe('plugin refresh page custody and read-only observation', () => {
       }
       return { data: { ok: true } };
     });
-    const context = vm.createContext({ URL, location, alive: true, generating: false, epoch: 1, ask,
+    const context = vm.createContext({ URL, location, sessionStorage, alive: true, generating: false, epoch: 1, ask,
       CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
         pluginRefreshProblem: () => options.unreadable,
         pluginRefreshView: () => options.unreadable ? null : ({ appId, refresh: { click }, tools: options.unchanged || refreshed
           ? tools : [{ ...tools[0], description: 'Stale schema' }] }) } });
     const section = contentSource.slice(contentSource.indexOf('  let pluginRefreshBusy = false;'), contentSource.indexOf('  function catalogPageReady('));
     vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
-    return { click, ask, run: () => (context.run as Function)({ id, appId, surface: 'core', connectorName: 'ParadigmEve', tools,
+    return { click, ask, assign: location.assign, run: () => (context.run as Function)({ id, appId, surface: 'core', connectorName: 'ParadigmEve', tools,
       observeOnly: options.observeOnly === true, verifyOnly: false }) as Promise<boolean> };
   }
 
@@ -148,6 +151,16 @@ describe('plugin refresh page custody and read-only observation', () => {
     expect(h.ask.mock.calls.map(([message]) => message)).toMatchObject([
       { action: 'fail', error: 'The plugin page could not be read (two-refresh-controls)' }
     ]);
+  });
+
+  it('tries the other plugin page once when this one cannot be read', async () => {
+    const h = runRefresh({ unreadable: 'connector-not-found' });
+    expect(await h.run()).toBe(false);
+    expect(h.assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/settings/plugins-settings/plugin_${appId}?eve-plugin-refresh=${id}`);
+    expect(await h.run()).toBe(false);
+    expect(h.assign).toHaveBeenCalledTimes(1);
+    expect(h.click).not.toHaveBeenCalled();
+    expect(h.ask.mock.calls.map(([message]) => message.action)).toEqual(['fail', 'fail']);
   });
 
   it('never claims or clicks a stale schema in observeOnly mode even without verifyOnly', async () => {
