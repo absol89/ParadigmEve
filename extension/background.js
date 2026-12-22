@@ -2991,11 +2991,6 @@ function pluginSettingsRoute(url) {
     (url.pathname === '/' && /^#settings\/Plugins(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?$/.test(url.hash)) ||
     /^\/(?:settings\/plugins-settings(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?|plugins\/plugin_asdk_app_[a-zA-Z0-9_-]+)$/.test(url.pathname));
 }
-/**
- * Whether a path shows this exact installed plugin. 2026-10-12: forcing the helper onto
- * `/settings/plugins-settings/plugin_<app>` left it on the settings view instead of the plugin, and
- * the refresh never ran; the plugin's own page is `/plugins/plugin_<app>` (upstream 2.1.35).
- */
 function exactPluginPath(pathname, appId) {
   return pathname === `/plugins/plugin_${appId}` || pathname === `/settings/plugins-settings/plugin_${appId}`;
 }
@@ -3016,7 +3011,6 @@ function pluginRefreshMarker(tab) {
       : null;
   } catch { return null; }
 }
-/** The installed plugin's own page when its App Id is known; the settings index is discovery only. */
 function pluginRefreshPageUrl(request) {
   const marker = `${PLUGIN_REFRESH_MARKER}=${encodeURIComponent(request.id)}`;
   // An enrolled post-click observation must re-establish exact native installed-app
@@ -3026,7 +3020,7 @@ function pluginRefreshPageUrl(request) {
     return `https://chatgpt.com/settings/plugins-settings?${marker}`;
   }
   return typeof request.appId === 'string' && /^asdk_app_[a-zA-Z0-9_-]+$/.test(request.appId)
-    ? `https://chatgpt.com/plugins/plugin_${request.appId}?${marker}`
+    ? `https://chatgpt.com/settings/plugins-settings/plugin_${request.appId}?${marker}`
     : `https://chatgpt.com/settings/plugins-settings?${marker}`;
 }
 function inspectRequestedPluginRefresh(publications, background, browserOnly = false) {
@@ -3057,7 +3051,7 @@ function inspectRequestedPluginRefresh(publications, background, browserOnly = f
       if (pluginRefreshMarker(current) !== owner.id ||
           (appId && request?.observeOnly !== true && !exactPluginRoute(url, appId))) {
         if (appId && request?.observeOnly !== true && !exactPluginRoute(url, appId)) {
-          url.pathname = `/plugins/plugin_${appId}`; url.hash = '';
+          url.pathname = `/settings/plugins-settings/plugin_${appId}`; url.hash = '';
         }
         url.searchParams.delete(LEGACY_PLUGIN_REFRESH_MARKER);
         url.searchParams.set(PLUGIN_REFRESH_MARKER, owner.id);
