@@ -3155,6 +3155,10 @@ function inspectRequestedPluginRefresh(publications, background, browserOnly = f
     let timer;
     try {
       await Promise.race([chrome.tabs.sendMessage(held.id, { type: 'clf-plugin-refresh', request }), new Promise(resolve => { timer = setTimeout(resolve, 25000); })]);
+    } catch {
+      const restored = await restoreChatgptTab(held.id, { allowReload: false });
+      await call('/plugin-refresh', { method: 'POST', body: JSON.stringify({ action: 'fail', id: request.id,
+        error: `The open plugin page did not answer (${restored ? 'reconnected, trying again' : 'could not reconnect'})` }) });
     } finally { clearTimeout(timer); }
   })().catch(() => undefined).finally(() => { pluginRefreshFlight = null; });
   return pluginRefreshFlight;
