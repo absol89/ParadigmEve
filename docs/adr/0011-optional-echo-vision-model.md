@@ -37,8 +37,32 @@ a separate app with its own process and safety stops, not code inside Eve.
   Eve's own environment. Echo still reads keys that the user saved in Echo or in their Windows user environment.
 - Echo gets a hard link to the model and a copy of the llama.cpp runtime that Eve already downloaded, and shares the
   Parakeet speech model with FreeFall.
+- Eve's own panel and Echo each load the model, and an 8 GB card holds it once. Starting Echo therefore stops the panel's
+  server first.
+- Echo always uses the first graphics card in llama.cpp's list, which on some laptops is the processor's own graphics. Eve
+  then sets `GGML_VK_VISIBLE_DEVICES` for Echo, after checking that only the chosen card stays visible. If the check fails,
+  Eve sets nothing.
+- Only the user opens the microphone. The pinned Echo has no code that turns Live on by itself, however it is started, and
+  Live stays off when its brain restarts. Eve still sets `ECHO_BAR_NO_AUTO_LISTEN`, which older builds need.
+- A second `Echo.exe` hands over to the first and exits. The first may belong to an earlier run of Eve and hold a dead
+  planner address, so Eve waits two seconds and reports an early exit instead of saying that Echo was started.
 - Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
   shows its answers as text.
+
+## Where the user finds it
+
+FreeFall on Windows has no voice or approval prompts yet, so on Windows x64 its top bar button leads to Echo until it does.
+
+- The button reads **Echo / FreeFall**. The dialog opens on Echo, and FreeFall's own steps are in a collapsed preview section
+  below. FreeFall's files are checked only when that section is opened. Elsewhere the FreeFall button and dialog are unchanged,
+  apart from one line saying that Echo is Windows-only.
+- One button does the next needed step: download the model, set up Echo, allow the mouse and keyboard, start Echo. The order comes
+  from what is on disk, so a half-finished setup continues where it stopped.
+- The notice and the permission are never ticked for the user, and the permission is asked again each time the dialog opens.
+  Pressing the button too early moves the focus to the missing tick instead of doing nothing.
+- The graphics card can only be read with the small llama.cpp program, which is downloaded first. If the card is too small, the
+  large model download stops there until the user ticks a second box.
+- **Settings → Echo** keeps every separate control and links to the same dialog.
 
 ## Planning through Eve
 
@@ -63,7 +87,7 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   checking that Echo asks where it should.
 - Echo's `read` command takes the text of the page or document in front, including parts that are not visible, and sends
   it to the chosen provider with the next step. `file.list` does the same with the file names of a folder. The settings
-  say so.
+  and the guide say so before the user allows control.
 - A line holds at most 2,000 characters. Lines that carry a script, a file's text or a list of clips may hold 14,000,
   because Echo takes scripts of up to 12,000. Line breaks inside them are escaped, so no second command can hide there.
   The request text may be 60,000: four page readings, notes and a screen description came to about 53,000.
@@ -71,6 +95,15 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
 - Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
 - With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
   models get wrong, and turning Live on by itself would open the microphone without asking.
+
+## When Windows starts Echo
+
+Echo's menu has its own "Start with Windows". Started that way, Echo does not get the address it plans through. Eve
+cannot change that from outside, so it warns in the guide and in Settings. The entry may also point to an older Echo,
+which can turn the microphone on by itself. Eve tells them apart by the folder, named after the pinned archive's hash, and
+mentions the microphone only for an older one. It only reads the `Echo` entry in the user's own startup list and whether Task Manager has turned it off.
+It never changes or removes the entry, because the user may have made that choice on purpose. The warning disappears
+once the entry is off.
 
 ## Platforms
 
@@ -96,7 +129,10 @@ files, then update the revision, sizes and hashes together.
 
 - If Eve is killed rather than closed, `llama-server` can keep running until the user ends it.
 - After download, starting the model checks file sizes, not the full 5 GB hash. Download checks the hash.
-- The panel is in English only while the feature is experimental.
+- The panels are localized in every language Eve offers. The translations are machine-made and have not been reviewed by
+  native speakers.
+- Echo's own window and menu are in English, so the translations keep "Live conversation" and "Start with Windows" as they
+  appear there. Messages Eve sends to Echo while it plans, and details a provider reports, are also in English.
 - `test/echo-vision.test.ts` covers pins, verification, consent, platforms and answer parsing. It does not load the model.
 - `test/echo-planner.test.ts` and `test/echo-planner-providers.test.ts` use fake providers. No real provider, no upload to a
   Temporary Chat and no real step time has been measured.

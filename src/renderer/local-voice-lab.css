@@ -24,3 +24,30 @@
 .local-voice-lab [data-voice="freefallStatus"] { overflow-wrap: anywhere; }
 .local-voice-lab button:disabled { opacity: .55; cursor: not-allowed; }
 @media(max-width: 500px) { .local-voice-lab .local-voice-grid { grid-template-columns: 1fr; } }
+.local-voice-lab .echo-guide { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--edge); border-radius: 9px; background: var(--page); }
+.local-voice-lab .echo-guide > *, .local-voice-lab .echo-guide .setting { min-width: 0; overflow-wrap: anywhere; }
+.local-voice-lab .echo-guide [hidden] { display: none; }
+.local-voice-lab .echo-guide h3 { margin: 0; font-size: 1.15rem; }
+.local-voice-lab .echo-guide h4 { margin: 0; font-size: .96rem; }
+.local-voice-lab .echo-guide .setting { display: flex; gap: 12px; padding: 10px 0; }
+.local-voice-lab .echo-guide .setting > input[type='checkbox'] { width: 34px; padding: 0; border: 0; border-radius: 99px; background: var(--track); }
+.local-voice-lab .echo-guide .setting > input[type='checkbox']:checked { background: var(--ink); }
+.local-voice-lab .echo-guide .setting > select { width: auto; max-width: 50%; }
+.local-voice-lab .echo-steps { display: grid; gap: 4px; margin: 0; padding-left: 1.6em; color: var(--soft); }
+.local-voice-lab .echo-steps [aria-current] { color: var(--ink); font-weight: 650; }
+.local-voice-lab .echo-steps .is-done { list-style-type: '\2713\00a0\00a0'; }
+.echo-warning { padding: 10px 12px; border: 1px solid currentColor; border-radius: 7px; font-weight: 600; }
+.local-voice-lab .echo-guide [aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
+.local-voice-lab .echo-guide progress { width: 100%; }
+.local-voice-lab .echo-note:empty { display: none; }
+.local-voice-lab .echo-after { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
+.local-voice-lab .echo-after ul { display: grid; gap: 6px; margin: 0; padding-left: 1.2em; }
+.local-voice-lab .freefall-preview > .local-voice-external { border: 0; padding: 0; }
+@media(max-width: 500px) {
+  .local-voice-lab .echo-guide { padding: 12px; }
+  .local-voice-lab .echo-guide label.setting:has(> select) { display: grid; gap: 6px; }
+  .local-voice-lab .echo-guide .setting > select { width: 100%; max-width: none; }
+}
+.local-voice-lab #echoGuideNext { padding: 9px 18px; border-color: var(--ink); background: var(--ink); color: var(--page); font-weight: 650; }
+.local-voice-lab #echoGuideNext:hover { background: var(--ink); color: var(--page); }
+.app-topbar > .echo-opener { padding: 0 10px; border: 1px solid var(--edge); color: var(--ink); font-weight: 650; }

@@ -11,7 +11,7 @@ async function open(status: Record<string, unknown>) {
   const echoPlannerSet = vi.fn(async (next: { provider: string; model: string }) => { planner = { ...planner, ...next }; return { ok: true as const, data: planner }; });
   Object.assign(dom.window, { api: { echoPlannerSet, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
     listOllamaModels: vi.fn(async () => ({ ok: true, data: [{ id: 'eyes', vision: true, cloud: false }, { id: 'words:cloud', vision: false, cloud: true }] })),
-    listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStart, echoAppSetup } });
+    listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStartsWithWindows: vi.fn(async () => ({ ok: true, data: null })), echoAppStart, echoAppSetup } });
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.window.document);
   vi.stubGlobal('Option', dom.window.Option);
@@ -43,6 +43,10 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   expect(start.disabled).toBe(false);
   start.click();
   expect(echoAppStart).toHaveBeenCalledWith(true);
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('turn on Live conversation'));
+  echoAppStart.mockResolvedValueOnce({ ok: false, error: 'ECHO_APP_ALREADY_RUNNING' } as never);
+  start.click();
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Echo is already running'));
 });
 
 it('says on macOS and Linux that voice and control are Windows only', async () => {

@@ -2,10 +2,12 @@ import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runContainedProgramTool, type ContainedProgramAuthority, type ContainedProgramToolRuntime } from '../src/main/mcp/contained-program-tool.js';
+import { setDeferredWaitForTests } from '../src/main/mcp/deferred-call.js';
+import { joinContainedProgramTool, runContainedProgramTool, type ContainedProgramAuthority, type ContainedProgramToolRuntime } from '../src/main/mcp/contained-program-tool.js';
 
 const temp: string[] = [];
 afterEach(async () => {
+  setDeferredWaitForTests(null);
   for (const dir of temp.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -68,6 +70,26 @@ describe('approved-folder program tool admission', () => {
     f.setState(null);
     expect((await runContainedProgramTool(f.runtime, args)).isError).toBe(true);
     expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it('answers pending while the approval is open and runs the program once', async () => {
+    setDeferredWaitForTests(20);
+    const f = await fixture();
+    let decide!: (allowed: boolean) => void;
+    f.nativeDecision.mockImplementation(() => new Promise<boolean>(resolve => { decide = resolve; }));
+    const pending = { text: expect.stringContaining('"status":"pending"') };
+    expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject(pending);
+    expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject(pending);
+    const owner = f.getState();
+    f.setState({ ...owner, owner: { ...owner.owner, sessionId: 'other-chat' } });
+    f.nativeDecision.mockResolvedValueOnce(false);
+    expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject({ text: expect.stringContaining('denied') });
+    f.setState(owner);
+    setDeferredWaitForTests(5_000);
+    decide(true);
+    expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject({ text: expect.stringContaining('"stdout":"contained"') });
+    expect(f.reachedRunner).toHaveBeenCalledTimes(1);
+    expect(f.nativeDecision).toHaveBeenCalledTimes(2);
   });
 
   it('does not reach dispatch when the human denies', async () => {

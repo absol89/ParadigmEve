@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, verifyEchoArchive } from '../src/main/echo-app.js';
+import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, echoStartsWithWindows, launchDetached, verifyEchoArchive } from '../src/main/echo-app.js';
 import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -125,6 +125,37 @@ describe('Echo app start', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  it.each([['1', '1'], [null, undefined]])('frees the graphics card first and shows Echo only the chosen one (%s)', async (card, visible) => {
+    const { app, root } = await fixture();
+    const order: string[] = [];
+    const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => { order.push('launch'); });
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
+      visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
+      releaseCard: async () => { order.push('release'); }, onlyVisibleCard: async () => { order.push('card'); return card; }
+    } });
+    await echo.start({ controlAccepted: true });
+    expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
+    expect(order).toEqual(['release', 'card', 'launch']);
+    expect(launch.mock.calls[0]![1].GGML_VK_VISIBLE_DEVICES).toBe(visible);
+  });
+
+  it('says when Echo was already running or closed at once, and waits only briefly otherwise', async () => {
+    const folder = await temp();
+    const script = async (name: string, code: string): Promise<NodeJS.ProcessEnv> => {
+      await writeFile(path.join(folder, name), code);
+      return { ...process.env, NODE_OPTIONS: `--require "${path.join(folder, name).replaceAll('\\', '/')}"` };
+    };
+    const exited = vi.fn();
+    await expect(launchDetached(process.execPath, await script('zero.cjs', 'process.exit(0)'), exited, 20_000)).rejects.toThrow('ECHO_APP_ALREADY_RUNNING');
+    await expect(launchDetached(process.execPath, await script('one.cjs', 'process.exit(1)'), exited, 20_000)).rejects.toThrow('ECHO_APP_STOPPED_AT_START');
+    expect(exited).toHaveBeenCalledTimes(2);
+    const later = new Promise<void>(resolve => {
+      void script('stay.cjs', 'setTimeout(() => process.exit(0), 3000)').then(env => launchDetached(process.execPath, env, resolve, 100)).then(() => exited('started'));
+    });
+    await vi.waitFor(() => expect(exited).toHaveBeenLastCalledWith('started'), { timeout: 2500 });
+    await later;
+  }, 30_000);
+
   it('gives Echo its own planner address and ends it when Echo exits', async () => {
     const { app, root } = await fixture();
     const close = vi.fn();
@@ -148,5 +179,45 @@ describe('Echo app start', () => {
     const { echo, root } = await fixture();
     expect(await echo.remove()).toMatchObject({ installed: false });
     expect(await readdir(root)).toEqual([]);
+  });
+});
+
+describe('Echo starting together with Windows', () => {
+  const run = (value: string) => `\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    Echo    REG_SZ    ${value}\r\n\r\n`;
+  const reader = (value: string | null, approved: string | null = null) => async (key: string): Promise<string> => {
+    const found = key.includes('StartupApproved') ? approved && `    Echo    REG_BINARY    ${approved}\r\n` : value && run(value);
+    if (!found) throw new Error('not found');
+    return found;
+  };
+
+  it('is noticed only for an Echo that exists and that Windows really starts', async () => {
+    const root = path.join(await temp(), 'with space'), current = path.join(root, '0123456789abcdef');
+    await mkdir(path.join(current, 'app'), { recursive: true });
+    await writeFile(path.join(current, 'app', 'Echo.exe'), 'exe');
+    const executable = path.win32.join(current, 'app', 'Echo.exe');
+    const startup = (readValue: (key: string) => Promise<string>, folder = current) => echoStartsWithWindows(folder, readValue);
+    const entry = `"${executable}" --autostart`;
+    if (process.platform === 'win32') {
+      expect(await startup(reader(entry))).toBe('current');
+      expect(await startup(reader(entry), path.join(root, 'fedcba9876543210'))).toBe('older');
+      expect(await startup(reader(entry, '020000000000000000000000'))).toBe('current');
+      expect(await startup(reader(entry, '030000001122334455667788'))).toBeNull();
+    }
+    expect(await startup(reader('"C:\\Jos?\\Echo.exe" --autostart'))).toBe('older');
+    expect(await startup(reader('"C:\\Jos?\\0123456789ABCDEF\\app\\Echo.exe" --autostart'))).toBe('current');
+    expect(await startup(reader('"C:\\Jos?\\Echo.exe" --autostart', '03'))).toBeNull();
+    expect(await startup(reader('"C:\\gone\\Echo.exe" --autostart'))).toBeNull();
+    expect(await startup(reader('"C:\\Jos?\\OtherEcho.exe" --autostart'))).toBeNull();
+    expect(await startup(reader('"C:\\Jos?\\Echo.exe"'))).toBeNull();
+    expect(await startup(reader(null))).toBeNull();
+  });
+
+  it('never looks for it outside Windows', async () => {
+    const readRunValue = vi.fn(async () => run('"C:\\Jos?\\Echo.exe" --autostart'));
+    const parts = { visionFiles: async () => null, runtimeFolder: async () => null, speechReady: async () => false };
+    const root = await temp();
+    expect(await createEchoApp({ root, build, parts, readRunValue, platform: 'linux', arch: 'x64' }).startsWithWindows()).toBeNull();
+    expect(readRunValue).not.toHaveBeenCalled();
+    expect(await createEchoApp({ root, build, parts, readRunValue, platform: 'win32', arch: 'x64' }).startsWithWindows()).toBe('older');
   });
 });

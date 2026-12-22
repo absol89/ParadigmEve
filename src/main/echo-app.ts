@@ -29,10 +29,13 @@ export interface EchoAppStatus {
   vision: boolean;
   folder: string;
 }
+export interface EchoAppProgress { received: number; total: number }
 export interface EchoAppParts {
   visionFiles: () => Promise<string[] | null>;
   runtimeFolder: () => Promise<string | null>;
   speechReady: () => Promise<boolean>;
+  releaseCard?: () => Promise<void>;
+  onlyVisibleCard?: () => Promise<string | null>;
 }
 
 const isFile = async (file: string): Promise<boolean> => lstat(file).then(info => info.isFile(), () => false);
@@ -53,17 +56,39 @@ export async function verifyEchoArchive(file: string, build: EchoAppBuild): Prom
   if (hash.digest('hex') !== build.sha256) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
 }
 
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const RUN_APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+
+export async function readEchoRunValue(key: string): Promise<string> {
+  const reg = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
+  return (await execFileAsync(reg, ['query', key, '/v', 'Echo'], { windowsHide: true, timeout: 5000 })).stdout;
+}
+
+export type EchoStartup = 'current' | 'older' | null;
+
+export async function echoStartsWithWindows(folder: string, readValue: (key: string) => Promise<string> = readEchoRunValue): Promise<EchoStartup> {
+  const [run, approved] = await Promise.all([RUN_KEY, RUN_APPROVED_KEY].map(key => readValue(key).catch(() => '')));
+  const executable = /REG_(?:EXPAND_)?SZ\s+"?([^"\r\n]*\\Echo\.exe)"?\s+--autostart\s*$/im.exec(run!)?.[1];
+  if (!executable) return null;
+  const state = /REG_BINARY\s+([0-9a-f]{2})/i.exec(approved!)?.[1];
+  if (state && Number.parseInt(state, 16) % 2 === 1) return null;
+  if (/^[\x20-\x3e\x40-\x7e]+$/.test(executable) && !await isFile(executable)) return null;
+  return executable.toLowerCase().endsWith(`\\${path.basename(folder)}\\app\\echo.exe`.toLowerCase()) ? 'current' : 'older';
+}
+
 export function createEchoApp(options: {
   root: string; parts: EchoAppParts; platform?: string; arch?: string; build?: EchoAppBuild;
   launch?: (executable: string, env: NodeJS.ProcessEnv, onExit: () => void) => Promise<void>;
   planner?: () => Promise<EchoPlannerSession>;
   fetchImpl?: typeof fetch;
+  readRunValue?: (key: string) => Promise<string>;
 }) {
-  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch } = options;
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch, readRunValue } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
   let busy = false;
+  let received: number | null = null;
 
   const status = async (): Promise<EchoAppStatus> => ({
     supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
@@ -107,7 +132,8 @@ export function createEchoApp(options: {
       const archive = chosen ?? path.join(downloads, build.name);
       if (!chosen) {
         await mkdir(downloads, { recursive: true });
-        await downloadPinnedFile(archive, echoAppDownload(build), { fetchImpl, signal: new AbortController().signal });
+        await downloadPinnedFile(archive, echoAppDownload(build), { fetchImpl, signal: new AbortController().signal,
+          onProgress: bytes => { received = bytes; } }).finally(() => { received = null; });
       }
       await verifyEchoArchive(archive, build);
       const staging = path.join(root, `.extract-${randomUUID()}`);
@@ -128,9 +154,12 @@ export function createEchoApp(options: {
     if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
     if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
     await connectModel();
+    await parts.releaseCard?.();
+    const card = await parts.onlyVisibleCard?.();
     const session = await planner?.();
     try {
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
+        ...(card ? { GGML_VK_VISIBLE_DEVICES: card } : {}),
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
     } catch (error) { session?.close(); throw error; }
     return status();
@@ -146,14 +175,25 @@ export function createEchoApp(options: {
     return status();
   });
 
-  return { status, setup, start, remove };
+  const progress = (): EchoAppProgress | null => received === null ? null : { received, total: build.size };
+
+  const startsWithWindows = async (): Promise<EchoStartup> => supported ? echoStartsWithWindows(folder, readRunValue) : null;
+
+  return { supported, progress, status, startsWithWindows, setup, start, remove };
 }
 
-function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void): Promise<void> {
+export function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void, settleMs = 2000): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { cwd: path.dirname(executable), env, detached: true, stdio: 'ignore' });
     child.once('error', reject);
     child.once('exit', onExit);
-    child.once('spawn', () => { child.unref(); resolve(); });
+    child.once('spawn', () => {
+      child.unref();
+      const settled = setTimeout(resolve, settleMs);
+      child.once('exit', code => {
+        clearTimeout(settled);
+        reject(new Error(code === 0 ? 'ECHO_APP_ALREADY_RUNNING' : 'ECHO_APP_STOPPED_AT_START'));
+      });
+    });
   });
 }

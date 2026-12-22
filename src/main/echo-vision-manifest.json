@@ -32,7 +32,7 @@
   "driverReference": {
     "repo": "absol89/echo",
     "branch": "eve",
-    "commit": "51dbb2f9a5337888787e73489086e251783bc32c",
+    "commit": "c12cbcb12338da5ad69cd9ad26432a43fb3f256e",
     "mainCommit": "7384d3193d299b3a05bef6c725a95ae719a35e38",
     "license": "MIT",
     "use": "prompt, image size and answer format only; no Echo code is included or run"
@@ -60,12 +60,12 @@
     }
   },
   "echoApp": {
-    "name": "echo-eve-51dbb2f9a533.zip",
-    "release": "eve-51dbb2f",
-    "size": 74473701,
-    "sha256": "4f8460c864fc746cd23e2e43472d3def3d09d7323fc60ffc68acc5adf4093aa1",
+    "name": "echo-eve-c12cbcb12338.zip",
+    "release": "eve-c12cbcb",
+    "size": 74473487,
+    "sha256": "8944e80fab033ffbd726be4513915b2bc06e1a7f804ef52d522e77dc65391de9",
     "programs": {
-      "app/Echo.exe": "6789f73089da87e9e4ee4133ff7572763d5e310662e36c20fceabfece0917d9b",
+      "app/Echo.exe": "cc9b6a4f68d2a40fb9eb156ecd655e49892ceecef827e032a4ce380d99634cfe",
       "bin/freefall-windows.exe": "3b0e3d5e58902efb74e17a92899a0f7e21374b3d3c6deee6e2668f4a82ebf88d"
     },
     "rust": "1.100.1",

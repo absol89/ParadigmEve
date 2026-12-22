@@ -1,6 +1,8 @@
-import type { EchoAppStatus } from '../main/echo-app.js';
+import type { EchoAppStatus, EchoStartup } from '../main/echo-app.js';
 import { ECHO_PLANNER_LABELS, type EchoPlannerProvider, type EchoPlannerView } from '../shared/echo-planner.js';
 import { $, el } from './dom.js';
+import { announceEcho, onEchoChange, tickRow } from './echo-vision-settings.js';
+import { onLanguageChange, t, ui } from './i18n.js';
 
 const ERRORS: Record<string, string> = {
   ECHO_APP_ARCHIVE_MISMATCH: 'That file is not the Echo build this version of Eve was made for. Nothing was set up.',
@@ -12,8 +14,33 @@ const ERRORS: Record<string, string> = {
   ECHO_APP_NOTICE_REQUIRED: 'Read and accept the notice first.',
   ECHO_APP_NOT_SET_UP: 'Set up Echo first.',
   ECHO_APP_RUNNING: 'Echo is still running. Quit it from its own menu, then try again.',
-  ECHO_APP_BUSY: 'Echo is already being set up or started.'
+  ECHO_APP_ALREADY_RUNNING: 'Echo is already running. If it cannot reach Eve, quit it from its own menu, then press Start Echo again.',
+  ECHO_APP_STOPPED_AT_START: 'Echo closed right after it started. Try again.',
+  ECHO_APP_BUSY: 'Echo is already being set up or started.',
+  FREEFALL_DOWNLOAD_ALREADY_RUNNING: 'The speech model is already being downloaded. Wait until it is done, then try again.'
 };
+export const echoAppError = (error: string): string => ERRORS[error] ? t(ERRORS[error]!) : t('This step failed ({0}). Try again.', [error]);
+export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.' };
+export const echoReads = (): string => t('Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.');
+export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
+
+export function startupWarning(id: string): { node: HTMLElement; refresh: () => Promise<void> } {
+  let startup: EchoStartup = null;
+  const text = (): string => startup === 'older'
+    ? t('Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off "Start with Windows" in Echo\'s menu.')
+    : t('Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off "Start with Windows" in Echo\'s menu.');
+  const node = el('p', 'echo-warning', text);
+  node.id = id;
+  node.hidden = true;
+  const refresh = async (): Promise<void> => {
+    const reply = await window.api.echoAppStartsWithWindows();
+    startup = reply.ok ? reply.data : null;
+    node.hidden = !startup;
+    ui(node, 'textContent', text);
+  };
+  window.addEventListener('focus', () => { if (!node.hidden) void refresh(); });
+  return { node, refresh };
+}
 
 const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT (recommended)',
@@ -28,15 +55,18 @@ const SHARES_GPU = 'A model on this computer shares the graphics card with Echo 
 export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
   const { provider, helper } = view;
   if (provider === 'chatgpt') {
-    const using = helper.model ? `the Goal helper model ${helper.model}${helper.reasoningEffort ? ` with ${helper.reasoningEffort} reasoning` : ''}` : 'the model currently selected in ChatGPT';
-    return `ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat. It uses your ChatGPT plan and its message limits, and ${using}. Each step can take a minute or more; lower reasoning is faster.`;
+    return [t('ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat.'),
+      !helper.model ? t('It uses your ChatGPT plan and its message limits, and the model currently selected in ChatGPT.')
+        : helper.reasoningEffort ? t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0} with {1} reasoning.', [helper.model, helper.reasoningEffort])
+          : t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0}.', [helper.model]),
+      t('Each step can take a minute or more; lower reasoning is faster.')].join(' ');
   }
-  if (provider === 'antigravity') return `Antigravity uses the Google account or key you set up in Eve. ${TEXT_ONLY}`;
-  if (provider === 'copilot') return `Copilot uses the Microsoft account you connected in Eve. ${TEXT_ONLY}`;
-  if (provider === 'llamacpp') return `${TEXT_ONLY} ${SHARES_GPU}`;
-  const sees = model?.vision ? 'This model can see: it gets screenshots, your request and the names of buttons and fields.'
-    : model?.vision === false ? TEXT_ONLY : 'Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.';
-  return `${sees} ${model?.cloud ? 'It runs on Ollama\'s servers.' : SHARES_GPU}`;
+  if (provider === 'antigravity') return [t('Antigravity uses the Google account or key you set up in Eve.'), t(TEXT_ONLY)].join(' ');
+  if (provider === 'copilot') return [t('Copilot uses the Microsoft account you connected in Eve.'), t(TEXT_ONLY)].join(' ');
+  if (provider === 'llamacpp') return [t(TEXT_ONLY), t(SHARES_GPU)].join(' ');
+  const sees = model?.vision ? t('This model can see: it gets screenshots, your request and the names of buttons and fields.')
+    : model?.vision === false ? t(TEXT_ONLY) : t('Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.');
+  return [sees, model?.cloud ? t('It runs on Ollama\'s servers.') : t(SHARES_GPU)].join(' ');
 }
 
 type PlannerModel = { id: string; label: string; vision?: boolean; cloud?: boolean };
@@ -49,22 +79,23 @@ async function plannerModels(provider: EchoPlannerProvider): Promise<PlannerMode
   return rows.map(({ id, name, label, vision, cloud }) => ({ id, label: label ?? name ?? id, vision, cloud }));
 }
 
-function plannerSettings(): HTMLElement {
+const PLANNER_CHANGED = 'eve-echo-planner-changed';
+export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   const box = el('div');
-  box.id = 'echoPlanner';
+  box.id = prefix;
   const field = (id: string, label: string, hint: string): { row: HTMLElement; select: HTMLSelectElement } => {
     const row = el('label', 'setting');
     const text = el('span', 'setting-text');
-    text.append(el('b', '', label), el('em', '', hint));
+    text.append(el('b', '', () => t(label)), el('em', '', () => t(hint)));
     const select = document.createElement('select');
     select.id = id;
     row.append(text, select);
     return { row, select };
   };
-  const provider = field('echoPlannerProvider', 'Who plans for Echo', 'Decides each next step. Echo Vision finds the spot on your screen, and Echo clicks and types.');
-  const model = field('echoPlannerModel', 'Model', 'The model that plans.');
+  const provider = field(`${prefix}Provider`, 'Who plans for Echo', 'Decides each next step. Echo Vision finds the spot on your screen, and Echo clicks and types.');
+  const model = field(`${prefix}Model`, 'Model', 'The model that plans.');
   const note = el('p', 'muted');
-  note.id = 'echoPlannerNote';
+  note.id = `${prefix}Note`;
   note.setAttribute('role', 'status');
   box.append(provider.row, model.row, note);
   let view: EchoPlannerView | null = null;
@@ -77,7 +108,7 @@ function plannerSettings(): HTMLElement {
     const current = view;
     const mine = ++turn;
     if (listed !== current.provider) { models = []; listed = null; }
-    provider.select.replaceChildren(...current.providers.map(id => new Option(PLANNER_NAMES[id], id, false, id === current.provider)));
+    provider.select.replaceChildren(...current.providers.map(id => new Option(t(PLANNER_NAMES[id]), id, false, id === current.provider)));
     model.row.hidden = current.provider === 'chatgpt';
     const fill = (first: string): void => {
       const rows = current.model && !models.some(row => row.id === current.model) ? [{ id: current.model, label: current.model }, ...models] : models;
@@ -86,8 +117,8 @@ function plannerSettings(): HTMLElement {
     const explain = (): void => { note.textContent = plannerNote(current, models.find(row => row.id === current.model)); };
     explain();
     if (current.provider === 'chatgpt') return;
-    const first = current.provider === 'antigravity' ? 'Default model' : 'Choose a model…';
-    fill(listed ? first : 'Loading models…');
+    const first = current.provider === 'antigravity' ? t('Default model') : t('Choose a model…');
+    fill(listed ? first : t('Loading models…'));
     if (listed) return;
     try {
       const loaded = await plannerModels(current.provider);
@@ -98,65 +129,72 @@ function plannerSettings(): HTMLElement {
       explain();
     } catch (error) {
       if (mine !== turn) return;
-      fill('No models found');
-      note.textContent = `${ECHO_PLANNER_LABELS[current.provider]} is not ready: ${(error as Error).message}`;
+      fill(t('No models found'));
+      note.textContent = t('{0} is not ready: {1}', [ECHO_PLANNER_LABELS[current.provider], t((error as Error).message)]);
     }
   };
   const save = async (next: { provider: EchoPlannerProvider; model: string }): Promise<void> => {
     const reply = await window.api.echoPlannerSet(next);
     if (reply.ok) view = reply.data;
     await show();
-    if (!reply.ok) note.textContent = reply.error;
+    if (!reply.ok) note.textContent = echoAppError(reply.error);
+    else window.dispatchEvent(new window.CustomEvent(PLANNER_CHANGED, { detail: { from: box, view: reply.data } }));
   };
+  window.addEventListener(PLANNER_CHANGED, event => {
+    const { from, view: next } = (event as CustomEvent<{ from: unknown; view: EchoPlannerView }>).detail;
+    if (from !== box) { view = next; void show(); }
+  });
+  onLanguageChange(() => void show());
   provider.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: '' }));
   model.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: model.select.value }));
   void window.api.echoPlannerGet().then(reply => {
-    if (reply.ok) { view = reply.data; void show(); } else note.textContent = reply.error;
+    if (reply.ok) { view = reply.data; void show(); } else note.textContent = echoAppError(reply.error);
   });
   return box;
 }
 
-export function initEchoAppSettings(): void {
-  const heading = el('h2', 'settings-section-title', 'Echo: talk to your computer (optional, experimental)');
+export function initEchoAppSettings(openGuide: () => void = () => {}): void {
+  const heading = el('h2', 'settings-section-title', () => t('Echo: talk to your computer (optional, experimental)'));
   const pane = el('div', 'pane');
   pane.id = 'echoAppPane';
   const about = el('p', 'muted');
-  const row = el('label', 'setting');
-  const text = el('span', 'setting-text');
-  text.append(el('b', '', 'Let Echo use my mouse and keyboard'),
-    el('em', '', 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.'));
-  const accept = document.createElement('input');
-  accept.type = 'checkbox';
-  accept.id = 'echoAppAccept';
-  row.append(text, accept);
+  const { row, input: accept } = tickRow('echoAppAccept', ECHO_CONTROL.title, ECHO_CONTROL.detail);
   const button = (id: string, label: string): HTMLButtonElement => {
-    const node = el('button', 'btn', label) as HTMLButtonElement;
+    const node = el('button', 'btn', () => t(label)) as HTMLButtonElement;
     node.type = 'button';
     node.id = id;
     return node;
   };
+  const guide = button('echoAppGuide', 'Set up Echo step by step');
   const setup = button('echoAppSetup', 'Set up Echo');
   const file = button('echoAppFile', 'Use a file I already have…');
   const start = button('echoAppStart', 'Start Echo');
   const remove = button('echoAppRemove', 'Remove Echo');
   const actions = el('div', 'step-actions');
-  actions.append(setup, file, start, remove);
+  actions.append(guide, setup, file, start, remove);
   const note = el('p', 'muted');
   note.id = 'echoAppNote';
   note.setAttribute('role', 'status');
   const planner = plannerSettings();
-  pane.append(about, planner, row, actions, note);
+  const startup = startupWarning('echoAppStartup');
+  pane.append(about, startup.node, planner, row, actions, note);
   $('echoVisionPane').after(heading, pane);
 
   let status: EchoAppStatus | null = null;
   let busy = false;
+  let message: (() => string) | null = null;
   const paint = (): void => {
     const supported = status?.supported === true;
-    about.textContent = !status ? '' : supported
-      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to that provider without asking first. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
-      : 'Voice with mouse and keyboard control works only on Windows for now. On this computer Echo Vision can describe a screenshot or find something in it.';
+    about.textContent = !status ? '' : !supported
+      ? t('Voice with mouse and keyboard control works only on Windows for now. On this computer Echo Vision can describe a screenshot or find something in it.')
+      : [t('Echo is a separate app for voice control. You talk, and it clicks and types for you.'), echoSetupSize(status),
+        t('While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key.'), echoReads(),
+        t('Echo uses its own copy of Echo Vision, so starting it stops the one above.'),
+        t('If you pick a planner with your own API key in Echo\'s menu instead, screenshots go to that provider.'),
+        t('Echo never updates itself.')].join(' ');
+    note.textContent = message?.() ?? '';
     row.hidden = !supported || !status?.installed;
-    planner.hidden = !supported;
+    planner.hidden = guide.hidden = !supported;
     setup.hidden = !supported || (status?.installed === true && status.speech);
     file.hidden = !supported || status?.installed === true;
     start.hidden = remove.hidden = !supported || !status?.installed;
@@ -167,24 +205,35 @@ export function initEchoAppSettings(): void {
     work: () => Promise<{ ok: true; data: EchoAppStatus | null } | { ok: false; error: string }>): Promise<void> => {
     if (busy) return;
     busy = true;
-    note.textContent = working;
+    message = working ? () => t(working) : null;
     paint();
     const reply = await work();
     busy = false;
     if (reply.ok) status = reply.data ?? status;
-    note.textContent = !reply.ok ? ERRORS[reply.error] ?? reply.error
-      : !reply.data ? '' : status?.installed && !status.vision ? ERRORS.ECHO_APP_MODEL_MISSING! : done;
+    message = !reply.ok ? () => echoAppError(reply.error)
+      : !reply.data ? null : status?.installed && !status.vision ? () => echoAppError('ECHO_APP_MODEL_MISSING') : done ? () => t(done) : null;
     paint();
+    if (working && reply.ok && reply.data) announceEcho({ from: pane, app: reply.data });
   };
   const refresh = (): Promise<void> => act('', '', () => window.api.echoAppStatus());
   accept.addEventListener('change', paint);
+  guide.addEventListener('click', openGuide);
   setup.addEventListener('click', () => void act('Downloading and setting up Echo…', 'Echo is set up.', () => window.api.echoAppSetup('download')));
   file.addEventListener('click', () => void act('Checking and unpacking Echo…', 'Echo is set up.', () => window.api.echoAppSetup('file')));
-  start.addEventListener('click', () => void act('Starting Echo…', 'Echo was started. Look for it at the top of your screen.',
+  start.addEventListener('click', () => void act('Starting Echo…', 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.',
     () => window.api.echoAppStart(accept.checked)));
   remove.addEventListener('click', () => {
-    if (window.confirm('Remove the Echo app? You can set it up again later.')) void act('Removing Echo…', 'Echo was removed.', () => window.api.echoAppRemove());
+    if (window.confirm(t('Remove the Echo app? You can set it up again later.'))) void act('Removing Echo…', 'Echo was removed.', () => window.api.echoAppRemove());
   });
-  pane.addEventListener('pointerenter', () => { if (!busy && status?.installed && !status.vision) void refresh(); });
+  pane.addEventListener('pointerenter', () => {
+    void startup.refresh();
+    if (!busy && status?.installed && !status.vision) void refresh();
+  });
+  onEchoChange(({ from, app }) => {
+    if (from === pane || busy) return;
+    if (app) { status = app; paint(); } else void refresh();
+  });
+  onLanguageChange(paint);
+  void startup.refresh();
   void refresh();
 }
