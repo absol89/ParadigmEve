@@ -3037,6 +3037,8 @@ for (const id of [
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
   'antigravityCliPath',
+  'codexCliModel',
+  'claudeCliModel',
   'ollamaWorkerEndpoint',
   'ollamaWorkerModel',
   'openrouterWorkerModel',
