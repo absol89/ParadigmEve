@@ -16,8 +16,9 @@ The 2.5.2 line is released. The current primary development checkout is
 `release/2.5.3`, preparing app and Companion version **2.5.3**, with
 bridge protocol **15**. The Copilot Windows x64 gateway remains independently
 pinned to **C28** (`scripts/copilot-gateway-pin.json`) and must match
-`REQUIRED_GATEWAY_BUILD`. No 2.5.3 candidate, tag or installed acceptance is
-implied by preparing source metadata. See [2.5.3 preparation notes](../release-notes/v2.5.3.md)
+`REQUIRED_GATEWAY_BUILD`. The private C16 Windows x64 candidate has passed verification,
+but it predates the CLI sign-in UI and the Echo update. No 2.5.3 tag, publication or final installed
+acceptance is implied by candidate or source tests. See [2.5.3 preparation notes](../release-notes/v2.5.3.md)
 and [2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md).
 Historical 2.4.8
 C6/C7 records are not current installed 2.5.1 evidence. The earlier

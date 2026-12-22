@@ -8,8 +8,9 @@ Deutsch (`de`), Français (`fr`), Português (Brasil) (`pt-BR`), 日本語 (`ja`
 한국어 (`ko`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`), Русский (`ru`),
 Türkçe (`tr`) and Tiếng Việt (`vi`). The 20 newer languages come from
 `src/shared/parakeet-ui-locales.json`, which also lists some of the originals, and are registered in the app language selectors.
-On 22 December 2026, `node scripts/audit-locales.mjs --strict` passed with **2,570 source keys**
-in each catalog, including Echo strings. Key parity does not prove native-speaker review or
+On 22 December 2026, `node scripts/audit-locales.mjs --strict` passed with **2,578 source keys**
+in each catalog, including Echo and the new Codex CLI/Claude Code sign-in strings. All 10 literal
+translations referenced by the new sign-in controls are present in all 32 catalogs. Key parity does not prove native-speaker review or
 live translation of every dynamic state; English-identical terms require contextual review.
 This page explains who owns each piece of text, how
 a string reaches the screen, how the agent's own name is applied, how the browser setup guide is

@@ -23,6 +23,18 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 
 > **Open-source beta.** Download only packages actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases). Source branches, Git tags, installed test builds, and published installers are not interchangeable. Packages may be unsigned.
 
+## What's being prepared for 2.5.3
+
+**2.5.3 is not published yet; 2.5.2 remains the public release.** The current development line adds:
+
+- **Safer continuity:** recovery for finished answers after Compact & Resume, plus a saved copy of stale unsent text before Eve clears her own chat drafts on restart. These fixes have source tests; their installed-app restart and compaction behavior still needs acceptance testing.
+- **An opt-in terminal:** `exec_command` and `write_stdin` for approved local work when **Run unsandboxed** is explicitly enabled. Commands run with your operating-system account's permissions and may access resources outside their starting folder. Windows 11 x64 also offers a separately approved, offline `sandbox_project` review-and-apply path when unsandboxed execution is off.
+- **Codex CLI and Claude Code integration:** choose an explicit CLI model under **Settings → Agents & automation**, see whether the signed executable is logged in, and use **Sign in** when needed. Sign-in is user-initiated through the CLI's own browser flow, not an Eve password prompt; delegated CLI runs are read-only and follow your **Run programs** approval setting.
+- **33 interface languages:** English plus 32 catalogs. The new CLI sign-in states and buttons are translated across all catalogs, alongside Echo and FreeFall setup. Automated audits check source keys and placeholders; fluency still needs native-speaker review.
+- **Optional local features:** separated Eve Companion ports, FreeFall/Parakeet setup guidance and experimental Echo controls, subject to their own hardware, permissions and verification requirements.
+
+See the [2.5.3 preparation notes](docs/release-notes/v2.5.3.md) and [Changelog](CHANGELOG.md) for the current scope and remaining release gates.
+
 ## Why Eve instead of only a chat app?
 
 ChatGPT, the Gemini app, Copilot and other AI assistants already do impressive work. ParadigmEve adds **a local-first execution and continuity layer** for people whose goals live outside any one conversation or subscription. Your approved Plans, Threads, Quilts and recorded history live in Eve rather than requiring you to manage a VPS or keep every detail in a provider's hosted chat. A selected remote AI can still receive authorized content, and provider-side tasks have their own stop/cancel rules.
