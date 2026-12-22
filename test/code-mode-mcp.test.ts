@@ -177,8 +177,7 @@ it('delivers completed terminal output on the outer result even when code filter
   const who = await identity();
   if (!CONTAINED_PROGRAMS_AVAILABLE) {
     const declared = (await rpc('tools/list', {})).result.tools.map((tool: any) => tool.name);
-    expect(declared).not.toContain('exec_command');
-    expect(declared).not.toContain('write_stdin');
+    expect(declared).toEqual(expect.arrayContaining(['exec_command', 'write_stdin']));
     const refused = await call(who.requestId, 'text(await tools.exec_command({cmd:"node -v",workdir:"/workspace"}));');
     expect(text(refused)).toContain('TOOL_DISABLED: exec_command');
     return;

@@ -51,3 +51,16 @@ which hid the first command of most turns from Eve.
 When the page has not shown a message by the end of the wait, `work_context` reports the chat as `linked`,
 without session or conversation ids, and tells the model to go on with the concrete tool. It used to refuse,
 and Eve read that as the loss of Computer Use. Tools that need direct proof still refuse.
+
+A message sent from another device, such as a phone, may not appear in this computer's ChatGPT page until
+the answer is finished, so the request keeps only linked proof. When a tool that needs direct proof meets
+such a request, the app waits a moment and then asks the Companion to refresh that one chat, once per
+request. The refresh proves nothing itself: only the page naming the request does. It stays queued through
+further linked calls and is dropped when the direct proof arrives. It holds for a draft, typing, an
+attachment, Voice, an approval card or a visible running answer, and it runs only while **Restore missing
+or unresponsive work chats** is on, because it reloads a page.
+
+Turning Run unsandboxed off no longer removes the terminal from the list ChatGPT stores for as long as
+Eve runs, nor the sandbox tools when it is turned on again. The handlers refuse by the live setting. A
+stored list can only be replaced by a Refresh in ChatGPT, and when that failed after a switch Eve lost the
+terminal without notice. When the automatic Refresh cannot read the plugin page it now logs why.

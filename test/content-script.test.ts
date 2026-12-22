@@ -110,7 +110,7 @@ describe('plugin refresh page custody and read-only observation', () => {
   const page = `https://chatgpt.com/plugins/plugin_${appId}?eve-plugin-refresh=${id}`;
   const tools = [{ name: 'read', description: 'Current schema', inputSchema: { type: 'object' } }];
 
-  function runRefresh(options: { observeOnly?: boolean; changeUrlOnClaim?: boolean; unchanged?: boolean } = {}) {
+  function runRefresh(options: { observeOnly?: boolean; changeUrlOnClaim?: boolean; unchanged?: boolean; unreadable?: string } = {}) {
     const location = { pathname: `/plugins/plugin_${appId}`, href: page };
     let refreshed = false;
     const click = vi.fn(() => { refreshed = true; });
@@ -125,7 +125,8 @@ describe('plugin refresh page custody and read-only observation', () => {
     });
     const context = vm.createContext({ URL, location, alive: true, generating: false, epoch: 1, ask,
       CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
-        pluginRefreshView: () => ({ appId, refresh: { click }, tools: options.unchanged || refreshed
+        pluginRefreshProblem: () => options.unreadable,
+        pluginRefreshView: () => options.unreadable ? null : ({ appId, refresh: { click }, tools: options.unchanged || refreshed
           ? tools : [{ ...tools[0], description: 'Stale schema' }] }) } });
     const section = contentSource.slice(contentSource.indexOf('  let pluginRefreshBusy = false;'), contentSource.indexOf('  function catalogPageReady('));
     vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
@@ -138,6 +139,15 @@ describe('plugin refresh page custody and read-only observation', () => {
     expect(await h.run()).toBe(false);
     expect(h.click).not.toHaveBeenCalled();
     expect(h.ask.mock.calls.map(([message]) => message.action)).toEqual(['claim']);
+  });
+
+  it('reports why the plugin page could not be read instead of stopping in silence', async () => {
+    const h = runRefresh({ unreadable: 'two-refresh-controls' });
+    expect(await h.run()).toBe(false);
+    expect(h.click).not.toHaveBeenCalled();
+    expect(h.ask.mock.calls.map(([message]) => message)).toMatchObject([
+      { action: 'fail', error: 'The plugin page could not be read (two-refresh-controls)' }
+    ]);
   });
 
   it('never claims or clicks a stale schema in observeOnly mode even without verifyOnly', async () => {

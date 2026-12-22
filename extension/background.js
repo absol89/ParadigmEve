@@ -3869,7 +3869,7 @@ async function performBrowserRepairs(repairs, policy) {
         await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=reopened`);
         continue;
       }
-      if (target && (reason === 'unattributed' || reason === 'assistant-error')) {
+      if (target && (reason === 'unattributed' || reason === 'identity-probe' || reason === 'assistant-error')) {
         // An attribution refresh exists to make a live page report again, not to rescue a broken
         // one, and a reload mid-stream ends that stream ("Resume stream unavailable", or "could not
         // be loaded"), losing the turn. A page that answers that it is streaming is alive, and its
@@ -3882,7 +3882,7 @@ async function performBrowserRepairs(repairs, policy) {
         // error keeps the reload (upstream chat-on-steroids 8b01399, a231d58, c8721d1).
         const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
         const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
-        if (reason === 'unattributed') {
+        if (reason === 'unattributed' || reason === 'identity-probe') {
           // Missing request attribution is an observation failure, not proof that navigation is
           // safe. Require the exact current page to answer positively; unknown/stale evidence is
           // preserved and retried instead of being turned into a destructive recovery side effect.

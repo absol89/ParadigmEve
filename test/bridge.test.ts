@@ -94,7 +94,8 @@ const {
   noteRecoverySweepTick,
   WAKE_GRACE_MS,
   unpair,
-  reconcileOrphanedRepairRow
+  reconcileOrphanedRepairRow,
+  setLinkedProofGraceForTests
 } = await import('../src/main/bridge.js');
 const { flushDurable, initDurableStore, readDurable, writeDurableNow, writeDurableSoon } = await import('../src/main/durable.js');
 const { noteTunnelClientConnected, resetRouteSettleForTests } = await import('../src/main/tunnel/route-settle.js');
@@ -148,6 +149,7 @@ const {
   pendingWorkerRevivals,
   repairPrimeConversationAfterRecovery,
   requestPrimeIdentityRecovery,
+  requestLinkedChatProof,
   requestWorkerBootstraps,
   requestWorkerRevivals,
   spawn,
@@ -459,6 +461,75 @@ describe('Prime exact-identity recovery probe', () => {
     requestPrimeIdentityRecovery('wfr_prime_probe_same');
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(recoveryBrowserWake).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('linked chat proof for a message sent from another device', () => {
+  const linkedRequest = async (conversationId: string, name: string) => {
+    const correlation = await import('../src/main/session/correlation.js');
+    const anchorId = `wfr-linked-anchor-${name}`, requestId = `wfr-linked-later-${name}`;
+    const providerKey = name.charCodeAt(0).toString(16).padStart(64, '0');
+    noteInboundToolRequest(anchorId);
+    await request('POST', '/correlations', { body: { conversationId, calls: [{ requestId: anchorId }] } });
+    await correlation.observeProviderSessionRequest(anchorId, providerKey);
+    await correlation.observeProviderSessionRequest(requestId, providerKey);
+    expect(correlation.requestCorrelation(requestId)?.providerSessionAnchor).toBe(anchorId);
+    noteInboundToolRequest(requestId);
+    return requestId;
+  };
+  const probe = async () => ((await request('GET', '/status')).body.repairs ?? [])
+    .find((entry: { reason: string }) => entry.reason === 'identity-probe');
+  beforeEach(() => setLinkedProofGraceForTests(20));
+  afterEach(() => setLinkedProofGraceForTests(null));
+
+  it('asks once for a refresh of exactly the linked chat, and grants no proof itself', async () => {
+    await pair();
+    const conversationId = '17171717-aaaa-4bbb-8ccc-222222222222';
+    const requestId = await linkedRequest(conversationId, 'a');
+    requestLinkedChatProof(conversationId, requestId);
+    requestLinkedChatProof(conversationId, requestId);
+    await vi.waitFor(async () => expect(await probe()).toMatchObject({ conversationId }));
+    const { requestCorrelation } = await import('../src/main/session/correlation.js');
+    expect(requestCorrelation(requestId, { directOnly: true })).toBeNull();
+  });
+
+  it('keeps the refresh through further linked calls, and drops it once the page proves the request', async () => {
+    await pair();
+    const conversationId = '17171717-aaaa-4bbb-8ccc-555555555555';
+    const requestId = await linkedRequest(conversationId, 'd');
+    requestLinkedChatProof(conversationId, requestId);
+    await vi.waitFor(async () => expect(await probe()).toMatchObject({ conversationId }));
+    await recordToolCall({
+      tool: 'read', args: {}, result: { content: [{ type: 'text', text: 'ok' }] },
+      durationMs: 1, startedAt: Date.now(), requestId, conversationId, attribution: 'request_id'
+    } as unknown as Parameters<typeof recordToolCall>[0]);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(await probe()).toMatchObject({ conversationId });
+    await request('POST', '/correlations', { body: { conversationId, calls: [{ requestId }] } });
+    expect(await probe()).toBeUndefined();
+  });
+
+  it('leaves the page alone when the direct proof arrives in time', async () => {
+    await pair();
+    const conversationId = '17171717-aaaa-4bbb-8ccc-333333333333';
+    const requestId = await linkedRequest(conversationId, 'b');
+    requestLinkedChatProof(conversationId, requestId);
+    await request('POST', '/correlations', { body: { conversationId, calls: [{ requestId }] } });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    expect(await probe()).toBeUndefined();
+  });
+
+  it('never touches the page while tab recovery is switched off', async () => {
+    await pair();
+    const previous = getConfig();
+    await saveConfig({ ...previous, multiAgent: { ...previous.multiAgent, recoverAgentTabs: false } });
+    try {
+      const conversationId = '17171717-aaaa-4bbb-8ccc-444444444444';
+      const requestId = await linkedRequest(conversationId, 'c');
+      requestLinkedChatProof(conversationId, requestId);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      expect(await probe()).toBeUndefined();
+    } finally { await saveConfig(previous); }
   });
 });
 

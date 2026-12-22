@@ -182,7 +182,7 @@ describe('restored host terminal', () => {
 });
 
 describe('switching Run unsandboxed while Eve runs', () => {
-  it('answers sandbox tools after the terminal was on, and advertises only the current set', async () => {
+  it('keeps the terminal in the advertised list across a switch, so ChatGPT needs no Refresh to get it back', async () => {
     const url = await serve({ host: true, auto: true });
     const sandbox = { run: async () => { throw new Error('unused'); } } as unknown as ProjectSandbox;
     projectSandbox = sandbox;
@@ -196,11 +196,11 @@ describe('switching Run unsandboxed while Eve runs', () => {
     expect(advertised()).not.toContain('sandbox_project');
     await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false });
     expect(advertised()).toContain('sandbox_project');
-    expect(advertised()).not.toContain('exec_command');
+    expect(advertised()).toContain('exec_command');
     expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
     expect((await call(url, 'exec_command', { cmd: 'echo no', workdir: '/proj' })).isError).toBe(true);
     await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: true });
-    expect(advertised()).not.toContain('sandbox_project');
+    expect(advertised()).toEqual(expect.arrayContaining(['exec_command', 'write_stdin', 'sandbox_project']));
     expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
   });
 });

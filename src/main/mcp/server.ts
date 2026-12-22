@@ -328,6 +328,17 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
     };
   };
 
+  const publishedContext = (surface: SurfaceId): ToolContext => {
+    const live = getContext();
+    const exposed = exposureFor(surface);
+    return {
+      ...live,
+      exposedCaps: { ...live.caps, command: live.caps.command || exposed.caps?.command === true },
+      exposedFind: !live.caps.command && live.caps.search,
+      exposedSandboxPrograms: !live.caps.command || exposed.sandboxPrograms
+    };
+  };
+
   // One handler per surface, and the routing below is the only thing that decides which
   // one sees a request. This is what makes the discovery boundary real rather than
   // advertised: the Core handler has no `computer` registered at all, so a call for it
@@ -355,7 +366,7 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
         // remain safely dispatchable for the rest of this process.
         dispatch.server.setRequestHandler('tools/list', async () => {
           let desiredTools: PluginToolSchema[] = [];
-          const desired = buildServer(getContext(), surface.id, (_name, _version, _instructions, tools) => {
+          const desired = buildServer(publishedContext(surface.id), surface.id, (_name, _version, _instructions, tools) => {
             desiredTools = tools;
           }, getContext);
           await desired.close();
@@ -601,7 +612,7 @@ export async function startMcpServer(getContext: () => ToolContext): Promise<Mcp
       // stale-call exposure even though the declaration itself is built from the desired live
       // context rather than the compatibility superset.
       stableContext(surface);
-      void buildServer(getContext(), surface, observe).close();
+      void buildServer(publishedContext(surface), surface, observe).close();
     },
     stop: (options = {}) => {
       if (!stopping) {

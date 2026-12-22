@@ -5348,8 +5348,8 @@ async function startBridgeOnce(epoch: number): Promise<number | null> {
       // page worth refreshing; this bridge callback never authenticates the caller. Exact
       // request-id correlation remains the sole authority in the MCP handler.
       dropPrimeIdentityRecoveryListener?.();
-      dropPrimeIdentityRecoveryListener = onPrimeIdentityRecoveryRequest((conversationId, requestId) => {
-        void requestPrimeIdentityBrowserRecovery(conversationId, requestId).catch((err: Error) =>
+      dropPrimeIdentityRecoveryListener = onPrimeIdentityRecoveryRequest((conversationId, requestId, linked) => {
+        void requestPrimeIdentityBrowserRecovery(conversationId, requestId, linked).catch((err: Error) =>
           logWarn(`bridge: prime identity recovery failed: ${err.message}`)
         );
       });
@@ -7043,6 +7043,7 @@ interface Repair {
   assistantKey?: string;
   /** Restart-only open authority, checked again at the final browser-action claim. */
   restartWakeInput?: { id: string; turnId: string | null };
+  linkedRequestId?: string;
   /**
    * Handouts the browser neither claimed nor answered, scoped to this recovery episode. A pass
    * that answers with a hold (selected tab, human draft, approval card, Voice) is not counted:
@@ -7221,7 +7222,8 @@ function queueBrowserRecovery(
   endedTurns = 0,
   now = Date.now(),
   assistantKey?: string,
-  restartWakeInput?: { id: string; turnId: string | null }
+  restartWakeInput?: { id: string; turnId: string | null },
+  linkedRequestId?: string
 ): boolean {
   // A blocked chat is one the user took this app's hands off, and every repair here is a hand
   // going back on: a reload restarts the rogue page's turn machinery, and a reopen gives a
@@ -7294,7 +7296,8 @@ function queueBrowserRecovery(
     // row only in this chat, not before the first message of the chat the session moved to.
     progressId: `browser-repair:${conversationId}:${randomBytes(9).toString('base64url')}`,
     ...(assistantKey ? { assistantKey } : {}),
-    ...(restartWakeInput ? { restartWakeInput } : {})
+    ...(restartWakeInput ? { restartWakeInput } : {}),
+    ...(linkedRequestId ? { linkedRequestId } : {})
   };
   repairsInFlight.set(conversationId, repair);
   // Queue publication owns the pickup notification, just as the input outbox does.
@@ -7316,7 +7319,7 @@ function queueBrowserRecovery(
         !isChatBlocked(conversationId) && !stopRequestedFor(conversationId) &&
         !supersededSourceConversations().includes(conversationId) &&
         (reason === 'identity-probe'
-          ? getConfig().multiAgent.recoverAgentTabs === true && primeIdentityRecoveryCandidate() === conversationId
+          ? identityProbeEligible(conversationId, linkedRequestId)
           : reason === 'compaction'
             ? !!ticket && ticket.from === conversationId && continuationForSession(sessionId)?.token === ticket.token &&
               continuationForSession(sessionId)?.state === 'awaiting-summary'
@@ -7325,6 +7328,21 @@ function queueBrowserRecovery(
     }).catch((error: Error) => logWarn(`bridge: could not start browser for ${reason} recovery: ${error.message}`));
   }
   return true;
+}
+
+let linkedProofGraceMs = 2_500;
+export function setLinkedProofGraceForTests(ms: number | null): void { linkedProofGraceMs = ms ?? 2_500; }
+
+function linkedProofOutstanding(repair: Repair): boolean {
+  return repair.linkedRequestId !== undefined && repair.state !== 'done' &&
+    !requestCorrelation(repair.linkedRequestId, { directOnly: true });
+}
+
+function identityProbeEligible(conversationId: string, linkedRequestId?: string): boolean {
+  if (getConfig().multiAgent.recoverAgentTabs !== true) return false;
+  return linkedRequestId
+    ? requestCorrelation(linkedRequestId)?.conversationId === conversationId
+    : primeIdentityRecoveryCandidate() === conversationId;
 }
 
 /**
@@ -7337,15 +7355,20 @@ function queueBrowserRecovery(
  * call succeed. The ordinary agent-tab recovery switch remains the user's authority to let the
  * app reopen/reload an agent conversation.
  */
-async function requestPrimeIdentityBrowserRecovery(conversationId: string, requestId: string): Promise<void> {
+async function requestPrimeIdentityBrowserRecovery(conversationId: string, requestId: string, linked = false): Promise<void> {
   if (!requestId || getConfig().multiAgent.recoverAgentTabs !== true) return;
   if (identityProbeRequests.has(requestId)) return;
   identityProbeRequests.add(requestId);
   let queued = false;
   try {
-    if (primeIdentityRecoveryCandidate() !== conversationId) return;
+    const linkedRequestId = linked ? requestId : undefined;
+    if (linked) {
+      await new Promise(resolve => setTimeout(resolve, linkedProofGraceMs).unref());
+      if (requestCorrelation(requestId, { directOnly: true })) return;
+    }
+    if (!identityProbeEligible(conversationId, linkedRequestId)) return;
     const session = await findSessionByConversation(conversationId, { requireUnique: true }).catch(() => null);
-    if (!session || primeIdentityRecoveryCandidate() !== conversationId) return;
+    if (!session || !identityProbeEligible(conversationId, linkedRequestId)) return;
     if (
       queueBrowserRecovery(
         conversationId,
@@ -7353,7 +7376,10 @@ async function requestPrimeIdentityBrowserRecovery(conversationId: string, reque
         `identity-probe:${requestId}`,
         'identity-probe',
         0,
-        Date.now()
+        Date.now(),
+        undefined,
+        undefined,
+        linkedRequestId
       )
     ) {
       queued = true;
@@ -7361,7 +7387,7 @@ async function requestPrimeIdentityBrowserRecovery(conversationId: string, reque
         if (identityProbeRequests.size <= IDENTITY_PROBE_REQUEST_MEMORY) break;
         identityProbeRequests.delete(oldest);
       }
-      logInfo(`bridge: refreshing sole Prime ${conversationId} to recover exact request identity`);
+      logInfo(`bridge: refreshing ${linked ? 'the linked chat' : 'sole Prime'} ${conversationId} to recover exact request identity`);
     }
   } finally {
     if (!queued) identityProbeRequests.delete(requestId);
@@ -7382,7 +7408,7 @@ async function requestPrimeIdentityBrowserRecovery(conversationId: string, reque
 function noteRecoveryActivity(conversationId: string): void {
   const held = repairsInFlight.get(conversationId);
   if (!held) return;
-  if (held.reason === 'unattributed' || held.reason === 'assistant-error') return;
+  if (held.reason === 'unattributed' || held.reason === 'assistant-error' || linkedProofOutstanding(held)) return;
   deleteBrowserRepair(conversationId, held);
 }
 
@@ -8606,8 +8632,9 @@ function noteCallAttribution(
     // load-bearing: fifteen attributed calls arrived while the page sat on "Connection
     // interrupted. Waiting for the complete answer", each one deleting the reload that notice had
     // just asked for. That repair is retired by its own turn ending - see `retireSpentRepairs`.
-    if (repairsInFlight.get(conversationId)?.reason !== 'assistant-error') {
-      deleteBrowserRepair(conversationId);
+    const heldRepair = repairsInFlight.get(conversationId);
+    if (heldRepair && heldRepair.reason !== 'assistant-error' && !linkedProofOutstanding(heldRepair)) {
+      deleteBrowserRepair(conversationId, heldRepair);
     }
     return;
   }
@@ -8954,12 +8981,15 @@ async function claimBrowserRepair(conversationId: string, token: string): Promis
 
 /** One authority predicate shared by handout and final action claim. */
 async function browserRepairAuthorized(conversationId: string, repair: Repair): Promise<boolean> {
+  if (repair.linkedRequestId && !linkedProofOutstanding(repair)) {
+    deleteBrowserRepair(conversationId, repair);
+    return false;
+  }
   const session = await getSession(repair.sessionId);
   if (repairsInFlight.get(conversationId) !== repair) return false;
   const superseded = await conversationWasSuperseded(conversationId);
   if (repairsInFlight.get(conversationId) !== repair) return false;
-  const identityStillEligible = repair.reason !== 'identity-probe' ||
-    (getConfig().multiAgent.recoverAgentTabs === true && primeIdentityRecoveryCandidate() === conversationId);
+  const identityStillEligible = repair.reason !== 'identity-probe' || identityProbeEligible(conversationId, repair.linkedRequestId);
   const restartStillEligible = repair.reason !== 'prime-restart' ||
     (repair.restartWakeInput !== undefined &&
       currentAgentConversationId() === conversationId &&
