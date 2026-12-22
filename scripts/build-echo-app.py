@@ -3,6 +3,8 @@
   python -I scripts/build-echo-app.py --source <echo checkout> --work <build folder>
 
 It needs a finished `cargo build --release --locked` in <work>/target and writes <work>/echo-eve-<commit>.zip.
+Set RUSTFLAGS for that build: `-C target-feature=+crt-static`, so no C++ runtime has to be installed, and
+`--remap-path-prefix` for the cargo home, the source and the target folder. Programs that name the home folder are refused.
 Nothing is installed: no Inno Setup, no registry, no PATH.
 """
 import argparse
@@ -63,6 +65,10 @@ def main():
     source, work = options.source.resolve(), options.work.resolve()
     commit = options.commit or json.loads(
         (REPO / 'src/main/echo-vision-manifest.json').read_text('utf-8'))['driverReference']['commit']
+
+    for name in ('echo.exe', 'freefall-windows.exe'):
+        if str(Path.home()).encode().lower() in (work / 'target/release' / name).read_bytes().lower():
+            sys.exit(f'{name} contains the path of the home folder; build it with --remap-path-prefix')
 
     archive = run('git', '-C', source, 'archive', commit, capture_output=True).stdout
     python_zip = work / 'dl' / PYTHON['url'].rsplit('/', 1)[1]

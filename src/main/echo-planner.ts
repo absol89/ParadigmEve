@@ -8,13 +8,23 @@ const ROUTE = '/v1/echo/plan';
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 2_600_000;
 const MAX_IN_FLIGHT = 3;
-const LINE = /^(?:open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|echo\.update)(?:\s|$)/;
+const MAX_LINE_CHARS = 2000;
+const MAX_CONTENT_LINE_CHARS = 14_000;
+const INPUT_LINE = /^(?:open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|echo\.update)(?:\s|$)/;
+const NOTE_LINE = /^(?:read(?: +"(?:[^"\\]|\\.)+")?|check \d{1,2}|(?:menu|remember|plan) +"(?:[^"\\]|\\.)+") *$/;
+const FILE_LINE = /^file\.(?:mkdir|copy|move|rename|list) +"/;
+const CONTENT_LINE = /^(?:file\.write|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run) +"/;
 
 const oneLine = (max: number) => z.string().max(max).refine(value => !/[\r\n\0]/.test(value), 'must be a single line');
+const planLine = z.string()
+  .transform(value => CONTENT_LINE.test(value) ? value.trimEnd().replace(/\r\n?|\n/g, '\\n') : value)
+  .pipe(oneLine(MAX_CONTENT_LINE_CHARS)
+    .refine(value => [INPUT_LINE, NOTE_LINE, FILE_LINE, CONTENT_LINE].some(line => line.test(value)), 'must be an allowed command in its exact form')
+    .refine(value => value.length <= MAX_LINE_CHARS || CONTENT_LINE.test(value), `must be at most ${MAX_LINE_CHARS} characters`));
 
 const answers = {
   plan: z.object({
-    lines: z.array(oneLine(2000).regex(LINE, 'must start with an allowed command')).max(20),
+    lines: z.array(planLine).max(20),
     end: z.enum(['done', 'fail', 'ask', 'wait']).nullable(),
     text: oneLine(1000)
   }).strict().superRefine((value, context) => {
@@ -33,6 +43,7 @@ export type EchoPlannerKind = keyof typeof answers;
 const formats: Record<EchoPlannerKind, string> = {
   plan: '{"lines": ["open \\"Notepad\\""], "end": null, "text": ""}\n' +
     '"lines" holds the command lines in order, at most 20, one command each. Leave done, fail, ask and wait out of "lines". ' +
+    'Escape every backslash and double quote inside a command for JSON. ' +
     '"end" is "done", "fail", "ask", "wait" or null when you need to see the screen again. "text" is the text for done, fail or ask, otherwise "".',
   interpret: '{"do": "continue", "goal": "", "add": "", "say": ""}\nAlways include all four keys.',
   answer: '{"answer": "the short answer"}',
@@ -42,7 +53,7 @@ const formats: Record<EchoPlannerKind, string> = {
 const requestSchema = z.object({
   kind: z.enum(['plan', 'interpret', 'answer', 'check']),
   system: z.string().max(40_000),
-  text: z.string().trim().min(1).max(30_000),
+  text: z.string().trim().min(1).max(60_000),
   images: z.array(z.string().max(MAX_IMAGE_CHARS).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(2)
 }).strict();
 

@@ -68,7 +68,7 @@ describe('Echo planner endpoint', () => {
   it('refuses requests outside the format', async () => {
     const ask = vi.fn(async () => PLAN);
     const { post } = await planner(ask);
-    for (const body of [{ ...plan, extra: 1 }, { ...plan, kind: 'run' }, { ...plan, text: '' }, { ...plan, images: ['aGVsbG8='] }]) {
+    for (const body of [{ ...plan, extra: 1 }, { ...plan, kind: 'run' }, { ...plan, text: '' }, { ...plan, text: 'x'.repeat(60_001) }, { ...plan, images: ['aGVsbG8='] }]) {
       expect(await post(body)).toMatchObject({ status: 400, body: { error: 'bad_request' } });
     }
     expect(ask).not.toHaveBeenCalled();
@@ -132,6 +132,30 @@ describe('Echo planner answers', () => {
       { lines: [], end: null, text: '' }, { lines: [], end: 'ask', text: '' }, { lines: ['press enter'], end: null },
       { lines: ['press enter'], end: null, text: '', note: 'x' }, { lines: Array(21).fill('press enter'), end: null, text: '' }
     ]) expect(plans(value)).toBe(false);
+  });
+  const line = (value: string) => plans({ lines: [value], end: null, text: '' });
+  it('accepts the file, script, menu, reading and note commands in their exact form', () => {
+    for (const value of ['file.mkdir "Desktop\\\\A"', 'file.write "Desktop\\\\a.txt" "hi"', 'file.copy "a" "b"', 'file.move "a" "b"', 'file.rename "a" "b"',
+      'file.list "Desktop"', 'blender.run "new" "a.blend" "import bpy"', 'photoshop.run "undo()"', 'aftereffects.run "new" "a.aep" "x"',
+      'premiere.timeline "a.xml" "b.mp4 | 2 | 10"', 'menu "File > Save"', 'read', 'read "weight | price"', 'remember "a: 1"', 'plan "a | b"', 'check 2']) {
+      expect(line(value), value).toBe(true);
+    }
+    for (const value of ['file.delete "a"', 'file.run "a"', 'file "a"', 'FILE.MOVE "a" "b"', ' file.move "a" "b"', 'file.move', 'file.moves "a"', 'word.run "x"',
+      'blender.run', 'photoshop.runs "x"', 'premiere.export "a"', 'powershell "x"', 'readfile "a"', 'read secrets', 'read "a" file.move "b" "c"',
+      'menu File', 'menu "a" press enter', 'check all', 'check 1; press enter', 'plan a', 'remember', 'wait', 'shell.run "x"']) {
+      expect(line(value), value).toBe(false);
+    }
+  });
+  it('gives only commands with content the longer limit', () => {
+    const code = (length: number) => `blender.run "new" "a.blend" "${'x'.repeat(length)}"`;
+    expect(line(code(12_000))).toBe(true);
+    expect(line(code(14_000))).toBe(false);
+    for (const start of ['type', 'open', 'file.move', 'remember', 'menu']) expect(line(`${start} "${'x'.repeat(2000)}"`), start).toBe(false);
+  });
+  it('keeps the code of a script on one line, so no second command can hide in it', () => {
+    const answer = parseEchoPlannerAnswer('plan', JSON.stringify({ lines: ['photoshop.run "undo();\r\nfile.move"\npress enter'], end: null, text: '' }));
+    expect(answer).toMatchObject({ ok: true, value: { lines: ['photoshop.run "undo();\\nfile.move"\\npress enter'] } });
+    expect(line('file.move "a" "b"\npress enter')).toBe(false);
   });
   it('checks the other kinds and refuses text around the JSON', () => {
     expect(parseEchoPlannerAnswer('interpret', '{"do":"approve","goal":"","add":"","say":""}').ok).toBe(true);

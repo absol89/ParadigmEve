@@ -124,7 +124,7 @@ export function initEchoAppSettings(): void {
   const row = el('label', 'setting');
   const text = el('span', 'setting-text');
   text.append(el('b', '', 'Let Echo use my mouse and keyboard'),
-    el('em', '', 'Echo asks before risky steps. Press Esc twice to stop it, or take the mouse yourself.'));
+    el('em', '', 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.'));
   const accept = document.createElement('input');
   accept.type = 'checkbox';
   accept.id = 'echoAppAccept';
@@ -153,7 +153,7 @@ export function initEchoAppSettings(): void {
   const paint = (): void => {
     const supported = status?.supported === true;
     about.textContent = !status ? '' : supported
-      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
+      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to that provider without asking first. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
       : 'Voice with mouse and keyboard control works only on Windows for now. On this computer Echo Vision can describe a screenshot or find something in it.';
     row.hidden = !supported || !status?.installed;
     planner.hidden = !supported;

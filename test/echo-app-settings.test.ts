@@ -31,6 +31,10 @@ async function open(status: Record<string, unknown>) {
 it('starts Echo only after control is accepted, and says what leaves the computer', async () => {
   const { pane, node, echoAppStart } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 74_063_055 });
   expect(pane.textContent).toContain('Echo needs no API key');
+  expect(pane.textContent).toContain('read the text of the page or document in front');
+  expect(pane.textContent).toContain('list the file names in your folders');
+  expect(pane.textContent).toContain('before it changes files or runs a script');
+  expect(pane.textContent).toContain('a small nudge does not count');
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
   expect(node('echoPlannerNote').textContent).toContain('gpt-6-thinking with high reasoning');
   const start = node<HTMLButtonElement>('echoAppStart');

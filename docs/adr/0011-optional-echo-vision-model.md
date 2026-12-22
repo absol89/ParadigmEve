@@ -23,7 +23,8 @@ It is off until the user accepts a notice and presses Download in **Settings →
 ## The Echo app
 
 Talking to Echo while it uses the mouse and keyboard is the point of Echo, so the `eve` branch keeps that on by
-default. Risky steps ask first, Esc twice stops it, and the user's own input takes over. Eve treats it like FreeFall:
+default. Risky steps ask first, Esc twice stops it, and the user's own input takes over. A mouse movement counts only
+when it is clear (about 15 pixels), and right after a request it is ignored until the mouse has rested. Eve treats it like FreeFall:
 a separate app with its own process and safety stops, not code inside Eve.
 
 - `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org
@@ -55,6 +56,17 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   itself, because a model change needs the user's consent. Screenshots are kept in memory only until the answer arrives.
 - ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
   get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
+- Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.
+  Eve does not decide what is risky: Echo asks the user before every line that makes, copies, moves or renames a file, runs
+  a script in Blender, Photoshop or After Effects, or writes a video timeline. Listing a folder and reading do not ask. A
+  `menu` line becomes ordinary clicks, which pass Echo's normal check. A new command may be added to Eve only after
+  checking that Echo asks where it should.
+- Echo's `read` command takes the text of the page or document in front, including parts that are not visible, and sends
+  it to the chosen provider with the next step. `file.list` does the same with the file names of a folder. The settings
+  say so.
+- A line holds at most 2,000 characters. Lines that carry a script, a file's text or a list of clips may hold 14,000,
+  because Echo takes scripts of up to 12,000. Line breaks inside them are escaped, so no second command can hide there.
+  The request text may be 60,000: four page readings, notes and a screen description came to about 53,000.
 - Antigravity runs without a project, without tools and with every permission request declined.
 - Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
 - With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
