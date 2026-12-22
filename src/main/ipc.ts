@@ -20,6 +20,11 @@ import { recordDeliveredInput, recordedInputImage, recordedInputImageThumbnail }
 import { admitChatProvider, chatGptCatchUp, providerRoute, providerSwitchPreview } from './session/provider-history.js';
 import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from './ollama-client.js';
 import { listLlamaCppModels } from './llamacpp-client.js';
+import { echoVision } from './echo-vision.js';
+import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
+import { ECHO_PLANNER_PROVIDERS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
+import { createEchoPlanner } from './echo-planner.js';
+import { echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -36,7 +41,7 @@ import { GEMINI_EFFORT_STEPS, isDirectProviderConversation } from '../shared/ses
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { clearDisabledUsage, usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
-import { draftOpeningMessage, onGoalChange, nativeGoalFailure } from './goal.js';
+import { draftOpeningMessage, goalHelperSelection, onGoalChange, nativeGoalFailure } from './goal.js';
 import { cancelTaskRequest, runTaskRequest } from './task-request.js';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -825,6 +830,56 @@ export function registerIpc(
     return result.canceled ? null : result.filePaths[0] ?? null;
   }));
   handle('freefall:cancelDownload', async () => cancelFreefallDownload());
+  const echo = () => echoVision(app.getPath('userData'));
+  handle('echoVision:status', async () => echo().status());
+  handle('echoVision:download', async payload => echo().download(z.object({
+    noticeAccepted: z.boolean(), revision: z.string().max(64), lowVramAccepted: z.boolean()
+  }).strict().parse(payload)));
+  handle('echoVision:cancel', async () => echo().cancel());
+  handle('echoVision:start', async payload => echo().start(z.object({ lowVramAccepted: z.boolean() }).strict().parse(payload)));
+  handle('echoVision:stop', async () => echo().stop());
+  handle('echoVision:remove', async () => echo().remove());
+  handle('echoVision:ask', async payload => {
+    const { mode, text } = z.object({ mode: z.enum(['describe', 'locate']), text: z.string().trim().max(500) }).strict().parse(payload);
+    const window = getWindow();
+    if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
+    const chosen = await dialog.showOpenDialog(window, { title: 'Choose an image', properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    const image = chosen.canceled ? undefined : chosen.filePaths[0];
+    return image ? echo().ask(image, { mode, text: text || 'Describe this image.' }) : null;
+  });
+  const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
+  let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
+  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
+  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
+    parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady } });
+  handle('echoApp:status', async () => echoApp().status());
+  handle('echoApp:setup', async payload => {
+    const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);
+    const before = await echoApp().status();
+    if (!before.installed && source === 'download') await echoApp().setup(null);
+    if (!before.installed && source === 'file') {
+      const window = getWindow();
+      if (!window || window.isDestroyed()) throw new Error('ECHO_VISION_WINDOW_UNAVAILABLE');
+      const chosen = await dialog.showOpenDialog(window, { title: `Choose ${ECHO_APP_BUILD.name}`, properties: ['openFile'],
+        filters: [{ name: 'Echo build', extensions: ['zip'] }] });
+      const archive = chosen.canceled ? undefined : chosen.filePaths[0];
+      if (!archive) return null;
+      await echoApp().setup(archive);
+    }
+    if (!before.speech) await downloadParakeetV3();
+    return echoApp().status();
+  });
+  handle('echoApp:start', async payload => echoApp().start(z.object({ controlAccepted: z.boolean() }).strict().parse(payload)));
+  handle('echoApp:remove', async () => echoApp().remove());
+  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection() });
+  handle('echoPlanner:get', async () => plannerView());
+  handle('echoPlanner:set', async payload => {
+    const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160) }).strict().parse(payload);
+    if (!echoPlannerProvidersFor(process.platform).includes(echoPlanner.provider)) throw new Error('ECHO_PLANNER_UNSUPPORTED');
+    await updateConfig(config => ({ ...config, echoPlanner }));
+    return plannerView();
+  });
   handle('voice:reply', payload => voiceReply(payload));
   handle('voice:platoTurn', payload => voicePlatoTurn(payload));
   handle('voice:synthesize', payload => voiceSynthesize(payload));

@@ -14,6 +14,7 @@ import type {
   ArchiveRendererRebuildResult,
   ArchiveRendererStatus
 } from '../shared/archive-renderer.js';
+import type { EchoPlannerSettings, EchoPlannerView } from '../shared/echo-planner.js';
 import type { LocalProject } from '../shared/projects.js';
 import type { PlanCreate, PlanLibrary, PlanPatch, PlanView } from '../shared/plans.js';
 import type { ScheduleReadProjection } from '../shared/schedule-projection.js';
@@ -209,6 +210,21 @@ const api = {
   freefallDownloadParakeet: () => call<{ path: string; bytes: number }>('freefall:downloadParakeet'),
   freefallImportParakeet: () => call<{ path: string; bytes: number } | null>('freefall:importParakeet'),
   freefallCancelDownload: () => call<boolean>('freefall:cancelDownload'),
+  echoVisionStatus: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:status'),
+  echoVisionDownload: (noticeAccepted: boolean, revision: string, lowVramAccepted: boolean) =>
+    call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:download', { noticeAccepted, revision, lowVramAccepted }),
+  echoVisionCancel: () => call<boolean>('echoVision:cancel'),
+  echoVisionStart: (lowVramAccepted: boolean) => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:start', { lowVramAccepted }),
+  echoVisionStop: () => call<void>('echoVision:stop'),
+  echoVisionRemove: () => call<import('../main/echo-vision.js').EchoVisionStatus>('echoVision:remove'),
+  echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
+    call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
+  echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
+  echoAppSetup: (source: 'download' | 'file') => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup', { source }),
+  echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
+  echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),
+  echoPlannerGet: () => call<EchoPlannerView>('echoPlanner:get'),
+  echoPlannerSet: (settings: EchoPlannerSettings) => call<EchoPlannerView>('echoPlanner:set', settings),
   voiceReply: (id: string, provider: 'ollama' | 'llamacpp', model: string, transcript: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }> = []) =>
     call<import('../main/local-voice-lab.js').VoiceReplyResult>('voice:reply', { id, provider, model, transcript, history }),

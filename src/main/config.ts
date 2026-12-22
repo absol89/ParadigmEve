@@ -1,5 +1,6 @@
 import { REASONING_EFFORTS } from '../shared/session.js';
 import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
+import { ECHO_PLANNER_PROVIDERS } from '../shared/echo-planner.js';
 import { BUILD_FLAVOR, type BuildFlavor } from '../shared/build-flavor.js';
 import {
   DEFAULT_TRANSCRIPTION_SETTINGS,
@@ -391,6 +392,10 @@ const configSchema = z.object({
       codex: { model: '' },
       claude: { model: '' }
     })),
+  echoPlanner: z.object({
+    provider: z.enum(ECHO_PLANNER_PROVIDERS),
+    model: z.string().trim().max(160)
+  }).strict().optional().catch(undefined),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only
   // after the live end-to-end checks have succeeded.
