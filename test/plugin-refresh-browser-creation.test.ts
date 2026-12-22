@@ -103,6 +103,28 @@ it('starts a read-only enrolled recheck on the marked installed-app list without
   expect(sendMessage).toHaveBeenCalledWith(8, { type: 'clf-plugin-refresh', request });
 });
 
+it('reconnects an open helper page that lost its Companion, and reports it', async () => {
+  const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const request = { id, appId: 'asdk_app_synthetic', surface: 'core' };
+  const tab = { id: 8, url: `https://chatgpt.com/plugins/plugin_asdk_app_synthetic?eve-plugin-refresh=${id}`, pinned: false };
+  const update = vi.fn();
+  const createChatTab = vi.fn();
+  const restoreChatgptTab = vi.fn(async () => true);
+  const sendMessage = vi.fn(async () => { throw new Error('Receiving end does not exist'); });
+  const call = vi.fn(async (_path: string, _init?: { body: string }) => ({ ok: true, data: { requests: [request] } }));
+  const context = vm.createContext({ URL, setTimeout, clearTimeout,
+    CHATGPT_TAB_URLS: ['https://chatgpt.com/*'], createChatTab, restoreChatgptTab, call,
+    chrome: { storage: { session: { get: async () => ({}), set: vi.fn() } },
+      tabs: { query: async () => [tab], get: async () => tab, update, sendMessage } }
+  });
+  vm.runInContext(`${workflow}\nglobalThis.run = inspectRequestedPluginRefresh;`, context);
+  await context.run([{}], false);
+  expect(restoreChatgptTab).toHaveBeenCalledExactlyOnceWith(8, { allowReload: false });
+  expect(JSON.parse(call.mock.calls.at(-1)![1]!.body)).toMatchObject({ action: 'fail', id, error: expect.stringContaining('did not answer') });
+  expect(update).not.toHaveBeenCalled();
+  expect(createChatTab).not.toHaveBeenCalled();
+});
+
 it.each([true, false])('does not reclaim a different plugin page from a stale %s owner record', async hasOwner => {
   const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const tab = { id: 8, url: `https://chatgpt.com/plugins/plugin_asdk_app_other?eve-plugin-refresh=${id}`, pinned: false };

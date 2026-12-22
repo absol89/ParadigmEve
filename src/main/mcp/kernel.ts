@@ -931,7 +931,8 @@ async function dispatchTracked(
           else digest.update(part.mimeType).update(part.data);
         }
         if (executed.structuredContent) digest.update(JSON.stringify(executed.structuredContent));
-        await settleWorkerExecution(receiptId, executed.isError ? 'unknown' : 'completed',
+        await settleWorkerExecution(receiptId,
+          !executed.isError ? 'completed' : context.effectRolledBack ? 'refused' : 'unknown',
           context.outcome ?? (executed.isError ? 'tool_rejected' : 'ok'), digest.digest('hex'));
       }
       return executed;

@@ -2017,7 +2017,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             staged.commit();
             accepted = true;
           } catch (error) {
-            if (!accepted) staged.rollback();
+            if (!accepted) {
+              staged.rollback();
+              const call = currentCall();
+              if (call) call.effectRolledBack = true;
+            }
             throw error;
           }
           const { created, becamePrime, runId, defaultNotes } = staged;
@@ -2104,7 +2108,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             staged.commit();
             accepted = true;
           } catch (error) {
-            if (!accepted) staged.rollback();
+            if (!accepted) {
+              staged.rollback();
+              const call = currentCall();
+              if (call) call.effectRolledBack = true;
+            }
             throw error;
           }
           const sent = staged.messages;
@@ -2205,7 +2213,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
               accepted = true;
             }
           } catch (error) {
-            if (!accepted) staged.rollback();
+            if (!accepted) {
+              staged.rollback();
+              const call = currentCall();
+              if (call) call.effectRolledBack = true;
+            }
             throw error;
           }
           const { info, report, repeat } = staged;

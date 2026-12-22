@@ -79,3 +79,9 @@ Implementation: `src/main/agents.ts`, `src/main/mcp/tools-core.ts`, `src/main/br
 `src/shared/session.ts`. Validation: `test/agents-manager.test.ts`, the existing broker suites,
 `npm run typecheck`. Design detail:
 [task-scoped-manager-orchestration-spec-2.4.8](../task-scoped-manager-orchestration-spec-2.4.8.md).
+
+A worker's effect gets a durable receipt before it runs, and a tool error settles it as `unknown`, which blocks
+the same action from then on. A finish, message or spawn that failed to save is different: the broker rolled it
+back and told the caller to retry. Only the code that completed that rollback marks the call, the receipt then
+settles as `refused`, and the same request may try again. Any other error, and a rollback that itself fails,
+stays `unknown`.
