@@ -130,7 +130,7 @@ export function createEchoApp(options: {
     await connectModel();
     const session = await planner?.();
     try {
-      await launch(executable, { ...echoAppEnvironment(childEnv()),
+      await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
     } catch (error) { session?.close(); throw error; }
     return status();

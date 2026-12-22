@@ -115,6 +115,16 @@ describe('Echo app start', () => {
       ELECTRON_RUN_AS_NODE: '4', PYTHONPATH: '5' })).toEqual({ Path: 'p', APPDATA: 'a' });
   });
 
+  it.each([undefined, '0'])('never lets Echo open the microphone by itself (inherited value %s)', async inherited => {
+    vi.stubEnv('ECHO_BAR_NO_AUTO_LISTEN', inherited);
+    try {
+      const { echo, launch } = await fixture();
+      await echo.start({ controlAccepted: true });
+      expect(launch.mock.calls[0]![1].ECHO_BAR_NO_AUTO_LISTEN).toBe('1');
+      expect(Object.keys(launch.mock.calls[0]![1]).filter(key => /^echo_bar_no_auto_listen$/i.test(key))).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('gives Echo its own planner address and ends it when Echo exits', async () => {
     const { app, root } = await fixture();
     const close = vi.fn();
