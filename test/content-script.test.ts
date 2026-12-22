@@ -7130,20 +7130,23 @@ describe('generation identity while ChatGPT mounts and reorders assistant sectio
  * "Unattributed activity", the first of them 194 ms after the premature end.
  */
 describe('a stop button that goes missing while the turn is still running', () => {
-  it('recovers an already recorded terminal exchange through its exact user owner', async () => {
-    live = await harness();
+  it.each(['attached image', '[[CLF-RESUME:0123456789abcdef0123456789abcdef]]\n\nthe carried handoff'])('recovers an already recorded terminal exchange through its exact user owner (%j)', async prompt => {
+    const resumed = prompt.startsWith('[[CLF-RESUME:');
+    live = await harness(undefined, resumed ? { compact: () => ({ ok: true, data: { committed: true } }), activity: () => ({ ok: true, data: {
+      entries: [], stream: [], nextSince: 0, pendingTools: 0, job: null, sessionId: 'resumed-session', bootstrap: 'resume' } }) } : {});
+    if (resumed) { await live.hook.pullActivity(); await settle(); }
     // React has mounted the replacement section in the Send baseline. Its unchanged DOM
     // cannot claim the generation; the provider exchange must supply the missing identity.
     const section = assistantTurn(live.document, 'recovered-section', []);
     live.hook.observe(); await settle();
     startGenerating(live.document);
-    const question = userTurn(live.document, 'recovered-q', 'attached image');
+    const question = userTurn(live.document, 'recovered-q', prompt);
     question.after(section);
     live.hook.observe(); await settle();
     const opened = emitted(live.sent, 'turn_start').at(-1)!.event.turnId;
     const terminal = { turnId: 'provider-exchange', conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
       endMessageId: 'recovered-final', calls: [], activities: [], messages: [
-        { messageId: 'm-recovered-q', rawMessageId: 'm-recovered-q', role: 'user', stable: true, rawText: 'attached image', order: 0 },
+        { messageId: 'm-recovered-q', rawMessageId: 'm-recovered-q', role: 'user', stable: true, rawText: prompt, order: 0 },
         { messageId: 'recovered-final', rawMessageId: 'recovered-final', role: 'assistant', stable: true, rawText: 'Received.', order: 1 }
       ] };
     await replyFiber([], [terminal]);
