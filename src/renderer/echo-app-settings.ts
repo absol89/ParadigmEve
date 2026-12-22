@@ -23,6 +23,18 @@ export const echoAppError = (error: string): string => ERRORS[error] ? t(ERRORS[
 export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps. Press Esc twice to stop it, or take the mouse yourself.' };
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
 
+export function startupWarning(id: string): { node: HTMLElement; refresh: () => Promise<void> } {
+  const node = el('p', 'echo-warning', () => t('Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off "Start with Windows" in Echo\'s menu.'));
+  node.id = id;
+  node.hidden = true;
+  const refresh = async (): Promise<void> => {
+    const reply = await window.api.echoAppStartsWithWindows();
+    node.hidden = !(reply.ok && reply.data);
+  };
+  window.addEventListener('focus', () => { if (!node.hidden) void refresh(); });
+  return { node, refresh };
+}
+
 const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT (recommended)',
   antigravity: 'Antigravity (Gemini)',
@@ -111,14 +123,14 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
     } catch (error) {
       if (mine !== turn) return;
       fill(t('No models found'));
-      note.textContent = t('{0} is not ready: {1}', [ECHO_PLANNER_LABELS[current.provider], (error as Error).message]);
+      note.textContent = t('{0} is not ready: {1}', [ECHO_PLANNER_LABELS[current.provider], t((error as Error).message)]);
     }
   };
   const save = async (next: { provider: EchoPlannerProvider; model: string }): Promise<void> => {
     const reply = await window.api.echoPlannerSet(next);
     if (reply.ok) view = reply.data;
     await show();
-    if (!reply.ok) note.textContent = reply.error;
+    if (!reply.ok) note.textContent = echoAppError(reply.error);
     else window.dispatchEvent(new window.CustomEvent(PLANNER_CHANGED, { detail: { from: box, view: reply.data } }));
   };
   window.addEventListener(PLANNER_CHANGED, event => {
@@ -129,7 +141,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   provider.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: '' }));
   model.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: model.select.value }));
   void window.api.echoPlannerGet().then(reply => {
-    if (reply.ok) { view = reply.data; void show(); } else note.textContent = reply.error;
+    if (reply.ok) { view = reply.data; void show(); } else note.textContent = echoAppError(reply.error);
   });
   return box;
 }
@@ -157,7 +169,8 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   note.id = 'echoAppNote';
   note.setAttribute('role', 'status');
   const planner = plannerSettings();
-  pane.append(about, planner, row, actions, note);
+  const startup = startupWarning('echoAppStartup');
+  pane.append(about, startup.node, planner, row, actions, note);
   $('echoVisionPane').after(heading, pane);
 
   let status: EchoAppStatus | null = null;
@@ -205,11 +218,15 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   remove.addEventListener('click', () => {
     if (window.confirm(t('Remove the Echo app? You can set it up again later.'))) void act('Removing Echo…', 'Echo was removed.', () => window.api.echoAppRemove());
   });
-  pane.addEventListener('pointerenter', () => { if (!busy && status?.installed && !status.vision) void refresh(); });
+  pane.addEventListener('pointerenter', () => {
+    void startup.refresh();
+    if (!busy && status?.installed && !status.vision) void refresh();
+  });
   onEchoChange(({ from, app }) => {
     if (from === pane || busy) return;
     if (app) { status = app; paint(); } else void refresh();
   });
   onLanguageChange(paint);
+  void startup.refresh();
   void refresh();
 }
