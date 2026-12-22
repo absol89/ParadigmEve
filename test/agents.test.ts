@@ -3968,6 +3968,39 @@ describe('through the MCP endpoint', () => {
     expect(offerMessages('worker-1').map((message) => message.text)).toEqual(['check the parser']);
   });
 
+  it.each(['the same request', 'a new request'])('accepts a rolled-back finish again from %s when the worker was already identified', async (retry) => {
+    startSwarm(1);
+    expect(bindConversation('worker-1', 'c-worker-1')).toBe(true);
+    const identified = async (requestId: string): Promise<void> => {
+      await recordChatObservations('c-worker-1', [
+        { kind: 'turn_start', time: Date.now(), turnId: `t-${requestId}` },
+        {
+          kind: 'tool_evidence',
+          time: Date.now(),
+          turnId: `t-${requestId}`,
+          calls: [{ messageId: `m-${requestId}`, tool: 'agents', order: 0, answered: false, requestId }]
+        }
+      ]);
+    };
+    let fail = true;
+    onSwarmPersistNow(async () => {
+      if (fail) {
+        fail = false;
+        throw new Error('injected finish durability failure');
+      }
+    });
+    const first = `wfr_finish_known_${retry.length}`;
+    await identified(first);
+    expect(await agentsWithRequestId(first, 'finish', { result: 'finished the audit' })).toContain('Nothing was published');
+    expect(pendingCount(PRIME_ID)).toBe(0);
+
+    const second = retry === 'the same request' ? first : `${first}_again`;
+    if (second !== first) await identified(second);
+    expect(await agentsWithRequestId(second, 'finish', { result: 'finished the audit' }))
+      .toMatch(/finished its report and is now asleep/i);
+    expect(swarmStateForCaller(prime).agents.find((agent) => agent.id === 'worker-1')?.state).toBe('sleeping');
+  });
+
   it('publishes no worker finish or prime report when its durable acceptance barrier fails', async () => {
     startSwarm(1);
     expect(bindConversation('worker-1', 'c-worker-1')).toBe(true);

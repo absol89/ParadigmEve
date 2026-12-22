@@ -118,6 +118,19 @@ describe('durable exact-worker effect receipts', () => {
     expect((await admitWorkerExecution(identity({ invocationId: 'new-invocation' }))).accepted).toBe(true);
   });
 
+  it('lets the same request repeat an effect that was rolled back, and still only once', async () => {
+    const first = await admitWorkerExecution(identity());
+    if (!first.accepted) throw new Error('expected admission');
+    await settleWorkerExecution(first.id, 'refused', 'tool_rejected');
+    const again = await admitWorkerExecution(identity());
+    expect(again).toEqual({ accepted: true, id: first.id });
+    expect(await saved()).toHaveLength(1);
+    await settleWorkerExecution(first.id, 'completed', 'ok');
+    expect(await admitWorkerExecution(identity())).toMatchObject({
+      accepted: false, reason: 'WORKER_RECEIPT_ALREADY_COMPLETED'
+    });
+  });
+
   it('fails closed when the durable receipt file is corrupt instead of overwriting it', async () => {
     await fs.mkdir(path.join(directory, 'state'), { recursive: true });
     const file = path.join(directory, 'state', 'worker-execution-receipts.json');

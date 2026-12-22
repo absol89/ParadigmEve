@@ -80,6 +80,7 @@ export interface CallCaller {
 }
 
 export interface CallContext {
+  effectRolledBack?: true;
   /** Result publication belongs to the transport, not to the generation-wide request ID. */
   publication?: OutputPublication;
   /** Wall-clock start of this MCP request, shared by identity-sensitive handlers. */

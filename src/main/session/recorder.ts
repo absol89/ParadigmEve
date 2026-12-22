@@ -1351,7 +1351,7 @@ export async function admitWorkerExecution(input: WorkerExecutionIdentity):
       input.invocationId, actionDigest
     ].join('\0')).digest('hex');
     const duplicate = rows.find(row => row.id === id);
-    if (duplicate) return { accepted: false, reason: `WORKER_RECEIPT_ALREADY_${duplicate.state.toUpperCase()}` };
+    if (duplicate && duplicate.state !== 'refused') return { accepted: false, reason: `WORKER_RECEIPT_ALREADY_${duplicate.state.toUpperCase()}` };
     if (rows.some(row => row.workerId === input.workerId &&
         row.invocationId === input.invocationId && row.runId !== input.runId)) {
       return { accepted: false, reason: 'WORKER_RECEIPT_STALE_INVOCATION' };
@@ -1362,7 +1362,7 @@ export async function admitWorkerExecution(input: WorkerExecutionIdentity):
     }
     // Retain all prior receipts, especially unknown ones. Exhaustion refuses
     // admission rather than silently evicting the one fence a restart needs.
-    if (rows.length >= MAX_WORKER_RECEIPTS) {
+    if (!duplicate && rows.length >= MAX_WORKER_RECEIPTS) {
       return { accepted: false, reason: 'WORKER_RECEIPT_CAPACITY_REACHED' };
     }
     const receipt: WorkerExecutionReceipt = {
@@ -1371,7 +1371,7 @@ export async function admitWorkerExecution(input: WorkerExecutionIdentity):
       workerId: input.workerId, runId: input.runId, invocationId: input.invocationId,
       tool: input.tool, actionDigest, state: 'admitted', admittedAt: Date.now()
     };
-    const next = [...rows, receipt];
+    const next = [...rows.filter(row => row.id !== id), receipt];
     await writeDurableNow(WORKER_RECEIPTS_STATE, next);
     workerReceipts = next;
     return { accepted: true, id };
