@@ -29,6 +29,7 @@ export interface EchoAppStatus {
   vision: boolean;
   folder: string;
 }
+export interface EchoAppProgress { received: number; total: number }
 export interface EchoAppParts {
   visionFiles: () => Promise<string[] | null>;
   runtimeFolder: () => Promise<string | null>;
@@ -66,6 +67,7 @@ export function createEchoApp(options: {
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
   let busy = false;
+  let received: number | null = null;
 
   const status = async (): Promise<EchoAppStatus> => ({
     supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
@@ -109,7 +111,8 @@ export function createEchoApp(options: {
       const archive = chosen ?? path.join(downloads, build.name);
       if (!chosen) {
         await mkdir(downloads, { recursive: true });
-        await downloadPinnedFile(archive, echoAppDownload(build), { fetchImpl, signal: new AbortController().signal });
+        await downloadPinnedFile(archive, echoAppDownload(build), { fetchImpl, signal: new AbortController().signal,
+          onProgress: bytes => { received = bytes; } }).finally(() => { received = null; });
       }
       await verifyEchoArchive(archive, build);
       const staging = path.join(root, `.extract-${randomUUID()}`);
@@ -151,7 +154,9 @@ export function createEchoApp(options: {
     return status();
   });
 
-  return { status, setup, start, remove };
+  const progress = (): EchoAppProgress | null => received === null ? null : { received, total: build.size };
+
+  return { supported, progress, status, setup, start, remove };
 }
 
 export function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void, settleMs = 2000): Promise<void> {

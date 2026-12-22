@@ -220,6 +220,8 @@ const api = {
   echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
     call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
   echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
+  echoAppSupported: () => call<boolean>('echoApp:supported'),
+  echoAppProgress: () => call<import('../main/echo-app.js').EchoAppProgress | null>('echoApp:progress'),
   echoAppSetup: (source: 'download' | 'file') => call<import('../main/echo-app.js').EchoAppStatus | null>('echoApp:setup', { source }),
   echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
   echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),

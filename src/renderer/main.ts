@@ -3111,7 +3111,7 @@ initUsage();
 initPlugins(apply);
 initTranscriptionSettings(apply);
 initEchoVisionSettings();
-initEchoAppSettings();
+initEchoAppSettings(() => openVoiceControl());
 // Desktop pets: the overlay is a separate native window; this window only lists and toggles them.
 const pets = initPet(() => showTab('pets'));
 initPets(pets);
@@ -3121,7 +3121,7 @@ paintViewPets();
 $('viewPets').addEventListener('click', () => pets.toggle());
 api.onPetOverlayOpenOwner(screen => showTab(screen === 'pets' ? 'pets' : 'chat'));
 initBrowserPreferences();
-initLocalVoiceLab(() => showTab('settings'));
+const openVoiceControl = initLocalVoiceLab(() => showTab('settings'));
 initWorkspaceNavigation({ screen: 'chat' });
 initChat({ save: () => save(), state: () => state, applyState: apply });
 
