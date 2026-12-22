@@ -3190,6 +3190,24 @@ it('cleans an untouched duplicate wake on boot recovery when a confirmed sent wa
   });
 });
 
+it('keeps the wake of a later restart when the same chat already received an earlier one', async () => {
+  binding.activeTurnId = null;
+  binding.end = { kind: 'turn_end', outcome: 'completed', turnId: 'prior-turn', time: now - 60_000 };
+  const earlier: InputEntry = {
+    ...input({ id: randomUUID(), text: '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]]\n\nEarlier restart.' }),
+    state: 'sent', owner: 'old-page', createdAt: now - 3_000_000, conversationId: binding.conversationId,
+    offeredAt: now - 2_900_000, sendAuthorizedAt: now - 2_900_000, deliveredAt: now - 2_900_000, messageId: 'earlier-wake'
+  };
+  await writeDurableNow('session-input', [earlier]);
+  resetInputForTests();
+  const later = await enqueueInput(input({
+    text: '[[PARADIGMEVE-AGENT-RESTART-WAKE:v1]]\n\nLater restart.'
+  }), undefined, { restartWake: true });
+
+  expect(await recoverUnclaimedRestartWakes()).toEqual([expect.objectContaining({ id: later.id, state: 'queued' })]);
+  expect(await pendingBrowserInputs()).toContainEqual(expect.objectContaining({ id: later.id }));
+});
+
 it('retires a restart recovery instead of delivering it after a newer turn has replaced its interrupted turn', async () => {
   binding.activeTurnId = 'restart-old-turn';
   binding.end = { kind: 'turn_start', outcome: '', turnId: 'restart-old-turn', time: now - 100 };

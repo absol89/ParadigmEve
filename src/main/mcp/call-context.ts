@@ -46,6 +46,7 @@ export interface CallEvidence {
 export interface CallCaller {
   /** Native request anchoring a verified host provider-session binding. */
   providerSessionAnchor?: string;
+  directProofMissing?: true;
   transportKey: string | null;
   /**
    * ChatGPT's own id for this request, from the `x-request-id` header the connector
@@ -79,6 +80,7 @@ export interface CallCaller {
 }
 
 export interface CallContext {
+  effectRolledBack?: true;
   /** Result publication belongs to the transport, not to the generation-wide request ID. */
   publication?: OutputPublication;
   /** Wall-clock start of this MCP request, shared by identity-sensitive handlers. */

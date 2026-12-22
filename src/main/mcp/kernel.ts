@@ -70,7 +70,8 @@ import {
   releaseQuiescentRun,
   retiredWorkerForConversation,
   stageQueuedWorkerRevivals,
-  swarmRunning
+  swarmRunning,
+  requestLinkedChatProof
 } from '../agents.js';
 import type { SurfaceId } from './surfaces.js';
 import {
@@ -601,8 +602,12 @@ async function dispatchTracked(
   let exactProofMissing = false;
   if ((resolveProgramIdentity || provisionalExactCaller) && requestId && inboundToolEvidence() &&
       (!context.caller.conversationId || context.caller.providerSessionAnchor)) {
+    if (context.caller.providerSessionAnchor && context.caller.conversationId) {
+      requestLinkedChatProof(context.caller.conversationId, requestId);
+    }
     const direct = await awaitRequestCorrelation(requestId, IDENTITY_EVIDENCE_MS, { directOnly: true });
     if (direct) setCallerConversation(context, direct.conversationId);
+    else if (name === 'work_context') context.caller.directProofMissing = true;
     else exactProofMissing = true;
   }
   const installationPrimeEligible = name !== 'update_plan' && !programLaunch;
@@ -867,7 +872,9 @@ async function dispatchTracked(
     if (exactProofMissing) return fail(containedProgram
       ? 'CONTAINED_PROGRAMS_UNAVAILABLE: no exact Companion proof arrived for this request.'
       : name === 'provider_cli'
-      ? 'PROVIDER_CLI_UNAVAILABLE: no exact Companion proof arrived for this request. Nothing was launched.'
+      ? 'PROVIDER_CLI_UNAVAILABLE: no exact Companion proof arrived for this request. Nothing was launched.' +
+        (context.caller.providerSessionAnchor && getConfig().multiAgent.recoverAgentTabs === true
+          ? ' Eve is asking this chat\'s page on her computer for that proof. Wait about 20 seconds, then make this same call once more.' : '')
       : 'CALLER_IDENTITY_REQUIRED: no exact Companion proof arrived for this request. No tool was run.');
     if (primeFallback && (unattributedPrimeForCurrentCall(context.caller) !== context.caller.conversationId ||
         (await findSessionByConversation(context.caller.conversationId!, { requireUnique: true }))?.id !== context.caller.sessionId)) {
@@ -926,7 +933,8 @@ async function dispatchTracked(
           else digest.update(part.mimeType).update(part.data);
         }
         if (executed.structuredContent) digest.update(JSON.stringify(executed.structuredContent));
-        await settleWorkerExecution(receiptId, executed.isError ? 'unknown' : 'completed',
+        await settleWorkerExecution(receiptId,
+          !executed.isError ? 'completed' : context.effectRolledBack ? 'refused' : 'unknown',
           context.outcome ?? (executed.isError ? 'tool_rejected' : 'ok'), digest.digest('hex'));
       }
       return executed;

@@ -61,6 +61,7 @@
    * for the shape it wants; this number only keeps a detached or cyclic tree from looping.
    */
   const MAX_CLIMB = 80;
+  const MAX_ROOT_DEPTH = 2048;
   const MAX_TEXT = 200;
   /** A page with more connector rows than this is not one we need to read exhaustively. */
   const MAX_ROWS = 400;
@@ -167,6 +168,50 @@
     return raw === null ? 0 : Math.max(0, Math.min(999, Math.round(raw)));
   }
 
+  let currentPaths = null;
+  function committedPath(fiber) {
+    const path = [], seen = new Set();
+    let at = fiber, base = null, paired = false;
+    const view = (node, parent) => ({ key: node.key, memoizedProps: node.memoizedProps,
+      memoizedState: node.memoizedState, updateQueue: node.updateQueue, dependencies: node.dependencies,
+      tag: node.tag, stateNode: node.stateNode, child: node.child, sibling: node.sibling, return: parent });
+    const remember = (node, value) => {
+      currentPaths?.set(node, value);
+      if (node.alternate) currentPaths?.set(node.alternate, value);
+    };
+    while (at && path.length < MAX_ROOT_DEPTH) {
+      if (seen.has(at)) return null;
+      seen.add(at);
+      const cached = currentPaths?.get(at);
+      if (cached && cached.root.current === cached.current) { base = cached; break; }
+      paired ||= !!at.alternate;
+      if (at.tag === 3) {
+        const root = at.stateNode, current = root?.current;
+        if (!current || (current !== at && current !== at.alternate)) return null;
+        base = { root, current, node: current, view: view(current, null) };
+        remember(at, base);
+        break;
+      }
+      path.push(at); at = at.return;
+    }
+    if (!base) return !paired && !at && path.every(node => typeof node.tag !== 'number') ? fiber : null;
+    let budget = 4096;
+    for (let index = path.length - 1; index >= 0; index--) {
+      const wanted = path[index];
+      let selected = null;
+      for (let child = base.node.child; child; child = child.sibling) {
+        if (--budget < 0) return null;
+        if (child !== wanted && child !== wanted.alternate) continue;
+        if (selected) return null;
+        selected = child;
+      }
+      if (!selected || base.root.current !== base.current) return null;
+      base = { root: base.root, current: base.current, node: selected, view: view(selected, base.view) };
+      remember(wanted, base);
+    }
+    return base.view;
+  }
+
   /**
    * The React Fiber node for a DOM element.
    *
@@ -175,7 +220,7 @@
    */
   function fiberOf(node) {
     for (const key in node) {
-      if (key.charCodeAt(0) === 95 && key.indexOf('__reactFiber$') === 0) return node[key];
+      if (key.charCodeAt(0) === 95 && key.indexOf('__reactFiber$') === 0) return committedPath(node[key]);
     }
     return null;
   }
@@ -298,6 +343,24 @@
       }
       return out;
     }).join('\n');
+  }
+
+  const TEMPORARY_CONVERSATION = /^(?:local-chatgpt:|WEB:)/;
+  function typedItemMessage(item, contexts, pageConversationId, diagnostic) {
+    const id = str(item.messageId) || str(item.latestMessageId);
+    const sources = Array.isArray(item.sourceMessageIds) ? item.sourceMessageIds : [];
+    const own = contexts.filter(context => context.messageId === id);
+    const note = (key, seen) => { if (diagnostic && seen) diagnostic[key]++; };
+    note('answerNoId', !id);
+    note('answerOtherId', item.latestMessageId != null && item.latestMessageId !== id);
+    note('answerOtherSource', sources.some(source => source !== id));
+    note('answerTemporaryChat', own.some(context => TEMPORARY_CONVERSATION.test(context.conversationId || '')));
+    note('answerForeignChat', own.some(context => context.conversationId && context.conversationId !== pageConversationId &&
+      !TEMPORARY_CONVERSATION.test(context.conversationId)));
+    note('answerNoText', !renderItemText(item));
+    note('answerPhase', item.phase != null && !Object.prototype.hasOwnProperty.call(ITEM_CHANNELS, item.phase));
+    return renderItemMessage({ ...item, messageId: id, latestMessageId: id, sourceMessageIds: null },
+      contexts.filter(context => !TEMPORARY_CONVERSATION.test(context.conversationId || '')), pageConversationId);
   }
 
   function renderItemMessage(item, contexts, pageConversationId) {
@@ -486,7 +549,8 @@
         const users = entry.turn.items.filter(item => item?.type === 'user-message');
         const opening = users[0];
         if (!uuid.test(turnId) || typeof entry.id !== 'string' || !entry.id || entry.id.length > 200 ||
-            keys.length !== 1 || keys[0] !== entry.id) {
+            keys.length !== 1 ||
+            (keys[0] !== entry.id && keys[0] !== turnId && !/^fallback-turn-\d{1,6}$/.test(keys[0]))) {
           if (diagnostic) diagnostic.typedKeyRefused++;
           return null;
         }
@@ -661,7 +725,7 @@
     return requestIdsOf(messages);
   }
 
-  function exchangeMessagesOf(fiber, section, imageTraces, typed) {
+  function exchangeMessagesOf(fiber, section, imageTraces, typed, diagnostic = null) {
     const byId = new Map();
     let whole = null;
     let order = 0;
@@ -762,13 +826,13 @@
     // is final only when the item and the whole turn are complete.
     if (typed) {
       const topLevel = new Set(typed.items.filter(item => item?.type === 'assistant-message')
-        .map(item => str(item.messageId)).filter(Boolean));
+        .map(item => str(item.messageId) || str(item.latestMessageId)).filter(Boolean));
       for (const item of typed.items) {
         if (item?.type === 'user-message') {
           const message = renderUserItemMessage(item, exchangeKey);
           if (message && !byId.has(message.id)) add(message);
         } else if (item?.type === 'assistant-message') {
-          const message = renderItemMessage(item, contexts, conversationId);
+          const message = typedItemMessage(item, contexts, conversationId, diagnostic);
           if (!message) continue;
           if (!message.end_turn && item.phase === 'final_answer' && item.completed === true && typed.complete) {
             message.end_turn = true;
@@ -779,9 +843,9 @@
           else if (message.end_turn && !known.message.end_turn && 'renderItemFinal' in known.message) known.message = message;
         } else if (item?.type === 'chatgpt-reasoning-group' && Array.isArray(item.items)) {
           for (const step of item.items.slice(0, MAX_ROWS)) {
-            const id = step?.type === 'assistant-message' ? str(step.messageId) : null;
+            const id = step?.type === 'assistant-message' ? str(step.messageId) || str(step.latestMessageId) : null;
             if (!id || topLevel.has(id) || byId.has(id)) continue;
-            const message = renderItemMessage(step, contexts, conversationId);
+            const message = typedItemMessage(step, contexts, conversationId, null);
             if (message && !ONLY_CONTENT_REFERENCES.test(message.content.parts[0])) {
               add({ ...message, channel: 'commentary', end_turn: false, renderItemFinal: false });
             }
@@ -2044,7 +2108,11 @@
         if (!fiber) { if (diagnostic) diagnostic.fiberMissing++; continue; }
         const imageTraces = [];
         const typed = group.exchange ? typedTurnOf(fiber, group.turnId, section, diagnostic) : null;
-        const messages = group.exchange ? exchangeMessagesOf(fiber, section, imageTraces, typed) || turnMessagesOf(fiber) : turnMessagesOf(fiber);
+        const messages = group.exchange ? exchangeMessagesOf(fiber, section, imageTraces, typed, diagnostic) || turnMessagesOf(fiber) : turnMessagesOf(fiber);
+        if (diagnostic && typed) {
+          diagnostic.typedAssistant += typed.items.filter(item => item?.type === 'assistant-message').length;
+          diagnostic.typedComplete += Number(typed.complete === true);
+        }
         if (diagnostic && Array.isArray(messages)) diagnostic.sourceAssistant += messages.filter(message => message?.author?.role === 'assistant').length;
         const calls = callsOf(messages);
         const requests = requestIdsOf(messages);
@@ -2173,9 +2241,17 @@
    * DOM at the same instant — React can re-render between the two.
    */
   function scan(nonce, debug = false) {
+    const previousPaths = currentPaths;
+    currentPaths = new WeakMap();
+    try { return scanMounted(nonce, debug); }
+    finally { currentPaths = previousPaths; }
+  }
+
+  function scanMounted(nonce, debug) {
     const diagnostic = debug ? { helperSchema: 1, sections: 0, groups: 0, fiberMissing: 0, typedCandidates: 0,
       typedAccepted: 0, typedKeyRefused: 0, typedOwnerRefused: 0, typedConversationRefused: 0,
-      typedTooLarge: 0, turnErrors: 0, sourceAssistant: 0, renderedAssistant: 0, terminal: 0 } : null;
+      typedTooLarge: 0, typedAssistant: 0, typedComplete: 0,
+      answerNoId: 0, answerOtherId: 0, answerOtherSource: 0, answerTemporaryChat: 0, answerForeignChat: 0, answerNoText: 0, answerPhase: 0, turnErrors: 0, sourceAssistant: 0, renderedAssistant: 0, terminal: 0 } : null;
     // The existing scan also refreshes mounted-picker evidence; no new poll timer.
     try { pickerSnapshot(); } catch { /* An unknown picker cannot affect recording. */ }
     // The request nonce already uniquely names this scan across the two worlds. Reuse it as
@@ -2512,7 +2588,30 @@
    * (`aria-haspopup`). Delete and Uninstall are `danger*` coloured; either marker disqualifies a
    * control in any language. Ported from upstream chat-on-steroids 839716d.
    */
+  let pluginProblem = null;
+  function missingConnector(buttons, appId) {
+    let fibers = 0, other = false;
+    for (const button of buttons) {
+      let fiber = fiberOf(button);
+      if (fiber) fibers += 1;
+      for (let up = 0; fiber && up < 40; up++, fiber = fiber.return) {
+        const props = fiber.memoizedProps;
+        if (!props || typeof props !== 'object') continue;
+        for (const key of Object.keys(props).slice(0, 60)) {
+          const value = props[key];
+          if (!value || typeof value !== 'object') continue;
+          if (value.id === appId) {
+            const actions = Array.isArray(value.actions) ? 'own' : Array.isArray(props.actions) ? 'beside' : 'none';
+            return `entry-in-${key.replace(/[^A-Za-z]/g, '').slice(0, 16)}-up${up}-actions-${actions}`;
+          }
+          if (key === 'connector') other = true;
+        }
+      }
+    }
+    return !buttons.length ? 'no-buttons' : !fibers ? 'no-page-data' : other ? 'other-connector' : 'connector-not-found';
+  }
   function pagePluginSnapshot(appId) {
+    const unreadable = why => { pluginProblem = why; return null; };
     const buttons = [...document.querySelectorAll('main button')].slice(0, 200);
     let connector = null, control = null;
     for (const button of buttons) {
@@ -2528,21 +2627,22 @@
         if (props.connector && typeof props.connector === 'object') { owner = props.connector; break; }
       }
       if (!owner || owner.id !== appId) continue;
-      if (connector && connector !== owner) return null;
+      if (connector && connector !== owner) return unreadable('two-connectors');
       connector = owner;
       // Never a destructive control, whatever its wrapper looks like.
       if (loading && !unsafe && !/\b(?:delete|remove|uninstall|disconnect)\b/i.test(button.textContent || '')) {
-        if (control && control !== button) return null;
+        if (control && control !== button) return unreadable('two-refresh-controls');
         control = button;
       }
     }
-    if (!connector || !Array.isArray(connector.actions) || typeof connector.name !== 'string') return null;
+    if (!connector) return unreadable(missingConnector(buttons, appId));
+    if (!Array.isArray(connector.actions) || typeof connector.name !== 'string') return unreadable('no-tool-list');
     const externalPlugins = /Plugins$/.test(connector.name);
-    if ((!connector.actions.length && !externalPlugins) || connector.actions.length > (externalPlugins ? 257 : 64)) return null;
+    if ((!connector.actions.length && !externalPlugins) || connector.actions.length > (externalPlugins ? 257 : 64)) return unreadable('tool-count');
     const budget = { bytes: 280000, nodes: 20000 };
-    const tools = connector.actions.map(action => ({ name: action.name, description: copySchema(action.description_model ?? action.description, budget), inputSchema: copySchema(action.params, budget) }));
+    const tools = connector.actions.map(action => ({ name: action.name, description: copySchema(action.description_model || action.description, budget), inputSchema: copySchema(action.params, budget) }));
     if (tools.some(tool => !NAME.test(tool.name) || typeof tool.description !== 'string' || !tool.inputSchema || tool.inputSchema.type !== 'object') ||
-        new Set(tools.map(tool => tool.name)).size !== tools.length) return null;
+        new Set(tools.map(tool => tool.name)).size !== tools.length) return unreadable('tool-shape');
     if (control && control.getAttribute('data-clf-plugin-refresh') !== appId) control.setAttribute('data-clf-plugin-refresh', appId);
     return { appId, connectorName: connector.name.slice(0, 100), versionId: str(connector.app_metadata?.version_id), tools, refreshAvailable: !!control };
   }
@@ -2607,8 +2707,9 @@
     if (!nonce) return;
     if (data.source === 'clf-plugin-ask') {
       let plugin = null;
-      try { plugin = pluginSnapshot(); } catch { /* Unrecognized installed settings. */ }
-      post({ source: 'clf-plugin-reply', nonce, v: 1, plugin }, location.origin);
+      pluginProblem = null;
+      try { plugin = pluginSnapshot(); } catch (error) { pluginProblem = error?.message?.startsWith('schema_') ? error.message : 'page-error'; }
+      post({ source: 'clf-plugin-reply', nonce, v: 1, plugin, problem: plugin ? null : pluginProblem ?? 'unrecognized-page' }, location.origin);
       return;
     }
     if (data.source === 'clf-picker-ask') {

@@ -1,4 +1,5 @@
 import type { ReasoningEffort, SessionSummary } from './session.js';
+import { configuredChatModelRequest, isSolModel, solRetired } from './chat-models.js';
 
 /** ChatGPT-native browser modes that are not API/model reasoning-effort levels. */
 export type NativeChatMode = 'think';
@@ -35,5 +36,5 @@ export function matchesNewChatReceipt(
 export function browserInputModel(input: { mode: string; model: string | null; reasoningEffort: ReasoningEffort | null; nativeMode?: NativeChatMode | null }): { model: string | null; reasoningEffort: ReasoningEffort | null; nativeMode: NativeChatMode | null } {
   return input.mode === 'finish'
     ? { model: null, reasoningEffort: null, nativeMode: null }
-    : { model: input.model, reasoningEffort: input.reasoningEffort, nativeMode: input.nativeMode ?? null };
+    : { model: isSolModel(input.model) && solRetired() ? configuredChatModelRequest(input.model) : input.model, reasoningEffort: input.reasoningEffort, nativeMode: input.nativeMode ?? null };
 }

@@ -86,7 +86,7 @@ describe('enrolled plugin identity on the installed-app list (64b0a8e2)', () => 
     vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
     const request = { id, appId: app, surface: 'core', connectorName: 'ParadigmEve', tools: [], observeOnly: true };
     expect(await (context.run as Function)(request)).toBe(true);
-    expect(assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/plugins/plugin_${app}?eve-plugin-refresh=${id}`);
+    expect(assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/settings/plugins-settings/plugin_${app}?eve-plugin-refresh=${id}`);
     expect(ask).not.toHaveBeenCalled();
 
     // A stale native link whose href changes after the first read cannot be followed.
@@ -110,8 +110,11 @@ describe('plugin refresh page custody and read-only observation', () => {
   const page = `https://chatgpt.com/plugins/plugin_${appId}?eve-plugin-refresh=${id}`;
   const tools = [{ name: 'read', description: 'Current schema', inputSchema: { type: 'object' } }];
 
-  function runRefresh(options: { observeOnly?: boolean; changeUrlOnClaim?: boolean; unchanged?: boolean } = {}) {
-    const location = { pathname: `/plugins/plugin_${appId}`, href: page };
+  function runRefresh(options: { observeOnly?: boolean; changeUrlOnClaim?: boolean; unchanged?: boolean; unreadable?: string } = {}) {
+    const kept = new Map<string, string>();
+    const sessionStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+    const location = { pathname: `/plugins/plugin_${appId}`, href: page,
+      assign: vi.fn((href: string) => { location.href = href; location.pathname = new URL(href).pathname; }) };
     let refreshed = false;
     const click = vi.fn(() => { refreshed = true; });
     const ask = vi.fn(async (message: { action: string }) => {
@@ -123,13 +126,14 @@ describe('plugin refresh page custody and read-only observation', () => {
       }
       return { data: { ok: true } };
     });
-    const context = vm.createContext({ URL, location, alive: true, generating: false, epoch: 1, ask,
+    const context = vm.createContext({ URL, location, sessionStorage, alive: true, generating: false, epoch: 1, ask,
       CLF_DOM: { generating: () => false, pluginManagementIdle: () => true,
-        pluginRefreshView: () => ({ appId, refresh: { click }, tools: options.unchanged || refreshed
+        pluginRefreshProblem: () => options.unreadable,
+        pluginRefreshView: () => options.unreadable ? null : ({ appId, refresh: { click }, tools: options.unchanged || refreshed
           ? tools : [{ ...tools[0], description: 'Stale schema' }] }) } });
     const section = contentSource.slice(contentSource.indexOf('  let pluginRefreshBusy = false;'), contentSource.indexOf('  function catalogPageReady('));
     vm.runInContext(`${section}\nwaitPageView = async (read, current) => current() ? read() : null; globalThis.run = refreshManagedPlugin;`, context);
-    return { click, ask, run: () => (context.run as Function)({ id, appId, surface: 'core', connectorName: 'ParadigmEve', tools,
+    return { click, ask, assign: location.assign, run: () => (context.run as Function)({ id, appId, surface: 'core', connectorName: 'ParadigmEve', tools,
       observeOnly: options.observeOnly === true, verifyOnly: false }) as Promise<boolean> };
   }
 
@@ -138,6 +142,25 @@ describe('plugin refresh page custody and read-only observation', () => {
     expect(await h.run()).toBe(false);
     expect(h.click).not.toHaveBeenCalled();
     expect(h.ask.mock.calls.map(([message]) => message.action)).toEqual(['claim']);
+  });
+
+  it('reports why the plugin page could not be read instead of stopping in silence', async () => {
+    const h = runRefresh({ unreadable: 'two-refresh-controls' });
+    expect(await h.run()).toBe(false);
+    expect(h.click).not.toHaveBeenCalled();
+    expect(h.ask.mock.calls.map(([message]) => message)).toMatchObject([
+      { action: 'fail', error: 'The plugin page could not be read (two-refresh-controls)' }
+    ]);
+  });
+
+  it('tries the other plugin page once when this one cannot be read', async () => {
+    const h = runRefresh({ unreadable: 'connector-not-found' });
+    expect(await h.run()).toBe(false);
+    expect(h.assign).toHaveBeenCalledExactlyOnceWith(`https://chatgpt.com/settings/plugins-settings/plugin_${appId}?eve-plugin-refresh=${id}`);
+    expect(await h.run()).toBe(false);
+    expect(h.assign).toHaveBeenCalledTimes(1);
+    expect(h.click).not.toHaveBeenCalled();
+    expect(h.ask.mock.calls.map(([message]) => message.action)).toEqual(['fail', 'fail']);
   });
 
   it('never claims or clicks a stale schema in observeOnly mode even without verifyOnly', async () => {
@@ -7107,20 +7130,23 @@ describe('generation identity while ChatGPT mounts and reorders assistant sectio
  * "Unattributed activity", the first of them 194 ms after the premature end.
  */
 describe('a stop button that goes missing while the turn is still running', () => {
-  it('recovers an already recorded terminal exchange through its exact user owner', async () => {
-    live = await harness();
+  it.each(['attached image', '[[CLF-RESUME:0123456789abcdef0123456789abcdef]]\n\nthe carried handoff'])('recovers an already recorded terminal exchange through its exact user owner (%j)', async prompt => {
+    const resumed = prompt.startsWith('[[CLF-RESUME:');
+    live = await harness(undefined, resumed ? { compact: () => ({ ok: true, data: { committed: true } }), activity: () => ({ ok: true, data: {
+      entries: [], stream: [], nextSince: 0, pendingTools: 0, job: null, sessionId: 'resumed-session', bootstrap: 'resume' } }) } : {});
+    if (resumed) { await live.hook.pullActivity(); await settle(); }
     // React has mounted the replacement section in the Send baseline. Its unchanged DOM
     // cannot claim the generation; the provider exchange must supply the missing identity.
     const section = assistantTurn(live.document, 'recovered-section', []);
     live.hook.observe(); await settle();
     startGenerating(live.document);
-    const question = userTurn(live.document, 'recovered-q', 'attached image');
+    const question = userTurn(live.document, 'recovered-q', prompt);
     question.after(section);
     live.hook.observe(); await settle();
     const opened = emitted(live.sent, 'turn_start').at(-1)!.event.turnId;
     const terminal = { turnId: 'provider-exchange', conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
       endMessageId: 'recovered-final', calls: [], activities: [], messages: [
-        { messageId: 'm-recovered-q', rawMessageId: 'm-recovered-q', role: 'user', stable: true, rawText: 'attached image', order: 0 },
+        { messageId: 'm-recovered-q', rawMessageId: 'm-recovered-q', role: 'user', stable: true, rawText: prompt, order: 0 },
         { messageId: 'recovered-final', rawMessageId: 'recovered-final', role: 'assistant', stable: true, rawText: 'Received.', order: 1 }
       ] };
     await replyFiber([], [terminal]);
@@ -9371,6 +9397,41 @@ describe('a content script reloaded into a turn already in flight', () => {
     expect(ends[0]!.turnId).toBe('g-old-run-0-4');
     const afterFinal = emitted(live.sent, 'assistant_message').map((entry) => entry.event);
     expect(afterFinal.at(-1)).toMatchObject({ text: 'The recorder is fixed.', turnId: 'g-old-run-0-4', final: true });
+  });
+
+  it.each([true, false])('judges a leftover load notice after a reload by the answer ChatGPT holds (answered=%s)', async answered => {
+    live = await harness(
+      'https://chatgpt.com/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      { activity: () => activity({ activeTurnId: 'g-old-run-0-4' }) },
+      finishedDuringReload
+    );
+    const settled = live.document.querySelector('[data-turn-id="turn-old"]') as HTMLElement;
+    const card = live.document.createElement('div');
+    card.setAttribute('role', 'alert');
+    card.textContent = 'This response couldn’t load';
+    const page = live.window as any;
+    const instant = page.setTimeout;
+    page.setTimeout = (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms);
+    settled.append(card);
+    live.hook.observe();
+    expect(emitted(live.sent, 'turn_end')).toHaveLength(0);
+    if (answered) {
+      await bindFiberTurns([{ section: settled, turn: { turnId: 'turn-old', endMessageId: 'reload-notice-final', messages: [{
+        messageId: 'reload-notice-final', rawMessageId: 'reload-notice-final', stable: true, order: 1,
+        rawText: 'The recorder is fixed.', renderedHtml: '<p>The recorder is fixed.</p>'
+      }] } }]);
+    }
+    page.setTimeout = instant;
+    live.advance(live.hook.TURN_SETTLE_MS * 3);
+    live.hook.observe();
+    await settle();
+    live.hook.observe();
+    await settle();
+    await live.hook.flush();
+    expect(emitted(live.sent, 'turn_end').map(row => row.event)).toEqual([
+      expect.objectContaining({ turnId: 'g-old-run-0-4', outcome: answered ? 'completed' : 'failed' })
+    ]);
+    expect(emitted(live.sent, 'chat_error')).toHaveLength(answered ? 0 : 1);
   });
 
   it('keeps exact final delivery live until the app feed returns that revision', async () => {
@@ -20790,8 +20851,9 @@ describe('assistant capture through the shipped fiber.js on the render-item rend
     expect(replies[0].renderedHtml).toContain('<p>2</p>');
   });
 
-  it.each([false, true])('records and closes a fresh shell turn with different user and typed turn ids while usage is off (debug=%s)', async debug => {
+  it.each([[false, 'typed'], [true, 'typed'], [true, 'positional'], [true, 'opening']] as const)('records and closes a fresh shell turn with different user and typed turn ids while usage is off (debug=%s, search key=%s)', async (debug, searchKey) => {
     const turnKey = 'b0000008-0000-4000-8000-000000000008';
+    const shownKey = searchKey === 'typed' ? turnKey : searchKey === 'opening' ? USER_ID : 'fallback-turn-0';
     const fiberSource = await fs.readFile(path.join(process.cwd(), 'extension', 'fiber.js'), 'utf8');
     live = await harness(`https://chatgpt.com/c/${CHAT}`, {
       status: () => ({ connected: true, paired: true, port: 8765, pending: 0, usagePolicyUntil: 0,
@@ -20808,9 +20870,9 @@ describe('assistant capture through the shipped fiber.js on the render-item rend
     startGenerating(document, { send: false });
     document.getElementById('thread')!.innerHTML = `
       <main data-app-shell-main-surface><div data-thread-find-target="conversation">
-        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${turnKey}">
-          <div data-content-search-unit-key="${turnKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
-          <div data-content-search-unit-key="${turnKey}:1:assistant"><div data-markdown-text-style="assistant-message"></div></div>
+        <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${shownKey}">
+          <div data-content-search-unit-key="${shownKey}:0:user"><div data-user-message-bubble><div class="whitespace-pre-wrap">1+1</div></div></div>
+          <div data-content-search-unit-key="${shownKey}:1:assistant"><div data-markdown-text-style="assistant-message"></div></div>
         </div></div>
       </div></main>`;
     const entry = { id: turnKey, conversationId: CHAT, turn: { status: 'in_progress', items: [

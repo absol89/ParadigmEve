@@ -3,19 +3,20 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current development source/manual line (19 December 2026):** private `release/2.5.1`. App and Chromium Companion versions are 2.5.1; bridge protocol is 15. Windows x64 **C7** source commit 603a74437 was silently installed and the installed ASAR matched the private candidate bytes on 19 December; runtime/Companion checks passed, but interactive UI, live provider, audio and end-to-end video acceptance were not established. The later C8 AndrewFrames adapter exists in source only and has no confirmed installed renderer. See [2.5.1 supported workflows and self-test evidence](29-2.5.1-workflows-and-self-tests.md), [C8 video boundary](30-provider-neutral-video-andrewframes.md) and [2.5.1 development notes](../release-notes/v2.5.1.md). Exact candidates are identified by their private build manifests.
+> **Current development source/manual line (22 December 2026):** `release/2.5.3`, not yet tagged. Eve and the Chromium Companion are 2.5.3; bridge protocol is 15. The latest installed private candidate is C14 for Windows x64, and the source is newer. The app offers 33 languages. The optional Echo features are visible in the installed app but have not been tried live. See [current state and acceptance](10-current-state-and-acceptance.md#253-outstanding-verification-echo-and-the-33-ui-languages) and the [2.5.3 preparation notes](../release-notes/v2.5.3.md).
 > **Bridge protocol:** 15
-> **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7 C45 and 2.4.8 C6/C7 results remain historical, not proof of 2.5.1. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
+> **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7, 2.4.8 and 2.5.1 acceptance results are not proof of the current 2.5.3 candidate. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Echo runs, live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
 
 This folder is the fast, linked operational manual for how the current ParadigmEve source fits together. It is
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
 the Vault always teaches the behavior, names and operating model that are true now.
 
-The [2.5.1 workflow inventory](29-2.5.1-workflows-and-self-tests.md)
-is the current supported-behavior index; [2.5.0](../release-notes/v2.5.0.md),
-[2.4.9](../release-notes/v2.4.9.md) and older release notes retain historical
-implementation and acceptance evidence. Verify which changes were in the
-specific installed candidate before attributing them to the live app.
+The [2.5.3 preparation notes](../release-notes/v2.5.3.md) and
+[current state and acceptance](10-current-state-and-acceptance.md) describe this
+development line. The [2.5.1 workflow inventory](29-2.5.1-workflows-and-self-tests.md)
+and [2.5.0](../release-notes/v2.5.0.md), [2.4.9](../release-notes/v2.4.9.md)
+and older release notes retain historical evidence. Verify the exact installed
+candidate before attributing source changes to the live app.
 The current pre-Send pickup timeout recovery is
 **Force Send only when the original user outbox row is provably untouched**;
 an ambiguous browser claim offers manual composer restoration instead.

@@ -368,7 +368,7 @@ function revokeLocalPrincipalForAgent(agent: Agent): void {
   localWorkerPrincipals.delete(key);
   revokeLocalAgentExecutionPrincipal(principal);
 }
-let primeIdentityRecoveryRequest: ((conversationId: string, requestId: string) => void) | null = null;
+let primeIdentityRecoveryRequest: ((conversationId: string, requestId: string, linked?: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
 const endListeners = new Set<(reason: string, retired: RetiredChat[], runId: string) => void>();
 let persist: (() => void) | null = null;
@@ -633,7 +633,7 @@ function dispatchWorkerSpawns(workers: readonly WorkerSpawn[]): void {
  * the ownership invariants without teaching the broker anything about tabs or HTTP.
  */
 export function onPrimeIdentityRecoveryRequest(
-  handler: (conversationId: string, requestId: string) => void
+  handler: (conversationId: string, requestId: string, linked?: boolean) => void
 ): () => void {
   primeIdentityRecoveryRequest = handler;
   return () => {
@@ -707,6 +707,10 @@ export function requestPrimeIdentityRecovery(requestId: string): void {
   if (!requestId || !primeIdentityRecoveryRequest) return;
   const conversationId = primeIdentityRecoveryCandidate();
   if (conversationId) primeIdentityRecoveryRequest(conversationId, requestId);
+}
+
+export function requestLinkedChatProof(conversationId: string, requestId: string): void {
+  if (conversationId && requestId) primeIdentityRecoveryRequest?.(conversationId, requestId, true);
 }
 
 // ------------------------------------------------------------------ identity

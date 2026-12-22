@@ -1361,6 +1361,14 @@ it('offers Ollama only as a worker driver and saves its dedicated runtime settin
   });
 });
 
+it.each(['codex', 'claude'] as const)('saves the approved %s CLI model when its own field changes', async provider => {
+  const mounted = await mountChat();
+  const field = mounted.window.document.getElementById(`${provider}CliModel`) as HTMLInputElement;
+  field.value = ' example-model-1 ';
+  field.dispatchEvent(new mounted.window.Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(mounted.calls.at(-1)?.agentRuntime?.[provider]).toEqual({ model: 'example-model-1' }));
+});
+
 it('keeps the Goal helper model canonicalized across state pushes and user changes', async () => {
   const catalog = {
     state: 'ready', requestedAt: 1, observedAt: Date.now(), models: [

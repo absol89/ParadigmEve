@@ -2300,6 +2300,7 @@ var CLF_DOM = (() => {
     return host ? [...host.querySelectorAll('button[aria-label]')].map(composerFileName).filter(Boolean).slice(0, 20).sort() : [];
   }
   /** Observed ChatGPT Plugins settings surface. Missing/ambiguous structure is not proof. */
+  let pluginViewProblem = null;
   async function pluginRefreshView(connectorName, expectedTools = [], expectedAppId = null) {
     const externalPlugins = connectorName === 'ParadigmEve Plugins';
     const snapshot = await new Promise(resolve => {
@@ -2307,9 +2308,12 @@ var CLF_DOM = (() => {
       const finish = value => { clearTimeout(timer); window.removeEventListener('message', receive); resolve(value); };
       const receive = event => {
         const data = event.data;
-        if (event.source === window && event.origin === location.origin && data?.source === 'clf-plugin-reply' && data.nonce === nonce && data.v === 1) finish(data.plugin);
+        if (event.source === window && event.origin === location.origin && data?.source === 'clf-plugin-reply' && data.nonce === nonce && data.v === 1) {
+          pluginViewProblem = typeof data.problem === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(data.problem) ? data.problem : null;
+          finish(data.plugin);
+        }
       };
-      const timer = setTimeout(() => finish(null), 1500);
+      const timer = setTimeout(() => { pluginViewProblem = 'no-answer'; finish(null); }, 1500);
       window.addEventListener('message', receive); window.postMessage({ source: 'clf-plugin-ask', nonce }, location.origin);
     });
     const route = /^#settings\/Plugins\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(location.hash) ||
@@ -2992,7 +2996,7 @@ var CLF_DOM = (() => {
     const fresh = !/\/c\//.test(location.pathname);
     const retired = retirementActive();
     if (retired && !fresh && retiredSol(model)) return noteModelSelectionFailure('retired_model');
-    const preselected = retired && fresh;
+    const preselected = retired && fresh && retiredSol(model);
     if (await nativeDefaultModelSurface(stillCurrent)) {
       const hydrated = await new Promise(resolve => {
         let done = false;
@@ -3475,7 +3479,7 @@ var CLF_DOM = (() => {
         choice.id === evidence.selectedModel && choice.effort === evidence.selectedEffort &&
         visible?.model === choice.id && visible?.reasoningEffort === choice.effort && nativeAgrees &&
         (!retirementActive() || !retiredSol(choice.id)) &&
-        (evidence.policy === 'provider-preselected') === (retirementActive() && !/\/c\//.test(location.pathname));
+        (evidence.policy === 'provider-preselected') === (retirementActive() && retiredSol(model) && !/\/c\//.test(location.pathname));
       return { path: modelSelectionPath, visibleModel: visible?.model ?? null, visibleEffort: visible?.reasoningEffort ?? null,
         matches, version: state?.version ?? null, initialVersion: evidence?.initialVersion ?? null, initialModel: evidence?.initialModel ?? null,
         policy: evidence?.policy ?? null, steps: modelSelectionSteps.slice() };
@@ -3488,6 +3492,7 @@ var CLF_DOM = (() => {
     hasComposerAttachments,
     composerAttachmentNames,
     pluginRefreshView,
+    pluginRefreshProblem: () => pluginViewProblem,
     pluginInstalledButtons,
     pluginManagementIdle,
     selectModelSettings,

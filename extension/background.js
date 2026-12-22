@@ -2991,11 +2991,6 @@ function pluginSettingsRoute(url) {
     (url.pathname === '/' && /^#settings\/Plugins(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?$/.test(url.hash)) ||
     /^\/(?:settings\/plugins-settings(?:\/plugin_asdk_app_[a-zA-Z0-9_-]+)?|plugins\/plugin_asdk_app_[a-zA-Z0-9_-]+)$/.test(url.pathname));
 }
-/**
- * Whether a path shows this exact installed plugin. 2026-10-12: forcing the helper onto
- * `/settings/plugins-settings/plugin_<app>` left it on the settings view instead of the plugin, and
- * the refresh never ran; the plugin's own page is `/plugins/plugin_<app>` (upstream 2.1.35).
- */
 function exactPluginPath(pathname, appId) {
   return pathname === `/plugins/plugin_${appId}` || pathname === `/settings/plugins-settings/plugin_${appId}`;
 }
@@ -3016,7 +3011,6 @@ function pluginRefreshMarker(tab) {
       : null;
   } catch { return null; }
 }
-/** The installed plugin's own page when its App Id is known; the settings index is discovery only. */
 function pluginRefreshPageUrl(request) {
   const marker = `${PLUGIN_REFRESH_MARKER}=${encodeURIComponent(request.id)}`;
   // An enrolled post-click observation must re-establish exact native installed-app
@@ -3026,7 +3020,7 @@ function pluginRefreshPageUrl(request) {
     return `https://chatgpt.com/settings/plugins-settings?${marker}`;
   }
   return typeof request.appId === 'string' && /^asdk_app_[a-zA-Z0-9_-]+$/.test(request.appId)
-    ? `https://chatgpt.com/plugins/plugin_${request.appId}?${marker}`
+    ? `https://chatgpt.com/settings/plugins-settings/plugin_${request.appId}?${marker}`
     : `https://chatgpt.com/settings/plugins-settings?${marker}`;
 }
 function inspectRequestedPluginRefresh(publications, background, browserOnly = false) {
@@ -3057,7 +3051,7 @@ function inspectRequestedPluginRefresh(publications, background, browserOnly = f
       if (pluginRefreshMarker(current) !== owner.id ||
           (appId && request?.observeOnly !== true && !exactPluginRoute(url, appId))) {
         if (appId && request?.observeOnly !== true && !exactPluginRoute(url, appId)) {
-          url.pathname = `/plugins/plugin_${appId}`; url.hash = '';
+          url.pathname = `/settings/plugins-settings/plugin_${appId}`; url.hash = '';
         }
         url.searchParams.delete(LEGACY_PLUGIN_REFRESH_MARKER);
         url.searchParams.set(PLUGIN_REFRESH_MARKER, owner.id);
@@ -3155,6 +3149,10 @@ function inspectRequestedPluginRefresh(publications, background, browserOnly = f
     let timer;
     try {
       await Promise.race([chrome.tabs.sendMessage(held.id, { type: 'clf-plugin-refresh', request }), new Promise(resolve => { timer = setTimeout(resolve, 25000); })]);
+    } catch {
+      const restored = await restoreChatgptTab(held.id, { allowReload: false });
+      await call('/plugin-refresh', { method: 'POST', body: JSON.stringify({ action: 'fail', id: request.id,
+        error: `The open plugin page did not answer (${restored ? 'reconnected, trying again' : 'could not reconnect'})` }) });
     } finally { clearTimeout(timer); }
   })().catch(() => undefined).finally(() => { pluginRefreshFlight = null; });
   return pluginRefreshFlight;
@@ -3325,6 +3323,25 @@ async function applyRequestedBrowserPreferences(request) {
     }
   }
   await call('/browser/preferences', { method: 'POST', body: JSON.stringify(receipt) });
+}
+
+async function clearRestartDrafts(offer, tabs) {
+  if (!offer || !Number.isSafeInteger(offer.since) || !Array.isArray(offer.conversations)) return;
+  await Promise.all(offer.conversations.map(cleanConversationId).filter(Boolean).map(async conversationId => {
+    const report = body => call('/restart-draft', { method: 'POST', body: JSON.stringify({ conversationId, ...body }) });
+    const shown = tabs.filter(tab => Number.isInteger(tab.id) && !tab.pendingUrl && conversationFromUrl(tab.url) === conversationId);
+    let settled = shown.length > 0, cleared = 0;
+    for (const tab of shown) {
+      const ask = extra => tabReply(tab.id, { type: 'clf-restart-draft', conversationId, since: offer.since, ...extra });
+      const found = await ask();
+      if (found?.state === 'draft') {
+        const kept = await report({ text: found.text });
+        if (kept.ok && (await ask({ clear: found.text }))?.state === 'cleared') cleared += found.text.length;
+        else settled = false;
+      } else if (found?.state !== 'none' && found?.state !== 'keep') settled = false;
+    }
+    if (settled) await report({ cleared });
+  }));
 }
 
 /** Retire idle app-owned documents and redundant copies, preserving exact unsent drafts. */
@@ -3521,6 +3538,7 @@ async function maintainOnce(includeAuxiliary = true) {
   // app still spends its sole durable claim + native authorization. If the tab
   // is absent/loading or itself needs repair, defer to the regular maintenance
   // path; do not invent a second tab or skip the required repair.
+  await clearRestartDrafts(reply.data.restartDrafts, observedTabs);
   const priorityWakeIds = new Set();
   let priorityWakeSpent = false;
   const repairTargets = new Set([...repairs, ...attributionReconnects].map(entry => entry.conversationId));
@@ -3741,6 +3759,25 @@ async function browserRepairHold(target, conversationId) {
   }
 }
 
+async function wakeSilentChatTab(target, conversationId) {
+  let tab;
+  try { tab = await chrome.tabs.get(target.id); } catch { return 'tab-gone'; }
+  if (tab.pendingUrl || tab.status === 'loading' || conversationForTab(tab) !== conversationId) return 'tab-loading';
+  if (tab.discarded === true) return 'tab-unloaded';
+  try {
+    if (tab.frozen === true) {
+      if (!(await foregroundTabAllowsSelection(tab))) return 'tab-frozen';
+      await chrome.tabs.update(tab.id, { active: true });
+      return 'tab-frozen';
+    }
+    await Promise.race([
+      restoreChatgptTab(tab.id, { allowReload: false }),
+      new Promise(resolve => setTimeout(resolve, 3000))
+    ]);
+  } catch { return 'tab-gone'; }
+  return 'tab-silent';
+}
+
 async function performBrowserRepairs(repairs, policy) {
   for (const { conversationId, token, reason, focus } of repairs) {
     // Re-scanned per repair rather than reused from above. Earlier entries in this same batch
@@ -3790,6 +3827,36 @@ async function performBrowserRepairs(repairs, policy) {
     let hold = !target ? null
       : target.audible === true ? 'voice-active'
         : await browserRepairHold(target, conversationId);
+    if (reason === 'identity-probe' && hold === 'status-unknown') {
+      const state = await wakeSilentChatTab(target, conversationId);
+      if (state === 'tab-unloaded') {
+        const claim = await call('/browser-repair/claim', {
+          method: 'POST',
+          body: JSON.stringify({ conversationId, token })
+        });
+        if (!claim.ok || claim.data?.ok !== true) continue;
+        let reloaded = false;
+        try {
+          const latest = await chrome.tabs.get(target.id);
+          if (latest.discarded === true && !latest.pendingUrl && conversationForTab(latest) === conversationId) {
+            await chrome.tabs.reload(target.id);
+            reloaded = true;
+          }
+        } catch { reloaded = false; }
+        await call(`/status?${reloaded ? 'repaired' : 'repairFailed'}=${encodeURIComponent(token)}&repairAction=reloaded`);
+        continue;
+      }
+      if (state === 'tab-frozen' || state === 'tab-silent') {
+        for (let attempt = 0; attempt < 3 && hold === 'status-unknown'; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          hold = await browserRepairHold(target, conversationId);
+        }
+        if (hold === null) {
+          try { target.active = (await chrome.tabs.get(target.id)).active === true; } catch { hold = 'status-unknown'; }
+        }
+      }
+      if (hold === 'status-unknown') await call(`/status?repairSilent=${encodeURIComponent(token)}&why=${state}`);
+    }
     if (!hold && target?.active === true && reason !== 'compaction' &&
         !(await selectedTabQuiet(target, conversationId))) hold = 'tab-active';
     // A page that cannot answer, or that shows another chat, is not a human hold: it stays an
@@ -3869,7 +3936,7 @@ async function performBrowserRepairs(repairs, policy) {
         await call(`/status?repaired=${encodeURIComponent(token)}&repairAction=reopened`);
         continue;
       }
-      if (target && (reason === 'unattributed' || reason === 'assistant-error')) {
+      if (target && (reason === 'unattributed' || reason === 'identity-probe' || reason === 'assistant-error')) {
         // An attribution refresh exists to make a live page report again, not to rescue a broken
         // one, and a reload mid-stream ends that stream ("Resume stream unavailable", or "could not
         // be loaded"), losing the turn. A page that answers that it is streaming is alive, and its
@@ -3882,7 +3949,7 @@ async function performBrowserRepairs(repairs, policy) {
         // error keeps the reload (upstream chat-on-steroids 8b01399, a231d58, c8721d1).
         const documentId = typeof tabDocuments[String(target.id)] === 'string' ? tabDocuments[String(target.id)] : null;
         const status = await tabReply(target.id, { type: 'clf-page-status' }, documentId ? { documentId } : undefined);
-        if (reason === 'unattributed') {
+        if (reason === 'unattributed' || reason === 'identity-probe') {
           // Missing request attribution is an observation failure, not proof that navigation is
           // safe. Require the exact current page to answer positively; unknown/stale evidence is
           // preserved and retried instead of being turned into a destructive recovery side effect.

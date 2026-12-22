@@ -47,6 +47,41 @@ it('rejects oversized or cyclic schemas before projecting them to the isolated w
   (props.actions[0]!.params as any).properties.self = props.actions[0]!.params;
   expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
 });
+it('names why the plugin page could not be read', async () => {
+  const { api, props } = page();
+  expect(await api.pluginRefreshView('ParadigmEve')).not.toBeNull();
+  expect(api.pluginRefreshProblem()).toBeNull();
+  props.actions[0]!.params = { type: 'object', description: 'x'.repeat(300000) } as any;
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('schema_bound');
+  dom.window.history.replaceState(null, '', '/plugins/plugin_asdk_app_synthetic');
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('no-buttons');
+  const main = dom.window.document.createElement('main');
+  main.innerHTML = '<button>Refresh</button>';
+  dom.window.document.body.append(main);
+  const button = main.firstElementChild as any;
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('no-page-data');
+  button.__reactFiber$fixture = { memoizedProps: {}, return: { memoizedProps: { app: { id: 'asdk_app_synthetic' }, actions: [] } } };
+  expect(await api.pluginRefreshView('ParadigmEve')).toBeNull();
+  expect(api.pluginRefreshProblem()).toBe('entry-in-app-up1-actions-beside');
+});
+it('reads the settings page when ChatGPT sends an empty model description', async () => {
+  const { api } = page();
+  dom.window.history.replaceState(null, '', '/settings/plugins-settings/plugin_asdk_app_synthetic');
+  const main = dom.window.document.createElement('main');
+  main.innerHTML = '<button>Refresh tools</button><button>Delete</button>';
+  dom.window.document.body.append(main);
+  const connector = { id: 'asdk_app_synthetic', name: 'Eve', app_metadata: { version_id: 'v' },
+    actions: [{ name: tool.name, description: tool.description, description_model: '', params: tool.inputSchema }] };
+  const [refresh, remove] = [...main.children] as any[];
+  refresh.__reactFiber$fixture = { memoizedProps: { loading: false }, return: { memoizedProps: { connector } } };
+  remove.__reactFiber$fixture = { memoizedProps: { color: 'danger' }, return: { memoizedProps: { connector } } };
+  const view = await api.pluginRefreshView('Eve', [tool], 'asdk_app_synthetic');
+  expect(view).toMatchObject({ appId: 'asdk_app_synthetic', tools: [tool] });
+  expect(view.refresh).toBe(refresh);
+});
 it('accepts the current Core declaration while keeping a bounded action-count guard', async () => {
   const { api, props } = page();
   const base = props.actions[0]!;

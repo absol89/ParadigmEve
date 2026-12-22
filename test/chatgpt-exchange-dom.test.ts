@@ -347,7 +347,7 @@ describe('fiber evidence on the render-item renderer', () => {
   }
 
   async function scan(item: Record<string, unknown>, value: Record<string, unknown> | null, user = userItem(),
-    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown>; shellTurnKey?: string; shellQueries?: unknown[]; shellEvidence?: string } = {}): Promise<Record<string, any>> {
+    options: { images?: string[]; model?: Record<string, unknown>; beforeReply?: Record<string, unknown>; entry?: Record<string, unknown>; shellState?: Record<string, unknown>; shellTurnKey?: string; shellQueries?: unknown[]; shellEvidence?: string; previousEntry?: Record<string, unknown>; uncommitted?: boolean } = {}): Promise<Record<string, any>> {
     const body = options.shellTurnKey
       ? `<main data-app-shell-main-surface><div data-thread-find-target="conversation">
         <div data-turn-key="${USER_ID}"><div data-content-search-turn-key="${options.shellTurnKey}">
@@ -369,7 +369,22 @@ describe('fiber evidence on the render-item renderer', () => {
       fiber.return = options.shellQueries ? { memoizedProps: { client: { getQueryCache: () => ({ getAll: () => options.shellQueries }) } } } : undefined;
       if (options.shellEvidence) fiber.memoizedProps.conversationId = options.shellEvidence;
     }
-    (window.document.querySelector(`[data-turn-key="${USER_ID}"]`) as any)['__reactFiber$live'] = fiber;
+    let mounted: any = fiber;
+    if (options.previousEntry) {
+      const root: any = { current: null };
+      const owner: any = Object.assign(fiber.return!, { tag: 0, child: fiber });
+      Object.assign(fiber, { tag: 5 });
+      const nextRoot: any = { tag: 3, stateNode: root, memoizedProps: {}, return: null, child: owner };
+      owner.return = nextRoot;
+      const oldRoot: any = { tag: 3, stateNode: root, memoizedProps: {}, return: null };
+      const oldOwner: any = { tag: 0, memoizedProps: owner.memoizedProps, return: oldRoot };
+      mounted = { tag: 5, memoizedProps: { entry: options.previousEntry }, return: oldOwner };
+      oldRoot.child = oldOwner; oldOwner.child = mounted;
+      mounted.child = { tag: 0, memoizedProps: { item: user }, return: mounted };
+      for (const [a, b] of [[oldRoot, nextRoot], [oldOwner, owner], [mounted, fiber]]) { a.alternate = b; b.alternate = a; }
+      root.current = options.uncommitted ? oldRoot : nextRoot;
+    }
+    (window.document.querySelector(`[data-turn-key="${USER_ID}"]`) as any)['__reactFiber$live'] = mounted;
     const unit = window.document.querySelector('[data-chatgpt-search-unit-key$=":user"], [data-content-search-unit-key$=":user"]')!;
     for (const id of options.images ?? []) {
       const image = window.document.createElement('img');
@@ -416,6 +431,13 @@ describe('fiber evidence on the render-item renderer', () => {
       expect.objectContaining({ role: 'user', rawMessageId: USER_ID, rawText: '1+1', stable: true }),
       expect.objectContaining({ role: 'assistant', rawMessageId: REPLY_ID, rawText: '2', stable: true })
     ]);
+  });
+
+  it.each([['fallback-turn-0', true], [USER_ID, true], ['b0000009-0000-4000-8000-000000000009', false]])('reads a typed shell answer whose search key is %s: %s', async (searchKey, readable) => {
+    const reply = assistantItem({ content: '2' });
+    const entry = { ...typedEntry('complete', [userItem(), reply], 'b0000008-0000-4000-8000-000000000008'), conversationId: THREAD };
+    const data = await scan(reply, null, userItem(), { entry, shellTurnKey: searchKey });
+    expect(data.turns.some((turn: any) => turn.turnId === USER_ID && turn.endMessageId === REPLY_ID)).toBe(readable);
   });
 
   it.each(['foreign-user', 'foreign-conversation', 'unrelated-key', 'positional-key-without-owner'])('does not adopt a shell entry with %s', async fault => {
@@ -486,6 +508,34 @@ describe('fiber evidence on the render-item renderer', () => {
     expect(data.turns[0].endMessageId).toBe(REPLY_ID);
     expect(data.turns[0].messages.find((message: any) => message.rawMessageId === REPLY_ID))
       .toMatchObject({ rawText: 'The finished answer.', stable: true });
+  });
+
+  it.each([
+    ['a temporary chat id', {}, { conversationId: 'local-chatgpt:fixture' }, true],
+    ['a temporary WEB chat id', {}, { conversationId: 'WEB:fixture' }, true],
+    ['a newer message id', { latestMessageId: INTERIM_ID }, {}, true],
+    ['several source messages', { sourceMessageIds: [INTERIM_ID, REPLY_ID] }, {}, true],
+    ['only its latest message id', { messageId: undefined }, {}, true],
+    ['another chat', {}, { conversationId: 'b0000009-0000-4000-8000-000000000009' }, false],
+    ['an unknown phase', { phase: 'reasoning' }, {}, false]
+  ] as const)('reads the finished answer of the owned turn record when it carries %s', async (_name, overrides, place, readable) => {
+    const reply = assistantItem({ content: '2', ...overrides });
+    const data = await scan(reply, context(place), userItem(), { entry: typedEntry('complete', [userItem(), reply]) });
+    const answers = data.turns[0].messages.filter((message: any) => message.role === 'assistant');
+    expect(answers).toHaveLength(readable ? 1 : 0);
+    expect(data.turns[0].endMessageId ?? null).toBe(readable ? REPLY_ID : null);
+    if (readable) expect(answers[0]).toMatchObject({ rawMessageId: REPLY_ID, rawText: '2', stable: true });
+  });
+
+  it.each([false, true])('reads the committed React copy when the page node still points at the previous one (uncommitted=%s)', async uncommitted => {
+    const reply = assistantItem({ content: '2' });
+    const data = await scan(reply, null, userItem(), {
+      entry: typedEntry('complete', [userItem(), reply]),
+      previousEntry: typedEntry('in_progress', [userItem()]),
+      uncommitted
+    });
+    expect(data.turns[0].endMessageId ?? null).toBe(uncommitted ? null : REPLY_ID);
+    expect(data.turns[0].messages.filter((message: any) => message.role === 'assistant')).toHaveLength(uncommitted ? 0 : 1);
   });
 
   it('does not finish a reply from a typed turn that is still running', async () => {

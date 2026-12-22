@@ -1,6 +1,6 @@
 import { ui, t } from './i18n.js';
 import type { ChatModelCatalog } from '../shared/chat-models.js';
-import { CHATGPT_DEFAULT_MODEL_ID, CHATGPT_SETTINGS_MODELS, CHATGPT_SOL_MODEL_ID, chatModelDisplayLabel, configuredChatModelLabel, configuredChatModelRequest, configuredChatSettingsModel, isAstraModel, isProModel } from '../shared/chat-models.js';
+import { CHATGPT_DEFAULT_MODEL_ID, CHATGPT_SETTINGS_MODELS, CHATGPT_SOL_MODEL_ID, CHATGPT_SOL_SUCCESSOR_MODEL_ID, chatModelDisplayLabel, configuredChatModelLabel, configuredChatSettingsModel, isAstraModel, isProModel, isSolModel, solRetired } from '../shared/chat-models.js';
 import type { Config } from '../shared/types.js';
 import type { ReasoningEffort } from '../shared/session.js';
 import { $, el, run, toast } from './dom.js';
@@ -44,9 +44,8 @@ const composerEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'm
 const effortLabel = (effort: string): string => effortNames[effort] ? t(effortNames[effort]) : effort;
 function observedModel(value: string) {
   const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9.]/g, '');
-  const requested = configuredChatModelRequest(value);
   const matches = catalog.models.filter(choice => choice.id === value || choice.aliases?.includes(value) ||
-    (requested === CHATGPT_SOL_MODEL_ID && (choice.id === '5.6' || choice.id === CHATGPT_SOL_MODEL_ID || choice.aliases?.includes(CHATGPT_SOL_MODEL_ID))) ||
+    (isSolModel(value) && (choice.id === '5.6' || choice.id === CHATGPT_SOL_MODEL_ID || choice.aliases?.includes(CHATGPT_SOL_MODEL_ID))) ||
     normalize(choice.label) === normalize(value));
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -65,7 +64,7 @@ function stableSolModel() {
   const template = CHATGPT_SETTINGS_MODELS.find(model => model.id === CHATGPT_SOL_MODEL_ID)!;
   const stable = { ...template, efforts: [...template.efforts], aliases: [...(template.aliases ?? [])] };
   const observed = catalog.models.find(choice => choice.id === CHATGPT_SOL_MODEL_ID || choice.id === '5.6' ||
-    choice.aliases?.includes(CHATGPT_SOL_MODEL_ID) || configuredChatSettingsModel(choice.label) === CHATGPT_SOL_MODEL_ID);
+    choice.aliases?.includes(CHATGPT_SOL_MODEL_ID) || isSolModel(choice.label));
   if (!observed) return stable;
   const efforts = [...stable.efforts];
   // Pro is a separate provider execution lane even when discovery groups it under the same 5.6
@@ -90,12 +89,12 @@ function settingsModels() {
     return [{ ...defaultModel, efforts: [...defaultModel.efforts] }];
   }
   const extras = catalog.models.filter(model => !isRetiring55(model) &&
-    configuredChatSettingsModel(model.id) !== CHATGPT_SOL_MODEL_ID &&
-    configuredChatSettingsModel(model.label) !== CHATGPT_SOL_MODEL_ID &&
-    !model.aliases?.some(alias => configuredChatSettingsModel(alias) === CHATGPT_SOL_MODEL_ID));
+    !isSolModel(model.id) &&
+    !isSolModel(model.label) &&
+    !model.aliases?.some(alias => isSolModel(alias)));
   return [
     { ...defaultModel, efforts: [...defaultModel.efforts] },
-    stableSolModel(),
+    ...(solRetired() ? [] : [stableSolModel()]),
     ...extras.map(model => ({ ...model, efforts: [...model.efforts], ...(model.aliases ? { aliases: [...model.aliases] } : {}) }))
   ];
 }
@@ -199,12 +198,11 @@ export function applyComposerSessionModel(
 
 /** Provider order and available efforts define the slider, including newly released models. */
 function composerModels() {
-  const sol = stableSolModel();
   const extras = catalog.models.filter(model => !isRetiring55(model) &&
-    configuredChatSettingsModel(model.id) !== CHATGPT_SOL_MODEL_ID &&
-    configuredChatSettingsModel(model.label) !== CHATGPT_SOL_MODEL_ID &&
-    !model.aliases?.some(alias => configuredChatSettingsModel(alias) === CHATGPT_SOL_MODEL_ID));
-  return [sol, ...extras]
+    !isSolModel(model.id) &&
+    !isSolModel(model.label) &&
+    !model.aliases?.some(alias => isSolModel(alias)));
+  return [...(solRetired() ? [] : [stableSolModel()]), ...extras]
     .map(model => ({ ...model, efforts: composerEfforts.filter(effort => model.efforts.includes(effort)) }))
     .filter(model => model.efforts.length > 0);
 }
@@ -238,13 +236,13 @@ function gpt6FamilyModel() {
 function composerSliderSteps(): ComposerSliderStep[] {
   const sol = stableSolModel();
   const has = (effort: ReasoningEffort) => sol.efforts.includes(effort);
-  const steps: ComposerSliderStep[] = [
+  const steps: ComposerSliderStep[] = solRetired() ? [] : [
     ...(has('none') ? [{ model: sol.id, modelLabel: sol.label, effort: 'none' as const, displayEffort: 'Instant', available: true }] : []),
     { model: sol.id, modelLabel: sol.label, effort: 'medium', displayEffort: 'Medium', available: has('medium') },
     { model: sol.id, modelLabel: sol.label, effort: 'high', displayEffort: 'High', available: has('high') },
     { model: sol.id, modelLabel: sol.label, effort: 'xhigh', displayEffort: 'xhigh', available: has('xhigh') }
   ];
-  const families = composerModels().slice(1).filter(model => !isProModel(model.id) && !isAstraModel(model.id));
+  const families = composerModels().filter(model => model.id !== CHATGPT_SOL_MODEL_ID && !isProModel(model.id) && !isAstraModel(model.id));
   for (const family of families) for (const effort of composerEfforts) {
     if (effort === 'pro' || !family.efforts.includes(effort)) continue;
     steps.push({ model: family.id, modelLabel: family.label, effort, displayEffort: effortNames[effort]!, available: true });
@@ -286,8 +284,8 @@ function paintPair(modelId: string, effortId: string, modelValue?: string, effor
       nextEffort = '';
     } else if (!nextModel && composerContext && (composerContext.scope === null || composerContext.nativeDefault)) {
       nextModel = CHATGPT_DEFAULT_MODEL_ID;
-    } else if (configuredChatSettingsModel(nextModel) === CHATGPT_SOL_MODEL_ID) {
-      nextModel = CHATGPT_SOL_MODEL_ID;
+    } else if (isSolModel(nextModel)) {
+      nextModel = configuredChatSettingsModel(nextModel);
     } else {
       nextModel = observedModel(nextModel)?.id ?? nextModel;
     }
@@ -299,9 +297,8 @@ function paintPair(modelId: string, effortId: string, modelValue?: string, effor
     } else {
       const observed = observedModel(nextModel);
       nextModel = observed
-        ? configuredChatSettingsModel(observed.id) === CHATGPT_SOL_MODEL_ID ||
-          configuredChatSettingsModel(observed.label) === CHATGPT_SOL_MODEL_ID
-          ? CHATGPT_SOL_MODEL_ID
+        ? isSolModel(observed.id) || isSolModel(observed.label)
+          ? configuredChatSettingsModel(CHATGPT_SOL_MODEL_ID)
           : observed.id
         : configured;
     }
@@ -518,8 +515,12 @@ function tierRecommendation(): ComposerChoice | null {
   if (pro && gpt6 && (is61(gpt6.id) || is61(gpt6.label)) && gpt6.efforts.includes('high')) {
     return { model: gpt6.id, reasoningEffort: 'high', editedAt: 0 };
   }
-  const sol = catalog.models.find(choice => configuredChatSettingsModel(choice.id) === CHATGPT_SOL_MODEL_ID ||
-    configuredChatSettingsModel(choice.label) === CHATGPT_SOL_MODEL_ID || choice.aliases?.includes(CHATGPT_SOL_MODEL_ID));
+  if (solRetired()) {
+    const successor = catalog.models.find(choice => choice.id === CHATGPT_SOL_SUCCESSOR_MODEL_ID);
+    return successor?.efforts.includes('medium') ? { model: successor.id, reasoningEffort: 'medium', editedAt: 0 } : null;
+  }
+  const sol = catalog.models.find(choice => isSolModel(choice.id) ||
+    isSolModel(choice.label) || choice.aliases?.includes(CHATGPT_SOL_MODEL_ID));
   return sol?.efforts.includes('medium') ? { model: CHATGPT_SOL_MODEL_ID, reasoningEffort: 'medium', editedAt: 0 } : null;
 }
 

@@ -477,6 +477,17 @@
   let currentErrorEpisode = null;
   /** The generation an error node was first seen in, so an old banner cannot fail a later turn. */
   const errorFirstSeen = new WeakMap();
+  const RELOAD_NOTICE_SETTLE_MS = 8000;
+  const reloadNoticeSince = new WeakMap();
+  const completedAfterReload = new Set();
+  function reloadNoticeUnproven(error) {
+    if (error.kind !== 'transport' || error.recoverable !== true) return false;
+    const owner = localErrorGeneration(error);
+    if (owner && completedAfterReload.has(owner)) return true;
+    if (!unwitnessedGeneration || !generating || owner !== turnId) return false;
+    if (!reloadNoticeSince.has(error.node)) reloadNoticeSince.set(error.node, Date.now());
+    return Date.now() - reloadNoticeSince.get(error.node) < RELOAD_NOTICE_SETTLE_MS;
+  }
   /** The last label sent for each identified ChatGPT-native tool row of this generation. */
   const pageToolsReported = new Map();
 
@@ -2098,7 +2109,7 @@
     // and a toast still on screen from an earlier failure was already on screen when this
     // turn began — neither says anything about how this one ended.
     const failures = CLF_DOM.errors().filter(
-      (error) => !isStale(error.node) && Boolean(turnId) && localErrorGeneration(error) === turnId
+      (error) => !isStale(error.node) && Boolean(turnId) && localErrorGeneration(error) === turnId && !reloadNoticeUnproven(error)
     );
     if (failures.length > 0) return { outcome: 'failed', detail: failures[0].text };
     // Degraded fallback only. If the MAIN-world Fiber helper has ever answered on this page,
@@ -2342,6 +2353,7 @@
     // other named turn by accident. Modern generations always mint/adopt an id; this is the
     // fail-closed guard for stale/legacy/reinjected state.
     const endedTurnId = turnId;
+    if (unwitnessedGeneration && endedTurnId && result.outcome === 'completed') completedAfterReload.add(endedTurnId);
     generating = false;
     quietSince = 0;
     quietTurn = null;
@@ -2849,7 +2861,7 @@
      * as well, so two turns failing identically stay distinct even in the markdown case.
      */
     for (const error of visibleErrors) {
-      if (isStale(error.node)) continue;
+      if (isStale(error.node) || reloadNoticeUnproven(error)) continue;
       // The DOM adapter names ChatGPT's page turn. The recorder timeline is keyed by the
       // local generation this document minted, so putting that page id on a live error leaves
       // the row outside its turn group and chronology renders it after every later call. Only
@@ -3807,7 +3819,8 @@
         const diagnostic = {};
         if (debug) {
           for (const key of ['helperSchema', 'sections', 'groups', 'fiberMissing', 'typedCandidates', 'typedAccepted',
-            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'turnErrors',
+            'typedKeyRefused', 'typedOwnerRefused', 'typedConversationRefused', 'typedTooLarge', 'typedAssistant', 'typedComplete',
+            'answerNoId', 'answerOtherId', 'answerOtherSource', 'answerTemporaryChat', 'answerForeignChat', 'answerNoText', 'answerPhase', 'turnErrors',
             'sourceAssistant', 'renderedAssistant', 'terminal']) {
             const value = data.diagnostic?.[key];
             if (Number.isSafeInteger(value) && value >= 0 && value <= 100000) diagnostic[key] = value;
@@ -4150,7 +4163,8 @@
     // scan-stamped provider descriptor, containing that user id and its terminal response.
     // DOM adjacency or a previously unseen final alone never proves this relation.
     let recoveredTerminalOwner = null;
-    if (!ownedPageTurn && !settled && askedGeneration && generating &&
+    const resumeAnswer = !exactOwner && committedResumeOwner?.answer || null;
+    if ((!ownedPageTurn || ownedPageTurn === resumeAnswer) && !settled && askedGeneration && generating &&
         turnId === askedGeneration && askedUserMessageId && openedUserMessageId === askedUserMessageId) {
       const pageSections = CLF_DOM.turns();
       const userRows = pageSections.filter(section => section.role === 'user');
@@ -4163,6 +4177,7 @@
         if (subsequent.length === 1) {
           const candidate = stampedFiberTurn(subsequent[0], answer.turns, answer.scanToken);
           if (candidate && candidate === questionDescriptor && candidate.endMessageId &&
+              (!resumeAnswer || candidate === resumeAnswer) &&
               !settledFinals.has(candidate.endMessageId) && candidate.conversationConflict !== true &&
               !(candidate.calls || []).some(call => !call || call.answered !== true) &&
               (!askedConversation || concreteConversation(candidate.conversationId) === askedConversation) &&
@@ -12288,6 +12303,17 @@
     return (url.pathname === '/' && /^#settings\/Plugins\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.hash)?.[1]) ||
       (!url.hash && /^\/(?:settings\/plugins-settings|plugins)\/plugin_(asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.pathname)?.[1]) || null;
   }
+  function otherPluginPage(request) {
+    const url = new URL(location.href), key = `clf-plugin-page:${request.id}`;
+    const route = /^\/(settings\/plugins-settings|plugins)\/(plugin_asdk_app_[a-zA-Z0-9_-]+)$/.exec(url.pathname);
+    if (!route || url.hash) return null;
+    try {
+      if (sessionStorage.getItem(key)) return null;
+      sessionStorage.setItem(key, '1');
+    } catch { return null; }
+    url.pathname = `/${route[1] === 'plugins' ? 'settings/plugins-settings' : 'plugins'}/${route[2]}`;
+    return url.href;
+  }
   async function refreshManagedPlugin(request) {
     if (pluginRefreshBusy || !request || !/^[a-f0-9-]{36}$/i.test(request.id) || !ownsPluginRefreshPage(request.id)) return false;
     pluginRefreshBusy = true;
@@ -12311,8 +12337,7 @@
         if (request.appId && !installedAppId) {
           if (!/^asdk_app_[A-Za-z0-9_-]{1,160}$/.test(request.appId)) return false;
           const url = new URL(location.href);
-          // The installed plugin's own page, not its settings view (see background exactPluginPath).
-          if (pathList) url.pathname = `/plugins/plugin_${request.appId}`;
+          if (pathList) url.pathname = `/settings/plugins-settings/plugin_${request.appId}`;
           else url.hash = `settings/Plugins/plugin_${request.appId}`;
           if (!current()) return false;
           location.assign(url.href); return true;
@@ -12328,8 +12353,6 @@
         }
         const button = buttons[0];
         if (button.tagName === 'A') {
-          // Keep the same native link and href across the wait. Attach custody before
-          // navigating to Eve's known-good /plugins/plugin_<appId> management route.
           const found = CLF_DOM.pluginInstalledButtons(request.connectorName, installedAppId, installedSurface);
           if (!stillOnList() || button.isConnected === false || found?.length !== 1 || found[0] !== button) return false;
           const native = new URL(button.href, listHref);
@@ -12337,7 +12360,7 @@
           if (native.origin !== listUrl.origin || native.hash || native.search || !route ||
               (installedAppId && route[1] !== installedAppId)) return false;
           const url = new URL(listHref);
-          url.pathname = `/plugins/plugin_${route[1]}`;
+          url.pathname = `/settings/plugins-settings/plugin_${route[1]}`;
           url.hash = '';
           url.searchParams.delete(LEGACY_PLUGIN_REFRESH_MARKER);
           url.searchParams.set(PLUGIN_REFRESH_MARKER, request.id);
@@ -12371,7 +12394,12 @@
         const appId = pluginViewAppId(location.href);
         return appId && next?.appId === appId && Array.isArray(next.tools) && next.tools.length > 0 ? next : null;
       }, current, 60000, 250);
-      if (!view) return false;
+      if (!view) {
+        await fail(`The plugin page could not be read (${CLF_DOM.pluginManagementIdle() ? CLF_DOM.pluginRefreshProblem?.() ?? 'mismatch' : 'page-busy'})`);
+        const other = otherPluginPage(request);
+        if (other && current()) location.assign(other);
+        return false;
+      }
       if (!current()) return false;
       if (request.appId && view.appId !== request.appId) { await fail('Exact connector settings could not be verified'); return false; }
       const ownedEpoch = epoch, appId = view.appId;
@@ -12424,6 +12452,16 @@
   function trustedComposerTyping() {
     return lastTrustedComposerInteractionAt > 0 &&
       Date.now() - lastTrustedComposerInteractionAt < BROWSER_REPAIR_TYPING_GRACE_MS;
+  }
+  function restartDraft(message) {
+    const composer = CLF_DOM.composer();
+    if (!alive || CLF_DOM.conversationId() !== message.conversationId || !composer || desktopInputBusy || modelCatalogBusy ||
+        pluginRefreshBusy || desktopDecision || commandAttempt || commandJournalGate || activeVoiceSession()) return { state: 'busy' };
+    if (lastTrustedComposerInteractionAt >= message.since || CLF_DOM.hasComposerAttachments()) return { state: 'keep' };
+    const text = CLF_DOM.editorAuthoredText(composer).trim();
+    if (!text) return { state: performance.now() > 15000 ? 'none' : 'busy' };
+    if (message.clear === undefined) return text.length <= 200000 ? { state: 'draft', text } : { state: 'keep' };
+    return { state: message.clear === text && CLF_DOM.clearPromptExact(text) ? 'cleared' : 'busy' };
   }
   function appInternalDraft(text) {
     const value = typeof text === 'string' ? text.trim() : '';
@@ -12675,6 +12713,10 @@
         // (upstream chat-on-steroids #1874). Reported beside `protect`, which app input also reads,
         // so only browser repair waits on it.
         sendResponse({ ok: true, ...browserRepairState(expectedConversationId), approvalWaiting: CLF_DOM.approvalWaiting() });
+        return false;
+      }
+      if (message.type === 'clf-restart-draft') {
+        sendResponse(restartDraft(message));
         return false;
       }
       if (message.type === 'clf-restart-wake-readiness') {
