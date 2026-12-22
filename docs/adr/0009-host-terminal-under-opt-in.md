@@ -32,6 +32,10 @@ the same chat joins that popup. Only the newest call can use the decision, and i
 resent request cannot run a command twice. An unused decision is dropped after two minutes. Sandbox runs and
 applies use the same rule and keep their result for ten minutes.
 
+Turning **Run unsandboxed** off or on swaps the terminal for the sandbox tools in what Eve advertises. Both
+sets stay callable until Eve restarts, so a chat with either tool list gets an answer instead of "Tool not
+found". Each tool still checks the current setting before it does anything.
+
 ## Consequences
 
 Auto-approve in approved folders means "started there", not "confined there". The consent dialog,

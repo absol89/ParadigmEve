@@ -13,7 +13,8 @@ import {
 } from '../src/main/codex/host-exec-approval.js';
 import { restoreNativeDelegations } from '../src/main/native-delegation.js';
 import { joinDeferred, setDeferredWaitForTests } from '../src/main/mcp/deferred-call.js';
-import { startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
+import type { ProjectSandbox } from '../src/main/codex/project-sandbox.js';
+import { forgetExposedSurface, startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
 import { validateNewRoot } from '../src/main/sandbox.js';
 import { initSessionStore, resetSessionStoreForTests, unsetSessionRootForTests } from '../src/main/session/store.js';
 
@@ -22,6 +23,7 @@ let outside = '';
 let endpoint: McpEndpoint | null = null;
 let prompts: HostExecPrompt[] = [];
 let answer = true;
+let projectSandbox: ProjectSandbox | null = null;
 const node = process.execPath;
 
 afterEach(async () => {
@@ -29,6 +31,8 @@ afterEach(async () => {
   endpoint = null;
   installHostExecPresenter(null);
   setDeferredWaitForTests(null);
+  forgetExposedSurface();
+  projectSandbox = null;
   resetSessionStoreForTests();
   unsetSessionRootForTests();
   resetDurableForTests();
@@ -61,7 +65,8 @@ async function serve(options: { host: boolean; auto: boolean }): Promise<string>
     caps: effectiveCapabilities(getConfig()),
     readOnly: false,
     sessionTools: false,
-    agentTools: false
+    agentTools: false,
+    ...(projectSandbox ? { projectSandbox } : {})
   }));
   return endpoint.url;
 }
@@ -173,6 +178,30 @@ describe('restored host terminal', () => {
     expect(finished.text).toContain('BYE');
     expect(finished.text).not.toContain('GOT:secret');
     expect(prompts).toHaveLength(2);
+  });
+});
+
+describe('switching Run unsandboxed while Eve runs', () => {
+  it('answers sandbox tools after the terminal was on, and advertises only the current set', async () => {
+    const url = await serve({ host: true, auto: true });
+    const sandbox = { run: async () => { throw new Error('unused'); } } as unknown as ProjectSandbox;
+    projectSandbox = sandbox;
+    const advertised = () => {
+      const names: string[] = [];
+      endpoint!.publication!('core', (_name, _version, _instructions, tools) => { names.push(...tools.map(tool => tool.name)); });
+      return names;
+    };
+    const args = { action: 'run', workdir: '/proj', script: 'a.mjs', inputs: ['.'] };
+    expect(advertised()).toContain('exec_command');
+    expect(advertised()).not.toContain('sandbox_project');
+    await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: false, unsandboxedProgramsAutoApprove: false });
+    expect(advertised()).toContain('sandbox_project');
+    expect(advertised()).not.toContain('exec_command');
+    expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
+    expect((await call(url, 'exec_command', { cmd: 'echo no', workdir: '/proj' })).isError).toBe(true);
+    await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: true });
+    expect(advertised()).not.toContain('sandbox_project');
+    expect((await call(url, 'sandbox_project', args)).text).toContain('SANDBOX_UNAVAILABLE');
   });
 });
 
