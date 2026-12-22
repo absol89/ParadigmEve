@@ -80,12 +80,13 @@ describe('approved-folder program tool admission', () => {
     const pending = { text: expect.stringContaining('"status":"pending"') };
     expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject(pending);
     expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject(pending);
+    await vi.waitFor(() => expect(f.nativeDecision).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    setDeferredWaitForTests(5_000);
     const owner = f.getState();
     f.setState({ ...owner, owner: { ...owner.owner, sessionId: 'other-chat' } });
     f.nativeDecision.mockResolvedValueOnce(false);
     expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject({ text: expect.stringContaining('denied') });
     f.setState(owner);
-    setDeferredWaitForTests(5_000);
     decide(true);
     expect((await joinContainedProgramTool(f.runtime, args)).content[0]).toMatchObject({ text: expect.stringContaining('"stdout":"contained"') });
     expect(f.reachedRunner).toHaveBeenCalledTimes(1);

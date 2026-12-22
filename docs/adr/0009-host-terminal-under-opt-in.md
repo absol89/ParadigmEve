@@ -47,3 +47,7 @@ A command often starts on provisional caller proof, and the page's direct proof 
 waits for approval. When the direct proof names the same conversation and session, the result is
 delivered and recorded. It is withheld only when the owner actually changes. C3 withheld both cases,
 which hid the first command of most turns from Eve.
+
+When the page has not shown a message by the end of the wait, `work_context` reports the chat as `linked`,
+without session or conversation ids, and tells the model to go on with the concrete tool. It used to refuse,
+and Eve read that as the loss of Computer Use. Tools that need direct proof still refuse.
