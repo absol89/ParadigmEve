@@ -36,6 +36,15 @@ a separate app with its own process and safety stops, not code inside Eve.
   Eve's own environment. Echo still reads keys that the user saved in Echo or in their Windows user environment.
 - Echo gets a hard link to the model and a copy of the llama.cpp runtime that Eve already downloaded, and shares the
   Parakeet speech model with FreeFall.
+- Eve's own panel and Echo each load the model, and an 8 GB card holds it once. Starting Echo therefore stops the panel's
+  server first.
+- Echo always uses the first graphics card in llama.cpp's list, which on some laptops is the processor's own graphics. Eve
+  then sets `GGML_VK_VISIBLE_DEVICES` for Echo, after checking that only the chosen card stays visible. If the check fails,
+  Eve sets nothing.
+- Echo turns Live on by itself unless `ECHO_BAR_NO_AUTO_LISTEN` is set. Eve always sets it, so only the user opens the
+  microphone.
+- A second `Echo.exe` hands over to the first and exits. The first may belong to an earlier run of Eve and hold a dead
+  planner address, so Eve waits two seconds and reports an early exit instead of saying that Echo was started.
 - Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
   shows its answers as text.
 

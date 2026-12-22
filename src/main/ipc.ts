@@ -852,7 +852,8 @@ export function registerIpc(
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
   const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
   const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
-    parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady } });
+    parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
+      releaseCard: () => echo().stop(), onlyVisibleCard: () => echo().onlyVisibleCard() } });
   handle('echoApp:status', async () => echoApp().status());
   handle('echoApp:setup', async payload => {
     const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);

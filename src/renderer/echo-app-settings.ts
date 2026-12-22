@@ -12,6 +12,8 @@ const ERRORS: Record<string, string> = {
   ECHO_APP_NOTICE_REQUIRED: 'Read and accept the notice first.',
   ECHO_APP_NOT_SET_UP: 'Set up Echo first.',
   ECHO_APP_RUNNING: 'Echo is still running. Quit it from its own menu, then try again.',
+  ECHO_APP_ALREADY_RUNNING: 'Echo is already running. If it cannot reach Eve, quit it from its own menu, then press Start Echo again.',
+  ECHO_APP_STOPPED_AT_START: 'Echo closed right after it started. Try again.',
   ECHO_APP_BUSY: 'Echo is already being set up or started.'
 };
 
@@ -153,7 +155,7 @@ export function initEchoAppSettings(): void {
   const paint = (): void => {
     const supported = status?.supported === true;
     about.textContent = !status ? '' : supported
-      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
+      ? `Echo is a separate app. You talk, and it clicks and types for you. Setup downloads ${status.archive} (${Math.round(status.bytes / 1e6)} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing. While Echo works, Eve sends each planning step to the provider you choose below, so Echo needs no API key. Echo uses its own copy of Echo Vision, so starting it stops the one above. If you pick a planner with your own API key in Echo's menu instead, screenshots go to that provider. Echo never updates itself.`
       : 'Voice with mouse and keyboard control works only on Windows for now. On this computer Echo Vision can describe a screenshot or find something in it.';
     row.hidden = !supported || !status?.installed;
     planner.hidden = !supported;
@@ -180,7 +182,7 @@ export function initEchoAppSettings(): void {
   accept.addEventListener('change', paint);
   setup.addEventListener('click', () => void act('Downloading and setting up Echo…', 'Echo is set up.', () => window.api.echoAppSetup('download')));
   file.addEventListener('click', () => void act('Checking and unpacking Echo…', 'Echo is set up.', () => window.api.echoAppSetup('file')));
-  start.addEventListener('click', () => void act('Starting Echo…', 'Echo was started. Look for it at the top of your screen.',
+  start.addEventListener('click', () => void act('Starting Echo…', 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.',
     () => window.api.echoAppStart(accept.checked)));
   remove.addEventListener('click', () => {
     if (window.confirm('Remove the Echo app? You can set it up again later.')) void act('Removing Echo…', 'Echo was removed.', () => window.api.echoAppRemove());

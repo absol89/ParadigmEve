@@ -33,6 +33,8 @@ export interface EchoAppParts {
   visionFiles: () => Promise<string[] | null>;
   runtimeFolder: () => Promise<string | null>;
   speechReady: () => Promise<boolean>;
+  releaseCard?: () => Promise<void>;
+  onlyVisibleCard?: () => Promise<string | null>;
 }
 
 const isFile = async (file: string): Promise<boolean> => lstat(file).then(info => info.isFile(), () => false);
@@ -128,9 +130,12 @@ export function createEchoApp(options: {
     if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
     if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
     await connectModel();
+    await parts.releaseCard?.();
+    const card = await parts.onlyVisibleCard?.();
     const session = await planner?.();
     try {
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
+        ...(card ? { GGML_VK_VISIBLE_DEVICES: card } : {}),
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
     } catch (error) { session?.close(); throw error; }
     return status();
@@ -149,11 +154,18 @@ export function createEchoApp(options: {
   return { status, setup, start, remove };
 }
 
-function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void): Promise<void> {
+export function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void, settleMs = 2000): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], { cwd: path.dirname(executable), env, detached: true, stdio: 'ignore' });
     child.once('error', reject);
     child.once('exit', onExit);
-    child.once('spawn', () => { child.unref(); resolve(); });
+    child.once('spawn', () => {
+      child.unref();
+      const settled = setTimeout(resolve, settleMs);
+      child.once('exit', code => {
+        clearTimeout(settled);
+        reject(new Error(code === 0 ? 'ECHO_APP_ALREADY_RUNNING' : 'ECHO_APP_STOPPED_AT_START'));
+      });
+    });
   });
 }
