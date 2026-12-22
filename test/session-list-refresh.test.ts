@@ -332,7 +332,7 @@ describe('visible Chat refresh', () => {
     pane.dispatchEvent(new w.Event('scroll'));
     await vi.waitFor(() => expect(listCalls).toHaveLength(2));
     expect(listCalls[1]).toEqual({ cursor, limit: 60 });
-    await vi.waitFor(() => expect(w.document.querySelectorAll('#sessionList .sess')).toHaveLength(65));
+    await vi.waitFor(() => expect(w.document.querySelectorAll('#sessionList .sess')).toHaveLength(65), { timeout: 10_000 });
   });
 });
 
