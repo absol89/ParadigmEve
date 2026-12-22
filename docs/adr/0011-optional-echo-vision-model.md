@@ -86,11 +86,14 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   `menu` line becomes ordinary clicks, which pass Echo's normal check. A new command may be added to Eve only after
   checking that Echo asks where it should.
 - Echo's `read` command takes the text of the page or document in front, including parts that are not visible, and sends
-  it to the chosen provider with the next step. `file.list` does the same with the file names of a folder. The settings
-  and the guide say so before the user allows control.
+  it to the chosen provider with the next step. `file.list` does the same with the file names of a folder. Echo also reads
+  a web page by itself, at most once per request, before it answers with a figure from a page it has not read since its
+  last action. The settings and the guide say that page text is sent without a question before the user allows control.
 - A line holds at most 2,000 characters. Lines that carry a script, a file's text or a list of clips may hold 14,000,
   because Echo takes scripts of up to 12,000. Line breaks inside them are escaped, so no second command can hide there.
-  The request text may be 60,000: four page readings, notes and a screen description came to about 53,000.
+  The request text may be 60,000: four page readings, notes and a screen description came to about 53,000. "Continue"
+  after the user took over adds a summary of the steps before the pause. Eve's branch of Echo keeps that to 12,000,
+  because upstream's version grew past the limit.
 - Antigravity runs without a project, without tools and with every permission request declined.
 - Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
 - With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
