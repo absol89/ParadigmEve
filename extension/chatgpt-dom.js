@@ -3509,7 +3509,7 @@ var CLF_DOM = (() => {
       // the mode; translated labels and the requested URL are not activation receipts.
       return [...button.querySelectorAll('svg use')].some(use => {
         const href = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
-        if (href.slice(href.lastIndexOf('#')) !== '#chat-temp-checked') return false;
+        if (!/^#(?:chat-temp-checked|codex-icon-incognito-fill(?:-[a-z0-9]+)*)$/.test(href.slice(href.lastIndexOf('#')))) return false;
         for (let node = use.parentElement; node; node = node.parentElement) {
           const style = getComputedStyle(node);
           if (node.hidden || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.opacity === '0') return false;

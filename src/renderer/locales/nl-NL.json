@@ -2577,5 +2577,7 @@
   "Signed in.": "Aangemeld.",
   "Not signed in.": "Niet aangemeld.",
   "The sign-in did not finish. Try again.": "Het aanmelden is niet voltooid. Probeer het opnieuw.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafische versnelling gebruiken in het venster van Eve (uit bespaart grafisch geheugen; herstart Eve om toe te passen)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafische versnelling gebruiken in het venster van Eve (uit bespaart grafisch geheugen; herstart Eve om toe te passen)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser is geopend, maar de extensie is niet verbonden.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Open in die browser chrome://extensions, schakel ParadigmEve Companion in of laad de extensie opnieuw en accepteer de machtigingen."
 }

@@ -2577,5 +2577,7 @@
   "Signed in.": "Dħalt.",
   "Not signed in.": "Għadek ma dħaltx.",
   "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Uża l-aċċelerazzjoni grafika fit-tieqa ta’ Eve (meta tkun mitfija tiffranka l-memorja grafika; erġa’ ibda Eve biex tapplika)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Uża l-aċċelerazzjoni grafika fit-tieqa ta’ Eve (meta tkun mitfija tiffranka l-memorja grafika; erġa’ ibda Eve biex tapplika)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser miftuħ, iżda l-estensjoni tiegħu mhix konnessa.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "F’dak il-brawżer, iftaħ chrome://extensions, ixgħel jew erġa’ tella’ ParadigmEve Companion, u aċċetta l-permessi tiegħu."
 }

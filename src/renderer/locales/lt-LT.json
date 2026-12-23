@@ -2577,5 +2577,7 @@
   "Signed in.": "Prisijungta.",
   "Not signed in.": "Neprisijungta.",
   "The sign-in did not finish. Try again.": "Prisijungimas nebaigtas. Bandykite dar kartą.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Naudoti grafikos spartinimą Eve lange (išjungus taupoma grafikos atmintis; įsigalios paleidus Eve iš naujo)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Naudoti grafikos spartinimą Eve lange (išjungus taupoma grafikos atmintis; įsigalios paleidus Eve iš naujo)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser atidaryta, bet jos plėtinys neprijungtas.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Toje naršyklėje atidarykite chrome://extensions, įjunkite arba įkelkite iš naujo ParadigmEve Companion ir sutikite su jo leidimais."
 }

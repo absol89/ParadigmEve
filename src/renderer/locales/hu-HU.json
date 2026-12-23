@@ -2577,5 +2577,7 @@
   "Signed in.": "Bejelentkezve.",
   "Not signed in.": "Nincs bejelentkezve.",
   "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafikus gyorsítás használata az Eve ablakában (kikapcsolva grafikus memóriát takarít meg; az Eve újraindítása után lép életbe)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafikus gyorsítás használata az Eve ablakában (kikapcsolva grafikus memóriát takarít meg; az Eve újraindítása után lép életbe)",
+  "Eve Browser is open, but its extension is not connected.": "Az Eve Browser nyitva van, de a bővítménye nem csatlakozik.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Abban a böngészőben nyisd meg a chrome://extensions oldalt, kapcsold be vagy töltsd be újra a ParadigmEve Companion bővítményt, és fogadd el az engedélyeit."
 }

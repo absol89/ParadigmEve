@@ -2577,5 +2577,7 @@
   "Signed in.": "Oturum açıldı.",
   "Not signed in.": "Oturum açılmadı.",
   "The sign-in did not finish. Try again.": "Oturum açma tamamlanmadı. Yeniden deneyin.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve penceresinde grafik hızlandırmayı kullan (kapatmak grafik belleğinden tasarruf sağlar; uygulamak için Eve'i yeniden başlatın)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve penceresinde grafik hızlandırmayı kullan (kapatmak grafik belleğinden tasarruf sağlar; uygulamak için Eve'i yeniden başlatın)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser açık, ancak uzantısı bağlı değil.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "O tarayıcıda chrome://extensions sayfasını açın, ParadigmEve Companion uzantısını etkinleştirin veya yeniden yükleyin ve izinlerini kabul edin."
 }

@@ -2577,5 +2577,7 @@
   "Signed in.": "Влизането е извършено.",
   "Not signed in.": "Не сте влезли.",
   "The sign-in did not finish. Try again.": "Влизането не завърши. Опитайте отново.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Използване на графично ускорение в прозореца на Eve (изключването пести графична памет; рестартирайте Eve, за да се приложи)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Използване на графично ускорение в прозореца на Eve (изключването пести графична памет; рестартирайте Eve, за да се приложи)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser е отворен, но разширението му не е свързано.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "В този браузър отворете chrome://extensions, включете или презаредете ParadigmEve Companion и приемете разрешенията му."
 }

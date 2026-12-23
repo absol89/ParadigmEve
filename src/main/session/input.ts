@@ -2744,7 +2744,7 @@ export async function requestBrowserDecision(text: string, signal: AbortSignal, 
       return entry;
     });
     signal.throwIfAborted();
-    await deliveryHooks?.wakeDecision?.(queued, signal);
+    await Promise.race([deliveryHooks?.wakeDecision?.(queued, signal), answer]);
     signal.throwIfAborted();
     return await answer;
   } finally {
