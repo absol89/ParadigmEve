@@ -533,7 +533,12 @@ both names and prefers `Windows` when both are checksum-authorized, so 2.2.9 upd
 automatically. 2.2.8 and older only know `Setup` and must go through 2.2.9 or a manual install.
 The updater keeps accepting the legacy `Setup` name second.
 
-CI verifies supported OS families; native `release.yml` builds/smokes all six targets, then
+`ci.yml` verifies Windows x64 and Linux x64 on every push and pull request. `macos.yml` runs the same
+steps on macOS arm64 every four hours on `main` until the current commit passes, and can be dispatched
+by hand at any ref (`gh workflow run macos.yml --ref <ref>`). It is separate because GitHub often has no
+free Mac and a push would cancel a macOS job that had started. A release still needs macOS: `publish.yml`
+builds through `release.yml`, whose macOS jobs run `verify:ci` on the exact tag before packaging.
+Native `release.yml` builds/smokes all six targets, then
 assembles installers, extension ZIP, native-sources archive and `SHA256SUMS.txt`. `publish.yml`
 is dispatched **at the reviewed version tag**, calls that reusable build in the same run,
 requires `docs/release-notes/vX.Y.Z.md`, rechecks versions/privacy/hashes and refuses an existing

@@ -20,7 +20,7 @@ it('keeps the Parakeet release asset separate without removing the native transc
 });
 
 it('prepares the pinned Electron runtime in CI before verify and release packaging', () => {
-  for (const file of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/macos.yml', '.github/workflows/release.yml']) {
     const workflow = readFileSync(file, 'utf8');
     expect(workflow).toMatch(/run: npm ci\s+- name: Install pinned Electron runtime\s+run: node node_modules\/electron\/install\.js/);
     expect(workflow.indexOf('node node_modules/electron/install.js')).toBeLessThan(workflow.indexOf('npm run verify:ci'));

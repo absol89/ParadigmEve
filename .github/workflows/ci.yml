@@ -22,8 +22,6 @@ jobs:
         include:
           - name: Windows x64
             runner: windows-2025
-          - name: macOS arm64
-            runner: macos-15
           - name: Linux x64
             runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}

@@ -908,6 +908,25 @@ Load command 11
     })).rejects.toThrow(/refusing to assume the release is absent/);
   });
 
+  it('checks macOS on its own schedule and still blocks a release on a macOS pass', () => {
+    const ci = yamlFile('.github/workflows/ci.yml');
+    const macos = yamlFile('.github/workflows/macos.yml');
+    const release = yamlFile('.github/workflows/release.yml');
+    const publish = yamlFile('.github/workflows/publish.yml');
+    expect(ci.jobs.verify.strategy.matrix.include.map((entry: any) => entry.runner)).toEqual(['windows-2025', 'ubuntu-24.04']);
+    expect(macos.on.schedule).toHaveLength(1);
+    expect(macos.on).toHaveProperty('workflow_dispatch');
+    expect(macos.concurrency['cancel-in-progress']).toBe(false);
+    expect(macos.jobs.verify['runs-on']).toBe('macos-15');
+    expect(macos.jobs.verify.steps).toEqual(ci.jobs.verify.steps);
+    const verify = release.jobs.package.steps.find((step: any) => step.run === 'npm run verify:ci');
+    expect(verify).toEqual({ name: 'Verify', run: 'npm run verify:ci' });
+    expect(release.jobs.package).not.toHaveProperty('continue-on-error');
+    expect(release.jobs.assemble.needs).toContain('package');
+    expect(publish.jobs.candidate.uses).toBe('./.github/workflows/release.yml');
+    expect(publish.jobs.publish.needs).toBe('candidate');
+  });
+
   it('rejects invalid publishes before allocating the reusable six-runner build', () => {
     const workflow = readFileSync(path.join(root, '.github', 'workflows', 'publish.yml'), 'utf8');
     const preflight = workflow.indexOf('  preflight:');
