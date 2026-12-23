@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHATGPT_SOL_RETIREMENT_AT } from '../src/shared/chat-models.js';
 
-const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
+const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8')
+  .replace('Date.UTC(2026, 11, 22, 23)', String(CHATGPT_SOL_RETIREMENT_AT));
 const fiberSource = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
 let page: JSDOM;
 afterEach(() => { vi.useRealTimers(); page?.window.close(); });

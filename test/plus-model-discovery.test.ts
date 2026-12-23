@@ -9,6 +9,7 @@ import {
   resetChatModelsForTests,
   restoreChatModels
 } from '../src/main/chat-models.js';
+import { CHATGPT_SOL_RETIREMENT_AT } from '../src/shared/chat-models.js';
 
 const saved = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../src/main/durable.js', () => ({
@@ -16,7 +17,8 @@ vi.mock('../src/main/durable.js', () => ({
   writeDurableSoon: (_name: string, value: unknown) => { saved.value = structuredClone(value); }
 }));
 
-const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8');
+const domSource = readFileSync(new URL('../extension/chatgpt-dom.js', import.meta.url), 'utf8')
+  .replace('Date.UTC(2026, 11, 22, 23)', String(CHATGPT_SOL_RETIREMENT_AT));
 const fiberSource = readFileSync(new URL('../extension/fiber.js', import.meta.url), 'utf8');
 const solCatalog = [{
   id: '5.6',
