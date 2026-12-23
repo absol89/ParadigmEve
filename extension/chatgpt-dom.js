@@ -52,7 +52,8 @@ var CLF_DOM = (() => {
   const CONNECTOR = '[data-clf-fiber]';
   const STOP =
     'button[data-testid="stop-button"], button[data-testid="composer-stop-button"], ' +
-    'button[aria-label="Stop streaming"], button[aria-label="Stop generating"], button[aria-label="Stop answering"]';
+    'button[aria-label="Stop streaming"], button[aria-label="Stop generating"], button[aria-label="Stop answering"], ' +
+    'form button[aria-label="Stop"]';
   const SEND = 'button[data-testid="send-button"], form button[aria-label^="Send" i]';
   /** The composer's own trailing controls, where the send and dictation buttons live. */
   const TRAILING =
@@ -874,7 +875,8 @@ var CLF_DOM = (() => {
       attachments(nodes) { if (same()) files = [...nodes]; },
       current: ownsAttachments,
       untouched: same,
-      async clear() {
+      async clear(unsent = false) {
+        if (unsent && !same()) this.rebind();
         if (!ownsAttachments() || !host) return false;
         const current = [...host.querySelectorAll('button[aria-label]')].filter(node => composerFileName(node));
         if (current.length !== files.length || current.some(node => !files.includes(node)) ||
@@ -2420,7 +2422,7 @@ var CLF_DOM = (() => {
     // inside this exact composer's form; a second matching input is ambiguous.
     const host = composerBox();
     const candidates = [...(host?.querySelectorAll('input[type="file"]') || [])].filter(node =>
-      !node.disabled && (files.length ? !node.accept : node.accept === 'image/*'));
+      !node.disabled && !node.hasAttribute('capture') && (files.length ? !node.accept : node.accept === 'image/*'));
     const input = candidates.length === 1 ? candidates[0] : null;
     if (!input) return uploadFailed(`file-input-not-found candidates=${candidates.length}`);
     const priorTiles = new Set((composerBox() || composerActions()?.host)?.querySelectorAll('button[aria-label]') || []);

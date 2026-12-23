@@ -12228,7 +12228,14 @@
         decision.messageId = receipt.user.id;
         decision.conversationId = deliveredConversation;
         decision.epoch = epoch;
-        decision.onTarget = () => alive && epoch === decision.epoch && CLF_DOM.conversationId() === deliveredConversation;
+        decision.onTarget = () => {
+          const routed = CLF_DOM.conversationId();
+          if (temporary && !decision.conversationId && routed && desktopDecision === decision && sendingTarget()) {
+            decision.conversationId = routed;
+            desktopDecisionSession = { conversationId: routed, temporary };
+          }
+          return alive && epoch === decision.epoch && routed === decision.conversationId;
+        };
         desktopDecisionSession = { conversationId: deliveredConversation, temporary };
         completeDesktopDecision();
       }
@@ -12255,7 +12262,7 @@
       return accepted;
     } finally {
       if (draft) {
-        try { if (!sendAttempted) await draft.clear(); }
+        try { if (!sendAttempted) await draft.clear(true); }
         catch { /* Unprovable cleanup preserves the draft; never keep the input slot busy. */ }
         finally { draft.dispose(); }
       }

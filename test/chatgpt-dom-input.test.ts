@@ -10,11 +10,12 @@ interface DomApi {
   composerActions(): { host: HTMLElement; before: HTMLElement | null } | null;
   composerVisible(): boolean;
   generating(): boolean;
+  stopButton(): HTMLButtonElement | null;
   sendButton(): HTMLButtonElement | null;
   temporaryChatReady(): boolean;
   confirmTemporaryChatIntroduction(): void;
   errors(): Array<{ text: string; recoverable: boolean; blocking?: boolean }>;
-  captureComposerDraft(text: string, current?: () => boolean): { current(): boolean; clear(): Promise<boolean>; dispose(): void; attachments(nodes: Element[]): void };
+  captureComposerDraft(text: string, current?: () => boolean): { current(): boolean; clear(unsent?: boolean): Promise<boolean>; dispose(): void; attachments(nodes: Element[]): void };
   visibleModelSelection(): { model: string; reasoningEffort?: string } | null;
   hasComposerAttachments(): boolean;
   stopGeneration(current: () => boolean): boolean;
@@ -587,6 +588,17 @@ describe('one native Send and bounded acceptance observation', () => {
     expect(await api.send()).toBe(true);
     expect(box.textContent).toBe(edited ? 'My next unsent draft' : '');
   });
+  it('recognizes the Stop control without a test id, only in the message box form and by its exact label', () => {
+    button.removeAttribute('data-testid'); button.setAttribute('aria-label', 'Stop');
+    expect(api.stopButton()).toBe(button);
+    expect(api.generating()).toBe(true);
+    expect(api.sendButton()).toBeNull();
+    button.setAttribute('aria-label', 'Stop dictation');
+    expect(api.generating()).toBe(false);
+    button.setAttribute('aria-label', 'Stop');
+    document.body.append(button);
+    expect(api.generating()).toBe(false);
+  });
   it('recognizes the live Stop answering composer-submit control without treating Start Voice as Stop', () => {
     button.dataset.testid = 'composer-submit-button'; button.setAttribute('aria-label', 'Stop answering');
     const clicked = vi.fn(); button.addEventListener('click', clicked);
@@ -910,6 +922,44 @@ describe('native image readiness', () => {
     const originals = files ? [new dom.window.File(['bytes'], image.name, { type: 'image/webp' })] : [];
     expect(await api.uploadImages(files ? [] : [image], () => true, undefined, originals)).toBe(true);
     expect(wrong).not.toHaveBeenCalled();
+  });
+  it.each([[false, 'Fotos anhängen'], [true, 'Dateien anhängen'], [false, 'second photo field']] as const)(
+    'chooses among the camera, media, photo and file fields (files=%s, %s)', async (files, label) => {
+      const photos = upload(); photos.multiple = true;
+      const field = (accept: string, multiple: boolean) => {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = accept; input.multiple = multiple;
+        Object.defineProperty(input, 'files', { writable: true, value: [] });
+        return input;
+      };
+      const camera = field('image/*', false); camera.setAttribute('capture', 'environment');
+      const media = field('image/*,video/*', true), any = field('', true);
+      photos.before(camera, media); photos.after(any);
+      const wanted = files ? any : photos;
+      wanted.setAttribute('aria-label', label);
+      const changed: HTMLInputElement[] = [];
+      for (const input of [camera, media, photos, any]) input.addEventListener('change', () => {
+        changed.push(input);
+        const tile = document.createElement('button'); tile.setAttribute('aria-label', 'Remove file: app.webp');
+        document.querySelector('form')!.append(tile);
+      });
+      const image = { name: 'app.webp', dataUrl: 'data:image/webp;base64,YQ==' };
+      const originals = files ? [new dom.window.File(['bytes'], image.name, { type: 'image/webp' })] : [];
+      const ambiguous = label === 'second photo field';
+      if (ambiguous) photos.after(field('image/*', true));
+      expect(await api.uploadImages(files ? [] : [image], () => true, undefined, originals)).toBe(!ambiguous);
+      expect(changed).toEqual(ambiguous ? [] : [wanted]);
+    });
+  it.each(['same text', 'edited text', 'after sending'])('clears unsent text only from an unchanged replacement message box: %s', async variant => {
+    document.execCommand = command => { if (command === 'delete') document.getElementById('prompt-textarea')!.textContent = ''; return true; };
+    const draft = api.captureComposerDraft('Exact app prompt');
+    const next = box.cloneNode(true) as HTMLElement;
+    if (variant === 'edited text') next.textContent += ' and mine';
+    box.replaceWith(next);
+    const cleared = variant === 'same text';
+    expect(await draft.clear(variant !== 'after sending')).toBe(cleared);
+    expect(next.textContent === '').toBe(cleared);
+    draft.dispose();
   });
   it.each(['duplicate', 'disabled', 'foreign'])('does not dispatch an upload with %s native ownership', async reason => {
     const input = upload(); const changed = vi.fn(); input.addEventListener('change', changed);
