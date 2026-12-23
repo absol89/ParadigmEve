@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Inte installerat, eller så gick signaturen inte att verifiera.",
   "Signed in.": "Inloggad.",
   "Not signed in.": "Inte inloggad.",
-  "The sign-in did not finish. Try again.": "Inloggningen slutfördes inte. Försök igen."
+  "The sign-in did not finish. Try again.": "Inloggningen slutfördes inte. Försök igen.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Använd grafikacceleration i Eves fönster (av sparar grafikminne; starta om Eve för att tillämpa)"
 }

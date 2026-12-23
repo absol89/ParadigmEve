@@ -131,13 +131,14 @@ describe('Echo Vision 1 consent and platforms', () => {
         expect(extra).toEqual({ GGML_VK_VISIBLE_DEVICES: '1' });
         if (only instanceof Error) throw only;
         return only;
-      } }).onlyVisibleCard();
-    expect(await visible([intel, nvidia], [{ ...nvidia, id: 'Vulkan0' }])).toBe('1');
-    expect(await visible([intel, nvidia], [intel])).toBeNull();
-    expect(await visible([intel, nvidia], [])).toBeNull();
-    expect(await visible([intel, nvidia], new Error('driver'))).toBeNull();
-    expect(await visible([{ ...nvidia, id: 'Vulkan0' }, { ...intel, id: 'Vulkan1' }], [])).toBeNull();
-    expect(await visible([intel], [])).toBeNull();
+      } }).echoCard();
+    expect(await visible([intel, nvidia], [{ ...nvidia, id: 'Vulkan0' }])).toEqual({ visible: '1', totalMiB: 8192 });
+    const unhidden = { visible: null, totalMiB: 8192 };
+    expect(await visible([intel, nvidia], [intel])).toEqual(unhidden);
+    expect(await visible([intel, nvidia], [])).toEqual(unhidden);
+    expect(await visible([intel, nvidia], new Error('driver'))).toEqual(unhidden);
+    expect(await visible([{ ...nvidia, id: 'Vulkan0' }, { ...intel, id: 'Vulkan1' }], [])).toEqual(unhidden);
+    expect(await visible([intel], [])).toEqual({ visible: null, totalMiB: null });
   });
 });
 

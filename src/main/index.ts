@@ -8,7 +8,7 @@ import { ensureKnowledgeDirectory } from './knowledge.js';
 import { linuxTrayReachable } from './linux-tray.js';
 import { app, Notification, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, powerMonitor, screen, session } from 'electron';
 import { browserExtensionRequired } from '../shared/types.js';
-import { getConfig, initConfigPath, loadConfig } from './config.js';
+import { getConfig, initConfigPath, loadConfig, wantsHardwareAcceleration } from './config.js';
 import { clearDisabledUsage } from './session/usage.js';
 import { startOllamaWorkerExecutor } from './ollama-worker-executor.js';
 import { startAntigravityWorkerExecutor } from './antigravity-worker-executor.js';
@@ -431,7 +431,7 @@ if (!hasSingleInstanceLock) {
   // below can touch shared config/durable state while the primary instance is still running.
   quitting = true;
   app.quit();
-}
+} else if (!wantsHardwareAcceleration(app.getPath('userData'))) app.disableHardwareAcceleration();
 
 function closeStartupSplash(): void {
   const splash = startupSplash;

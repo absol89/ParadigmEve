@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Yüklü değil veya imzası doğrulanamadı.",
   "Signed in.": "Oturum açıldı.",
   "Not signed in.": "Oturum açılmadı.",
-  "The sign-in did not finish. Try again.": "Oturum açma tamamlanmadı. Yeniden deneyin."
+  "The sign-in did not finish. Try again.": "Oturum açma tamamlanmadı. Yeniden deneyin.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve penceresinde grafik hızlandırmayı kullan (kapatmak grafik belleğinden tasarruf sağlar; uygulamak için Eve'i yeniden başlatın)"
 }

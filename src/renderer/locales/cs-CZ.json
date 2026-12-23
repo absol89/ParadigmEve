@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Není nainstalováno nebo se nepodařilo ověřit podpis.",
   "Signed in.": "Přihlášeno.",
   "Not signed in.": "Nepřihlášeno.",
-  "The sign-in did not finish. Try again.": "Přihlášení nebylo dokončeno. Zkuste to znovu."
+  "The sign-in did not finish. Try again.": "Přihlášení nebylo dokončeno. Zkuste to znovu.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Používat grafickou akceleraci v okně Eve (vypnutí šetří grafickou paměť; projeví se po restartu Eve)"
 }

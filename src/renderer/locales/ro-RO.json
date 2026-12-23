@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Nu este instalat sau semnătura nu a putut fi verificată.",
   "Signed in.": "Conectat.",
   "Not signed in.": "Neconectat.",
-  "The sign-in did not finish. Try again.": "Conectarea nu a fost finalizată. Încearcă din nou."
+  "The sign-in did not finish. Try again.": "Conectarea nu a fost finalizată. Încearcă din nou.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Folosește accelerarea grafică în fereastra Eve (dezactivarea economisește memorie grafică; repornește Eve pentru a aplica)"
 }

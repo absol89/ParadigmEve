@@ -5,7 +5,7 @@ import { copyFile, cp, link, lstat, mkdir, readdir, rename, rm } from 'node:fs/p
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { childEnv } from './exec.js';
-import { downloadPinnedFile, RUNTIME_HOSTS, type PinnedFile } from './echo-vision.js';
+import { downloadPinnedFile, RUNTIME_HOSTS, type EchoCard, type PinnedFile } from './echo-vision.js';
 import type { EchoPlannerSession } from './echo-planner.js';
 import manifest from './echo-vision-manifest.json';
 
@@ -35,8 +35,10 @@ export interface EchoAppParts {
   runtimeFolder: () => Promise<string | null>;
   speechReady: () => Promise<boolean>;
   releaseCard?: () => Promise<void>;
-  onlyVisibleCard?: () => Promise<string | null>;
+  card?: () => Promise<EchoCard>;
 }
+
+const LIVE_STREAM_MIN_MIB = 10_000;
 
 const isFile = async (file: string): Promise<boolean> => lstat(file).then(info => info.isFile(), () => false);
 
@@ -155,11 +157,12 @@ export function createEchoApp(options: {
     if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
     await connectModel();
     await parts.releaseCard?.();
-    const card = await parts.onlyVisibleCard?.();
+    const card = await parts.card?.();
     const session = await planner?.();
     try {
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
-        ...(card ? { GGML_VK_VISIBLE_DEVICES: card } : {}),
+        ...(card?.visible ? { GGML_VK_VISIBLE_DEVICES: card.visible } : {}),
+        ...(card?.totalMiB && card.totalMiB < LIVE_STREAM_MIN_MIB ? { ECHO_LIVE_STREAM: '0', GGML_VK_ENABLE_MEMORY_PRIORITY: '1' } : {}),
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
     } catch (error) { session?.close(); throw error; }
     return status();

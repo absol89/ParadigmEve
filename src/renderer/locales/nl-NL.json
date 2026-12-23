@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Niet geïnstalleerd, of de handtekening kon niet worden geverifieerd.",
   "Signed in.": "Aangemeld.",
   "Not signed in.": "Niet aangemeld.",
-  "The sign-in did not finish. Try again.": "Het aanmelden is niet voltooid. Probeer het opnieuw."
+  "The sign-in did not finish. Try again.": "Het aanmelden is niet voltooid. Probeer het opnieuw.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafische versnelling gebruiken in het venster van Eve (uit bespaart grafisch geheugen; herstart Eve om toe te passen)"
 }

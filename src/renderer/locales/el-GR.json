@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Δεν είναι εγκατεστημένο ή δεν ήταν δυνατή η επαλήθευση της υπογραφής του.",
   "Signed in.": "Συνδεδεμένο.",
   "Not signed in.": "Μη συνδεδεμένο.",
-  "The sign-in did not finish. Try again.": "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
+  "The sign-in did not finish. Try again.": "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Χρήση επιτάχυνσης γραφικών στο παράθυρο του Eve (η απενεργοποίηση εξοικονομεί μνήμη γραφικών· επανεκκινήστε το Eve για εφαρμογή)"
 }

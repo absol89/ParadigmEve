@@ -161,6 +161,7 @@ export interface UiPrefs {
   showMenuBarIcon?: boolean;
   autoConnect: boolean;
   startAtLogin?: boolean;
+  hardwareAcceleration?: boolean;
   /** Default screenshots to the active window instead of the whole primary monitor. */
   privacyScreenshots: boolean;
   /** Browser for app-originated launches; connected source tabs retain placement ownership. */

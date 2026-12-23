@@ -24,6 +24,7 @@ export const ECHO_VISION_MANIFEST = manifest;
 export const ECHO_VISION_VARIANT = manifest.huggingFace.variants.find(variant => variant.default)!;
 
 export interface PinnedFile { name: string; size: number; sha256: string; url: string; hosts: RegExp }
+export interface EchoCard { visible: string | null; totalMiB: number | null }
 export interface EchoVisionDevice { id: string; name: string; totalMiB: number; freeMiB: number }
 export type EchoVisionVram = 'enough' | 'low' | 'unknown';
 export interface EchoVisionOffer { supported: boolean; requirement: string }
@@ -271,16 +272,18 @@ export function createEchoVision(options: { root: string; platform?: string; arc
     detected = chooseEchoVisionDevice(await devices(executable), platform);
   };
 
-  const onlyVisibleCard = async (): Promise<string | null> => {
+  const echoCard = async (): Promise<EchoCard> => {
+    let totalMiB: number | null = null;
     try {
       const executable = await findServer(runtimeBin, platform);
       await detect();
       const card = detected.device;
+      totalMiB = card?.totalMiB ?? null;
       const index = /^Vulkan([1-9]\d*)$/.exec(card?.id ?? '')?.[1];
-      if (!executable || !card || !index) return null;
+      if (!executable || !card || !index) return { visible: null, totalMiB };
       const [only, ...others] = await devices(executable, { GGML_VK_VISIBLE_DEVICES: index });
-      return only && !others.length && only.name === card.name && only.totalMiB === card.totalMiB ? index : null;
-    } catch { return null; }
+      return { visible: only && !others.length && only.name === card.name && only.totalMiB === card.totalMiB ? index : null, totalMiB };
+    } catch { return { visible: null, totalMiB }; }
   };
 
   const track = (file: PinnedFile) => (received: number): void => { downloading = { file: file.name, received, total: file.size }; };
@@ -423,7 +426,7 @@ export function createEchoVision(options: { root: string; platform?: string; arc
     return executable && path.dirname(executable);
   };
 
-  return { status, download, start, stop, ask, remove, installedFiles, installedRuntime, onlyVisibleCard, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
+  return { status, download, start, stop, ask, remove, installedFiles, installedRuntime, echoCard, cancel: (): boolean => { abort?.abort(); return abort !== null; } };
 }
 
 let shared: ReturnType<typeof createEchoVision> | null = null;

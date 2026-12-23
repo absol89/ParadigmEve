@@ -51,6 +51,8 @@ operation.
 - **Planning without an API key:** Echo asks Eve what to do next, and Eve asks the provider you choose under **Echo / FreeFall** or **Settings → Echo**: ChatGPT (recommended), Antigravity, Copilot (Windows), Ollama or llama.cpp. ChatGPT and Ollama models that can see get screenshots; the others get a text description of the screen. Steps are slower than with an API key and count toward your chat limits. No provider has been tried with Echo on a real task yet.
 - **Licence:** The model is not part of Eve and is never re-hosted. After you accept a notice, Eve downloads it from Hugging Face (about 6.1 GB in total). Eve treats it as research and non-commercial use only.
 - **Fixed versions:** The model revision, the llama.cpp release and every file's SHA-256 are pinned. A file that does not match is deleted.
+- **Less graphics memory on 8 GB cards (Windows):** Eve starts Echo without its live screen stream when the graphics card has less than 10 GB, which leaves about 650 MB more free. It also asks the system to keep Echo's memory on the card when other programs need some.
+- **Graphics acceleration switch:** Settings can turn off graphics acceleration for Eve's own window on Windows, macOS and Linux. It is on by default and applies after a restart.
 - **Computers:** Windows x64 and Linux x64 need a Vulkan graphics card with 8 GB of its own memory. Apple silicon Macs use Metal and are untested. Intel Macs and ARM versions of Windows and Linux are not offered. See [ADR 0011](docs/adr/0011-optional-echo-vision-model.md).
 
 ## [2.5.2] - FreeFall release correction

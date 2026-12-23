@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Nije instalirano ili potpis nije bilo moguće provjeriti.",
   "Signed in.": "Prijavljeno.",
   "Not signed in.": "Nije prijavljeno.",
-  "The sign-in did not finish. Try again.": "Prijava nije dovršena. Pokušajte ponovno."
+  "The sign-in did not finish. Try again.": "Prijava nije dovršena. Pokušajte ponovno.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Koristi grafičko ubrzanje u prozoru aplikacije Eve (isključeno štedi grafičku memoriju; ponovno pokrenite Eve za primjenu)"
 }

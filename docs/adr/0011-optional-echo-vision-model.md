@@ -42,6 +42,10 @@ a separate app with its own process and safety stops, not code inside Eve.
 - Echo always uses the first graphics card in llama.cpp's list, which on some laptops is the processor's own graphics. Eve
   then sets `GGML_VK_VISIBLE_DEVICES` for Echo, after checking that only the chosen card stays visible. If the check fails,
   Eve sets nothing.
+- Echo's live screen stream needs its own cache on the card. On a card with less than 10,000 MiB Eve starts Echo with
+  `ECHO_LIVE_STREAM=0`, which measured about 650 MB less on an 8 GB GTX 1070 (6,962 to 6,308 MB for the model server).
+  It also sets `GGML_VK_ENABLE_MEMORY_PRIORITY=1`, which asks the driver to move other programs' memory off the card first.
+  This is a request: neither Windows nor Linux lets a program reserve graphics memory.
 - Only the user opens the microphone. The pinned Echo has no code that turns Live on by itself, however it is started, and
   Live stays off when its brain restarts. Eve still sets `ECHO_BAR_NO_AUTO_LISTEN`, which older builds need.
 - A second `Echo.exe` hands over to the first and exits. The first may belong to an earlier run of Eve and hold a dead

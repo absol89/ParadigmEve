@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Pole paigaldatud või allkirja ei õnnestunud kontrollida.",
   "Signed in.": "Sisse logitud.",
   "Not signed in.": "Pole sisse logitud.",
-  "The sign-in did not finish. Try again.": "Sisselogimine jäi lõpetamata. Proovi uuesti."
+  "The sign-in did not finish. Try again.": "Sisselogimine jäi lõpetamata. Proovi uuesti.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Kasuta Eve aknas graafikakiirendust (väljalülitamine säästab graafikamälu; rakendamiseks taaskäivita Eve)"
 }
