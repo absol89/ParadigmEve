@@ -23,7 +23,10 @@ It is off until the user accepts a notice and presses Download in **Settings →
 ## The Echo app
 
 Talking to Echo while it uses the mouse and keyboard is the point of Echo, so the `eve` branch keeps that on by
-default. Risky steps ask first, Esc twice stops it, and the user's own input takes over. A mouse movement counts only
+default. Risky steps ask first, Esc twice stops it, and the user's own input while Echo acts takes over. A chat provider can
+need a minute per step, so input during planning cancels nothing: the answer waits for two seconds of rest. Echo plans again
+if another window is in front by then, or if this window changed and the step starts with keys, because keys go wherever the
+cursor is. A mouse movement counts only
 when it is clear (about 15 pixels), and right after a request it is ignored until the mouse has rested. Eve treats it like FreeFall:
 a separate app with its own process and safety stops, not code inside Eve.
 
