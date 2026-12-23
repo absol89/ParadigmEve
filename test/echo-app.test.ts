@@ -131,12 +131,23 @@ describe('Echo app start', () => {
     const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => { order.push('launch'); });
     const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
       visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
-      releaseCard: async () => { order.push('release'); }, onlyVisibleCard: async () => { order.push('card'); return card; }
+      releaseCard: async () => { order.push('release'); }, card: async () => { order.push('card'); return { visible: card, totalMiB: 16_368 }; }
     } });
     await echo.start({ controlAccepted: true });
     expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
     expect(order).toEqual(['release', 'card', 'launch']);
     expect(launch.mock.calls[0]![1].GGML_VK_VISIBLE_DEVICES).toBe(visible);
+  });
+
+  it.each([[8192, '0'], [6144, '0'], [12_282, undefined], [null, undefined]])('turns Echo\'s live screen stream off on a small card (%s MiB)', async (totalMiB, stream) => {
+    const { root } = await fixture();
+    const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => undefined);
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
+      visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
+      card: async () => ({ visible: null, totalMiB })
+    } });
+    await echo.start({ controlAccepted: true });
+    expect(launch.mock.calls[0]![1].ECHO_LIVE_STREAM).toBe(stream);
   });
 
   it('says when Echo was already running or closed at once, and waits only briefly otherwise', async () => {
