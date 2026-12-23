@@ -24,7 +24,7 @@ vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: mocks.acp 
 vi.mock('../src/main/antigravity-cli-integrity.js', () => ({ verifyOfficialAntigravityExecutable: vi.fn() }));
 vi.mock('../src/main/secrets.js', () => ({ getSecret: async () => 'key' }));
 
-const { echoPlannerRoute, EXTENSION_OPEN_WAIT_MS, EXTENSION_START_WAIT_MS } = await import('../src/main/echo-planner-providers.js');
+const { chatGptWithoutScreenshots, echoPlannerRoute, UPLOAD_RETRY_MS, EXTENSION_OPEN_WAIT_MS, EXTENSION_START_WAIT_MS } = await import('../src/main/echo-planner-providers.js');
 const signal = new AbortController().signal;
 const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#123456' } }).jpeg().toBuffer();
 const use = (provider: string, model = ''): void => { mocks.config = { agentRuntime: {}, echoPlanner: { provider, model } }; };
@@ -49,8 +49,27 @@ describe('Echo planner providers', () => {
   it('leaves the model to ChatGPT until the account has shown which models it offers', async () => {
     mocks.models.mockReturnValue([]);
     mocks.decide.mockResolvedValue('{}');
-    await (await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, signal);
+    const route = await echoPlannerRoute(signal);
+    await route.ask({ system: '', text: 'T', images: [] }, signal);
     expect(mocks.decide.mock.calls[0]![2]).toMatchObject({ model: null, reasoningEffort: null });
+    expect(route.images).toBe(false);
+    expect(chatGptWithoutScreenshots()).toBe('free');
+  });
+
+  it('works without screenshots for an hour after ChatGPT did not take one, and only then', async () => {
+    const ask = async () => (await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [image] }, signal);
+    mocks.decide.mockRejectedValue(new Error('goal_browser_send_failed', { cause: 'You have reached your limit.' }));
+    await expect(ask()).rejects.toMatchObject({ code: 'provider_failed' });
+    expect((await echoPlannerRoute(signal)).images).toBe(true);
+    mocks.decide.mockRejectedValue(new Error('goal_browser_send_failed', { cause: 'Attachment upload was not confirmed (uploads-unavailable). Check the unsent draft' }));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      await expect(ask()).rejects.toMatchObject({ status: 409, code: 'text_mode_required' });
+      expect((await echoPlannerRoute(signal)).images).toBe(false);
+      expect(chatGptWithoutScreenshots()).toBe('upload-failed');
+      now.mockReturnValue(1_000_000 + UPLOAD_RETRY_MS);
+      expect((await echoPlannerRoute(signal)).images).toBe(true);
+    } finally { now.mockRestore(); }
   });
 
   describe('without a connected browser extension', () => {

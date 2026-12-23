@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "로그인이 완료되지 않았습니다. 다시 시도하세요.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve 창에서 그래픽 가속 사용(끄면 그래픽 메모리가 절약되며, Eve를 다시 시작하면 적용됩니다)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser가 열려 있지만 확장 프로그램이 연결되어 있지 않습니다.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "해당 브라우저에서 chrome://extensions를 열고 ParadigmEve Companion을 켜거나 새로고침한 다음 권한을 수락하세요."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "해당 브라우저에서 chrome://extensions를 열고 ParadigmEve Companion을 켜거나 새로고침한 다음 권한을 수락하세요.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo가 실행 중이지만 Eve에 연결되어 있지 않습니다. Eve가 Echo를 위해 계획할 수 있도록 다시 시작하세요. Echo가 지금 하고 있는 모든 작업이 중지되며, 이후 Echo가 다시 마우스와 키보드를 사용할 수 있습니다.",
+  "Restart Echo": "Echo 다시 시작",
+  "Restarting Echo…": "Echo를 다시 시작하는 중…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "이미지를 몇 개만 업로드할 수 있는 무료 계정으로 보이므로 ChatGPT가 스크린샷 없이 임시 채팅에서 작업합니다.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "마지막 이미지 업로드가 실패했으므로 ChatGPT가 1시간 동안 스크린샷 없이 임시 채팅에서 작업합니다."
 }

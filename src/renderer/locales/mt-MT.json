@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Uża l-aċċelerazzjoni grafika fit-tieqa ta’ Eve (meta tkun mitfija tiffranka l-memorja grafika; erġa’ ibda Eve biex tapplika)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser miftuħ, iżda l-estensjoni tiegħu mhix konnessa.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "F’dak il-brawżer, iftaħ chrome://extensions, ixgħel jew erġa’ tella’ ParadigmEve Companion, u aċċetta l-permessi tiegħu."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "F’dak il-brawżer, iftaħ chrome://extensions, ixgħel jew erġa’ tella’ ParadigmEve Companion, u aċċetta l-permessi tiegħu.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo qed jaħdem, iżda mhux imqabbad ma' Eve. Erġa' ibdieh biex Eve tkun tista' tippjana għalih. Dan iwaqqaf dak kollu li Echo qed jagħmel bħalissa, u jkun jista' jerġa' juża l-maws u t-tastiera tiegħek.",
+  "Restart Echo": "Erġa' ibda Echo",
+  "Restarting Echo…": "Echo qed jerġa' jinbeda…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT jaħdem f'chat temporanja mingħajr screenshots, għax dan jidher li hu kont b'xejn, li jippermetti biss ftit uploads ta' stampi.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT jaħdem għal siegħa f'chat temporanja mingħajr screenshots, għax l-aħħar upload ta' stampa falla."
 }

@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafikus gyorsítás használata az Eve ablakában (kikapcsolva grafikus memóriát takarít meg; az Eve újraindítása után lép életbe)",
   "Eve Browser is open, but its extension is not connected.": "Az Eve Browser nyitva van, de a bővítménye nem csatlakozik.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Abban a böngészőben nyisd meg a chrome://extensions oldalt, kapcsold be vagy töltsd be újra a ParadigmEve Companion bővítményt, és fogadd el az engedélyeit."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Abban a böngészőben nyisd meg a chrome://extensions oldalt, kapcsold be vagy töltsd be újra a ParadigmEve Companion bővítményt, és fogadd el az engedélyeit.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Az Echo fut, de nincs csatlakoztatva Eve-hez. Indítsd újra, hogy Eve tervezhessen neki. Ez leállít mindent, amit az Echo most csinál, és utána ismét használhatja az egeredet és a billentyűzetedet.",
+  "Restart Echo": "Echo újraindítása",
+  "Restarting Echo…": "Echo újraindítása folyamatban…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "A ChatGPT ideiglenes csevegésben, képernyőképek nélkül dolgozik, mert ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "A ChatGPT egy órán át ideiglenes csevegésben, képernyőképek nélkül dolgozik, mert az utolsó képfeltöltés nem sikerült."
 }

@@ -10,6 +10,7 @@ interface DomApi {
   composerActions(): { host: HTMLElement; before: HTMLElement | null } | null;
   composerVisible(): boolean;
   generating(): boolean;
+  composer(): HTMLElement | null;
   stopButton(): HTMLButtonElement | null;
   sendButton(): HTMLButtonElement | null;
   temporaryChatReady(): boolean;
@@ -588,6 +589,14 @@ describe('one native Send and bounded acceptance observation', () => {
     expect(await api.send()).toBe(true);
     expect(box.textContent).toBe(edited ? 'My next unsent draft' : '');
   });
+  it('says at once when ChatGPT has switched off every upload field', async () => {
+    for (let i = 0; i < 4; i += 1) {
+      const input = document.createElement('input'); input.type = 'file'; input.accept = i % 2 ? 'image/*' : ''; input.disabled = true;
+      document.querySelector('form')!.append(input);
+    }
+    expect(await api.uploadImages([{ name: 'screen-1.webp', dataUrl: 'data:image/webp;base64,AAAA' }])).toBe(false);
+    expect(api.uploadFailureReason()).toBe('uploads-unavailable');
+  });
   it('recognizes the Stop control without a test id, only in the message box form and by its exact label', () => {
     button.removeAttribute('data-testid'); button.setAttribute('aria-label', 'Stop');
     expect(api.stopButton()).toBe(button);
@@ -598,6 +607,32 @@ describe('one native Send and bounded acceptance observation', () => {
     button.setAttribute('aria-label', 'Stop');
     document.body.append(button);
     expect(api.generating()).toBe(false);
+  });
+  it.each(['Enviar', '送信', ''])('finds the message box, Send and Stop by icon in any language (%s)', label => {
+    box.removeAttribute('id'); box.setAttribute('role', 'textbox');
+    document.querySelector('[data-testid="composer-trailing-actions"]')!.removeAttribute('data-testid');
+    button.removeAttribute('data-testid');
+    const show = (type: 'submit' | 'button', d: string, extra = '') => {
+      button.type = type; button.setAttribute('aria-label', label);
+      button.innerHTML = `<svg viewBox="0 0 20 20"><path d="${d}"></path>${extra}</svg>`;
+    };
+    show('submit', 'M9.33467 16.6663V4.93978L1 1Z');
+    expect(api.composer()).toBe(box);
+    expect(api.sendButton()).toBe(button);
+    expect(api.generating()).toBe(false);
+    show('button', 'M4.5 5.75C4.5 5.05964 5 5 5 4.5Z');
+    expect(api.stopButton()).toBe(button);
+    expect(api.sendButton()).toBeNull();
+    show('button', 'M9.33467 16.6663V4.93978L1 1Z');
+    expect(api.sendButton()).toBeNull();
+    show('button', 'M4.5 5.75C4.5 5.05964 5 5 5 4.5Z', '<path d="M1 1Z"></path>');
+    expect(api.stopButton()).toBeNull();
+  });
+  it('does not take a Stop label for ChatGPT when the page has no message box', () => {
+    box.remove();
+    button.removeAttribute('data-testid'); button.setAttribute('aria-label', 'Stop');
+    expect(api.generating()).toBe(false);
+    expect(api.stopGeneration(() => true)).toBe(false);
   });
   it('recognizes the live Stop answering composer-submit control without treating Start Voice as Stop', () => {
     button.dataset.testid = 'composer-submit-button'; button.setAttribute('aria-label', 'Stop answering');

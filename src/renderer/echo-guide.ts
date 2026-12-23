@@ -1,7 +1,7 @@
 import type { EchoAppStatus } from '../main/echo-app.js';
 import type { EchoVisionStatus } from '../main/echo-vision.js';
 import { el } from './dom.js';
-import { ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning } from './echo-app-settings.js';
+import { checkEchoConnection, ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning } from './echo-app-settings.js';
 import { announceEcho, ECHO_VISION_ACCEPT, ECHO_VISION_SLOW, echoVisionDownloadText, echoVisionError, echoVisionNotice, gigabytes, tickRow } from './echo-vision-settings.js';
 import { onLanguageChange, t, ui } from './i18n.js';
 
@@ -209,6 +209,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
       paint();
       const reply = await window.api.echoAppStart(control.input.checked);
       if (reply.ok) app = reply.data;
+      else void checkEchoConnection(reply.error);
       started = reply.ok;
       message = reply.ok ? null : () => echoAppError(reply.error);
       if (reply.ok) announceEcho({ from: section, app: reply.data });

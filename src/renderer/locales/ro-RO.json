@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Conectarea nu a fost finalizată. Încearcă din nou.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Folosește accelerarea grafică în fereastra Eve (dezactivarea economisește memorie grafică; repornește Eve pentru a aplica)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser este deschis, dar extensia sa nu este conectată.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "În acel browser, deschideți chrome://extensions, activați sau reîncărcați ParadigmEve Companion și acceptați permisiunile."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "În acel browser, deschideți chrome://extensions, activați sau reîncărcați ParadigmEve Companion și acceptați permisiunile.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo rulează, dar nu este conectat la Eve. Repornește-l pentru ca Eve să poată planifica pentru el. Aceasta oprește tot ce face Echo acum, iar apoi va putea folosi din nou mouse-ul și tastatura ta.",
+  "Restart Echo": "Repornește Echo",
+  "Restarting Echo…": "Echo se repornește…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT lucrează într-un chat temporar fără capturi de ecran, deoarece acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT lucrează timp de o oră într-un chat temporar fără capturi de ecran, deoarece ultima încărcare de imagine a eșuat."
 }

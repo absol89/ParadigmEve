@@ -49,6 +49,27 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Echo is already running'));
 });
 
+it.each([true, false])('offers to restart an Echo that is not connected (restart works: %s)', async works => {
+  const dom = new JSDOM('<div class="notices"></div>', { url: 'http://localhost' });
+  const echoAppRestart = vi.fn(async () => works ? { ok: true, data: {} } : { ok: false, error: 'ECHO_APP_RUNNING' });
+  Object.assign(dom.window, { api: { echoAppUnconnected: vi.fn(async () => ({ ok: true, data: true })), echoAppRestart } });
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  vi.stubGlobal('localStorage', dom.window.localStorage);
+  const { initEchoNotice } = await import('../src/renderer/echo-app-settings.js');
+  initEchoNotice();
+  const node = <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T;
+  expect(node('echoNotice').hidden).toBe(true);
+  await vi.waitFor(() => expect(node('echoNotice').hidden).toBe(false));
+  expect(node('echoNotice').textContent).toContain('not connected to Eve');
+  expect(echoAppRestart).not.toHaveBeenCalled();
+  node('echoNoticeRestart').click();
+  await vi.waitFor(() => expect(node('echoNotice').textContent).toContain(works ? 'Echo was started' : 'Echo is still running'));
+  expect(node('echoNoticeRestart').hidden).toBe(works);
+  node('echoNoticeClose').click();
+  expect(node('echoNotice').hidden).toBe(true);
+});
+
 it('says on macOS and Linux that voice and control are Windows only', async () => {
   const { pane, node } = await open({ supported: false, installed: false, speech: false, vision: false, archive: 'echo.zip', bytes: 74_063_055 });
   expect(pane.textContent).toContain('works only on Windows for now');
@@ -64,6 +85,18 @@ it('downloads the pinned build, or takes a file the user already has', async () 
   await vi.waitFor(() => expect(node<HTMLButtonElement>('echoAppFile').disabled).toBe(false));
   node('echoAppFile').click();
   expect(echoAppSetup).toHaveBeenLastCalledWith('file');
+});
+
+it('says why ChatGPT plans without screenshots', async () => {
+  const { plannerNote } = await import('../src/renderer/echo-app-settings.js');
+  const note = (withoutScreenshots: 'free' | 'upload-failed' | null) => plannerNote({ provider: 'chatgpt', helper: { model: null, reasoningEffort: null }, withoutScreenshots }, undefined);
+  expect(note('free')).toContain('looks like a Free account');
+  expect(note('upload-failed')).toContain('the last picture upload failed');
+  for (const reason of ['free', 'upload-failed'] as const) {
+    expect(note(reason)).toContain('Echo Vision describes the screen');
+    expect(note(reason)).not.toContain('gets screenshots');
+  }
+  expect(note(null)).toContain('ChatGPT gets screenshots');
 });
 
 it('says for each planner what it receives and saves the choice', async () => {

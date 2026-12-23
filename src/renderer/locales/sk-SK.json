@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Prihlásenie sa nedokončilo. Skúste to znova.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Používať grafickú akceleráciu v okne Eve (vypnutie šetrí grafickú pamäť; prejaví sa po reštarte Eve)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser je otvorený, ale jeho rozšírenie nie je pripojené.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "V tomto prehliadači otvorte chrome://extensions, zapnite alebo znova načítajte ParadigmEve Companion a prijmite jeho povolenia."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "V tomto prehliadači otvorte chrome://extensions, zapnite alebo znova načítajte ParadigmEve Companion a prijmite jeho povolenia.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo beží, ale nie je pripojené k Eve. Reštartujte ho, aby preň Eve mohla plánovať. Tým sa zastaví všetko, čo Echo práve robí, a potom bude môcť znova používať vašu myš a klávesnicu.",
+  "Restart Echo": "Reštartovať Echo",
+  "Restarting Echo…": "Echo sa reštartuje…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT pracuje v dočasnom čete bez snímok obrazovky, pretože to vyzerá na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT pracuje hodinu v dočasnom čete bez snímok obrazovky, pretože posledné nahratie obrázka zlyhalo."
 }

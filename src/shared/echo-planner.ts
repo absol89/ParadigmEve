@@ -23,4 +23,5 @@ export function echoPlannerProvidersFor(platform: string): EchoPlannerProvider[]
 export interface EchoPlannerView extends EchoPlannerSettings {
   providers: EchoPlannerProvider[];
   helper: { model: string | null; reasoningEffort: string | null };
+  withoutScreenshots?: 'free' | 'upload-failed' | null;
 }

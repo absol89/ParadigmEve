@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Pierakstīšanās netika pabeigta. Mēģiniet vēlreiz.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Izmantot grafikas paātrinājumu Eve logā (izslēgšana ietaupa grafikas atmiņu; stājas spēkā pēc Eve restartēšanas)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser ir atvērts, bet tā paplašinājums nav savienots.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Tajā pārlūkā atveriet chrome://extensions, ieslēdziet vai atkārtoti ielādējiet ParadigmEve Companion un apstipriniet tā atļaujas."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Tajā pārlūkā atveriet chrome://extensions, ieslēdziet vai atkārtoti ielādējiet ParadigmEve Companion un apstipriniet tā atļaujas.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo darbojas, bet nav savienots ar Eve. Restartējiet to, lai Eve varētu tam plānot. Tas aptur visu, ko Echo pašlaik dara, un pēc tam tas atkal var izmantot jūsu peli un tastatūru.",
+  "Restart Echo": "Restartēt Echo",
+  "Restarting Echo…": "Echo tiek restartēts…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT strādā pagaidu tērzēšanā bez ekrānuzņēmumiem, jo šis izskatās pēc bezmaksas konta, kas ļauj augšupielādēt tikai dažus attēlus.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT stundu strādā pagaidu tērzēšanā bez ekrānuzņēmumiem, jo pēdējā attēla augšupielāde neizdevās."
 }

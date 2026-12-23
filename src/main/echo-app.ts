@@ -66,6 +66,25 @@ export async function readEchoRunValue(key: string): Promise<string> {
   return (await execFileAsync(reg, ['query', key, '/v', 'Echo'], { windowsHide: true, timeout: 5000 })).stdout;
 }
 
+export interface EchoProcess { pid: number; name: string }
+
+export async function listEchoProcesses(root: string): Promise<EchoProcess[]> {
+  const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+  const command = 'Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:EVE_ECHO_ROOT, "OrdinalIgnoreCase") } | ForEach-Object { "$($_.Id) $($_.ProcessName)" }';
+  const { stdout } = await execFileAsync(path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', command],
+    { windowsHide: true, timeout: 15_000, env: { ...childEnv(), EVE_ECHO_ROOT: root + path.sep } });
+  return [...stdout.matchAll(/^(\d+) (.+?)\r?$/gm)].map(row => ({ pid: Number(row[1]), name: row[2]! }));
+}
+
+export async function endEchoProcesses(processes: EchoProcess[], force: boolean): Promise<void> {
+  if (!processes.length) return;
+  const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+  await execFileAsync(taskkill, [...(force ? ['/F'] : []), ...processes.flatMap(row => ['/PID', String(row.pid)])], { windowsHide: true, timeout: 10_000 }).catch(() => undefined);
+}
+
+let eveClosing = false;
+export function blockEchoStart(): void { eveClosing = true; }
+
 export type EchoStartup = 'current' | 'older' | null;
 
 export async function echoStartsWithWindows(folder: string, readValue: (key: string) => Promise<string> = readEchoRunValue): Promise<EchoStartup> {
@@ -84,13 +103,20 @@ export function createEchoApp(options: {
   planner?: () => Promise<EchoPlannerSession>;
   fetchImpl?: typeof fetch;
   readRunValue?: (key: string) => Promise<string>;
+  processes?: (root: string) => Promise<EchoProcess[]>;
+  end?: (processes: EchoProcess[], force: boolean) => Promise<void>;
+  closing?: () => boolean;
+  log?: (line: string) => void;
+  closeMs?: number;
 }) {
-  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch, readRunValue } = options;
+  const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch, readRunValue,
+    processes = listEchoProcesses, end = endEchoProcesses, closing = () => eveClosing, log, closeMs = 15_000 } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
   let busy = false;
   let received: number | null = null;
+  let connected = 0;
 
   const status = async (): Promise<EchoAppStatus> => ({
     supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
@@ -152,21 +178,63 @@ export function createEchoApp(options: {
     return status();
   });
 
-  const start = (consent: { controlAccepted: boolean }): Promise<EchoAppStatus> => exclusive(async () => {
+  const running = async (): Promise<EchoProcess[]> => supported ? processes(root).catch(error => {
+    log?.(`echo: could not look for a running Echo (${String((error as Error)?.message ?? error).slice(0, 200)})`);
+    return [];
+  }) : [];
+  const unconnected = async (): Promise<boolean> => {
+    if (busy || connected > 0 || !supported || !(await running()).length || busy || connected > 0) return false;
+    log?.('echo: running, but not started by this Eve, so it cannot plan until it is restarted');
+    return true;
+  };
+
+  const gone = async (): Promise<boolean> => {
+    const deadline = Date.now() + closeMs;
+    while ((await processes(root)).length) {
+      if (Date.now() >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, Math.min(500, closeMs)));
+    }
+    return true;
+  };
+  const close = async (): Promise<void> => {
+    await end((await processes(root)).filter(row => row.name.toLowerCase() === 'echo'), false);
+    if (await gone()) return;
+    log?.('echo: did not close when asked, so its remaining processes are ended');
+    await end(await processes(root), true);
+    if (!await gone()) throw new Error('ECHO_APP_RUNNING');
+  };
+
+  const launchEcho = async (consent: { controlAccepted: boolean }, restart: boolean): Promise<EchoAppStatus> => {
+    if (closing()) throw new Error('ECHO_APP_EVE_CLOSING');
     if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
     if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
+    if (restart) await close();
+    else if (connected === 0 && (await running()).length) throw new Error('ECHO_APP_ALREADY_RUNNING');
     await connectModel();
     await parts.releaseCard?.();
     const card = await parts.card?.();
     const session = await planner?.();
+    let exited = false;
+    let counted = false;
+    const onExit = (): void => {
+      if (exited) return;
+      exited = true;
+      if (counted) { connected -= 1; log?.('echo: closed'); }
+      session?.close();
+    };
     try {
+      if (closing()) throw new Error('ECHO_APP_EVE_CLOSING');
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
         ...(card?.visible ? { GGML_VK_VISIBLE_DEVICES: card.visible } : {}),
         ...(card?.totalMiB && card.totalMiB < LIVE_STREAM_MIN_MIB ? { ECHO_LIVE_STREAM: '0', GGML_VK_ENABLE_MEMORY_PRIORITY: '1' } : {}),
-        ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, () => session?.close());
-    } catch (error) { session?.close(); throw error; }
+        ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, onExit);
+    } catch (error) { onExit(); throw error; }
+    if (!exited) { counted = true; connected += 1; }
+    log?.(`echo: started${session ? ' with a planner session' : ''}`);
     return status();
-  });
+  };
+  const start = (consent: { controlAccepted: boolean }): Promise<EchoAppStatus> => exclusive(() => launchEcho(consent, false));
+  const restart = (): Promise<EchoAppStatus> => exclusive(() => launchEcho({ controlAccepted: true }, true));
 
   const remove = (): Promise<EchoAppStatus> => exclusive(async () => {
     const entries = await readdir(root).catch(() => []);
@@ -182,7 +250,7 @@ export function createEchoApp(options: {
 
   const startsWithWindows = async (): Promise<EchoStartup> => supported ? echoStartsWithWindows(folder, readRunValue) : null;
 
-  return { supported, progress, status, startsWithWindows, setup, start, remove };
+  return { supported, progress, status, startsWithWindows, unconnected, setup, start, restart, remove };
 }
 
 export function launchDetached(executable: string, env: NodeJS.ProcessEnv, onExit: () => void, settleMs = 2000): Promise<void> {

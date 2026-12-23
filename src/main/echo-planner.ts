@@ -73,7 +73,7 @@ export class EchoPlannerError extends Error {
 
 export function parseEchoPlannerAnswer(kind: EchoPlannerKind, raw: string): { ok: true; value: unknown } | { ok: false; reason: string } {
   const trimmed = raw.trim();
-  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/i.exec(trimmed);
+  const fenced = /^```[^\s`]*[ \t]*\r?\n([\s\S]*?)\n?```$/i.exec(trimmed);
   let parsed: unknown;
   try { parsed = JSON.parse(fenced ? fenced[1]! : trimmed); } catch { return { ok: false, reason: 'it was not one JSON object' }; }
   const checked = answers[kind].safeParse(parsed);
@@ -220,7 +220,11 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
       server = null;
       opening = null;
     };
-    try { return { url: `http://127.0.0.1:${await listen()}${ROUTE}`, token, close }; }
+    try {
+      const url = `http://127.0.0.1:${await listen()}${ROUTE}`;
+      options.log?.('echo planner: session opened');
+      return { url, token, close };
+    }
     catch (error) { close(); throw error; }
   };
 

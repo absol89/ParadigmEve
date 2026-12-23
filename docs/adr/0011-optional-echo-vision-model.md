@@ -96,6 +96,12 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   It is checked only before sending: afterwards ChatGPT shows "Save chat" in its place.
 - Screenshots go into the message box's one photo field that is not the camera (`capture`). With more than one left, Eve
   refuses. Labels are translated and ids are generated, so neither is used.
+- A Free account may upload only a few pictures a day. Eve treats an account without a readable model picker as Free and
+  answers `text_mode_required`, so Echo Vision describes the screen instead. If a paid account does not take a screenshot,
+  the same answer makes Echo repeat that step as text, and Eve tries pictures again after an hour.
+- The code block around an answer may carry any label. The JSON inside is checked in full.
+- ChatGPT stores a sent message as Markdown: `https\://…`, or `[address](address)`. For the exact new message, Eve accepts the
+  stored text with those undone. The text shown on the page never overrides what ChatGPT stored. A link whose label and address differ is not undone.
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
 - ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
@@ -127,6 +133,16 @@ which can turn the microphone on by itself. Eve tells them apart by the folder, 
 mentions the microphone only for an older one. It only reads the `Echo` entry in the user's own startup list and whether Task Manager has turned it off.
 It never changes or removes the entry, because the user may have made that choice on purpose. The warning disappears
 once the entry is off.
+
+## When Echo outlives Eve
+
+Echo runs on when Eve closes, but its planning address belongs to the Eve that started it. At startup, and when Start Echo
+finds a running one, Eve looks for programs in the Echo folder she set up. If she did not start them, a bar at the top
+offers Restart Echo. She never closes Echo by herself: it may be working, or plan with its own key.
+
+Restart asks Echo's window to close, as its taskbar button does. What still runs in that folder after 15 seconds is ended,
+because a leftover brain would hand its old address to the new Echo. An Echo installed elsewhere is not found or touched.
+Once Eve is closing, she no longer starts Echo. A later Echo could pick up a new address by itself.
 
 ## Platforms
 

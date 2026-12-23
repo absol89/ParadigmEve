@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Oturum açma tamamlanmadı. Yeniden deneyin.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve penceresinde grafik hızlandırmayı kullan (kapatmak grafik belleğinden tasarruf sağlar; uygulamak için Eve'i yeniden başlatın)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser açık, ancak uzantısı bağlı değil.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "O tarayıcıda chrome://extensions sayfasını açın, ParadigmEve Companion uzantısını etkinleştirin veya yeniden yükleyin ve izinlerini kabul edin."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "O tarayıcıda chrome://extensions sayfasını açın, ParadigmEve Companion uzantısını etkinleştirin veya yeniden yükleyin ve izinlerini kabul edin.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo çalışıyor ancak Eve'e bağlı değil. Eve'in onun için plan yapabilmesi için yeniden başlatın. Bu, Echo'nun şu anda yaptığı her şeyi durdurur; ardından farenizi ve klavyenizi yeniden kullanabilir.",
+  "Restart Echo": "Echo'yu yeniden başlat",
+  "Restarting Echo…": "Echo yeniden başlatılıyor…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "Bu, yalnızca birkaç resim yüklemeye izin veren ücretsiz bir hesap gibi göründüğü için ChatGPT geçici sohbette ekran görüntüsü olmadan çalışır.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "Son resim yüklemesi başarısız olduğu için ChatGPT bir saat boyunca geçici sohbette ekran görüntüsü olmadan çalışır."
 }

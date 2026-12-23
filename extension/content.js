@@ -852,9 +852,10 @@
   // Compare the text, not that encoding; both sides are normalised the same way.
   const sendText = (value) => String(value || '')
     .replace(/&#x20;/gi, ' ')
-    .replace(/\\([\\`*_{}[\]()#+\-.!|>~<])/g, '$1')
+    .replace(/\\([\\`*_{}[\]()#+\-.!|>~<:])/g, '$1')
     .replace(/\\(?=\s)/g, '')
-    .replace(/\s+/g, '');
+    .replace(/\s+/g, '')
+    .replace(/\[([^[\]]{1,2048})\]\((?:https?:\/\/|mailto:)?\1\/?\)/g, (link, label) => /[.:@]/.test(label) ? label : link);
   /** Receipt, transcript and presentation share the same exact native user source. */
   function userMessageSource(message) {
     if (!message || message.role !== 'user' || !message.id || !message.node?.isConnected ||
@@ -881,7 +882,17 @@
   function matchesSubmittedUser(message, expected) {
     if (typeof expected !== 'string' || expected.length > 240000) return false;
     const source = userMessageSource(message);
-    return source !== null && sendText(source.text) === sendText(expected);
+    if (source === null) return false;
+    return [expected, sendText(expected)].includes(sendText(source.text));
+  }
+  function receiptMismatch(message, expected) {
+    if (!message) return 'receipt-missing';
+    const wanted = sendText(expected);
+    const stored = sendText(userMessageSource(message)?.text);
+    const shown = sendText(message.text);
+    let at = 0;
+    while (at < wanted.length && at < stored.length && wanted[at] === stored[at]) at += 1;
+    return `receipt-mismatch sent-${wanted.length} stored-${stored.length} shown-${shown.length} at-${at}`;
   }
   /**
    * A fresh worker/Resume bootstrap can come back from ChatGPT with Markdown escaping around
@@ -12221,7 +12232,12 @@
       // Poll as well as observing DOM mutations because provider Fiber hydration
       // does not always produce a mutation in the visible message section.
       }, sendingTarget, extendedReceipt ? 90000 : 15000, extendedReceipt ? 2000 : 0);
-      if (!receipt) return false;
+      if (!receipt) {
+        if (input.purpose !== 'decision' || !sendingTarget()) return false;
+        const newest = CLF_DOM.messages().filter(row => row.role === 'user').at(-1);
+        return fail('Eve sent this to ChatGPT but could not recognise it on the page, so she cannot read the answer.',
+          receiptMismatch(newest?.id === previousUserId ? null : newest, submittedText));
+      }
       const deliveredConversation = receipt.conversation;
       sent = true;
       if (decision) {
