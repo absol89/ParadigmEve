@@ -26,7 +26,7 @@ import {
  * must not be able to widen permissions or smuggle in a root that was never approved.
  */
 
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import {
@@ -465,6 +465,7 @@ const configSchema = z.object({
     showMenuBarIcon: z.boolean().default(true),
     autoConnect: z.boolean(),
     startAtLogin: z.boolean().optional().default(false),
+    hardwareAcceleration: z.boolean().optional().default(true).catch(true),
     privacyScreenshots: z.boolean().optional().default(true),
     // Dark is the design the app is drawn for, and a config written before the theme
     // existed has no stored answer to override — so it is the default rather than the
@@ -769,6 +770,7 @@ export function defaultConfig(platform: NodeJS.Platform = process.platform, rele
       showMenuBarIcon: true,
       autoConnect: false,
       startAtLogin: false,
+      hardwareAcceleration: true,
       privacyScreenshots: true,
       theme: 'dark',
       autoRefreshPlugins: true,
@@ -881,6 +883,13 @@ let mutationQueue: Promise<void> = Promise.resolve();
 
 export function initConfigPath(userDataDir: string): void {
   configPath = path.join(userDataDir, 'config.json');
+}
+
+export function wantsHardwareAcceleration(userDataDir: string): boolean {
+  try {
+    const saved = JSON.parse(readFileSync(path.join(userDataDir, 'config.json'), 'utf8')) as { ui?: { hardwareAcceleration?: unknown } };
+    return saved.ui?.hardwareAcceleration !== false;
+  } catch { return true; }
 }
 
 export async function loadConfig(): Promise<Config> {

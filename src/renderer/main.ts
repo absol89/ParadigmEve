@@ -1025,6 +1025,7 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
       autoRefreshPlugins: $<HTMLInputElement>('autoRefreshPlugins').checked,
       autoConnect: $<HTMLInputElement>('autoConnect').checked,
       startAtLogin: $<HTMLInputElement>('startAtLogin').checked,
+      hardwareAcceleration: $<HTMLInputElement>('hardwareAcceleration').checked,
       showMenuBarIcon: $<HTMLInputElement>('showMenuBarIcon').checked,
       minimizeToTray: $<HTMLInputElement>('minimizeToTray').checked,
       developerMode: $<HTMLInputElement>('developerMode').checked,
@@ -1790,6 +1791,7 @@ function apply(next: AppState): void {
   $('startAtLoginRow').hidden = next.loginStartupAvailable !== true;
   $<HTMLInputElement>('startAtLogin').disabled = next.loginStartupAvailable !== true;
   applyChecked($<HTMLInputElement>('startAtLogin'), config.ui.startAtLogin === true, previousState?.config.ui.startAtLogin);
+  applyChecked($<HTMLInputElement>('hardwareAcceleration'), config.ui.hardwareAcceleration !== false, previousState?.config.ui.hardwareAcceleration);
   applyChecked($<HTMLInputElement>('autoConnect'), config.ui.autoConnect, previousState?.config.ui.autoConnect);
   applyChecked($<HTMLInputElement>('developerMode'), config.ui.developerMode === true, previousState?.config.ui.developerMode);
   applyChecked($<HTMLInputElement>('planAutoSend'), config.ui.planAutoSend === true, previousState?.config.ui.planAutoSend);
@@ -3025,6 +3027,7 @@ $('antigravityKeyRemove').addEventListener('click', async () => {
 for (const id of [
   'autoConnect',
   'startAtLogin',
+  'hardwareAcceleration',
   'showMenuBarIcon',
   'minimizeToTray',
   'developerMode',

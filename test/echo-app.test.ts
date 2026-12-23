@@ -139,7 +139,7 @@ describe('Echo app start', () => {
     expect(launch.mock.calls[0]![1].GGML_VK_VISIBLE_DEVICES).toBe(visible);
   });
 
-  it.each([[8192, '0'], [6144, '0'], [12_282, undefined], [null, undefined]])('turns Echo\'s live screen stream off on a small card (%s MiB)', async (totalMiB, stream) => {
+  it.each([[8192, '0'], [6144, '0'], [12_282, undefined], [null, undefined]])('saves graphics memory and keeps Echo\'s on the card when it is small (%s MiB)', async (totalMiB, stream) => {
     const { root } = await fixture();
     const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => undefined);
     const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
@@ -148,6 +148,7 @@ describe('Echo app start', () => {
     } });
     await echo.start({ controlAccepted: true });
     expect(launch.mock.calls[0]![1].ECHO_LIVE_STREAM).toBe(stream);
+    expect(launch.mock.calls[0]![1].GGML_VK_ENABLE_MEMORY_PRIORITY).toBe(stream && '1');
   });
 
   it('says when Echo was already running or closed at once, and waits only briefly otherwise', async () => {

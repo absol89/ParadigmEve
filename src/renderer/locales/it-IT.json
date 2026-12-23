@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Non installato, oppure non è stato possibile verificarne la firma.",
   "Signed in.": "Accesso effettuato.",
   "Not signed in.": "Accesso non effettuato.",
-  "The sign-in did not finish. Try again.": "L'accesso non è stato completato. Riprova."
+  "The sign-in did not finish. Try again.": "L'accesso non è stato completato. Riprova.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Usa l’accelerazione grafica nella finestra di Eve (disattivarla fa risparmiare memoria grafica; riavvia Eve per applicare)"
 }

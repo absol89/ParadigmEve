@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Mhux installat, jew il-firma tiegħu ma setgħetx tiġi vverifikata.",
   "Signed in.": "Dħalt.",
   "Not signed in.": "Għadek ma dħaltx.",
-  "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova."
+  "The sign-in did not finish. Try again.": "Id-dħul ma tlestiex. Erġa’ pprova.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Uża l-aċċelerazzjoni grafika fit-tieqa ta’ Eve (meta tkun mitfija tiffranka l-memorja grafika; erġa’ ibda Eve biex tapplika)"
 }

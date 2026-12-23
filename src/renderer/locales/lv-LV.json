@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Nav instalēts, vai arī neizdevās pārbaudīt parakstu.",
   "Signed in.": "Pierakstīšanās veikta.",
   "Not signed in.": "Pierakstīšanās nav veikta.",
-  "The sign-in did not finish. Try again.": "Pierakstīšanās netika pabeigta. Mēģiniet vēlreiz."
+  "The sign-in did not finish. Try again.": "Pierakstīšanās netika pabeigta. Mēģiniet vēlreiz.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Izmantot grafikas paātrinājumu Eve logā (izslēgšana ietaupa grafikas atmiņu; stājas spēkā pēc Eve restartēšanas)"
 }

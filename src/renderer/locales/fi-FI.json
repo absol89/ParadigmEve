@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Ei asennettu, tai allekirjoitusta ei voitu vahvistaa.",
   "Signed in.": "Kirjautunut sisään.",
   "Not signed in.": "Ei kirjautunut sisään.",
-  "The sign-in did not finish. Try again.": "Kirjautuminen jäi kesken. Yritä uudelleen."
+  "The sign-in did not finish. Try again.": "Kirjautuminen jäi kesken. Yritä uudelleen.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Käytä grafiikkakiihdytystä Even ikkunassa (pois päältä säästää näytönohjaimen muistia; tulee voimaan, kun Eve käynnistetään uudelleen)"
 }

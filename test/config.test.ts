@@ -10,7 +10,8 @@ import {
   initConfigPath,
   loadConfig,
   saveConfig,
-  updateConfig
+  updateConfig,
+  wantsHardwareAcceleration
 } from '../src/main/config.js';
 import { DESKTOP_CAPABILITIES, type Capability } from '../src/shared/types.js';
 import { makeTempDir, removeTempDir } from './helpers.js';
@@ -189,6 +190,20 @@ describe('settings migration', () => {
       await saveConfig({ ...defaultConfig(), ui: { ...defaultConfig().ui, autoConnect, startAtLogin } });
       expect((await loadConfig()).ui).toMatchObject({ autoConnect, startAtLogin });
     }
+  });
+  it('turns graphics acceleration off before start only when it was saved off', async () => {
+    expect(defaultConfig().ui.hardwareAcceleration).toBe(true);
+    expect(wantsHardwareAcceleration(path.join(dir, 'missing'))).toBe(true);
+    for (const hardwareAcceleration of [false, true]) {
+      await saveConfig({ ...defaultConfig(), ui: { ...defaultConfig().ui, hardwareAcceleration } });
+      expect((await loadConfig()).ui.hardwareAcceleration).toBe(hardwareAcceleration);
+      expect(wantsHardwareAcceleration(dir)).toBe(hardwareAcceleration);
+    }
+    for (const damaged of ['{', '{}', JSON.stringify({ ui: { hardwareAcceleration: 'no' } })]) {
+      await fs.writeFile(path.join(dir, 'config.json'), damaged, 'utf8');
+      expect(wantsHardwareAcceleration(dir)).toBe(true);
+    }
+    await saveConfig(defaultConfig());
   });
   it('defaults automatic plugin refresh on for fresh and omitted settings while preserving saved choices', async () => {
     expect(defaultConfig().ui.autoRefreshPlugins).toBe(true);

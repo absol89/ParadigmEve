@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Chưa cài đặt hoặc không thể xác minh chữ ký.",
   "Signed in.": "Đã đăng nhập.",
   "Not signed in.": "Chưa đăng nhập.",
-  "The sign-in did not finish. Try again.": "Chưa hoàn tất đăng nhập. Hãy thử lại."
+  "The sign-in did not finish. Try again.": "Chưa hoàn tất đăng nhập. Hãy thử lại.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Dùng tăng tốc đồ họa trong cửa sổ Eve (tắt để tiết kiệm bộ nhớ đồ họa; khởi động lại Eve để áp dụng)"
 }

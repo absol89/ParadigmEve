@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Nincs telepítve, vagy az aláírását nem sikerült ellenőrizni.",
   "Signed in.": "Bejelentkezve.",
   "Not signed in.": "Nincs bejelentkezve.",
-  "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra."
+  "The sign-in did not finish. Try again.": "A bejelentkezés nem fejeződött be. Próbáld újra.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Grafikus gyorsítás használata az Eve ablakában (kikapcsolva grafikus memóriát takarít meg; az Eve újraindítása után lép életbe)"
 }

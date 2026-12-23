@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "インストールされていないか、署名を確認できませんでした。",
   "Signed in.": "サインイン済みです。",
   "Not signed in.": "サインインしていません。",
-  "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。"
+  "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve のウィンドウでグラフィック アクセラレーションを使用する（オフにするとグラフィック メモリを節約できます。Eve の再起動後に適用されます）"
 }

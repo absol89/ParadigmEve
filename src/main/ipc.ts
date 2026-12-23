@@ -335,6 +335,7 @@ const settingsPatch = z.object({
     showMenuBarIcon: z.boolean().optional(),
     autoConnect: z.boolean(),
     startAtLogin: z.boolean().optional(),
+    hardwareAcceleration: z.boolean().optional(),
     privacyScreenshots: z.boolean(),
     theme: z.enum(['light', 'dark'])
   }),
@@ -578,6 +579,7 @@ function mergeSettings(
       minimizeToTray: pick(current.ui.minimizeToTray, base.ui.minimizeToTray, wanted.ui.minimizeToTray),
       autoConnect: pick(current.ui.autoConnect, base.ui.autoConnect, wanted.ui.autoConnect),
       startAtLogin: pick(current.ui.startAtLogin, base.ui.startAtLogin, wanted.ui.startAtLogin),
+      hardwareAcceleration: pick(current.ui.hardwareAcceleration, base.ui.hardwareAcceleration, wanted.ui.hardwareAcceleration ?? base.ui.hardwareAcceleration),
       privacyScreenshots: pick(
         current.ui.privacyScreenshots,
         base.ui.privacyScreenshots,

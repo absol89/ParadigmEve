@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "未安装，或无法验证其签名。",
   "Signed in.": "已登录。",
   "Not signed in.": "未登录。",
-  "The sign-in did not finish. Try again.": "登录未完成。请重试。"
+  "The sign-in did not finish. Try again.": "登录未完成。请重试。",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "在 Eve 窗口中使用图形加速（关闭可节省显存；重启 Eve 后生效）"
 }

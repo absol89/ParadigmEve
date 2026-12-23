@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Neįdiegta arba nepavyko patikrinti parašo.",
   "Signed in.": "Prisijungta.",
   "Not signed in.": "Neprisijungta.",
-  "The sign-in did not finish. Try again.": "Prisijungimas nebaigtas. Bandykite dar kartą."
+  "The sign-in did not finish. Try again.": "Prisijungimas nebaigtas. Bandykite dar kartą.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Naudoti grafikos spartinimą Eve lange (išjungus taupoma grafikos atmintis; įsigalios paleidus Eve iš naujo)"
 }

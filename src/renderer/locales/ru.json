@@ -2576,5 +2576,6 @@
   "Not installed, or its signature could not be verified.": "Не установлено, или не удалось проверить подпись.",
   "Signed in.": "Вход выполнен.",
   "Not signed in.": "Вход не выполнен.",
-  "The sign-in did not finish. Try again.": "Вход не завершён. Попробуйте ещё раз."
+  "The sign-in did not finish. Try again.": "Вход не завершён. Попробуйте ещё раз.",
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Использовать аппаратное ускорение графики в окне Eve (отключение экономит видеопамять; перезапустите Eve, чтобы применить)"
 }
