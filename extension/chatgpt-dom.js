@@ -52,9 +52,10 @@ var CLF_DOM = (() => {
   const CONNECTOR = '[data-clf-fiber]';
   const STOP =
     'button[data-testid="stop-button"], button[data-testid="composer-stop-button"], ' +
-    'button[aria-label="Stop streaming"], button[aria-label="Stop generating"], button[aria-label="Stop answering"], ' +
-    'form button[aria-label="Stop"]';
+    'button[aria-label="Stop streaming"], button[aria-label="Stop generating"], button[aria-label="Stop answering"]';
   const SEND = 'button[data-testid="send-button"], form button[aria-label^="Send" i]';
+  const SEND_ICON = { type: 'submit', path: 'M9.33467 16.6663V4.93978' };
+  const STOP_ICON = { type: 'button', path: 'M4.5 5.75C4.5 5.05964', label: 'Stop' };
   /** The composer's own trailing controls, where the send and dictation buttons live. */
   const TRAILING =
     '[data-testid="composer-trailing-actions"], [data-testid="composer-footer-actions"], ' +
@@ -924,9 +925,18 @@ var CLF_DOM = (() => {
     return true;
   }
 
-  function nativeComposerControls(selector) {
+  function composerIconButton(button, icon) {
+    if (icon.label && button.getAttribute('aria-label') === icon.label) return true;
+    const paths = button.type === icon.type ? button.querySelectorAll('svg path') : [];
+    return paths.length === 1 && (paths[0].getAttribute('d') || '').trim().startsWith(icon.path);
+  }
+
+  function nativeComposerControls(selector, icon = null) {
     const form = composer()?.closest('form');
-    return [...(form || document).querySelectorAll(selector)].filter(button =>
+    const found = form && icon
+      ? [...form.querySelectorAll('button')].filter(button => button.matches(selector) || composerIconButton(button, icon))
+      : [...(form || document).querySelectorAll(selector)];
+    return found.filter(button =>
       renderedComposerNode(button) && (!form || button.closest('form') === form));
   }
 
@@ -950,12 +960,12 @@ var CLF_DOM = (() => {
 
   /** Stop is a busy hint only; the exact provider terminal still owns turn completion. */
   function generating() {
-    return safe(() => nativeComposerControls(STOP).length > 0, false);
+    return safe(() => nativeComposerControls(STOP, STOP_ICON).length > 0, false);
   }
 
   function stopButton() {
     return safe(() => {
-      const buttons = nativeComposerControls(STOP);
+      const buttons = nativeComposerControls(STOP, STOP_ICON);
       return buttons.length === 1 ? buttons[0] : null;
     }, null);
   }
@@ -975,7 +985,7 @@ var CLF_DOM = (() => {
   /** The page-owned Send control, exposed so content.js can witness an actual submission. */
   function sendButton() {
     return safe(() => {
-      const buttons = nativeComposerControls(SEND);
+      const buttons = nativeComposerControls(SEND, SEND_ICON);
       return buttons.length === 1 ? buttons[0] : null;
     }, null);
   }
@@ -1784,7 +1794,8 @@ var CLF_DOM = (() => {
       const candidates = [...document.querySelectorAll('[role="textbox"][contenteditable="true"]')].filter(editor => {
         if (!editor.isConnected || editor.closest(`${OWN_SURFACES}, [hidden], [aria-hidden="true"], [inert]`)) return false;
         const form = editor.closest('form');
-        return !!form && !!form.querySelector(nativeControls);
+        return !!form && (!!form.querySelector(nativeControls) || [...form.querySelectorAll('button')].some(button =>
+          composerIconButton(button, SEND_ICON) || composerIconButton(button, STOP_ICON)));
       });
       return candidates.length === 1 ? candidates[0] : null;
     }, null);
@@ -1875,7 +1886,7 @@ var CLF_DOM = (() => {
         [...(composerBox()?.querySelectorAll(`${TRAILING} button`) || [])]
         .find(button => !button.closest(OWN_SURFACES) && [...button.querySelectorAll('svg use')].some(use => {
           const href = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
-          return href.slice(href.lastIndexOf('#')) === '#microphone-regular-24';
+          return href.slice(href.lastIndexOf('#')) === '#microphone-regular-24' || /#codex-icon-microphone-(?:[a-z]+-)?\d+$/.test(href);
         }));
       const explicit = anchor ? anchor.closest(TRAILING) : [...(composerBox() || document).querySelectorAll(TRAILING)].find(renderedComposerNode);
       if (!anchor) return explicit ? { host: explicit, before: null } : null;
@@ -2424,7 +2435,11 @@ var CLF_DOM = (() => {
     const candidates = [...(host?.querySelectorAll('input[type="file"]') || [])].filter(node =>
       !node.disabled && !node.hasAttribute('capture') && (files.length ? !node.accept : node.accept === 'image/*'));
     const input = candidates.length === 1 ? candidates[0] : null;
-    if (!input) return uploadFailed(`file-input-not-found candidates=${candidates.length}`);
+    if (!input) {
+      const inputs = [...(host?.querySelectorAll('input[type="file"]') || [])];
+      if (inputs.length && inputs.every(node => node.disabled)) return uploadFailed('uploads-unavailable');
+      return uploadFailed(`file-input-not-found candidates=${candidates.length}`);
+    }
     const priorTiles = new Set((composerBox() || composerActions()?.host)?.querySelectorAll('button[aria-label]') || []);
     const transfer = new DataTransfer();
     try {
@@ -2439,7 +2454,7 @@ var CLF_DOM = (() => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } catch { return uploadFailed('file-transfer-rejected'); }
     return new Promise((resolve) => {
-      let observer, timer;
+      let observer, timer, unanswered;
       let ownedTiles = null;
       let complete = false;
       let pngSize = null;
@@ -2451,7 +2466,7 @@ var CLF_DOM = (() => {
       }).catch(() => undefined);
       const historyOnly = images.every((image) => !(image instanceof File) && image.history === true);
       let lastTiles = 0;
-      const finish = (ok, reason) => { complete = true; preview?.removeEventListener('load', check); if (!ok && reason) uploadFailure = reason; observer?.disconnect(); clearTimeout(timer); resolve(ok); };
+      const finish = (ok, reason) => { complete = true; preview?.removeEventListener('load', check); if (!ok && reason) uploadFailure = reason; observer?.disconnect(); clearTimeout(timer); clearTimeout(unanswered); resolve(ok); };
       const check = () => {
         if (!stillCurrent()) return finish(false, `page-changed-during-upload tiles=${lastTiles}`);
         const host = composerBox() || composerActions()?.host;
@@ -2510,6 +2525,9 @@ var CLF_DOM = (() => {
         const busy = !!host?.querySelector('[aria-busy="true"], [role="progressbar"], [data-inline-file-uploading]');
         finish(false, `timeout requested=${images.length} tiles=${lastTiles} matched=${ownedTiles ? 'yes' : 'no'} busy=${busy} send_enabled=${sendButtonEnabled(sendButton())}`);
       }, 60000);
+      if (images.every(image => !(image instanceof File))) {
+        unanswered = setTimeout(() => { if (!lastTiles) finish(false, `upload-not-started requested=${images.length}`); }, 20000);
+      }
       check();
     });
   }

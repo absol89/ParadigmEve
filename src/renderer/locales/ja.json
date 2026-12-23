@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve のウィンドウでグラフィック アクセラレーションを使用する（オフにするとグラフィック メモリを節約できます。Eve の再起動後に適用されます）",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser は開いていますが、拡張機能が接続されていません。",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "そのブラウザーで chrome://extensions を開き、ParadigmEve Companion をオンにするか再読み込みして、権限を許可してください。"
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "そのブラウザーで chrome://extensions を開き、ParadigmEve Companion をオンにするか再読み込みして、権限を許可してください。",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo は実行中ですが、Eve に接続されていません。Eve が Echo の計画を立てられるように、再起動してください。Echo が現在行っている作業はすべて停止し、その後 Echo は再びマウスとキーボードを使えるようになります。",
+  "Restart Echo": "Echo を再起動",
+  "Restarting Echo…": "Echo を再起動しています…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "無料アカウントのようで、画像を数枚しかアップロードできないため、ChatGPT はスクリーンショットなしで一時チャットを使用します。",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "前回の画像アップロードに失敗したため、ChatGPT は 1 時間、スクリーンショットなしで一時チャットを使用します。"
 }

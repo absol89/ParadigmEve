@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Prijava nije dovršena. Pokušajte ponovno.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Koristi grafičko ubrzanje u prozoru aplikacije Eve (isključeno štedi grafičku memoriju; ponovno pokrenite Eve za primjenu)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser je otvoren, ali njegovo proširenje nije povezano.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "U tom pregledniku otvorite chrome://extensions, uključite ili ponovno učitajte ParadigmEve Companion i prihvatite njegove dozvole."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "U tom pregledniku otvorite chrome://extensions, uključite ili ponovno učitajte ParadigmEve Companion i prihvatite njegove dozvole.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo radi, ali nije povezan s Eve. Ponovno ga pokrenite kako bi Eve mogla planirati za njega. To zaustavlja sve što Echo sada radi, a zatim ponovno može koristiti vaš miš i tipkovnicu.",
+  "Restart Echo": "Ponovno pokreni Echo",
+  "Restarting Echo…": "Echo se ponovno pokreće…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT radi u privremenom razgovoru bez snimki zaslona jer ovo izgleda kao besplatan račun, koji dopušta samo nekoliko prijenosa slika.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT sat vremena radi u privremenom razgovoru bez snimki zaslona jer posljednji prijenos slike nije uspio."
 }

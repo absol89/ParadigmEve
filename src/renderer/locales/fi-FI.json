@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Kirjautuminen jäi kesken. Yritä uudelleen.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Käytä grafiikkakiihdytystä Even ikkunassa (pois päältä säästää näytönohjaimen muistia; tulee voimaan, kun Eve käynnistetään uudelleen)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser on auki, mutta sen laajennus ei ole yhteydessä.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Avaa siinä selaimessa chrome://extensions, ota ParadigmEve Companion käyttöön tai lataa se uudelleen ja hyväksy sen käyttöoikeudet."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Avaa siinä selaimessa chrome://extensions, ota ParadigmEve Companion käyttöön tai lataa se uudelleen ja hyväksy sen käyttöoikeudet.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo on käynnissä, mutta sitä ei ole yhdistetty Eveen. Käynnistä se uudelleen, jotta Eve voi suunnitella sen puolesta. Tämä pysäyttää kaiken, mitä Echo nyt tekee, ja se voi taas käyttää hiirtäsi ja näppäimistöäsi.",
+  "Restart Echo": "Käynnistä Echo uudelleen",
+  "Restarting Echo…": "Echoa käynnistetään uudelleen…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT toimii väliaikaisessa keskustelussa ilman kuvakaappauksia, koska tämä näyttää maksuttomalta tililtä, joka sallii vain muutaman kuvan lataamisen.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT toimii tunnin ajan väliaikaisessa keskustelussa ilman kuvakaappauksia, koska viimeisin kuvan lataus epäonnistui."
 }

@@ -10,7 +10,7 @@ import { initBrowserPreferences } from './browser-preferences.js';
 import { initLocalVoiceLab } from './local-voice-lab.js';
 import { initEchoVisionSettings } from './echo-vision-settings.js';
 import { initProviderCliSettings, refreshProviderCliSignIn } from './provider-cli-settings.js';
-import { initEchoAppSettings } from './echo-app-settings.js';
+import { initEchoAppSettings, initEchoNotice } from './echo-app-settings.js';
 /**
  * Renderer. No Node, no filesystem, no network — everything goes through window.api.
  *
@@ -3123,6 +3123,7 @@ initTranscriptionSettings(apply);
 initProviderCliSettings();
 initEchoVisionSettings();
 initEchoAppSettings(() => openVoiceControl());
+initEchoNotice();
 // Desktop pets: the overlay is a separate native window; this window only lists and toggles them.
 const pets = initPet(() => showTab('pets'));
 initPets(pets);

@@ -24,6 +24,11 @@ async function planner(ask: (prompt: EchoPlannerPrompt, signal: AbortSignal) => 
 const plan = { kind: 'plan', system: 'Plan.', text: 'Request: open Notepad', images: [] as string[] };
 
 describe('Echo planner endpoint', () => {
+  it.each(['swift', '', 'JSON', 'c++'])('accepts one block labelled "%s", and still only checked JSON', label => {
+    expect(parseEchoPlannerAnswer('plan', PLAN.replace('json', label))).toMatchObject({ ok: true, value: { end: 'done' } });
+    expect(parseEchoPlannerAnswer('plan', '```' + label + '\nlet x = 1\n```').ok).toBe(false);
+  });
+
   it('listens only on loopback and answers with the checked plan', async () => {
     const ask = vi.fn(async (_prompt: EchoPlannerPrompt) => PLAN);
     const { session, post, log } = await planner(ask);

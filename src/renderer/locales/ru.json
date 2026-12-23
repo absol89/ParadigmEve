@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Вход не завершён. Попробуйте ещё раз.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Использовать аппаратное ускорение графики в окне Eve (отключение экономит видеопамять; перезапустите Eve, чтобы применить)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser открыт, но его расширение не подключено.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "В этом браузере откройте chrome://extensions, включите или перезагрузите ParadigmEve Companion и примите запрошенные разрешения."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "В этом браузере откройте chrome://extensions, включите или перезагрузите ParadigmEve Companion и примите запрошенные разрешения.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo запущено, но не подключено к Eve. Перезапустите его, чтобы Eve могла планировать для него. Это остановит всё, что Echo делает сейчас, и затем оно снова сможет использовать вашу мышь и клавиатуру.",
+  "Restart Echo": "Перезапустить Echo",
+  "Restarting Echo…": "Перезапуск Echo…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT работает во временном чате без снимков экрана, потому что это похоже на бесплатный аккаунт, который позволяет загрузить лишь несколько изображений.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT в течение часа работает во временном чате без снимков экрана, потому что последняя загрузка изображения не удалась."
 }

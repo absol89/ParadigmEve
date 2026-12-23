@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, echoStartsWithWindows, launchDetached, verifyEchoArchive } from '../src/main/echo-app.js';
+import { createEchoApp, ECHO_APP_BUILD, echoAppDownload, echoAppEnvironment, echoStartsWithWindows, endEchoProcesses, launchDetached, listEchoProcesses, verifyEchoArchive } from '../src/main/echo-app.js';
 import { ECHO_VISION_MANIFEST } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -26,7 +28,7 @@ async function fixture(options: { vision?: boolean; speech?: boolean; platform?:
   await mkdir(path.join(base, 'runtime'));
   await writeFile(path.join(base, 'runtime', 'llama-server.exe'), 'server');
   const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => {});
-  const echo = createEchoApp({ root, build, launch, platform: options.platform ?? 'win32', arch: 'x64', parts: {
+  const echo = createEchoApp({ root, build, launch, platform: options.platform ?? 'win32', arch: 'x64', processes: async () => [], parts: {
     visionFiles: async () => options.vision === false ? null : [path.join(base, 'model.gguf')],
     runtimeFolder: async () => path.join(base, 'runtime'),
     speechReady: async () => options.speech !== false
@@ -129,7 +131,7 @@ describe('Echo app start', () => {
     const { app, root } = await fixture();
     const order: string[] = [];
     const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => { order.push('launch'); });
-    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', processes: async () => [], parts: {
       visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
       releaseCard: async () => { order.push('release'); }, card: async () => { order.push('card'); return { visible: card, totalMiB: 16_368 }; }
     } });
@@ -142,7 +144,7 @@ describe('Echo app start', () => {
   it.each([[8192, '0'], [6144, '0'], [12_282, undefined], [null, undefined]])('saves graphics memory and keeps Echo\'s on the card when it is small (%s MiB)', async (totalMiB, stream) => {
     const { root } = await fixture();
     const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv) => undefined);
-    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', parts: {
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', processes: async () => [], parts: {
       visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true,
       card: async () => ({ visible: null, totalMiB })
     } });
@@ -175,7 +177,7 @@ describe('Echo app start', () => {
     const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv, onExit: () => void) => { exited = onExit; });
     const parts = { visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true };
     const planner = async () => ({ url: 'http://127.0.0.1:1/v1/echo/plan', token: 'secret', close });
-    const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', parts });
+    const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', processes: async () => [], parts });
     await echo.start({ controlAccepted: true });
     expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
     expect(launch.mock.calls[0]![1]).toMatchObject({ ECHO_EVE_URL: 'http://127.0.0.1:1/v1/echo/plan', ECHO_EVE_TOKEN: 'secret' });
@@ -185,6 +187,87 @@ describe('Echo app start', () => {
     launch.mockRejectedValueOnce(new Error('blocked'));
     await expect(echo.start({ controlAccepted: true })).rejects.toThrow('blocked');
     expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  describe('an Echo from an earlier Eve', () => {
+    const row = (pid: number, name: string) => ({ pid, name });
+    async function stale(options: { stubborn?: boolean; immortal?: boolean } = {}) {
+      const { root } = await fixture();
+      const log: string[] = [];
+      let alive = [row(1, 'Echo'), row(2, 'pythonw'), row(3, 'llama-server')];
+      const end = vi.fn(async (rows: Array<{ pid: number }>, force: boolean) => {
+        if (options.immortal || (options.stubborn && !force)) return;
+        if (rows.length) alive = [];
+      });
+      let exited = (): void => {};
+      let closing = false;
+      const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv, onExit: () => void) => { expect(alive).toEqual([]); alive = [row(9, 'Echo')]; exited = onExit; });
+      const planner = async () => ({ url: 'http://127.0.0.1:2/v1/echo/plan', token: 'new', close: vi.fn() });
+      const parts = { visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true };
+      const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', processes: async () => alive, parts, end, log: line => log.push(line), closing: () => closing, closeMs: 5 });
+      return { echo, launch, end, log, exit: () => exited(), close: () => { closing = true; } };
+    }
+
+    it('is noticed, is not started twice, and gets a new address only when it is restarted', async () => {
+      const { echo, launch, end, log, exit } = await stale();
+      expect(await echo.unconnected()).toBe(true);
+      await expect(echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_ALREADY_RUNNING');
+      expect(launch).not.toHaveBeenCalled();
+      expect(end).not.toHaveBeenCalled();
+      await echo.restart();
+      expect(end.mock.calls).toEqual([[[row(1, 'Echo')], false]]);
+      expect(launch.mock.calls[0]![1]).toMatchObject({ ECHO_EVE_URL: 'http://127.0.0.1:2/v1/echo/plan', ECHO_EVE_TOKEN: 'new' });
+      expect(await echo.unconnected()).toBe(false);
+      expect(log).toContain('echo: started with a planner session');
+      exit();
+      expect(await echo.unconnected()).toBe(true);
+    });
+
+    it('is ended with what it started when it does not close by itself, and never started over a live one', async () => {
+      const stubborn = await stale({ stubborn: true });
+      await stubborn.echo.restart();
+      expect(stubborn.end.mock.calls[1]).toEqual([[row(1, 'Echo'), row(2, 'pythonw'), row(3, 'llama-server')], true]);
+      expect(stubborn.launch).toHaveBeenCalledOnce();
+      const immortal = await stale({ immortal: true });
+      await expect(immortal.echo.restart()).rejects.toThrow('ECHO_APP_RUNNING');
+      expect(immortal.launch).not.toHaveBeenCalled();
+    });
+
+    it('is neither closed nor started while Eve is closing', async () => {
+      const { echo, launch, end, close } = await stale();
+      close();
+      await expect(echo.restart()).rejects.toThrow('ECHO_APP_EVE_CLOSING');
+      await expect(echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_EVE_CLOSING');
+      expect(end).not.toHaveBeenCalled();
+      expect(launch).not.toHaveBeenCalled();
+    });
+
+    it.runIf(process.platform === 'win32')('is found by its folder alone and ended without touching other programs', async () => {
+      const root = await temp();
+      const beside = `${root}-other`;
+      folders.push(beside);
+      await mkdir(beside);
+      const start = async (folder: string) => {
+        await copyFile(process.execPath, path.join(folder, 'Echo.exe'));
+        const child = spawn(path.join(folder, 'Echo.exe'), ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+        await once(child, 'spawn');
+        return child;
+      };
+      const [mine, other] = await Promise.all([start(root), start(beside)]);
+      try {
+        const found = await listEchoProcesses(root);
+        expect(found).toEqual([row(mine.pid!, 'Echo')]);
+        const ended = once(mine, 'exit');
+        await endEchoProcesses(found, true);
+        await ended;
+        expect(await listEchoProcesses(root)).toEqual([]);
+        expect(other.exitCode).toBeNull();
+      } finally {
+        const closed = once(other, 'exit');
+        mine.kill(); other.kill();
+        await closed;
+      }
+    }, 30_000);
   });
 
   it('removes everything it set up', async () => {

@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "登录未完成。请重试。",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "在 Eve 窗口中使用图形加速（关闭可节省显存；重启 Eve 后生效）",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser 已打开，但其扩展程序未连接。",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "请在该浏览器中打开 chrome://extensions，启用或重新加载 ParadigmEve Companion，并接受其权限。"
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "请在该浏览器中打开 chrome://extensions，启用或重新加载 ParadigmEve Companion，并接受其权限。",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo 正在运行，但未连接到 Eve。请重新启动它，以便 Eve 为它制定计划。这会停止 Echo 当前正在做的所有事情，之后它可以再次使用你的鼠标和键盘。",
+  "Restart Echo": "重新启动 Echo",
+  "Restarting Echo…": "正在重新启动 Echo…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT 在临时聊天中工作且不使用屏幕截图，因为这看起来是免费账户，只允许上传少量图片。",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "由于上次图片上传失败，ChatGPT 将在一小时内在临时聊天中工作且不使用屏幕截图。"
 }

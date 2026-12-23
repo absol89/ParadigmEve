@@ -27,6 +27,14 @@ const CHATGPT_MAX_TIMEOUT_MS = 300_000;
 const EXTENSION_CHECK_MS = 500;
 export const EXTENSION_OPEN_WAIT_MS = 20_000;
 export const EXTENSION_START_WAIT_MS = 60_000;
+export const UPLOAD_RETRY_MS = 3_600_000;
+const UPLOAD_FAILED = 'Attachment upload was not confirmed';
+
+let uploadsPausedUntil = 0;
+export function chatGptWithoutScreenshots(): 'free' | 'upload-failed' | null {
+  if (!getChatModels().models.length) return 'free';
+  return Date.now() < uploadsPausedUntil ? 'upload-failed' : null;
+}
 
 export const echoPlannerSettings = (): EchoPlannerSettings => getConfig().echoPlanner ?? DEFAULT_ECHO_PLANNER_SETTINGS;
 
@@ -98,10 +106,18 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
 
   if (provider === 'chatgpt') {
     const helper = getChatModels().models.length ? goalHelperSelection() : { model: null, reasoningEffort: null };
-    return { ...base, label, images: true, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
+    return { ...base, label, images: chatGptWithoutScreenshots() === null, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
       ask: async (prompt, active) => {
         const images = await Promise.all(prompt.images.map(async (image, index) => ({ name: `screen-${index + 1}.webp`, dataUrl: await echoPlannerImage(image, 'webp') })));
         return askChatGpt(plain(prompt), active, { lifetime: 'temporary-planner', images, ...helper })
+          .catch(error => {
+            const cause = (error as { cause?: unknown })?.cause;
+            if (!active.aborted && images.length && typeof cause === 'string' && cause.startsWith(UPLOAD_FAILED)) {
+              uploadsPausedUntil = Date.now() + UPLOAD_RETRY_MS;
+              throw new EchoPlannerError(409, 'text_mode_required', `ChatGPT did not take the screenshot, so Echo works without screenshots for an hour. ${cause}`);
+            }
+            throw error;
+          })
           .catch(error => { throw active.aborted || error instanceof EchoPlannerError ? error : new EchoPlannerError(502, 'provider_failed', chatGptPlannerFailure(error)); });
       } };
   }

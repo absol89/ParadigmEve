@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Chưa hoàn tất đăng nhập. Hãy thử lại.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Dùng tăng tốc đồ họa trong cửa sổ Eve (tắt để tiết kiệm bộ nhớ đồ họa; khởi động lại Eve để áp dụng)",
   "Eve Browser is open, but its extension is not connected.": "Eve Browser đang mở nhưng tiện ích của nó chưa được kết nối.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Trong trình duyệt đó, hãy mở chrome://extensions, bật hoặc tải lại ParadigmEve Companion và chấp nhận các quyền của tiện ích."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Trong trình duyệt đó, hãy mở chrome://extensions, bật hoặc tải lại ParadigmEve Companion và chấp nhận các quyền của tiện ích.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Echo đang chạy nhưng chưa kết nối với Eve. Hãy khởi động lại để Eve có thể lập kế hoạch cho Echo. Việc này sẽ dừng mọi thứ Echo đang làm, sau đó Echo có thể dùng lại chuột và bàn phím của bạn.",
+  "Restart Echo": "Khởi động lại Echo",
+  "Restarting Echo…": "Đang khởi động lại Echo…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT làm việc trong cuộc trò chuyện tạm thời không có ảnh chụp màn hình, vì đây có vẻ là tài khoản miễn phí, chỉ cho phép tải lên vài hình ảnh.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT làm việc trong cuộc trò chuyện tạm thời không có ảnh chụp màn hình trong một giờ, vì lần tải hình ảnh lên gần nhất không thành công."
 }

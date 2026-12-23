@@ -2579,5 +2579,10 @@
   "The sign-in did not finish. Try again.": "Η σύνδεση δεν ολοκληρώθηκε. Δοκιμάστε ξανά.",
   "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Χρήση επιτάχυνσης γραφικών στο παράθυρο του Eve (η απενεργοποίηση εξοικονομεί μνήμη γραφικών· επανεκκινήστε το Eve για εφαρμογή)",
   "Eve Browser is open, but its extension is not connected.": "Το Eve Browser είναι ανοιχτό, αλλά η επέκτασή του δεν είναι συνδεδεμένη.",
-  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Σε αυτό το πρόγραμμα περιήγησης, ανοίξτε το chrome://extensions, ενεργοποιήστε ή φορτώστε ξανά το ParadigmEve Companion και αποδεχτείτε τα δικαιώματά του."
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Σε αυτό το πρόγραμμα περιήγησης, ανοίξτε το chrome://extensions, ενεργοποιήστε ή φορτώστε ξανά το ParadigmEve Companion και αποδεχτείτε τα δικαιώματά του.",
+  "Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.": "Το Echo εκτελείται, αλλά δεν είναι συνδεδεμένο με την Eve. Επανεκκινήστε το ώστε η Eve να μπορεί να σχεδιάζει γι' αυτό. Αυτό σταματά ό,τι κάνει τώρα το Echo, και μετά μπορεί ξανά να χρησιμοποιεί το ποντίκι και το πληκτρολόγιό σας.",
+  "Restart Echo": "Επανεκκίνηση του Echo",
+  "Restarting Echo…": "Επανεκκίνηση του Echo…",
+  "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "Το ChatGPT εργάζεται σε προσωρινή συνομιλία χωρίς στιγμιότυπα οθόνης, επειδή αυτός μοιάζει με δωρεάν λογαριασμό, που επιτρέπει μόνο λίγες μεταφορτώσεις εικόνων.",
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "Το ChatGPT εργάζεται για μία ώρα σε προσωρινή συνομιλία χωρίς στιγμιότυπα οθόνης, επειδή η τελευταία μεταφόρτωση εικόνας απέτυχε."
 }

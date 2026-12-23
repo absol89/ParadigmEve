@@ -42,6 +42,44 @@ export function startupWarning(id: string): { node: HTMLElement; refresh: () => 
   return { node, refresh };
 }
 
+let recheckNotice: (() => Promise<void>) | null = null;
+export const checkEchoConnection = async (error: string): Promise<void> => { if (error === 'ECHO_APP_ALREADY_RUNNING') await recheckNotice?.(); };
+
+export function initEchoNotice(): void {
+  const notice = el('div', 'notice');
+  notice.id = 'echoNotice';
+  notice.setAttribute('role', 'status');
+  notice.hidden = true;
+  const idle = (): string => t('Echo is running, but it is not connected to Eve. Restart it so Eve can plan for it. This stops anything Echo is doing now, and it can use your mouse and keyboard again.');
+  const text = el('span', '', idle);
+  const restart = el('button', 'btn btn-quiet', () => t('Restart Echo')) as HTMLButtonElement;
+  const close = el('button', 'btn btn-quiet', () => t('Close')) as HTMLButtonElement;
+  restart.id = 'echoNoticeRestart';
+  close.id = 'echoNoticeClose';
+  restart.type = close.type = 'button';
+  notice.append(text, restart, close);
+  document.querySelector('.notices')?.append(notice);
+  const say = (next: () => string): void => { ui(text, 'textContent', next); };
+  recheckNotice = async () => {
+    const reply = await window.api.echoAppUnconnected();
+    if (!reply.ok || !reply.data) return;
+    say(idle);
+    restart.hidden = notice.hidden = false;
+  };
+  close.addEventListener('click', () => { notice.hidden = true; });
+  restart.addEventListener('click', () => void (async () => {
+    if (restart.disabled) return;
+    restart.disabled = close.disabled = true;
+    say(() => t('Restarting Echo…'));
+    const reply = await window.api.echoAppRestart();
+    restart.disabled = close.disabled = false;
+    restart.hidden = reply.ok;
+    say(reply.ok ? () => t(ECHO_STARTED) : () => echoAppError(reply.error));
+  })());
+  void recheckNotice();
+}
+
+const ECHO_STARTED = 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.';
 const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT (recommended)',
   antigravity: 'Antigravity (Gemini)',
@@ -52,10 +90,13 @@ const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
 const TEXT_ONLY = 'It gets no screenshots: Echo Vision describes the screen in words on this computer, and that text goes to it with your request and the names of buttons and fields.';
 const SHARES_GPU = 'A model on this computer shares the graphics card with Echo Vision. On an 8 GB card it runs on the processor and is slow.';
 
-export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
+export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper' | 'withoutScreenshots'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
   const { provider, helper } = view;
   if (provider === 'chatgpt') {
-    return [t('ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat.'),
+    const without = view.withoutScreenshots === 'free'
+      ? t('ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.')
+      : view.withoutScreenshots === 'upload-failed' ? t('ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.') : null;
+    return [without ? `${without} ${t(TEXT_ONLY)}` : t('ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat.'),
       !helper.model ? t('It uses your ChatGPT plan and its message limits, and the model currently selected in ChatGPT.')
         : helper.reasoningEffort ? t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0} with {1} reasoning.', [helper.model, helper.reasoningEffort])
           : t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0}.', [helper.model]),
@@ -147,9 +188,12 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   onLanguageChange(() => void show());
   provider.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: '' }));
   model.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: model.select.value }));
-  void window.api.echoPlannerGet().then(reply => {
+  const load = async (): Promise<void> => {
+    const reply = await window.api.echoPlannerGet();
     if (reply.ok) { view = reply.data; void show(); } else note.textContent = echoAppError(reply.error);
-  });
+  };
+  box.addEventListener('pointerenter', () => { if (view?.provider === 'chatgpt') void load(); });
+  void load();
   return box;
 }
 
@@ -210,6 +254,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
     const reply = await work();
     busy = false;
     if (reply.ok) status = reply.data ?? status;
+    else void checkEchoConnection(reply.error);
     message = !reply.ok ? () => echoAppError(reply.error)
       : !reply.data ? null : status?.installed && !status.vision ? () => echoAppError('ECHO_APP_MODEL_MISSING') : done ? () => t(done) : null;
     paint();
@@ -220,7 +265,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   guide.addEventListener('click', openGuide);
   setup.addEventListener('click', () => void act('Downloading and setting up Echo…', 'Echo is set up.', () => window.api.echoAppSetup('download')));
   file.addEventListener('click', () => void act('Checking and unpacking Echo…', 'Echo is set up.', () => window.api.echoAppSetup('file')));
-  start.addEventListener('click', () => void act('Starting Echo…', 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.',
+  start.addEventListener('click', () => void act('Starting Echo…', ECHO_STARTED,
     () => window.api.echoAppStart(accept.checked)));
   remove.addEventListener('click', () => {
     if (window.confirm(t('Remove the Echo app? You can set it up again later.'))) void act('Removing Echo…', 'Echo was removed.', () => window.api.echoAppRemove());

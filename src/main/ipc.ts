@@ -26,7 +26,7 @@ import { appProviderCliService } from './provider-cli-app.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { ECHO_PLANNER_PROVIDERS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
-import { echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
+import { chatGptWithoutScreenshots, echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -858,7 +858,7 @@ export function registerIpc(
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
   const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
-  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
+  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
       releaseCard: () => echo().stop(), card: () => echo().echoCard() } });
   handle('echoApp:status', async () => echoApp().status());
@@ -882,8 +882,10 @@ export function registerIpc(
     return echoApp().status();
   });
   handle('echoApp:start', async payload => echoApp().start(z.object({ controlAccepted: z.boolean() }).strict().parse(payload)));
+  handle('echoApp:unconnected', async () => echoApp().unconnected());
+  handle('echoApp:restart', async () => echoApp().restart());
   handle('echoApp:remove', async () => echoApp().remove());
-  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection() });
+  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots() });
   handle('echoPlanner:get', async () => plannerView());
   handle('echoPlanner:set', async payload => {
     const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160) }).strict().parse(payload);

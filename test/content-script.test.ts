@@ -1349,6 +1349,38 @@ describe('desktop input delivery and helper ownership', () => {
       messages: [{ role: 'assistant', messageId: 'late-temp-message', rawMessageId: 'late-temp-message', rawText: canonical }] } }]);
     expect(live.sent.filter(message => message.response)).toEqual([expect.objectContaining({ response: canonical })]);
   });
+  it.each([
+    ['as an escaped web address', 'open "https\\://github.com/owner/repo/releases" now', null, true],
+    ['as a link', 'open "[https\\://github.com/owner/repo/releases](https://github.com/owner/repo/releases)" now', null, true],
+    ['with a link to another address', 'open "[https://github.com/owner/repo/releases](https://example.com/)" now', 'open the releases now', false],
+    ['as another message', 'open "https\\://github.com/owner/other/releases" now', 'open "https://github.com/owner/other/releases" now', false]
+  ])('recognizes a plan ChatGPT stored %s only when it is the sent one', async (_name, stored, shown, recognized) => {
+    const plan = 'open "https://github.com/owner/repo/releases" now';
+    live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.fail ? { ok: true } : { input: claimed({ text: plan, purpose: 'decision', lifetime: 'temporary-planner' }) } })
+    });
+    const toggle = live.document.createElement('button'); toggle.innerHTML = '<svg><use href="/icons.svg#codex-icon-incognito-fill-light-20"></use></svg>'; Object.defineProperty(toggle, 'getClientRects', { value: () => [{}] }); live.document.body.append(toggle);
+    const instantTimer = live.window.setTimeout;
+    live.window.setTimeout = ((fn: () => void, ms?: number) => instantTimer(fn, ms === 15000 ? 400 : ms)) as typeof live.window.setTimeout;
+    let clicked!: () => void;
+    const accepted = new Promise<void>(resolve => { clicked = resolve; });
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+      clicked();
+    });
+    const sending = live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null });
+    await accepted;
+    const section = userTurn(live.document, 'stored-user', shown ?? plan) as unknown as HTMLElement ?? live.document.querySelector('[data-turn-id="stored-user"]') as HTMLElement;
+    await bindFiberTurns([{ section, turn: { conversationId: null, messages: [{ role: 'user', stable: true, messageId: 'm-stored-user', rawMessageId: 'm-stored-user', rawText: stored }] } }]);
+    expect(await sending).toEqual({ ok: recognized });
+    expect(live.sent.filter(message => message.ack)).toHaveLength(recognized ? 1 : 0);
+    const failed = live.sent.filter(message => message.fail);
+    expect(failed).toHaveLength(recognized ? 0 : 1);
+    if (!recognized) {
+      expect(failed[0]!.detail).toMatch(/^receipt-mismatch sent-\d+ stored-\d+ shown-\d+ at-\d+$/);
+      expect(JSON.stringify(failed[0])).not.toContain('github');
+    }
+  });
   it.each(['one address', 'a second address'])('keeps the plan when ChatGPT gives the temporary chat %s after the sent message', async variant => {
     const canonical = '{"action":"continue","reply":"routed late"}';
     live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {

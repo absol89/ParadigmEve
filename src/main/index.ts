@@ -112,6 +112,7 @@ import {
 } from './chat-review-heartbeat.js';
 import { configureLanPeerRuntime, publishLanPeerRuntime, stopLanPeerRuntime } from './lan-peer-runtime.js';
 import { runShutdownSequence } from './shutdown.js';
+import { blockEchoStart } from './echo-app.js';
 import { stopEchoVision } from './echo-vision.js';
 import { applyStagedUpdate, startUpdateChecks } from './update.js';
 import { UI_BASE_ZOOM, windowLayoutForWorkArea, titleBarOverlayForTheme } from './window-layout.js';
@@ -1325,6 +1326,7 @@ app.on('will-quit', (event) => {
   event.preventDefault();
   if (shutdownStarted) return;
   shutdownStarted = true;
+  blockEchoStart();
   stopSessionRetention?.();
   stopSessionRetention = null;
   stopRequestCheckIns?.();
