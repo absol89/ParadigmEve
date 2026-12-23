@@ -2952,6 +2952,9 @@ it('offers everyday Eve Browser recovery while connected and clears it after the
   expect(doc.getElementById('updateText')!.textContent).toContain('Eve Browser isn’t connected');
   expect(doc.getElementById('updateExtension')!.textContent).toBe('Open Eve Browser');
   expect(doc.getElementById('updateExtension')!.hidden).toBe(false);
+  connected.bridge.lastSeenAt = null; connected.companionBrowser = { windowOpen: true };
+  mounted.push(connected);
+  expect(doc.getElementById('updateText')!.textContent).toContain('chrome://extensions');
   connected.bridge.present = true; connected.bridge.extensionVersion = connected.update.current;
   mounted.push(connected);
   expect(doc.getElementById('updateNotice')!.hidden).toBe(true);

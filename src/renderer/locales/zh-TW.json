@@ -2577,5 +2577,7 @@
   "Signed in.": "已登入。",
   "Not signed in.": "未登入。",
   "The sign-in did not finish. Try again.": "登入未完成。請再試一次。",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "在 Eve 視窗中使用圖形加速（關閉可節省顯示記憶體；重新啟動 Eve 後生效）"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "在 Eve 視窗中使用圖形加速（關閉可節省顯示記憶體；重新啟動 Eve 後生效）",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser 已開啟，但其擴充功能未連線。",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "請在該瀏覽器中開啟 chrome://extensions，啟用或重新載入 ParadigmEve Companion，並接受其權限。"
 }

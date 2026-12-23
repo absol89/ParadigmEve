@@ -892,6 +892,16 @@ describe('durable user input ownership', () => {
     expect(durable).not.toContain('PRIVATE');
     expect(durable).toContain('temporary-planner');
   });
+  it('cancels a planner request at once while the browser is still starting', async () => {
+    const controller = new AbortController();
+    configureInputDelivery({ applyAutomation: automate, changed, wakeDecision: () => new Promise<void>(() => undefined) });
+    const answer = requestBrowserDecision('Plan this', controller.signal, { lifetime: 'temporary-planner' });
+    await vi.waitFor(async () => expect(await pendingBrowserInputs()).toHaveLength(1));
+    controller.abort();
+    await expect(answer).rejects.toThrow('goal_browser_cancelled');
+    expect(await pendingBrowserInputs()).toEqual([]);
+    expect((await listInputs())[0]).toMatchObject({ state: 'cancelled' });
+  });
   it('hands planner screenshots to the browser once and never stores them', async () => {
     const dataUrl = 'data:image/webp;base64,UFJJVkFURQ==';
     configureInputDelivery({ applyAutomation: automate, changed, wakeDecision: vi.fn(async () => undefined) });

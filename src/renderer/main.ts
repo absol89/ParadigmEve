@@ -1470,6 +1470,8 @@ function updateSummary({ bridge, update, config, status, companionBrowser }: App
         ? t("Eve Browser is closed. Open it to reconnect ChatGPT to ParadigmEve.")
         : bridge.chatTabOpen === false
         ? t("Eve Browser is open, but its ChatGPT tab is closed. Restore it to keep using Eve.")
+        : companionBrowser?.windowOpen === true && bridge.lastSeenAt === null
+        ? `${t("Eve Browser is open, but its extension is not connected.")} ${t("In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.")}`
         : t("Eve Browser isn’t connected. Open it to reconnect ChatGPT to ParadigmEve.")
       : t("Eve Browser setup is not finished yet. Finish browser setup to connect ChatGPT to ParadigmEve."));
     tone = 'bad';

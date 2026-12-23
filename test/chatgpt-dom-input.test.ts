@@ -1209,6 +1209,27 @@ describe('rendered temporary-chat state independent of language', () => {
     toggle(label, true);
     expect(api.temporaryChatReady()).toBe(true);
   });
+  function incognitoToggle(icon: string, label: string): HTMLButtonElement {
+    const control = document.createElement('button');
+    Object.defineProperty(control, 'getClientRects', { value: () => [{}] });
+    control.setAttribute('aria-label', label);
+    control.innerHTML = [16, 20].map(size => `<span${size === 16 ? ' style="display:none"' : ''}><svg viewBox="0 0 ${size} ${size}"><use href="/cdn/assets/icons-b0cfb79ad5c0e376.svg#${icon}-light-${size}"></use></svg></span>`).join('');
+    document.body.append(control);
+    return control;
+  }
+  it.each(['Turn off temporary chat', '任意', ''])('reads the filled incognito icon with arbitrary label %s', label => {
+    incognitoToggle('codex-icon-incognito-fill', label);
+    expect(api.temporaryChatReady()).toBe(true);
+  });
+  it('rejects a hidden filled incognito icon', () => {
+    const control = incognitoToggle('codex-icon-incognito-fill', 'Turn off temporary chat');
+    control.querySelectorAll('span').forEach(span => { span.style.display = 'none'; });
+    expect(api.temporaryChatReady()).toBe(false);
+  });
+  it.each(['codex-icon-incognito', 'codex-icon-incognito-filled-off', 'codex-icon-chevron-down-lg'])('rejects the %s icon', icon => {
+    incognitoToggle(icon, 'Turn off temporary chat');
+    expect(api.temporaryChatReady()).toBe(false);
+  });
   it('does not mistake a hidden checked glyph, English wording or URL intent for active mode', () => {
     dom.reconfigure({ url: 'https://chatgpt.com/?temporary-chat=true' });
     toggle('Turn off temporary chat', false);

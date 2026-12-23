@@ -5,6 +5,8 @@ import { runAntigravityAcp } from './antigravity-acp.js';
 import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { stageAntigravityRun } from './antigravity-run.js';
+import { browserPresent } from './bridge.js';
+import { getChatModels } from './chat-models.js';
 import { getConfig } from './config.js';
 import { copilotChat, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { ensureCopilotGateway } from './copilot-gateway.js';
@@ -18,9 +20,13 @@ import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } fro
 import { getSecret } from './secrets.js';
 import { requestBrowserDecision } from './session/input.js';
 import { providerRoute } from './session/provider-history.js';
+import { paradigmeEveBrowserWindowOpen } from './setup-assistant.js';
 
 const TIMEOUT_MS = 180_000;
 const CHATGPT_MAX_TIMEOUT_MS = 300_000;
+const EXTENSION_CHECK_MS = 500;
+export const EXTENSION_OPEN_WAIT_MS = 20_000;
+export const EXTENSION_START_WAIT_MS = 60_000;
 
 export const echoPlannerSettings = (): EchoPlannerSettings => getConfig().echoPlanner ?? DEFAULT_ECHO_PLANNER_SETTINGS;
 
@@ -34,6 +40,32 @@ async function guarded<T>(label: string, signal: AbortSignal, work: () => Promis
     if (signal.aborted || error instanceof EchoPlannerError) throw error;
     throw new EchoPlannerError(502, 'provider_failed', `${label} could not plan this step: ${detail(error)}`);
   }
+}
+
+const extensionMissing = (): EchoPlannerError => notReady('The Eve browser extension is not connected, so ChatGPT cannot plan. ' +
+  'In the Eve browser, open chrome://extensions, turn on or reload ParadigmEve Companion, accept its permissions, then try again.');
+
+async function extensionConnected(waitMs: number, signal: AbortSignal): Promise<boolean> {
+  const deadline = Date.now() + waitMs;
+  while (!browserPresent()) {
+    if (signal.aborted || Date.now() >= deadline) return false;
+    await new Promise(resolve => setTimeout(resolve, EXTENSION_CHECK_MS));
+  }
+  return true;
+}
+
+async function askChatGpt(prompt: string, signal: AbortSignal, options: Parameters<typeof requestBrowserDecision>[2]): Promise<string> {
+  if (browserPresent()) return requestBrowserDecision(prompt, signal, options);
+  if (await paradigmeEveBrowserWindowOpen() === true && !await extensionConnected(EXTENSION_OPEN_WAIT_MS, signal)) {
+    signal.throwIfAborted();
+    throw extensionMissing();
+  }
+  const settled = new AbortController();
+  const missing = new AbortController();
+  void extensionConnected(EXTENSION_START_WAIT_MS, settled.signal).then(connected => { if (!connected && !settled.signal.aborted) missing.abort(); });
+  try { return await requestBrowserDecision(prompt, AbortSignal.any([signal, missing.signal]), options); }
+  catch (error) { throw missing.signal.aborted && !signal.aborted ? extensionMissing() : error; }
+  finally { settled.abort(); }
 }
 
 export function chatGptPlannerFailure(error: unknown): string {
@@ -65,12 +97,12 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
   const base = { provider, label: model ? `${label} ${model}` : label, images: false, timeoutMs: TIMEOUT_MS };
 
   if (provider === 'chatgpt') {
-    const helper = goalHelperSelection();
+    const helper = getChatModels().models.length ? goalHelperSelection() : { model: null, reasoningEffort: null };
     return { ...base, label, images: true, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
       ask: async (prompt, active) => {
         const images = await Promise.all(prompt.images.map(async (image, index) => ({ name: `screen-${index + 1}.webp`, dataUrl: await echoPlannerImage(image, 'webp') })));
-        return requestBrowserDecision(plain(prompt), active, { lifetime: 'temporary-planner', images, ...helper })
-          .catch(error => { throw active.aborted ? error : new EchoPlannerError(502, 'provider_failed', chatGptPlannerFailure(error)); });
+        return askChatGpt(plain(prompt), active, { lifetime: 'temporary-planner', images, ...helper })
+          .catch(error => { throw active.aborted || error instanceof EchoPlannerError ? error : new EchoPlannerError(502, 'provider_failed', chatGptPlannerFailure(error)); });
       } };
   }
 

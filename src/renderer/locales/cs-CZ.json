@@ -2577,5 +2577,7 @@
   "Signed in.": "Přihlášeno.",
   "Not signed in.": "Nepřihlášeno.",
   "The sign-in did not finish. Try again.": "Přihlášení nebylo dokončeno. Zkuste to znovu.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Používat grafickou akceleraci v okně Eve (vypnutí šetří grafickou paměť; projeví se po restartu Eve)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Používat grafickou akceleraci v okně Eve (vypnutí šetří grafickou paměť; projeví se po restartu Eve)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser je otevřený, ale jeho rozšíření není připojené.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "V tomto prohlížeči otevřete chrome://extensions, zapněte nebo znovu načtěte ParadigmEve Companion a přijměte jeho oprávnění."
 }

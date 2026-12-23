@@ -85,6 +85,14 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   never guesses and never switches to another provider. Both tries share one deadline, and Eve cancels when Echo does.
 - ChatGPT uses the existing Temporary Chat lane with the Goal helper's model and reasoning. Echo never lowers them by
   itself, because a model change needs the user's consent. Screenshots are kept in memory only until the answer arrives.
+- Before asking ChatGPT, Eve checks that the browser extension is connected. With the Eve browser open she waits up to
+  20 seconds for it and opens no tab; with the browser closed, or on systems where Eve cannot see the window, she opens it
+  and waits up to a minute. Then Echo gets a message that names the extension page. An extension without permission for
+  Eve's ports can never report its version, so the app can only judge by the open window and the missing connection.
+- Until ChatGPT has listed the account's models, the planner sends no model or reasoning choice. A new or Free account may
+  not offer the configured one, and the request would fail on it.
+- A Temporary Chat is proved by the toolbar's visible icon, never by its label or the address. ChatGPT has used three:
+  `chat-temp-checked`, a drawn four-path icon and `codex-icon-incognito-fill`. The same icon without `fill` means off.
 - ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
   get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
 - Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.

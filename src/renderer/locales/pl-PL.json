@@ -2577,5 +2577,7 @@
   "Signed in.": "Zalogowano.",
   "Not signed in.": "Nie zalogowano.",
   "The sign-in did not finish. Try again.": "Logowanie nie zostało ukończone. Spróbuj ponownie.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Używaj akceleracji grafiki w oknie Eve (wyłączenie oszczędza pamięć graficzną; działa po ponownym uruchomieniu Eve)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Używaj akceleracji grafiki w oknie Eve (wyłączenie oszczędza pamięć graficzną; działa po ponownym uruchomieniu Eve)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser jest otwarta, ale jej rozszerzenie nie jest połączone.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "W tej przeglądarce otwórz chrome://extensions, włącz lub załaduj ponownie ParadigmEve Companion i zaakceptuj uprawnienia."
 }

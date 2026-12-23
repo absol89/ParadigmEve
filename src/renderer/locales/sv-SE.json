@@ -2577,5 +2577,7 @@
   "Signed in.": "Inloggad.",
   "Not signed in.": "Inte inloggad.",
   "The sign-in did not finish. Try again.": "Inloggningen slutfördes inte. Försök igen.",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Använd grafikacceleration i Eves fönster (av sparar grafikminne; starta om Eve för att tillämpa)"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Använd grafikacceleration i Eves fönster (av sparar grafikminne; starta om Eve för att tillämpa)",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser är öppen, men dess tillägg är inte anslutet.",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "Öppna chrome://extensions i den webbläsaren, slå på eller ladda om ParadigmEve Companion och godkänn dess behörigheter."
 }

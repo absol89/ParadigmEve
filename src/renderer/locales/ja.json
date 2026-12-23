@@ -2577,5 +2577,7 @@
   "Signed in.": "サインイン済みです。",
   "Not signed in.": "サインインしていません。",
   "The sign-in did not finish. Try again.": "サインインが完了しませんでした。もう一度お試しください。",
-  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve のウィンドウでグラフィック アクセラレーションを使用する（オフにするとグラフィック メモリを節約できます。Eve の再起動後に適用されます）"
+  "Use graphics acceleration in Eve's window (off saves graphics memory; restart Eve to apply)": "Eve のウィンドウでグラフィック アクセラレーションを使用する（オフにするとグラフィック メモリを節約できます。Eve の再起動後に適用されます）",
+  "Eve Browser is open, but its extension is not connected.": "Eve Browser は開いていますが、拡張機能が接続されていません。",
+  "In that browser, open chrome://extensions, turn on or reload ParadigmEve Companion, and accept its permissions.": "そのブラウザーで chrome://extensions を開き、ParadigmEve Companion をオンにするか再読み込みして、権限を許可してください。"
 }

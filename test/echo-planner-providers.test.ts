@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 
 const mocks = vi.hoisted(() => ({
   config: { agentRuntime: {} } as Record<string, any>,
-  decide: vi.fn(), complete: vi.fn(), capabilities: vi.fn(), native: vi.fn(), stage: vi.fn(), acp: vi.fn(), copilot: vi.fn(), health: vi.fn()
+  present: vi.fn(), window: vi.fn(), models: vi.fn(), decide: vi.fn(), complete: vi.fn(), capabilities: vi.fn(), native: vi.fn(), stage: vi.fn(), acp: vi.fn(), copilot: vi.fn(), health: vi.fn()
 }));
 vi.mock('electron', () => ({ app: { getPath: () => 'user-data' } }));
 vi.mock('../src/main/config.js', () => ({ getConfig: () => mocks.config }));
+vi.mock('../src/main/bridge.js', () => ({ browserPresent: mocks.present }));
+vi.mock('../src/main/chat-models.js', () => ({ getChatModels: () => ({ models: mocks.models() }) }));
+vi.mock('../src/main/setup-assistant.js', () => ({ paradigmeEveBrowserWindowOpen: mocks.window }));
 vi.mock('../src/main/goal.js', () => ({ goalHelperSelection: () => ({ model: 'gpt-6-thinking', reasoningEffort: 'high' }), goalRequestTimeoutMs: () => 720_000 }));
 vi.mock('../src/main/session/input.js', () => ({ requestBrowserDecision: mocks.decide }));
 vi.mock('../src/main/session/provider-history.js', () => ({ providerRoute: ({ model }: { model: string }) => model.endsWith('cloud') ? 'ollama-cloud' : 'ollama-local' }));
@@ -21,11 +24,12 @@ vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: mocks.acp 
 vi.mock('../src/main/antigravity-cli-integrity.js', () => ({ verifyOfficialAntigravityExecutable: vi.fn() }));
 vi.mock('../src/main/secrets.js', () => ({ getSecret: async () => 'key' }));
 
-const { echoPlannerRoute } = await import('../src/main/echo-planner-providers.js');
+const { echoPlannerRoute, EXTENSION_OPEN_WAIT_MS, EXTENSION_START_WAIT_MS } = await import('../src/main/echo-planner-providers.js');
 const signal = new AbortController().signal;
 const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#123456' } }).jpeg().toBuffer();
 const use = (provider: string, model = ''): void => { mocks.config = { agentRuntime: {}, echoPlanner: { provider, model } }; };
-beforeEach(() => { vi.clearAllMocks(); mocks.config = { agentRuntime: {} }; });
+beforeEach(() => { vi.clearAllMocks(); mocks.config = { agentRuntime: {} };
+  mocks.present.mockReset().mockReturnValue(true); mocks.window.mockReset().mockResolvedValue(true); mocks.models.mockReset().mockReturnValue([{ id: 'gpt-6-thinking' }]); mocks.decide.mockReset(); });
 
 describe('Echo planner providers', () => {
   it('plans with ChatGPT by default, in a Temporary Chat with the saved helper model', async () => {
@@ -40,6 +44,57 @@ describe('Echo planner providers', () => {
   it('repeats what ChatGPT said when it refuses', async () => {
     mocks.decide.mockRejectedValue(new Error('goal_browser_send_failed', { cause: 'You have reached your limit.' }));
     await expect((await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, signal)).rejects.toThrow('You have reached your limit.');
+  });
+
+  it('leaves the model to ChatGPT until the account has shown which models it offers', async () => {
+    mocks.models.mockReturnValue([]);
+    mocks.decide.mockResolvedValue('{}');
+    await (await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, signal);
+    expect(mocks.decide.mock.calls[0]![2]).toMatchObject({ model: null, reasoningEffort: null });
+  });
+
+  describe('without a connected browser extension', () => {
+    beforeEach(() => { vi.useFakeTimers(); mocks.present.mockReturnValue(false); });
+    afterEach(() => { vi.useRealTimers(); });
+    const ask = async (active = signal) => (await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, active);
+    const untilAborted = () => mocks.decide.mockImplementation((_text: string, active: AbortSignal) => new Promise((_resolve, reject) => {
+      active.addEventListener('abort', () => reject(new Error('goal_browser_cancelled')));
+    }));
+
+    it('opens no tab and says what to reload when the browser is already open', async () => {
+      const failed = expect(ask()).rejects.toMatchObject({ code: 'not_ready', message: expect.stringContaining('chrome://extensions') });
+      await vi.advanceTimersByTimeAsync(EXTENSION_OPEN_WAIT_MS + 1000);
+      await failed;
+      expect(mocks.decide).not.toHaveBeenCalled();
+    });
+
+    it('plans once the extension connects', async () => {
+      mocks.decide.mockResolvedValue('{}');
+      const answer = ask();
+      await vi.advanceTimersByTimeAsync(3000);
+      mocks.present.mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await answer).toBe('{}');
+    });
+
+    it.each([false, null])('opens a closed browser, then stops waiting when the extension stays away (%s)', async window => {
+      mocks.window.mockResolvedValue(window);
+      untilAborted();
+      const failed = expect(ask()).rejects.toMatchObject({ code: 'not_ready' });
+      await vi.advanceTimersByTimeAsync(EXTENSION_START_WAIT_MS + 1000);
+      await failed;
+      expect(mocks.decide).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a cancelled request cancelled', async () => {
+      mocks.window.mockResolvedValue(false);
+      untilAborted();
+      const cancel = new AbortController();
+      const failed = expect(ask(cancel.signal)).rejects.toThrow('goal_browser_cancelled');
+      await vi.advanceTimersByTimeAsync(1000);
+      cancel.abort();
+      await failed;
+    });
   });
 
   it('sends screenshots to Ollama only for a model that can see', async () => {
