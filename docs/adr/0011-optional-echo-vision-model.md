@@ -93,6 +93,11 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   not offer the configured one, and the request would fail on it.
 - A Temporary Chat is proved by the toolbar's visible icon, never by its label or the address. ChatGPT has used three:
   `chat-temp-checked`, a drawn four-path icon and `codex-icon-incognito-fill`. The same icon without `fill` means off.
+  It is checked only before sending: afterwards ChatGPT shows "Save chat" in its place.
+- Screenshots go into the message box's one photo field that is not the camera (`capture`). With more than one left, Eve
+  refuses. Labels are translated and ids are generated, so neither is used.
+- ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
+  address and is given up at a second one.
 - ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
   get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
 - Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.

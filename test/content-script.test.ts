@@ -1349,6 +1349,33 @@ describe('desktop input delivery and helper ownership', () => {
       messages: [{ role: 'assistant', messageId: 'late-temp-message', rawMessageId: 'late-temp-message', rawText: canonical }] } }]);
     expect(live.sent.filter(message => message.response)).toEqual([expect.objectContaining({ response: canonical })]);
   });
+  it.each(['one address', 'a second address'])('keeps the plan when ChatGPT gives the temporary chat %s after the sent message', async variant => {
+    const canonical = '{"action":"continue","reply":"routed late"}';
+    live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.response ? { ok: true } : { input: claimed({ purpose: 'decision', lifetime: 'temporary-planner' }) } })
+    });
+    const toggle = live.document.createElement('button'); toggle.innerHTML = '<svg><use href="/icons.svg#codex-icon-incognito-fill-light-20"></use></svg>'; Object.defineProperty(toggle, 'getClientRects', { value: () => [{}] }); live.document.body.append(toggle);
+    live.document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      userTurn(live!.document, 'routed-user', text);
+      live!.document.querySelector('#prompt-textarea')!.textContent = '';
+    });
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null })).toEqual({ ok: true });
+    toggle.remove();
+    live.dom.reconfigure({ url: `https://chatgpt.com/c/${chatA}?temporary-chat=true` });
+    live.hook.observe(); await settle();
+    if (variant === 'a second address') {
+      live.dom.reconfigure({ url: `https://chatgpt.com/c/${chatB}?temporary-chat=true` });
+      live.hook.observe(); await settle();
+    }
+    const section = assistantTurn(live.document, 'routed-final', []);
+    prose(live.document, section, 'routed-message', canonical);
+    live.hook.noteGoalTurn((live.window as any).CLF_DOM.turns().find((item: any) => item.id === 'routed-final'), 'completed', 'routed-final');
+    await bindFiberTurns([{ section: live.document.querySelector('[data-turn-id="routed-user"]') as HTMLElement,
+      turn: { conversationId: chatA, messages: [{ role: 'user', messageId: 'm-routed-user', rawMessageId: 'm-routed-user', rawText: text }] } },
+      { section, turn: { turnId: 'routed-final', conversationId: chatA, endMessageId: 'routed-message',
+        messages: [{ role: 'assistant', messageId: 'routed-message', rawMessageId: 'routed-message', rawText: canonical }] } }]);
+    expect(live.sent.filter(message => message.response)).toEqual(variant === 'one address' ? [expect.objectContaining({ response: canonical })] : []);
+  });
   it.each([null, 'WEB:f0f00010-1111-4111-8111-111111111111'])('completes a temporary planner with provider identity %s without journaling', async providerId => {
     const canonical = '{"action":"continue","reply":"temporary result"}';
     live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {
