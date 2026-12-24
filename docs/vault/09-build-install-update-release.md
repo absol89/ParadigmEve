@@ -93,8 +93,9 @@ For each target it:
 
 ### Local candidate preflight
 
-Run `npm run test:candidate-contracts` after changing locale, Companion, Copilot
-or packaging code. It checks a short, explicit list of build contracts without
+Run `npm run test:candidate-contracts` after changing locale, Companion, Copilot,
+packaging, Core tool discovery or the packaged manual. It checks the public discovery
+size and the read-only manual through the same MCP entry point as the full suite, alongside other build contracts, without
 installing or packaging the app. A normal candidate runs these tests before
 Electron preparation and the full verification suite; they do not replace it.
 `--skip-verify` skips the contract tests and full suite, but the live gateway,

@@ -1861,11 +1861,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
     toolDeclaration('agents', () => ({
       title: 'Multi-agent run',
       description:
-        `ChatGPT worker coordination for ${agentName()}. App settings supply model/reasoning defaults; overrides correspond to explicit user choices. Existing sleeping workers can be revived with message, while sleeping and terminal workers remain in durable history. message routes ${agentName()}↔worker, and replies arrive on subsequent tool results. status shows worker history. finish records a worker report and normally makes it sleep. review_key identifies the current ParadigmEve heartbeat review, when present.`,
+        `ChatGPT worker coordination for ${agentName()}. Use app model/reasoning defaults unless the user chooses otherwise. Existing sleeping workers can be revived with message. message routes ${agentName()}↔worker; replies arrive on later tool results. status shows history; finish reports and sleeps.`,
       inputSchema: z.object({
-        action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']).describe('What to do.'),
+        action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']),
         teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest }).strict().optional()
-          .describe('teamwork only: after user opts in on the Agents panel, exact Prime registers a candidate packet of approved local files including the test script. No execution or promotion.'),
+          .describe('Opt-in: exact Prime registers approved test inputs; does not execute.'),
         seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
           'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
@@ -1875,43 +1875,37 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .max(4000)
           .optional()
           .describe(
-            'spawn: shared instructions prepended to every task, e.g. repo, conventions, edit limits and validation.'
+            'spawn: shared repo, limits and checks for every task.'
           ),
         workers: z
           .array(
             z.object({
-              label: z.string().max(60).optional().describe('Short name shown to the user, e.g. "Security".'),
+              label: z.string().max(60).optional(),
               task: z
                 .string()
                 .min(1)
                 .max(4000)
                 .describe(
-                  'This worker\'s job: objective, relevant files, constraints and expected handoff.'
+                  'Objective, files, constraints, handoff.'
                 ),
               model: z
                 .string()
                 .max(80)
                 .optional()
                 .describe(
-                  'Account model ID or alias; omit for app settings (Antigravity: Neon, Helium, Hydrogen).'
+                  'Account model ID/alias; omit for default.'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)
-                .optional()
-                .describe(
-                  'Reasoning override; omit for app settings or backend defaults.'
-                ),
+                .optional(),
               kind: z
                 .enum(['worker', 'manager'])
-                .optional()
-                .describe(
-                  'Task manager.'
-                ),
+                .optional(),
               scope: z
                 .enum(['project', 'text-only'])
                 .optional()
                 .describe(
-                  'Gemini: project (default) or text-only (no files).'
+                  'Gemini defaults to project; text-only has no files.'
                 )
             }).strict()
           )
@@ -1919,38 +1913,38 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .max(8)
           .optional()
           .describe(
-            'spawn: new workers; a retained sleeping worker is revivable through message.'
+            'spawn: new workers.'
           ),
         messages: z
           .array(
             z.object({
-              to: z.string().min(1).max(40).describe('Recipient.'),
-              text: z.string().min(1).max(4000).describe('What to say.')
+              to: z.string().min(1).max(40),
+              text: z.string().min(1).max(4000)
             }).strict()
           )
           .min(1)
           .max(16)
           .optional()
           .describe(
-            'message: atomic batch of addressed worker messages.'
+            'message: atomic batch.'
           ),
         to: z
           .string()
           .min(1)
           .max(40)
           .optional()
-          .describe('message: one recipient; messaging a sleeping worker wakes it.'),
-        text: z.string().min(1).max(4000).optional().describe('message: what to say.'),
+          .describe('message: single recipient.'),
+        text: z.string().min(1).max(4000).optional(),
         result: z
           .string()
           .min(1)
           .max(4000)
           .optional()
           .describe(
-            'finish: factual handoff under RESULT / CHANGES / VALIDATION / BLOCKERS.'
+            'finish: RESULT / CHANGES / VALIDATION / BLOCKERS.'
           ),
         worker_id: z.string().min(1).max(40).optional().describe(
-          'finish: worker to finish when shared-Eve permission is enabled but this call has no exact page identity. This is an explicit target, not identity proof.'
+          'finish: explicit target for shared access without page identity; not proof.'
         )
       })
       .superRefine((input, ctx) => {

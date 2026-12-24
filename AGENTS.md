@@ -116,7 +116,7 @@ Never replace a clean restart with a forced kill to tick a checklist box.
   enforces these checks even with `--skip-verify`; use the [Vault 09
   preflight](docs/vault/09-build-install-update-release.md#local-candidate-preflight),
   and stop on failure rather than packaging around it. After changing build,
-  locale, Companion or gateway scripts, run `npm run test:candidate-contracts`
+  locale, Companion, gateway, Core tool discovery or packaged manual, run `npm run test:candidate-contracts`
   before starting a full verification run. The normal candidate runs it first.
 - Read Vault [10](docs/vault/10-current-state-and-acceptance.md),
   [11](docs/vault/11-debugging-playbooks.md) and

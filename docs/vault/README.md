@@ -3,7 +3,7 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current candidate source:** `release/2.5.4`, app/Chromium Companion 2.5.4, bridge protocol 15. For the proposed Teamwork evaluation and its limits, see the [2.5.4 candidate notes](../release-notes/v2.5.4.md). Installed acceptance is recorded separately from candidate packaging.
+> **Current development source/manual line:** `release/2.5.4`, app/Chromium Companion 2.5.4, bridge protocol 15. For the proposed Teamwork evaluation and its limits, see the [2.5.4 candidate notes](../release-notes/v2.5.4.md). Installed acceptance is recorded separately from candidate packaging.
 > **Bridge protocol:** 15
 > **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7, 2.4.8 and 2.5.1 acceptance results are not proof of the current 2.5.4 candidate. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Echo runs, live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
 
