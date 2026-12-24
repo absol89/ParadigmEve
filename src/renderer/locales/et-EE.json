@@ -2600,5 +2600,6 @@
   "Text description": "Tekstikirjeldus",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "See paistab olevat tasuta konto, mis lubab üles laadida vaid mõne pildi. Kui üleslaadimine ebaõnnestub, kasutab Echo tund aega tekstikirjeldust.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta.",
-  "Echo is running": "Echo töötab"
+  "Echo is running": "Echo töötab",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Iga sammuga saadab Echo sellele teenusepakkujale ka sinu viimased viis soovi viimase 30 minuti jooksul, oma vastused ning rakenduse ja akna, kus igaüks neist lõppes. \"Forget my recent requests\" Echo menüüs kustutab need."
 }

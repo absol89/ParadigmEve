@@ -2600,5 +2600,6 @@
   "Text description": "Tekstbeschrijving",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dit lijkt een gratis account, waarmee je maar een paar afbeeldingen kunt uploaden. Als een upload mislukt, gebruikt Echo een uur lang een tekstbeschrijving.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren.",
-  "Echo is running": "Echo is actief"
+  "Echo is running": "Echo is actief",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Bij elke stap stuurt Echo die provider ook je laatste vijf verzoeken van de afgelopen 30 minuten, wat het heeft geantwoord en de app en het venster waarin elk verzoek eindigde. \"Forget my recent requests\" in het menu van Echo wist ze."
 }

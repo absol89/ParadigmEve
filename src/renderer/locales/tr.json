@@ -2600,5 +2600,6 @@
   "Text description": "Metin açıklaması",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Bu, yalnızca birkaç görsel yüklemeye izin veren ücretsiz bir hesaba benziyor. Bir yükleme başarısız olursa Echo bir saat boyunca metin açıklaması kullanır.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir.",
-  "Echo is running": "Echo çalışıyor"
+  "Echo is running": "Echo çalışıyor",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo her adımda bu sağlayıcıya son 30 dakikadaki son beş isteğinizi, verdiği yanıtları ve her birinin sona erdiği uygulama ile pencereyi de gönderir. Echo'nun menüsündeki \"Forget my recent requests\" bunları temizler."
 }

@@ -2600,5 +2600,6 @@
   "Text description": "Текстовое описание",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Похоже, это бесплатный аккаунт, который позволяет загрузить лишь несколько изображений. Если загрузка не удастся, Echo в течение часа использует текстовое описание.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "На старой видеокарте описание экрана может занимать минуту или больше на каждый шаг.",
-  "Echo is running": "Echo запущен"
+  "Echo is running": "Echo запущен",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На каждом шаге Echo также отправляет этому провайдеру ваши последние пять запросов за последние 30 минут, свои ответы, а также приложение и окно, в которых завершился каждый из них. \"Forget my recent requests\" в меню Echo удаляет их."
 }

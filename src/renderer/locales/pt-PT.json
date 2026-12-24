@@ -2600,5 +2600,6 @@
   "Text description": "Descrição em texto",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Esta parece ser uma conta gratuita, que permite poucos carregamentos de imagens. Se um carregamento falhar, o Echo usa uma descrição em texto durante uma hora.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Numa placa gráfica mais antiga, descrever o ecrã pode demorar um minuto ou mais por passo.",
-  "Echo is running": "O Echo está em execução"
+  "Echo is running": "O Echo está em execução",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Em cada passo, o Echo também envia a esse fornecedor os seus últimos cinco pedidos dos últimos 30 minutos, o que respondeu e a aplicação e a janela em que cada um terminou. \"Forget my recent requests\" no menu do Echo apaga-os."
 }

@@ -2600,5 +2600,6 @@
   "Text description": "テキストでの説明",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
-  "Echo is running": "Echo は実行中です"
+  "Echo is running": "Echo は実行中です",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。"
 }

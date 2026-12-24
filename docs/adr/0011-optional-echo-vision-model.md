@@ -33,7 +33,8 @@ a separate app with its own process and safety stops, not code inside Eve.
 
 - `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org
   embeddable Python and the packages in `scripts/echo-app-python.lock`. It runs no installer and changes no registry
-  or `PATH`.
+  or `PATH`. It also copies Echo's licence texts and `docs/licenses/echo-app`: lxml's Windows build contains libiconv
+  (LGPL 2.1), and its own package names that licence without the text.
 - The archive is a pre-release on `absol89/echo`. The manifest pins its release tag, size and SHA-256. Eve downloads
   that exact asset, or takes the same file from disk, accepts no other file, unpacks it into the user's data folder
   and starts `Echo.exe` directly. A new `eve` commit needs a new build, a new release and a new pin.
@@ -113,7 +114,7 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
 - Echo itself adds the last five requests to each request, for at most 30 minutes and only from its memory, so "write this"
-  works with every planner and Eve stores no history. Eve passes the text on whole, up to 60,000 characters plus 40,000 of
+  works with every planner and Eve stores no history. Eve passes the text on whole, up to 60,000 characters plus 60,000 of
   instructions, refuses more instead of cutting it, and never logs it.
 - Every request gets a new Temporary Chat, and Eve closes its tab once the request has ended: answered, failed, cancelled or
   timed out. Reusing one chat would carry earlier steps along. The extension keeps the tab it opened for a request, and the

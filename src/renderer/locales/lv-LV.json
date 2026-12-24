@@ -2600,5 +2600,6 @@
   "Text description": "Teksta apraksts",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Šis izskatās pēc bezmaksas konta, kas ļauj augšupielādēt tikai dažus attēlus. Ja augšupielāde neizdodas, Echo stundu izmanto teksta aprakstu.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Ar vecāku videokarti ekrāna aprakstīšana var ilgt minūti vai vairāk katrā solī.",
-  "Echo is running": "Echo darbojas"
+  "Echo is running": "Echo darbojas",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ar katru soli Echo šim pakalpojumu sniedzējam nosūta arī jūsu pēdējos piecus pieprasījumus no pēdējām 30 minūtēm, savas atbildes, kā arī lietotni un logu, kurā katrs no tiem beidzās. \"Forget my recent requests\" Echo izvēlnē tos notīra."
 }

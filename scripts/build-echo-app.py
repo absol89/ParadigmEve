@@ -26,7 +26,7 @@ PYTHON = {
     'sha256': '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38',
 }
 BRIDGE = ('bridge.py', 'first_run.py', 'VERSION', 'freefall_service.py', 'killswitch.py', 'local_model.py',
-          'screen.py', 'tray.py', 'echo.ico')
+          'local_planner_server.py', 'screen.py', 'tray.py', 'echo.ico')
 RELOCATE = (
     ('BRAIN_PY = Path(r"C:\\Program Files\\Freefall\\brain\\python\\python.exe")',
      'BRAIN_PY = ROOT / "brain" / "python" / "python.exe"'),
@@ -100,13 +100,15 @@ def main():
         service.write_text(text, 'utf-8', newline='\n')
         shutil.copytree(tree / 'src', stage / 'freefall-src/src')
         shutil.copyfile(tree / 'local-ai/stt_server.py', stage / 'local-ai/stt_server.py')
-        for name in ('echo_keys.py', 'echo_setup_wizard.py'):
+        for name in ('echo_keys.py', 'echo_setup_wizard.py', 'local_planners.json', 'qwen4-35b-a3b-nothink.jinja'):
             shutil.copyfile(tree / 'installer' / name, stage / 'installer' / name)
         models = json.loads((tree / 'installer/models.json').read_text('utf-8'))
         models['models'] = [model for model in models['models'] if not model['id'].startswith('kokoro_')]
         (stage / 'installer/models.json').write_text(json.dumps(models, indent=2) + '\n', 'utf-8', newline='\n')
         for name in ('LICENSE', 'NOTICE', 'CREDITS.md', 'EVE.md'):
             shutil.copyfile(tree / name, stage / name)
+        shutil.copytree(tree / 'licenses', stage / 'licenses')
+        shutil.copytree(REPO / 'docs/licenses/echo-app', stage / 'licenses/python-packages')
 
     brain = stage / 'brain/python'
     with zipfile.ZipFile(python_zip) as archive_file:

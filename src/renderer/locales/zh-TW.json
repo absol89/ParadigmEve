@@ -2600,5 +2600,6 @@
   "Text description": "文字描述",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "這似乎是免費帳號，只允許上傳少量圖片。如果上傳失敗，Echo 會在一小時內使用文字描述。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "在較舊的顯示卡上，描述螢幕每一步可能需要一分鐘或更久。",
-  "Echo is running": "Echo 正在執行"
+  "Echo is running": "Echo 正在執行",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 還會向該供應商傳送你過去 30 分鐘內最近的五個請求、Echo 的回答，以及每個請求結束時所在的應用程式和視窗。Echo 選單中的 \"Forget my recent requests\" 可清除它們。"
 }

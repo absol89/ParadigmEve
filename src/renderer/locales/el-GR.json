@@ -2600,5 +2600,6 @@
   "Text description": "Περιγραφή κειμένου",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Αυτός μοιάζει με δωρεάν λογαριασμό, που επιτρέπει μόνο λίγες μεταφορτώσεις εικόνων. Αν μια μεταφόρτωση αποτύχει, το Echo χρησιμοποιεί περιγραφή κειμένου για μία ώρα.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Σε παλαιότερη κάρτα γραφικών, η περιγραφή της οθόνης μπορεί να διαρκέσει ένα λεπτό ή περισσότερο ανά βήμα.",
-  "Echo is running": "Το Echo εκτελείται"
+  "Echo is running": "Το Echo εκτελείται",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Σε κάθε βήμα το Echo στέλνει επίσης σε αυτόν τον πάροχο τα πέντε τελευταία αιτήματά σας από τα τελευταία 30 λεπτά, τι απάντησε και την εφαρμογή και το παράθυρο όπου κατέληξε το καθένα. Η επιλογή \"Forget my recent requests\" στο μενού του Echo τα διαγράφει."
 }

@@ -2600,5 +2600,6 @@
   "Text description": "Mô tả bằng văn bản",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Đây có vẻ là tài khoản miễn phí, chỉ cho phép tải lên vài hình ảnh. Nếu tải lên thất bại, Echo dùng mô tả bằng văn bản trong một giờ.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Trên card đồ họa cũ, việc mô tả màn hình có thể mất một phút trở lên cho mỗi bước.",
-  "Echo is running": "Echo đang chạy"
+  "Echo is running": "Echo đang chạy",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ở mỗi bước, Echo cũng gửi cho nhà cung cấp đó năm yêu cầu gần nhất của bạn trong 30 phút qua, câu trả lời của Echo, cùng ứng dụng và cửa sổ nơi mỗi yêu cầu kết thúc. \"Forget my recent requests\" trong menu của Echo sẽ xóa chúng."
 }

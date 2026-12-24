@@ -2600,5 +2600,6 @@
   "Text description": "텍스트 설명",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "이미지를 몇 장만 업로드할 수 있는 무료 계정으로 보입니다. 업로드에 실패하면 Echo가 한 시간 동안 텍스트 설명을 사용합니다.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "오래된 그래픽 카드에서는 화면을 설명하는 데 단계마다 1분 이상 걸릴 수 있습니다.",
-  "Echo is running": "Echo가 실행 중입니다"
+  "Echo is running": "Echo가 실행 중입니다",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo는 각 단계마다 지난 30분 동안의 최근 요청 5개, Echo의 답변, 각 요청이 끝난 앱과 창도 해당 제공업체로 보냅니다. Echo 메뉴의 \"Forget my recent requests\"를 선택하면 지워집니다."
 }

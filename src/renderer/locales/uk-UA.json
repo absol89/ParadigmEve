@@ -2600,5 +2600,6 @@
   "Text description": "Текстовий опис",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Схоже, це безкоштовний обліковий запис, який дозволяє завантажити лише кілька зображень. Якщо завантаження не вдасться, Echo протягом години використовує текстовий опис.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "На старішій відеокарті опис екрана може тривати хвилину або довше на кожен крок.",
-  "Echo is running": "Echo запущено"
+  "Echo is running": "Echo запущено",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На кожному кроці Echo також надсилає цьому провайдеру ваші останні п’ять запитів за останні 30 хвилин, свої відповіді, а також програму й вікно, у яких завершився кожен із них. \"Forget my recent requests\" у меню Echo видаляє їх."
 }

@@ -2600,5 +2600,6 @@
   "Text description": "Szöveges leírás",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi. Ha egy feltöltés nem sikerül, az Echo egy órán át szöveges leírást használ.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Régebbi videokártyán a képernyő leírása lépésenként egy percig vagy tovább is tarthat.",
-  "Echo is running": "Az Echo fut"
+  "Echo is running": "Az Echo fut",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Az Echo minden lépésnél elküldi ennek a szolgáltatónak az elmúlt 30 perc legutóbbi öt kérését, a saját válaszait, valamint azt az alkalmazást és ablakot, amelyben az egyes kérések befejeződtek. Az Echo menüjében a \"Forget my recent requests\" törli őket."
 }

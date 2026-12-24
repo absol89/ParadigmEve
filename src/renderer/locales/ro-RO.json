@@ -2600,5 +2600,6 @@
   "Text description": "Descriere text",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini. Dacă o încărcare eșuează, Echo folosește o descriere text timp de o oră.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas.",
-  "Echo is running": "Echo rulează"
+  "Echo is running": "Echo rulează",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "La fiecare pas, Echo îi trimite acelui furnizor și ultimele tale cinci cereri din ultimele 30 de minute, ce a răspuns și aplicația și fereastra în care s-a încheiat fiecare. \"Forget my recent requests\" din meniul Echo le șterge."
 }

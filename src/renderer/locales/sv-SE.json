@@ -2600,5 +2600,6 @@
   "Text description": "Textbeskrivning",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Det här ser ut som ett gratiskonto, som bara tillåter några få bilduppladdningar. Om en uppladdning misslyckas använder Echo en textbeskrivning i en timme.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen.",
-  "Echo is running": "Echo körs"
+  "Echo is running": "Echo körs",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Med varje steg skickar Echo även dina senaste fem förfrågningar från de senaste 30 minuterna till den leverantören, vad det svarade och vilken app och vilket fönster var och en slutade i. \"Forget my recent requests\" i Echos meny rensar dem."
 }

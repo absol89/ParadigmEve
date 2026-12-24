@@ -2600,5 +2600,6 @@
   "Text description": "Textový opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Vyzerá to na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov. Ak nahratie zlyhá, Echo hodinu používa textový opis.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok.",
-  "Echo is running": "Echo beží"
+  "Echo is running": "Echo beží",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "S každým krokom Echo tomuto poskytovateľovi odosiela aj vašich posledných päť požiadaviek za posledných 30 minút, svoje odpovede a aplikáciu a okno, v ktorých sa každá skončila. Vymaže ich \"Forget my recent requests\" v ponuke Echo."
 }
