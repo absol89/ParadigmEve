@@ -82,6 +82,8 @@ export function initEchoNotice(): void {
 const ECHO_STARTED = 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.';
 const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT (recommended)',
+  claude: 'Claude Sonnet 5.6 (paid per step)',
+  openrouter: 'OpenRouter (Claude and others, paid per step)',
   antigravity: 'Antigravity (Gemini)',
   copilot: 'Microsoft Copilot (may be less reliable)',
   ollama: 'Ollama (cloud models may be less reliable)',
@@ -102,16 +104,27 @@ export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper' | 
           : t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0}.', [helper.model]),
       t('Each step can take a minute or more; lower reasoning is faster.')].join(' ');
   }
+  if (provider === 'claude') return [t('Claude gets screenshots, your request and the names of buttons and fields.'),
+    t('Anthropic charges each step to your API key, usually a few cents or less.')].join(' ');
   if (provider === 'antigravity') return [t('Antigravity uses the Google account or key you set up in Eve.'), t(TEXT_ONLY)].join(' ');
   if (provider === 'copilot') return [t('Copilot uses the Microsoft account you connected in Eve.'), t(TEXT_ONLY)].join(' ');
   if (provider === 'llamacpp') return [t(TEXT_ONLY), t(SHARES_GPU)].join(' ');
   const sees = model?.vision ? t('This model can see: it gets screenshots, your request and the names of buttons and fields.')
     : model?.vision === false ? t(TEXT_ONLY) : t('Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.');
+  if (provider === 'openrouter') return [sees, t('OpenRouter charges each step to the key saved in Eve, unless the model is free.')].join(' ');
   return [sees, model?.cloud ? t('It runs on Ollama\'s servers.') : t(SHARES_GPU)].join(' ');
 }
 
 type PlannerModel = { id: string; label: string; vision?: boolean; cloud?: boolean };
+const ROUTER_FIRST = 'anthropic/claude-sonnet-5.6';
 async function plannerModels(provider: EchoPlannerProvider): Promise<PlannerModel[]> {
+  if (provider === 'openrouter') {
+    const reply = await window.api.listOpenRouterModels();
+    if (!reply.ok) throw new Error(reply.error);
+    if (!reply.data.hasKey) throw new Error('Add your OpenRouter key in Settings → Agents & automation → API provider to send.');
+    return reply.data.models.filter(({ id }) => !id.endsWith(':batch')).map(({ id, name, vision }) => ({ id, label: name, vision }))
+      .sort((a, b) => Number(b.id === ROUTER_FIRST) - Number(a.id === ROUTER_FIRST));
+  }
   const reply = provider === 'antigravity' ? await window.api.listGeminiModels()
     : provider === 'copilot' ? await window.api.listCopilotModels()
       : provider === 'ollama' ? await window.api.listOllamaModels() : await window.api.listLlamaCppModels();
@@ -138,7 +151,21 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   const note = el('p', 'muted');
   note.id = `${prefix}Note`;
   note.setAttribute('role', 'status');
-  box.append(provider.row, model.row, note);
+  const keyRow = el('label', 'setting');
+  const keyText = el('span', 'setting-text');
+  const key = document.createElement('input');
+  const keyRemove = el('button', 'btn btn-quiet', () => t('Remove stored key')) as HTMLButtonElement;
+  key.id = `${prefix}Key`;
+  key.type = 'password';
+  key.autocomplete = 'off';
+  key.spellcheck = false;
+  keyRemove.id = `${prefix}KeyRemove`;
+  keyRemove.type = 'button';
+  keyRow.hidden = keyRemove.hidden = true;
+  keyText.append(el('b', '', () => t('Anthropic API key')),
+    el('em', '', () => t('Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.')));
+  keyRow.append(keyText, key);
+  box.append(provider.row, model.row, keyRow, keyRemove, note);
   let view: EchoPlannerView | null = null;
   let models: PlannerModel[] = [];
   let listed: EchoPlannerProvider | null = null;
@@ -150,14 +177,18 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
     const mine = ++turn;
     if (listed !== current.provider) { models = []; listed = null; }
     provider.select.replaceChildren(...current.providers.map(id => new Option(t(PLANNER_NAMES[id]), id, false, id === current.provider)));
-    model.row.hidden = current.provider === 'chatgpt';
+    const claude = current.provider === 'claude';
+    model.row.hidden = current.provider === 'chatgpt' || claude;
+    keyRow.hidden = !claude;
+    keyRemove.hidden = !claude || !current.claudeKey;
+    key.placeholder = current.claudeKey ? t('•••••••• stored') : '';
     const fill = (first: string): void => {
       const rows = current.model && !models.some(row => row.id === current.model) ? [{ id: current.model, label: current.model }, ...models] : models;
       model.select.replaceChildren(new Option(first, ''), ...rows.map(row => new Option(row.label, row.id, false, row.id === current.model)));
     };
     const explain = (): void => { note.textContent = plannerNote(current, models.find(row => row.id === current.model)); };
     explain();
-    if (current.provider === 'chatgpt') return;
+    if (current.provider === 'chatgpt' || claude) return;
     const first = current.provider === 'antigravity' ? t('Default model') : t('Choose a model…');
     fill(listed ? first : t('Loading models…'));
     if (listed) return;
@@ -181,6 +212,18 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
     if (!reply.ok) note.textContent = echoAppError(reply.error);
     else window.dispatchEvent(new window.CustomEvent(PLANNER_CHANGED, { detail: { from: box, view: reply.data } }));
   };
+  const saveKey = async (value: string): Promise<void> => {
+    const reply = await window.api.setAnthropicKey(value);
+    if (!reply.ok) { note.textContent = t(reply.error); return; }
+    if (key.value.trim() === value) key.value = '';
+    const next = await window.api.echoPlannerGet();
+    if (!next.ok) { note.textContent = echoAppError(next.error); return; }
+    view = next.data;
+    await show();
+    window.dispatchEvent(new window.CustomEvent(PLANNER_CHANGED, { detail: { from: box, view: next.data } }));
+  };
+  key.addEventListener('change', () => { if (key.value.trim()) void saveKey(key.value.trim()); });
+  keyRemove.addEventListener('click', () => void saveKey(''));
   window.addEventListener(PLANNER_CHANGED, event => {
     const { from, view: next } = (event as CustomEvent<{ from: unknown; view: EchoPlannerView }>).detail;
     if (from !== box) { view = next; void show(); }
@@ -192,7 +235,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
     const reply = await window.api.echoPlannerGet();
     if (reply.ok) { view = reply.data; void show(); } else note.textContent = echoAppError(reply.error);
   };
-  box.addEventListener('pointerenter', () => { if (view?.provider === 'chatgpt') void load(); });
+  box.addEventListener('pointerenter', () => { if (view?.provider === 'chatgpt' || (view?.provider === 'openrouter' && !listed)) void load(); });
   void load();
   return box;
 }

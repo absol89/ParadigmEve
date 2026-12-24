@@ -6,6 +6,7 @@ import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { stageAntigravityRun } from './antigravity-run.js';
 import { browserPresent } from './bridge.js';
+import { askClaude } from './claude-planner.js';
 import { getChatModels } from './chat-models.js';
 import { getConfig } from './config.js';
 import { copilotChat, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
@@ -17,6 +18,8 @@ import type { LocalAgentMessage, LocalAgentModelRuntime } from './local-agent-ru
 import { localModelFetch } from './local-model-fetch.js';
 import { createOllamaAgentModelRuntime } from './ollama-agent-runtime.js';
 import { ensureOllamaModel, ollamaModelCapabilities, resolveOllamaEndpoint } from './ollama-client.js';
+import { logInfo } from './logger.js';
+import { createOpenRouterAgentModelRuntime, OPENROUTER_API_BASE, openRouterKey, openRouterModelInfo } from './openrouter-client.js';
 import { getSecret } from './secrets.js';
 import { requestBrowserDecision } from './session/input.js';
 import { providerRoute } from './session/provider-history.js';
@@ -85,10 +88,10 @@ export function chatGptPlannerFailure(error: unknown): string {
   return `ChatGPT could not plan this step: ${detail(error)}`;
 }
 
-async function completion(runtime: LocalAgentModelRuntime, endpoint: string, model: string, prompt: EchoPlannerPrompt, signal: AbortSignal): Promise<string> {
+async function completion(runtime: LocalAgentModelRuntime, endpoint: string, model: string, prompt: EchoPlannerPrompt, signal: AbortSignal, cacheInstructions = false): Promise<string> {
   const images = await Promise.all(prompt.images.map(image => echoPlannerImage(image, 'jpeg')));
   const messages: LocalAgentMessage[] = [
-    { role: 'system', content: prompt.system },
+    { role: 'system', content: cacheInstructions ? [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }] : prompt.system },
     { role: 'user', content: images.length
       ? [...images.map(url => ({ type: 'image_url' as const, image_url: { url } })), { type: 'text' as const, text: prompt.text }]
       : prompt.text }
@@ -101,7 +104,7 @@ async function completion(runtime: LocalAgentModelRuntime, endpoint: string, mod
 export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlannerRoute> {
   const { provider, model } = echoPlannerSettings();
   const label = ECHO_PLANNER_LABELS[provider];
-  if (!model && provider !== 'chatgpt' && provider !== 'antigravity') throw notReady(`Choose a ${label} model for Echo in Eve's settings.`);
+  if (!model && provider !== 'chatgpt' && provider !== 'claude' && provider !== 'antigravity') throw notReady(`Choose ${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label} model for Echo in Eve's settings.`);
   const base = { provider, label: model ? `${label} ${model}` : label, images: false, timeoutMs: TIMEOUT_MS };
 
   if (provider === 'chatgpt') {
@@ -120,6 +123,20 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
           })
           .catch(error => { throw active.aborted || error instanceof EchoPlannerError ? error : new EchoPlannerError(502, 'provider_failed', chatGptPlannerFailure(error)); });
       } };
+  }
+
+  if (provider === 'claude') {
+    const key = (await getSecret('anthropicApiKey'))?.trim();
+    if (!key) throw notReady('Claude needs an Anthropic API key. Add it in Eve\'s Echo settings.');
+    return { ...base, label, images: true, ask: (prompt, active) => askClaude(key, prompt, active, logInfo) };
+  }
+
+  if (provider === 'openrouter') {
+    const key = (await openRouterKey())?.trim();
+    if (!key) throw notReady('OpenRouter needs its API key. Add it in Eve under Settings → Agents & automation → API provider.');
+    const runtime = createOpenRouterAgentModelRuntime(key);
+    return { ...base, images: (await openRouterModelInfo(model))?.vision === true, ask: (prompt, active) => guarded(label, active, () =>
+      completion(runtime, OPENROUTER_API_BASE, model, prompt, active, model.startsWith('anthropic/'))) };
   }
 
   if (provider === 'antigravity') {

@@ -2584,5 +2584,12 @@
   "Restart Echo": "重新啟動 Echo",
   "Restarting Echo…": "正在重新啟動 Echo…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT 在臨時聊天中工作且不使用螢幕截圖，因為這看起來是免費帳戶，只允許上傳少量圖片。",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "由於上次圖片上傳失敗，ChatGPT 將在一小時內於臨時聊天中工作且不使用螢幕截圖。"
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "由於上次圖片上傳失敗，ChatGPT 將在一小時內於臨時聊天中工作且不使用螢幕截圖。",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6（按步驟付費）",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude 會收到螢幕截圖、您的請求以及按鈕和欄位的名稱。",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic 會將每個步驟的費用計入您的 API 金鑰，通常為幾美分或更少。",
+  "Anthropic API key": "Anthropic API 金鑰",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "請在 platform.claude.com 建立。Eve 將其保存在作業系統的安全憑證儲存空間中，且只傳送給 Anthropic。Claude 訂閱無法取代它。",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter（Claude 等，按步驟付費）",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "除非模型免費，否則 OpenRouter 會將每個步驟的費用計入 Eve 中儲存的金鑰。"
 }

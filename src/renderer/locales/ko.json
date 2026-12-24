@@ -2584,5 +2584,12 @@
   "Restart Echo": "Echo 다시 시작",
   "Restarting Echo…": "Echo를 다시 시작하는 중…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "이미지를 몇 개만 업로드할 수 있는 무료 계정으로 보이므로 ChatGPT가 스크린샷 없이 임시 채팅에서 작업합니다.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "마지막 이미지 업로드가 실패했으므로 ChatGPT가 1시간 동안 스크린샷 없이 임시 채팅에서 작업합니다."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "마지막 이미지 업로드가 실패했으므로 ChatGPT가 1시간 동안 스크린샷 없이 임시 채팅에서 작업합니다.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6(단계별 유료)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude는 스크린샷, 요청 내용, 버튼과 입력란의 이름을 받습니다.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic은 단계마다 API 키로 요금을 청구하며, 보통 몇 센트 이하입니다.",
+  "Anthropic API key": "Anthropic API 키",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "platform.claude.com에서 만드세요. Eve는 키를 운영 체제의 보안 자격 증명 저장소에 보관하고 Anthropic에만 보냅니다. Claude 구독으로는 대신할 수 없습니다.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter(Claude 등, 단계별 유료)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "모델이 무료가 아니면 OpenRouter는 단계마다 Eve에 저장된 키로 요금을 청구합니다."
 }

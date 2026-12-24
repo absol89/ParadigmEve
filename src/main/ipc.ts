@@ -885,7 +885,7 @@ export function registerIpc(
   handle('echoApp:unconnected', async () => echoApp().unconnected());
   handle('echoApp:restart', async () => echoApp().restart());
   handle('echoApp:remove', async () => echoApp().remove());
-  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots() });
+  const plannerView = async () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots(), claudeKey: await hasSecret('anthropicApiKey') });
   handle('echoPlanner:get', async () => plannerView());
   handle('echoPlanner:set', async payload => {
     const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160) }).strict().parse(payload);
@@ -1581,7 +1581,7 @@ export function registerIpc(
     const { value, key } = z
       .object({
         value: z.string().max(500),
-        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'antigravityGeminiApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
+        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'antigravityGeminiApiKey', 'anthropicApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
       })
       .parse(payload);
     if (!(await isEncryptionAvailable())) {
@@ -1600,7 +1600,7 @@ export function registerIpc(
     const activeGoalKey = getConfig().goal.provider.kind === 'custom' ? 'customProviderApiKey' : 'openRouterApiKey';
     if (key === activeGoalKey) retireGoalDrafts();
     if (key === 'antigravityGeminiApiKey') clearGeminiCatalogCache();
-    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
+    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'anthropicApiKey' ? 'anthropic key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
     logInfo(value.trim() === '' ? `${what} cleared` : `${what} stored`);
     return buildState();
   });
