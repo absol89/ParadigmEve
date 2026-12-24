@@ -219,7 +219,9 @@ describe('Echo app start', () => {
       expect(launch.mock.calls[0]![1]).toMatchObject({ ECHO_EVE_URL: 'http://127.0.0.1:2/v1/echo/plan', ECHO_EVE_TOKEN: 'new' });
       expect(await echo.unconnected()).toBe(false);
       expect(log).toContain('echo: started with a planner session');
+      expect((await echo.status()).running).toBe(true);
       exit();
+      expect((await echo.status()).running).toBe(false);
       expect(await echo.unconnected()).toBe(true);
     });
 

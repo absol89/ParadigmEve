@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Snímky obrazovky (s touto voľbou nie sú možné)",
   "Text description": "Textový opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Vyzerá to na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov. Ak nahratie zlyhá, Echo hodinu používa textový opis.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok.",
+  "Echo is running": "Echo beží"
 }

@@ -27,6 +27,7 @@ export interface EchoAppStatus {
   installed: boolean;
   speech: boolean;
   vision: boolean;
+  running?: boolean;
   folder: string;
 }
 export interface EchoAppProgress { received: number; total: number }
@@ -122,7 +123,8 @@ export function createEchoApp(options: {
     supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
     installed: supported && await isFile(executable),
     speech: supported && await parts.speechReady(),
-    vision: supported && await parts.visionFiles() !== null
+    vision: supported && await parts.visionFiles() !== null,
+    running: connected > 0
   });
 
   const connectModel = async (): Promise<void> => {

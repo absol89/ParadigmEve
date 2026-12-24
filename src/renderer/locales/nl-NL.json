@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Schermafbeeldingen (niet mogelijk met deze keuze)",
   "Text description": "Tekstbeschrijving",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dit lijkt een gratis account, waarmee je maar een paar afbeeldingen kunt uploaden. Als een upload mislukt, gebruikt Echo een uur lang een tekstbeschrijving.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren.",
+  "Echo is running": "Echo is actief"
 }

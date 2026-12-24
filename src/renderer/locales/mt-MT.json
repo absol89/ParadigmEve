@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Stampi tal-iskrin (mhux possibbli b'din l-għażla)",
   "Text description": "Deskrizzjoni bit-test",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dan jidher li hu kont b'xejn, li jippermetti biss ftit uploads ta' stampi. Jekk upload ifalli, Echo juża deskrizzjoni bit-test għal siegħa.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Fuq kard tal-grafika eqdem, id-deskrizzjoni tal-iskrin tista' tieħu minuta jew aktar għal kull pass."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Fuq kard tal-grafika eqdem, id-deskrizzjoni tal-iskrin tista' tieħu minuta jew aktar għal kull pass.",
+  "Echo is running": "Echo qed jaħdem"
 }

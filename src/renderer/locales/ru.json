@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Снимки экрана (недоступны при этом выборе)",
   "Text description": "Текстовое описание",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Похоже, это бесплатный аккаунт, который позволяет загрузить лишь несколько изображений. Если загрузка не удастся, Echo в течение часа использует текстовое описание.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "На старой видеокарте описание экрана может занимать минуту или больше на каждый шаг."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "На старой видеокарте описание экрана может занимать минуту или больше на каждый шаг.",
+  "Echo is running": "Echo запущен"
 }

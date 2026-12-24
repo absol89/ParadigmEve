@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Skärmbilder (går inte med det här valet)",
   "Text description": "Textbeskrivning",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Det här ser ut som ett gratiskonto, som bara tillåter några få bilduppladdningar. Om en uppladdning misslyckas använder Echo en textbeskrivning i en timme.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen.",
+  "Echo is running": "Echo körs"
 }

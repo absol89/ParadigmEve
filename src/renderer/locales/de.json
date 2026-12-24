@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Bildschirmfotos (mit dieser Auswahl nicht möglich)",
   "Text description": "Textbeschreibung",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Das sieht nach einem kostenlosen Konto aus, das nur wenige Bild-Uploads erlaubt. Schlägt ein Upload fehl, verwendet Echo eine Stunde lang eine Textbeschreibung.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Auf einer älteren Grafikkarte kann die Beschreibung des Bildschirms pro Schritt eine Minute oder länger dauern."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Auf einer älteren Grafikkarte kann die Beschreibung des Bildschirms pro Schritt eine Minute oder länger dauern.",
+  "Echo is running": "Echo läuft"
 }

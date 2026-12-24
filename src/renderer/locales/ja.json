@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "スクリーンショット（この選択では使用できません）",
   "Text description": "テキストでの説明",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。"
+  "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
+  "Echo is running": "Echo は実行中です"
 }

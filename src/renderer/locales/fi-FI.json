@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Kuvakaappaukset (eivät mahdollisia tällä valinnalla)",
   "Text description": "Tekstikuvaus",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Tämä näyttää ilmaiselta tililtä, joka sallii vain muutaman kuvan lähetyksen. Jos lähetys epäonnistuu, Echo käyttää tekstikuvausta tunnin ajan.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanhemmalla näytönohjaimella näytön kuvaaminen voi kestää minuutin tai enemmän vaihetta kohden."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanhemmalla näytönohjaimella näytön kuvaaminen voi kestää minuutin tai enemmän vaihetta kohden.",
+  "Echo is running": "Echo on käynnissä"
 }

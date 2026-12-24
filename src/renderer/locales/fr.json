@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Captures d'écran (impossibles avec ce choix)",
   "Text description": "Description textuelle",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ce compte semble être gratuit et n'autorise que quelques envois d'images. Si un envoi échoue, Echo utilise une description textuelle pendant une heure.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Sur une carte graphique ancienne, décrire l'écran peut prendre une minute ou plus par étape."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Sur une carte graphique ancienne, décrire l'écran peut prendre une minute ou plus par étape.",
+  "Echo is running": "Echo est en cours d'exécution"
 }

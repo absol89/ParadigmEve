@@ -98,6 +98,8 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
       : now === 'vision' && vision?.vram === 'low' && !slow.input.checked ? slow.input
         : now === 'allow' ? control.input : null;
 
+  const runs = (now: EchoStep | null): boolean => app?.running === true && (now === 'allow' || now === 'start');
+
   const paint = (): void => {
     const now = step();
     const index = ECHO_STEPS.findIndex(row => row.id === now);
@@ -119,8 +121,9 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
     accept.input.disabled = slow.input.disabled = control.input.disabled = active;
     main.textContent = !now ? busy ? t('Checking…') : t('Try again')
       : now === 'vision' ? vision!.model === 'partial' ? t('Continue download') : t('Download Echo Vision 1 ({0})', [gigabytes(vision!.modelBytes + vision!.projectorBytes)])
-        : now === 'setup' ? t('Set up Echo') : t('Start Echo');
-    main.setAttribute('aria-disabled', String(active || missingTick(now) !== null));
+        : now === 'setup' ? t('Set up Echo') : app?.running ? t('Echo is running') : t('Start Echo');
+    control.row.hidden ||= app?.running === true;
+    main.setAttribute('aria-disabled', String(active || runs(now) || missingTick(now) !== null));
     cancel.hidden = !vision?.downloading;
     const row = vision?.downloading ?? received;
     bar.hidden = !row;
@@ -165,12 +168,14 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   const refresh = (): Promise<void> => run('check', async () => {
     message = null;
     await Promise.all([readVision(), readApp()]);
+    started = runs(step());
   });
 
   const next = async (): Promise<void> => {
     if (working()) return;
     const now = step();
     if (!now) return refresh();
+    if (runs(now)) return;
     const tick = missingTick(now);
     if (tick) {
       message = () => tick === control.input ? t('Allow the mouse and keyboard first.')
@@ -221,6 +226,10 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   main.addEventListener('click', () => void next());
   cancel.addEventListener('click', () => { cancelled = true; void window.api.echoVisionCancel(); });
   onLanguageChange(paint);
+  section.addEventListener('pointerenter', () => {
+    if (!started || busy) return;
+    void readApp().then(() => { if (!busy) { started = runs(step()); paint(); } });
+  });
 
   return {
     section,

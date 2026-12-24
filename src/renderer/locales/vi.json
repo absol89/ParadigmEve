@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Ảnh chụp màn hình (không dùng được với lựa chọn này)",
   "Text description": "Mô tả bằng văn bản",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Đây có vẻ là tài khoản miễn phí, chỉ cho phép tải lên vài hình ảnh. Nếu tải lên thất bại, Echo dùng mô tả bằng văn bản trong một giờ.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Trên card đồ họa cũ, việc mô tả màn hình có thể mất một phút trở lên cho mỗi bước."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Trên card đồ họa cũ, việc mô tả màn hình có thể mất một phút trở lên cho mỗi bước.",
+  "Echo is running": "Echo đang chạy"
 }

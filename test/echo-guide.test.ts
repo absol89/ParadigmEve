@@ -163,6 +163,22 @@ describe('the FreeFall button on Windows', () => {
     expect(node('echoGuideAfter').hidden).toBe(true);
   });
 
+  it('shows that Echo is running instead of a start button, until Echo is closed', async () => {
+    const { api, opener, node } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
+    const app = { supported: true, installed: true, speech: true, vision: true };
+    api.echoAppStatus.mockResolvedValue(ok({ ...app, running: true } as never));
+    opener.click();
+    await vi.waitFor(() => expect(node('echoGuideNext').textContent).toBe('Echo is running'));
+    expect(node('echoGuideAfter').hidden).toBe(false);
+    expect(node('echoGuideNext').getAttribute('aria-disabled')).toBe('true');
+    node('echoGuideNext').click();
+    expect(api.echoAppStart).not.toHaveBeenCalled();
+    api.echoAppStatus.mockResolvedValue(ok({ ...app, running: false } as never));
+    node('echoGuideAfter').parentElement!.dispatchEvent(new dom.window.Event('pointerenter'));
+    await vi.waitFor(() => expect(node('echoGuideNext').textContent).toBe('Start Echo'));
+    expect(node('echoGuideAfter').hidden).toBe(true);
+  });
+
   it('is reachable from Settings, where searching finds it, and both places agree on who plans', async () => {
     const { api, show, node } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
     const { initEchoVisionSettings } = await import('../src/renderer/echo-vision-settings.js');

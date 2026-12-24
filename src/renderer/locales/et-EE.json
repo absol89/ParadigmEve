@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Ekraanipildid (selle valikuga pole võimalik)",
   "Text description": "Tekstikirjeldus",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "See paistab olevat tasuta konto, mis lubab üles laadida vaid mõne pildi. Kui üleslaadimine ebaõnnestub, kasutab Echo tund aega tekstikirjeldust.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta.",
+  "Echo is running": "Echo töötab"
 }

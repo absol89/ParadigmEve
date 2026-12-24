@@ -302,7 +302,8 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
     file.hidden = !supported || status?.installed === true;
     start.hidden = remove.hidden = !supported || !status?.installed;
     setup.disabled = file.disabled = remove.disabled = busy;
-    start.disabled = busy || !accept.checked || !status?.vision || !status.speech;
+    start.textContent = status?.running ? t('Echo is running') : t('Start Echo');
+    start.disabled = busy || status?.running === true || !accept.checked || !status?.vision || !status.speech;
   };
   const act = async (working: string, done: string,
     work: () => Promise<{ ok: true; data: EchoAppStatus | null } | { ok: false; error: string }>): Promise<void> => {
@@ -331,7 +332,12 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   });
   pane.addEventListener('pointerenter', () => {
     void startup.refresh();
-    if (!busy && status?.installed && !status.vision) void refresh();
+    if (!busy && status?.installed && (!status.vision || status.running)) void window.api.echoAppStatus().then(reply => {
+      if (!reply.ok || busy) return;
+      if (status?.running && !reply.data.running) message = null;
+      status = reply.data;
+      paint();
+    });
   });
   onEchoChange(({ from, app }) => {
     if (from === pane || busy) return;

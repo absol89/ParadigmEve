@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Capturi de ecran (nu sunt posibile cu această alegere)",
   "Text description": "Descriere text",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini. Dacă o încărcare eșuează, Echo folosește o descriere text timp de o oră.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas.",
+  "Echo is running": "Echo rulează"
 }

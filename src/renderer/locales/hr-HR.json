@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Snimke zaslona (nisu moguće uz ovaj odabir)",
   "Text description": "Tekstualni opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ovo izgleda kao besplatan račun, koji dopušta samo nekoliko prijenosa slika. Ako prijenos ne uspije, Echo sat vremena koristi tekstualni opis.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Na starijoj grafičkoj kartici opisivanje zaslona može trajati minutu ili dulje po koraku."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Na starijoj grafičkoj kartici opisivanje zaslona može trajati minutu ili dulje po koraku.",
+  "Echo is running": "Echo je pokrenut"
 }

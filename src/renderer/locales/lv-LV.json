@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Ekrānuzņēmumi (ar šo izvēli nav iespējami)",
   "Text description": "Teksta apraksts",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Šis izskatās pēc bezmaksas konta, kas ļauj augšupielādēt tikai dažus attēlus. Ja augšupielāde neizdodas, Echo stundu izmanto teksta aprakstu.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Ar vecāku videokarti ekrāna aprakstīšana var ilgt minūti vai vairāk katrā solī."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Ar vecāku videokarti ekrāna aprakstīšana var ilgt minūti vai vairāk katrā solī.",
+  "Echo is running": "Echo darbojas"
 }

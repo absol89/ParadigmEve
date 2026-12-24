@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "屏幕截图（此选项下不可用）",
   "Text description": "文字描述",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "这似乎是免费账户，只允许上传少量图片。如果上传失败，Echo 会在一小时内使用文字描述。",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。"
+  "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。",
+  "Echo is running": "Echo 正在运行"
 }
