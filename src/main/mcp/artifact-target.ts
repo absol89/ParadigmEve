@@ -1,6 +1,6 @@
 /** Exclusive partial and no-overwrite publication inside a sandbox-resolved existing directory. */
 import { randomUUID } from 'node:crypto';
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import { rawPromises as fs } from '../rawfs.js';
 
@@ -23,8 +23,8 @@ export interface ArtifactTarget {
 }
 const normalized = (value: string): string => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const samePath = (a: string, b: string): boolean => normalized(a) === normalized(b);
-type FileStat = Awaited<ReturnType<typeof fs.lstat>>;
-const sameFile = (a: FileStat, b: FileStat): boolean => a.dev === b.dev && a.ino === b.ino;
+const identify = (file: string): Promise<BigIntStats> => fs.lstat(file, { bigint: true });
+const sameFile = (a: BigIntStats, b: BigIntStats): boolean => a.dev === b.dev && a.ino === b.ino;
 
 export function assertSafeFileName(name: string): void {
   if (!name || name === '.' || name === '..' || /[/\\:\u0000-\u001f]/.test(name)) {
@@ -39,13 +39,13 @@ export async function openArtifactTarget({ parentReal, rootReal, name, maxFileBy
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new ArtifactTargetError('Artifact destination escapes its approved folder.');
   }
-  let parent: FileStat;
-  try { parent = await fs.lstat(parentReal); }
+  let parent: BigIntStats;
+  try { parent = await identify(parentReal); }
   catch { throw new ArtifactTargetError('Artifact destination parent is not available. Create the destination folder first.'); }
   if (!parent.isDirectory() || parent.isSymbolicLink()) throw new ArtifactTargetError('Artifact destination parent must be a real directory.');
 
   async function verifyParent(): Promise<void> {
-    const [current, canonicalParent, canonicalRoot] = await Promise.all([fs.lstat(parentReal), fs.realpath(parentReal), fs.realpath(rootReal)]);
+    const [current, canonicalParent, canonicalRoot] = await Promise.all([identify(parentReal), fs.realpath(parentReal), fs.realpath(rootReal)]);
     if (!current.isDirectory() || current.isSymbolicLink() || !sameFile(current, parent) || !samePath(canonicalParent, parentReal) || !samePath(canonicalRoot, rootReal)) {
       throw new ArtifactTargetError('Artifact destination parent changed during the download.');
     }
@@ -56,13 +56,13 @@ export async function openArtifactTarget({ parentReal, rootReal, name, maxFileBy
   try { await fs.lstat(candidatePath); throw new ArtifactTargetError('Artifact destination already exists.'); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const handle = await fs.open(partialPath, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0), 0o600);
-  let original: FileStat;
-  try { original = await handle.stat(); }
+  let original: BigIntStats;
+  try { original = await handle.stat({ bigint: true }); }
   catch (error) { await handle.close(); throw error; }
   let writtenBytes = 0, verified = false, published = false, closed = false;
 
   async function ownedFile(file: string): Promise<boolean> {
-    const current = await fs.lstat(file).catch(() => null);
+    const current = await identify(file).catch(() => null);
     return !!current && current.isFile() && !current.isSymbolicLink() && sameFile(current, original);
   }
   async function close(): Promise<void> {
@@ -75,8 +75,8 @@ export async function openArtifactTarget({ parentReal, rootReal, name, maxFileBy
   }
   async function verifyPartial(): Promise<void> {
     await verifyParent();
-    const [fd, current] = await Promise.all([handle.stat(), fs.lstat(partialPath)]);
-    if (!fd.isFile() || !current.isFile() || current.isSymbolicLink() || !sameFile(fd, original) || !sameFile(current, original) || fd.size !== writtenBytes || current.size !== writtenBytes) {
+    const [fd, current] = await Promise.all([handle.stat({ bigint: true }), identify(partialPath)]);
+    if (!fd.isFile() || !current.isFile() || current.isSymbolicLink() || !sameFile(fd, original) || !sameFile(current, original) || fd.size !== BigInt(writtenBytes) || current.size !== BigInt(writtenBytes)) {
       throw new ArtifactTargetError('Artifact partial changed before publication.');
     }
   }
