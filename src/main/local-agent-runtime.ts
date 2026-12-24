@@ -89,7 +89,7 @@ export interface LocalAgentToolCall {
 }
 
 export type LocalAgentContent = string | Array<
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }
   | { type: 'image_url'; image_url: { url: string } }
 >;
 

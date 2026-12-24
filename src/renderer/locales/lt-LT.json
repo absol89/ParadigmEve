@@ -2584,5 +2584,12 @@
   "Restart Echo": "Paleisti „Echo“ iš naujo",
   "Restarting Echo…": "„Echo“ paleidžiama iš naujo…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "„ChatGPT“ dirba laikinajame pokalbyje be ekrano kopijų, nes tai panašu į nemokamą paskyrą, leidžiančią įkelti tik kelis paveikslėlius.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "„ChatGPT“ valandą dirba laikinajame pokalbyje be ekrano kopijų, nes paskutinio paveikslėlio įkelti nepavyko."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "„ChatGPT“ valandą dirba laikinajame pokalbyje be ekrano kopijų, nes paskutinio paveikslėlio įkelti nepavyko.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (mokama už žingsnį)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude gauna ekrano nuotraukas, jūsų užklausą ir mygtukų bei laukų pavadinimus.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic už kiekvieną žingsnį apmokestina jūsų API raktą, paprastai keliais centais ar mažiau.",
+  "Anthropic API key": "Anthropic API raktas",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Sukurkite jį svetainėje platform.claude.com. Eve jį laiko saugioje operacinės sistemos prisijungimo duomenų saugykloje ir siunčia tik Anthropic. Claude prenumerata jo nepakeičia.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude ir kiti, mokama už žingsnį)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter už kiekvieną žingsnį apmokestina Eve išsaugotą raktą, nebent modelis nemokamas."
 }

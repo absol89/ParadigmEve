@@ -2584,5 +2584,12 @@
   "Restart Echo": "Restartovat Echo",
   "Restarting Echo…": "Echo se restartuje…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT pracuje v dočasném chatu bez snímků obrazovky, protože to vypadá na bezplatný účet, který dovoluje jen několik nahrání obrázků.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT pracuje hodinu v dočasném chatu bez snímků obrazovky, protože poslední nahrání obrázku se nezdařilo."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT pracuje hodinu v dočasném chatu bez snímků obrazovky, protože poslední nahrání obrázku se nezdařilo.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (placeno za krok)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude dostává snímky obrazovky, váš požadavek a názvy tlačítek a polí.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic účtuje každý krok na váš klíč API, obvykle několik centů nebo méně.",
+  "Anthropic API key": "Klíč API Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Vytvořte si ho na platform.claude.com. Eve ho ukládá do zabezpečeného úložiště přihlašovacích údajů systému a posílá ho jen společnosti Anthropic. Předplatné Claude ho nenahrazuje.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude a další, placeno za krok)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter účtuje každý krok na klíč uložený v Eve, pokud model není zdarma."
 }

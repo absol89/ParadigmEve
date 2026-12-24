@@ -2584,5 +2584,12 @@
   "Restart Echo": "Echo opnieuw starten",
   "Restarting Echo…": "Echo wordt opnieuw gestart…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT werkt in een tijdelijke chat zonder schermafbeeldingen, omdat dit een gratis account lijkt te zijn, waarmee je maar een paar afbeeldingen kunt uploaden.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT werkt een uur lang in een tijdelijke chat zonder schermafbeeldingen, omdat de laatste upload van een afbeelding is mislukt."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT werkt een uur lang in een tijdelijke chat zonder schermafbeeldingen, omdat de laatste upload van een afbeelding is mislukt.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (betaald per stap)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude krijgt schermafbeeldingen, je verzoek en de namen van knoppen en velden.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic brengt elke stap in rekening via je API-sleutel, meestal een paar cent of minder.",
+  "Anthropic API key": "Anthropic API-sleutel",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Maak er een aan op platform.claude.com. Eve bewaart hem in de beveiligde opslag voor inloggegevens van het besturingssysteem en stuurt hem alleen naar Anthropic. Een Claude-abonnement vervangt hem niet.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude en andere, betaald per stap)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter brengt elke stap in rekening via de sleutel die in Eve is opgeslagen, tenzij het model gratis is."
 }

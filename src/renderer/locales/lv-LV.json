@@ -2584,5 +2584,12 @@
   "Restart Echo": "Restartēt Echo",
   "Restarting Echo…": "Echo tiek restartēts…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT strādā pagaidu tērzēšanā bez ekrānuzņēmumiem, jo šis izskatās pēc bezmaksas konta, kas ļauj augšupielādēt tikai dažus attēlus.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT stundu strādā pagaidu tērzēšanā bez ekrānuzņēmumiem, jo pēdējā attēla augšupielāde neizdevās."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT stundu strādā pagaidu tērzēšanā bez ekrānuzņēmumiem, jo pēdējā attēla augšupielāde neizdevās.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (maksa par soli)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude saņem ekrānuzņēmumus, jūsu pieprasījumu un pogu un lauku nosaukumus.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic par katru soli iekasē maksu no jūsu API atslēgas, parasti dažus centus vai mazāk.",
+  "Anthropic API key": "Anthropic API atslēga",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Izveidojiet to vietnē platform.claude.com. Eve to glabā operētājsistēmas drošajā akreditācijas datu krātuvē un sūta tikai Anthropic. Claude abonements to neaizstāj.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude un citi, maksa par soli)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter par katru soli iekasē maksu no Eve saglabātās atslēgas, ja vien modelis nav bezmaksas."
 }

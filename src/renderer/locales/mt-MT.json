@@ -2584,5 +2584,12 @@
   "Restart Echo": "Erġa' ibda Echo",
   "Restarting Echo…": "Echo qed jerġa' jinbeda…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT jaħdem f'chat temporanja mingħajr screenshots, għax dan jidher li hu kont b'xejn, li jippermetti biss ftit uploads ta' stampi.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT jaħdem għal siegħa f'chat temporanja mingħajr screenshots, għax l-aħħar upload ta' stampa falla."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT jaħdem għal siegħa f'chat temporanja mingħajr screenshots, għax l-aħħar upload ta' stampa falla.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (bi ħlas għal kull pass)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude jirċievi screenshots, it-talba tiegħek u l-ismijiet tal-buttuni u l-oqsma.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic iżżomm il-ħlas għal kull pass fuq iċ-ċavetta API tiegħek, normalment ftit ċenteżmi jew inqas.",
+  "Anthropic API key": "Ċavetta API ta' Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Oħloq waħda fuq platform.claude.com. Eve taħżinha fil-ħażna sigura tal-kredenzjali tas-sistema operattiva u tibgħatha biss lil Anthropic. Abbonament ta' Claude ma jeħodx postha.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude u oħrajn, bi ħlas għal kull pass)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter iżomm il-ħlas għal kull pass fuq iċ-ċavetta ssejvjata f'Eve, sakemm il-mudell ma jkunx b'xejn."
 }

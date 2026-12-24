@@ -6,6 +6,10 @@ no LICENSE at the repository root. `flora-colossus-LICENSE` preserves the explic
 published by its author at https://github.com/MarshallOfSound/flora-colossus/blob/main/LICENSE,
 retrieved 2026-09-07. It retains the upstream copyright and complete permission/warranty text.
 
+`standardwebhooks` 1.3.0, a dependency of `@anthropic-ai/sdk`, also declares MIT without shipping a license file.
+`standardwebhooks-LICENSE` is the text at https://github.com/standard-webhooks/standard-webhooks/blob/main/libraries/javascript/LICENSE,
+retrieved 2026-12-24.
+
 Other dependency notices are collected directly from the installed packages. The @img native
 packages publish composite library attribution in their README files; those are also preserved.
 The packaging pipeline separately supplies the target-specific tunnel, ripgrep, image-library

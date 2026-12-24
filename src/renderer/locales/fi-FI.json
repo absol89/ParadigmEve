@@ -2584,5 +2584,12 @@
   "Restart Echo": "Käynnistä Echo uudelleen",
   "Restarting Echo…": "Echoa käynnistetään uudelleen…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT toimii väliaikaisessa keskustelussa ilman kuvakaappauksia, koska tämä näyttää maksuttomalta tililtä, joka sallii vain muutaman kuvan lataamisen.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT toimii tunnin ajan väliaikaisessa keskustelussa ilman kuvakaappauksia, koska viimeisin kuvan lataus epäonnistui."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT toimii tunnin ajan väliaikaisessa keskustelussa ilman kuvakaappauksia, koska viimeisin kuvan lataus epäonnistui.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (maksu vaiheittain)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude saa kuvakaappaukset, pyyntösi sekä painikkeiden ja kenttien nimet.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic veloittaa jokaisen vaiheen API-avaimeltasi, yleensä muutaman sentin tai vähemmän.",
+  "Anthropic API key": "Anthropicin API-avain",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Luo avain osoitteessa platform.claude.com. Eve säilyttää sen käyttöjärjestelmän suojatussa tunnistetietovarastossa ja lähettää sen vain Anthropicille. Claude-tilaus ei korvaa sitä.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude ja muita, maksu vaiheittain)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter veloittaa jokaisen vaiheen Eveen tallennetulta avaimelta, ellei malli ole ilmainen."
 }

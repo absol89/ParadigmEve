@@ -11,6 +11,7 @@ directories:
 files:
   - out/**
   - package.json
+  - '!node_modules/@anthropic-ai/sdk/**/*.{map,ts,mts}'
   - '!node_modules/@img/sharp-*/**/*'
   - '!node_modules/@img/sharp-libvips-*/**/*'
   # node-pty prefers build/Release over prebuilds. npm may leave a host-native build there,

@@ -1,5 +1,7 @@
-export const ECHO_PLANNER_PROVIDERS = ['chatgpt', 'antigravity', 'copilot', 'ollama', 'llamacpp'] as const;
+export const ECHO_PLANNER_PROVIDERS = ['chatgpt', 'claude', 'openrouter', 'antigravity', 'copilot', 'ollama', 'llamacpp'] as const;
 export type EchoPlannerProvider = (typeof ECHO_PLANNER_PROVIDERS)[number];
+
+export const CLAUDE_PLANNER_MODEL = 'claude-sonnet-5-6';
 
 export interface EchoPlannerSettings {
   provider: EchoPlannerProvider;
@@ -10,6 +12,8 @@ export const DEFAULT_ECHO_PLANNER_SETTINGS: EchoPlannerSettings = { provider: 'c
 
 export const ECHO_PLANNER_LABELS: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT',
+  claude: 'Claude Sonnet 5.6',
+  openrouter: 'OpenRouter',
   antigravity: 'Antigravity (Gemini)',
   copilot: 'Microsoft Copilot',
   ollama: 'Ollama',
@@ -23,5 +27,6 @@ export function echoPlannerProvidersFor(platform: string): EchoPlannerProvider[]
 export interface EchoPlannerView extends EchoPlannerSettings {
   providers: EchoPlannerProvider[];
   helper: { model: string | null; reasoningEffort: string | null };
+  claudeKey?: boolean;
   withoutScreenshots?: 'free' | 'upload-failed' | null;
 }
