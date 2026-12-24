@@ -3,6 +3,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 const fullVerifySkips = JSON.parse(readFileSync('test/skip-in-full-verify.json', 'utf8')) as { files: Array<{ file: string }> };
 
+const slowIntelMac = Boolean(process.env.CI) && process.platform === 'darwin' && process.arch === 'x64';
+
 export default defineConfig(({ mode }) => ({
   define: { __TEST_SOL_RETIREMENT_AT__: String(Date.UTC(2100, 0, 1)) },
   test: {
@@ -25,7 +27,7 @@ export default defineConfig(({ mode }) => ({
     maxWorkers: process.env.EVE_VERIFY_SERIAL === '1' ? 1 : 4,
     // Real filesystem, real child processes and a real HTTP server, so the
     // defaults are too tight.
-    testTimeout: 30_000,
+    testTimeout: slowIntelMac ? 90_000 : 30_000,
     hookTimeout: 30_000,
     env: {
       // Never let a test bind — or worse, fall through to — the shipped bridge range.
