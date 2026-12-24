@@ -33,6 +33,8 @@ refresh manually; the Plugins endpoint itself always serves the complete current
   packages into private per-plugin directories and does not install missing system runtimes.
   On Windows, the standard per-user uv directory (`%USERPROFILE%\.local\bin`) is also
   searched, so installing uv there does not require restarting an already-running CoS.
+  On Intel Macs, Python plugins use the newest `cryptography` with a ready-made package (48.0.1),
+  because later versions can only be built from source there.
   For custom runtime locations, add the directory to PATH and restart CoS.
 - An executable with explicit arguments (no shell interpolation).
 - Remote Streamable HTTP MCP URLs, with HTTPS or loopback HTTP. Credentials use encrypted
