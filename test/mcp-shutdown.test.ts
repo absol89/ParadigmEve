@@ -5,10 +5,11 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultConfig, initConfigPath, saveConfig } from '../src/main/config.js';
 import { validateNewRoot } from '../src/main/sandbox.js';
-import { initDurableStore, resetDurableForTests } from '../src/main/durable.js';
+import { flushDurable, initDurableStore, resetDurableForTests } from '../src/main/durable.js';
 import { restoreNativeDelegations } from '../src/main/native-delegation.js';
 import { startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
-import { initSessionStore, resetSessionStoreForTests, unsetSessionRootForTests } from '../src/main/session/store.js';
+import { flushRecorder } from '../src/main/session/recorder.js';
+import { flushSessions, initSessionStore, resetSessionStoreForTests, unsetSessionRootForTests } from '../src/main/session/store.js';
 
 let dir = '';
 let endpoint: McpEndpoint | null = null;
@@ -16,6 +17,9 @@ let endpoint: McpEndpoint | null = null;
 afterEach(async () => {
   if (endpoint) await endpoint.stop().catch(() => undefined);
   endpoint = null;
+  await flushRecorder();
+  await flushSessions();
+  await flushDurable();
   resetSessionStoreForTests();
   unsetSessionRootForTests();
   resetDurableForTests();
