@@ -522,7 +522,8 @@ drafts are never offered, so a published release reaches installations only when
 maintainer promotes it to Latest. Asset URLs are built from the repository, a validated tag and
 the artifact candidates of this build's own flavor (`-debug` builds take `-debug` artifacts), and a
 redirect may land only on GitHub hosts. A Latest release without this flavor's artifact is
-offered as its release page. Download to a partial file, verify SHA-256 against the release's
+offered as its release page. A Latest release without any file for this platform and architecture
+is not mentioned at all; versions up to 2.5.2 still announce it on macOS and to DEB installs. Download to a partial file, verify SHA-256 against the release's
 `SHA256SUMS.txt` before staging/adoption, and rehash at ordinary quit before handing off. Windows NSIS/Linux AppImage can apply automatically; macOS/DEB present the supported manual
 path, development does not stage. Explicit install may relaunch; ordinary quit does not force
 relaunch. Failed checks never replace a verified staged candidate with unverified bytes.
@@ -545,6 +546,12 @@ is dispatched **at the reviewed version tag**, calls that reusable build in the 
 requires `docs/release-notes/vX.Y.Z.md`, rechecks versions/privacy/hashes and refuses an existing
 release. A tag alone does not build/publish. An unpublished candidate can be built separately,
 but do not mix artifacts from another ref/run into a release.
+`publish.yml` and `release.yml` build Windows, macOS and Linux unless one is switched off at dispatch
+(`gh workflow run publish.yml --ref vX.Y.Z -f macos=false`). The release then opens with a line that says which
+platform is missing, and its checksums list only the attached files. To add the missing files, dispatch again at
+the same tag with `-f add_to_release=true` and only that platform on. This builds from the same tag, refuses
+to replace files, extends `SHA256SUMS.txt` and removes the line. Promote a release without macOS to Latest only
+knowingly: macOS installs up to 2.5.2 then announce an update that has no macOS file yet.
 Current release CI sets **debug** explicitly. macOS ZIPs may remain candidate/test artifacts, but
 the public release surface and public checksum file omit those ZIPs and retain the macOS DMGs.
 

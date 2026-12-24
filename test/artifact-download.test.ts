@@ -242,6 +242,37 @@ describe('artifact secure target', () => {
     await expect(fs.stat(path.join(dir, 'result.bin'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await fs.readFile(partial, 'utf8')).toBe('evil');
   });
+  it('tells two files apart whose Windows file numbers differ only in the last digits', async () => {
+    const { rawPromises } = await import('../src/main/rawfs.js');
+    const { lstat, open } = rawPromises;
+    const seen: bigint[] = [];
+    const numbered = (stat: any, options?: { bigint?: boolean }) => {
+      const real = BigInt(stat.ino);
+      if (!seen.includes(real)) seen.push(real);
+      const id = (1000n << 48n) + BigInt(seen.indexOf(real));
+      return Object.assign(Object.create(Object.getPrototypeOf(stat)), stat, { ino: options?.bigint ? id : Number(id) });
+    };
+    vi.spyOn(rawPromises, 'lstat').mockImplementation((async (file: string, options?: any) => numbered(await lstat(file, options), options)) as any);
+    vi.spyOn(rawPromises, 'open').mockImplementation((async (...args: Parameters<typeof open>) => {
+      const handle = await open(...args);
+      const stat = handle.stat.bind(handle);
+      handle.stat = (async (options?: any) => numbered(await stat(options), options)) as any;
+      return handle;
+    }) as any);
+    try {
+      const target = await openArtifactTarget({ parentReal: dir, rootReal: dir, name: 'result.bin', maxFileBytes: 100 });
+      await target.writeAll(Buffer.from('safe'), 0);
+      await target.syncAndVerify(4);
+      const partial = path.join(dir, (await fs.readdir(dir)).find(file => file.startsWith(ARTIFACT_PARTIAL_PREFIX))!);
+      await fs.rename(partial, path.join(dir, 'original.partial'));
+      await fs.writeFile(partial, 'evil');
+      await expect(target.publish()).rejects.toThrow(/changed/);
+      await target.close();
+      expect(await fs.readFile(partial, 'utf8')).toBe('evil');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
   it('refuses a changed parent after streaming without creating a destination there', async () => {
     const folder = path.join(dir, 'folder');
     await fs.mkdir(folder);
