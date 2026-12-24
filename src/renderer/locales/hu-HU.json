@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Beszéljen a számítógépéhez, és az Echo Ön helyett használja az egeret és a billentyűzetet. A FreeFallban Windowson még nincs hang, sem jóváhagyási kérés.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "A videokártyájának 8 GB-nál kevesebb saját memóriája van. Az Echo lassú lesz, és lehet, hogy nem indul el.",
   "Download progress": "Letöltés folyamata",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Az Echo a képernyő tetején található. Nyissa meg a menüjét, és kapcsolja be a Live conversation lehetőséget, hogy beszélhessen hozzá. A mikrofon addig kikapcsolva marad.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Az Echo a képernyő tetején található. Tartsa lenyomva az AltGr+Space billentyűket, ha beszélni szeretne hozzá, vagy nyomja meg röviden az AltGr+Space billentyűket, ha írni szeretne. Ha azt szeretné, hogy folyamatosan figyeljen, kapcsolja be a menüjében a Live conversation lehetőséget. A mikrofon kikapcsolva marad, amíg e módok egyikén meg nem szólal, vagy a mikrofon gombra nem kattint.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "A leállításához nyomja meg kétszer az Esc billentyűt. Az egeret és a billentyűzetet továbbra is használhatja: az Echo minden kattintás után visszateszi a mutatót, és vár, amíg gépel.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Az Echo menüjében hagyja kikapcsolva a \"Start with Windows\" lehetőséget, és az Eve-ből indítsa az Echót. Ha a Windows indítja, nem tud az Eve-en keresztül tervezni.",
   "Echo is running. What to do now": "Az Echo fut. Teendők most",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Az Echo soha nem frissíti saját magát.",
   "Echo is set up.": "Az Echo be van állítva.",
   "Checking and unpacking Echo…": "Echo ellenőrzése és kicsomagolása…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Az Echo elindult. A képernyő tetején találja; a menüjében kapcsolja be a Live conversation lehetőséget, hogy beszélhessen hozzá.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Az Echo elindult. A képernyő tetején találja. Tartsa lenyomva az AltGr+Space billentyűket, ha beszélni szeretne hozzá, vagy nyomja meg röviden az AltGr+Space billentyűket, ha írni szeretne.",
   "Remove the Echo app? You can set it up again later.": "Eltávolítja az Echo alkalmazást? Később újra beállíthatja.",
   "Removing Echo…": "Echo eltávolítása folyamatban…",
   "Echo was removed.": "Az Echo eltávolítva.",
@@ -2570,7 +2570,7 @@
   "Stop": "Leállítás",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni, és magától bekapcsolhatja a mikrofont. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Az Echo ezen a számítógépen a Windowszal együtt indul. Így indítva nem tud az Eve-en keresztül tervezni. Kapcsolja ki a \"Start with Windows\" lehetőséget az Echo menüjében.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Az Echo az előtérben lévő oldal vagy dokumentum szövegét is elolvashatja, azokat a részeket is, amelyekhez nem görgetett, és listázhatja a mappáiban lévő fájlneveket. Mindkettőt előzetes kérdés nélkül elküldi a tervező szolgáltatónak.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Amit az Echo elolvas, azt a tervező szolgáltató kapja meg. Kérdés nélkül olvas weboldalakat, az előtérben lévő ablakot, azokat a részeket is, amelyekhez nem görgetett, a mappáiban lévő fájlneveket és a számítógép adatait. Indításkor egyszer megkérdezi, hogy az Echo bezárásáig olvashat-e fájlokat a mappáiban, és bezárhat-e programokat. Ha az „Ask each time” lehetőséget választja, vagy 2 percen belül nem válaszol, minden alkalommal kérdez.",
   "{0} sign-in": "{0}-bejelentkezés",
   "Finish signing in in your browser. This updates when you are done.": "Fejezd be a bejelentkezést a böngészőben. Az állapot frissül, amint kész vagy.",
   "Not installed, or its signature could not be verified.": "Nincs telepítve, vagy az aláírását nem sikerült ellenőrizni.",
@@ -2600,5 +2600,6 @@
   "Text description": "Szöveges leírás",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi. Ha egy feltöltés nem sikerül, az Echo egy órán át szöveges leírást használ.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Régebbi videokártyán a képernyő leírása lépésenként egy percig vagy tovább is tarthat.",
-  "Echo is running": "Az Echo fut"
+  "Echo is running": "Az Echo fut",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Az Echo minden lépésnél elküldi ennek a szolgáltatónak az elmúlt 30 perc legutóbbi öt kérését, a saját válaszait, valamint azt az alkalmazást és ablakot, amelyben az egyes kérések befejeződtek. Az Echo menüjében a \"Forget my recent requests\" törli őket."
 }

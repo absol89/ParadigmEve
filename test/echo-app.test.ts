@@ -204,12 +204,13 @@ describe('Echo app start', () => {
       const launch = vi.fn(async (_executable: string, _env: NodeJS.ProcessEnv, onExit: () => void) => { expect(alive).toEqual([]); alive = [row(9, 'Echo')]; exited = onExit; });
       const planner = async () => ({ url: 'http://127.0.0.1:2/v1/echo/plan', token: 'new', close: vi.fn() });
       const parts = { visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true };
-      const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', processes: async () => alive, parts, end, log: line => log.push(line), closing: () => closing, closeMs: 5 });
-      return { echo, launch, end, log, exit: () => exited(), close: () => { closing = true; } };
+      const changed = vi.fn();
+      const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', processes: async () => alive, parts, end, log: line => log.push(line), changed, closing: () => closing, closeMs: 5 });
+      return { echo, changed, launch, end, log, exit: () => exited(), close: () => { closing = true; } };
     }
 
     it('is noticed, is not started twice, and gets a new address only when it is restarted', async () => {
-      const { echo, launch, end, log, exit } = await stale();
+      const { echo, launch, end, log, exit, changed } = await stale();
       expect(await echo.unconnected()).toBe(true);
       await expect(echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_ALREADY_RUNNING');
       expect(launch).not.toHaveBeenCalled();
@@ -220,7 +221,9 @@ describe('Echo app start', () => {
       expect(await echo.unconnected()).toBe(false);
       expect(log).toContain('echo: started with a planner session');
       expect((await echo.status()).running).toBe(true);
+      expect(changed).toHaveBeenCalledOnce();
       exit();
+      expect(changed).toHaveBeenCalledTimes(2);
       expect((await echo.status()).running).toBe(false);
       expect(await echo.unconnected()).toBe(true);
     });

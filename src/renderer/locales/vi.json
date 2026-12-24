@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Hãy nói với máy tính và Echo sẽ dùng chuột, bàn phím thay bạn. FreeFall trên Windows chưa có giọng nói hay lời nhắc phê duyệt.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Card đồ họa của bạn có dưới 8 GB bộ nhớ riêng. Echo sẽ chậm và có thể không khởi động được.",
   "Download progress": "Tiến trình tải xuống",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo nằm ở đầu màn hình. Mở menu của nó và bật Live conversation để nói chuyện. Micrô vẫn tắt cho đến khi bạn làm vậy.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo nằm ở đầu màn hình. Giữ AltGr+Space để nói chuyện với nó, hoặc nhấn nhanh AltGr+Space để gõ. Để nó luôn lắng nghe, hãy bật Live conversation trong menu của nó. Micrô vẫn tắt cho đến khi bạn nói theo một trong các cách này hoặc nhấp vào nút micrô.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Nhấn Esc hai lần để dừng. Bạn vẫn có thể dùng chuột và bàn phím: Echo đưa con trỏ về chỗ cũ sau mỗi lần nhấp và chờ trong khi bạn gõ.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Hãy để \"Start with Windows\" tắt trong menu của Echo và khởi động Echo từ Eve. Nếu Windows khởi động nó, nó không thể lập kế hoạch qua Eve.",
   "Echo is running. What to do now": "Echo đang chạy. Việc cần làm bây giờ",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo không bao giờ tự cập nhật.",
   "Echo is set up.": "Đã thiết lập Echo.",
   "Checking and unpacking Echo…": "Đang kiểm tra và giải nén Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo đã khởi động. Bạn sẽ thấy nó ở đầu màn hình; hãy bật Live conversation trong menu của nó để nói chuyện.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo đã khởi động. Bạn sẽ thấy nó ở đầu màn hình. Giữ AltGr+Space để nói chuyện với nó, hoặc nhấn nhanh AltGr+Space để gõ.",
   "Remove the Echo app? You can set it up again later.": "Gỡ ứng dụng Echo? Bạn có thể thiết lập lại sau.",
   "Removing Echo…": "Đang gỡ Echo…",
   "Echo was removed.": "Đã gỡ Echo.",
@@ -2570,7 +2570,7 @@
   "Stop": "Dừng",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve và có thể tự bật micrô. Hãy tắt \"Start with Windows\" trong menu của Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo khởi động cùng Windows trên máy tính này. Khi khởi động như vậy, nó không thể lập kế hoạch qua Eve. Hãy tắt \"Start with Windows\" trong menu của Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo cũng có thể đọc văn bản của trang hoặc tài liệu ở phía trước, kể cả những phần bạn chưa cuộn tới, và liệt kê tên tệp trong các thư mục của bạn. Nó gửi cả hai đến nhà cung cấp lập kế hoạch mà không hỏi trước.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Những gì Echo đọc sẽ được gửi đến nhà cung cấp lập kế hoạch. Nó đọc các trang web, cửa sổ ở phía trước, kể cả những phần bạn chưa cuộn tới, tên tệp trong các thư mục của bạn và thông tin về máy tính này mà không hỏi. Khi khởi động, nó hỏi một lần xem có được đọc tệp trong các thư mục của bạn và đóng chương trình cho đến khi bạn đóng Echo hay không. Nếu bạn chọn \"Ask each time\" hoặc không trả lời trong vòng 2 phút, nó sẽ hỏi mỗi lần.",
   "{0} sign-in": "Đăng nhập {0}",
   "Finish signing in in your browser. This updates when you are done.": "Hoàn tất đăng nhập trong trình duyệt. Trạng thái sẽ cập nhật khi bạn xong.",
   "Not installed, or its signature could not be verified.": "Chưa cài đặt hoặc không thể xác minh chữ ký.",
@@ -2600,5 +2600,6 @@
   "Text description": "Mô tả bằng văn bản",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Đây có vẻ là tài khoản miễn phí, chỉ cho phép tải lên vài hình ảnh. Nếu tải lên thất bại, Echo dùng mô tả bằng văn bản trong một giờ.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Trên card đồ họa cũ, việc mô tả màn hình có thể mất một phút trở lên cho mỗi bước.",
-  "Echo is running": "Echo đang chạy"
+  "Echo is running": "Echo đang chạy",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ở mỗi bước, Echo cũng gửi cho nhà cung cấp đó năm yêu cầu gần nhất của bạn trong 30 phút qua, câu trả lời của Echo, cùng ứng dụng và cửa sổ nơi mỗi yêu cầu kết thúc. \"Forget my recent requests\" trong menu của Echo sẽ xóa chúng."
 }

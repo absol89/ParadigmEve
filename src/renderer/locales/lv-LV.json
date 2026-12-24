@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Runājiet ar datoru, un Echo jūsu vietā izmantos peli un tastatūru. FreeFall sistēmā Windows vēl nav ne balss, ne apstiprinājuma pieprasījumu.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Jūsu grafiskajai kartei ir mazāk nekā 8 GB pašas atmiņas. Echo darbosies lēni un, iespējams, netiks palaists.",
   "Download progress": "Lejupielādes norise",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo atrodas ekrāna augšdaļā. Atveriet tā izvēlni un ieslēdziet Live conversation, lai ar to runātu. Līdz tam mikrofons ir izslēgts.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo atrodas ekrāna augšdaļā. Turiet nospiestu AltGr+Space, lai ar to runātu, vai īsi nospiediet AltGr+Space, lai rakstītu. Lai tas klausītos visu laiku, tā izvēlnē ieslēdziet Live conversation. Mikrofons ir izslēgts, līdz sākat runāt kādā no šiem veidiem vai noklikšķināt uz mikrofona pogas.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Divreiz nospiediet Esc, lai to apturētu. Peli un tastatūru varat turpināt lietot: Echo pēc katra klikšķa atliek rādītāju atpakaļ un gaida, kamēr rakstāt.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Echo izvēlnē atstājiet \"Start with Windows\" izslēgtu un palaidiet Echo no Eve. Ja to palaiž Windows, tas nevar plānot caur Eve.",
   "Echo is running. What to do now": "Echo darbojas. Ko darīt tagad",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo nekad neatjaunina sevi pats.",
   "Echo is set up.": "Echo ir iestatīts.",
   "Checking and unpacking Echo…": "Pārbauda un izpako Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo ir palaists. Tas atrodas ekrāna augšdaļā; tā izvēlnē ieslēdziet Live conversation, lai ar to runātu.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo ir palaists. Tas atrodas ekrāna augšdaļā. Turiet nospiestu AltGr+Space, lai ar to runātu, vai īsi nospiediet AltGr+Space, lai rakstītu.",
   "Remove the Echo app? You can set it up again later.": "Vai noņemt lietotni Echo? Vēlāk to var iestatīt vēlreiz.",
   "Removing Echo…": "Noņem Echo…",
   "Echo was removed.": "Echo ir noņemts.",
@@ -2570,7 +2570,7 @@
   "Stop": "Apturēt",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve un var pats ieslēgt mikrofonu. Echo izvēlnē izslēdziet \"Start with Windows\".",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Šajā datorā Echo tiek palaists kopā ar Windows. Šādi palaists, tas nevar plānot caur Eve. Echo izvēlnē izslēdziet \"Start with Windows\".",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo var arī lasīt priekšplānā esošās lapas vai dokumenta tekstu, tostarp daļas, līdz kurām neesat ritinājis, un uzskaitīt failu nosaukumus jūsu mapēs. Abus tas nosūta pakalpojumu sniedzējam, kas plāno, iepriekš nejautājot.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Tas, ko Echo izlasa, tiek nosūtīts pakalpojumu sniedzējam, kas plāno. Nejautājot tas lasa tīmekļa lapas, priekšplānā esošo logu, tostarp daļas, līdz kurām neesat ritinājis, failu nosaukumus jūsu mapēs un informāciju par šo datoru. Palaišanas brīdī tas vienreiz jautā, vai drīkst lasīt failus jūsu mapēs un aizvērt programmas, līdz aizverat Echo. Ja izvēlaties “Ask each time” vai neatbildat 2 minūšu laikā, tas jautā katru reizi.",
   "{0} sign-in": "Pierakstīšanās: {0}",
   "Finish signing in in your browser. This updates when you are done.": "Pabeidziet pierakstīšanos pārlūkprogrammā. Statuss atjaunināsies, kad būsiet pabeidzis.",
   "Not installed, or its signature could not be verified.": "Nav instalēts, vai arī neizdevās pārbaudīt parakstu.",
@@ -2600,5 +2600,6 @@
   "Text description": "Teksta apraksts",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Šis izskatās pēc bezmaksas konta, kas ļauj augšupielādēt tikai dažus attēlus. Ja augšupielāde neizdodas, Echo stundu izmanto teksta aprakstu.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Ar vecāku videokarti ekrāna aprakstīšana var ilgt minūti vai vairāk katrā solī.",
-  "Echo is running": "Echo darbojas"
+  "Echo is running": "Echo darbojas",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ar katru soli Echo šim pakalpojumu sniedzējam nosūta arī jūsu pēdējos piecus pieprasījumus no pēdējām 30 minūtēm, savas atbildes, kā arī lietotni un logu, kurā katrs no tiem beidzās. \"Forget my recent requests\" Echo izvēlnē tos notīra."
 }

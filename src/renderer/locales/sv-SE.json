@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Prata med datorn, så använder Echo musen och tangentbordet åt dig. FreeFall på Windows har ännu varken röst eller godkännandefrågor.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Ditt grafikkort har mindre än 8 GB eget minne. Echo blir långsamt och kanske inte startar.",
   "Download progress": "Nedladdningsförlopp",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo finns högst upp på skärmen. Öppna dess meny och slå på Live conversation för att prata med det. Mikrofonen är av tills du gör det.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo finns högst upp på skärmen. Håll ned AltGr+Space för att prata med det, eller tryck kort på AltGr+Space för att skriva. Om det ska lyssna hela tiden slår du på Live conversation i dess meny. Mikrofonen är av tills du pratar på något av de här sätten eller klickar på mikrofonknappen.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Tryck på Esc två gånger för att stoppa det. Du kan fortsätta använda musen och tangentbordet: Echo sätter tillbaka pekaren efter varje klick och väntar medan du skriver.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Låt \"Start with Windows\" vara av i Echos meny och starta Echo från Eve. Om Windows startar det kan det inte planera via Eve.",
   "Echo is running. What to do now": "Echo körs. Gör så här nu",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo uppdaterar aldrig sig självt.",
   "Echo is set up.": "Echo är konfigurerat.",
   "Checking and unpacking Echo…": "Kontrollerar och packar upp Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo har startats. Det finns högst upp på skärmen; slå på Live conversation i dess meny för att prata med det.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo har startats. Det finns högst upp på skärmen. Håll ned AltGr+Space för att prata med det, eller tryck kort på AltGr+Space för att skriva.",
   "Remove the Echo app? You can set it up again later.": "Ta bort Echo-appen? Du kan konfigurera den igen senare.",
   "Removing Echo…": "Tar bort Echo…",
   "Echo was removed.": "Echo har tagits bort.",
@@ -2570,7 +2570,7 @@
   "Stop": "Stoppa",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo startar med Windows på den här datorn. När det startas så kan det inte planera via Eve och kan slå på mikrofonen av sig självt. Stäng av \"Start with Windows\" i Echos meny.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo startar med Windows på den här datorn. När det startas så kan det inte planera via Eve. Stäng av \"Start with Windows\" i Echos meny.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo kan också läsa texten på sidan eller i dokumentet längst fram, även delar du inte har bläddrat till, och lista filnamnen i dina mappar. Båda skickas till leverantören som planerar, utan att fråga först.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Det Echo läser skickas till leverantören som planerar. Utan att fråga läser det webbsidor, fönstret längst fram, även delar du inte har bläddrat till, filnamnen i dina mappar och information om den här datorn. När det startar frågar det en gång om det får läsa filer i dina mappar och stänga program tills du stänger Echo. Om du väljer ”Ask each time” eller inte svarar inom 2 minuter frågar det varje gång.",
   "{0} sign-in": "Inloggning för {0}",
   "Finish signing in in your browser. This updates when you are done.": "Slutför inloggningen i webbläsaren. Det här uppdateras när du är klar.",
   "Not installed, or its signature could not be verified.": "Inte installerat, eller så gick signaturen inte att verifiera.",
@@ -2600,5 +2600,6 @@
   "Text description": "Textbeskrivning",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Det här ser ut som ett gratiskonto, som bara tillåter några få bilduppladdningar. Om en uppladdning misslyckas använder Echo en textbeskrivning i en timme.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen.",
-  "Echo is running": "Echo körs"
+  "Echo is running": "Echo körs",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Med varje steg skickar Echo även dina senaste fem förfrågningar från de senaste 30 minuterna till den leverantören, vad det svarade och vilken app och vilket fönster var och en slutade i. \"Forget my recent requests\" i Echos meny rensar dem."
 }

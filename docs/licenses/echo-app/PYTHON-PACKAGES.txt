@@ -1,0 +1,20 @@
+Python packages in brain/python
+
+Each package keeps its own licence files in brain/python/Lib/site-packages/<name>.dist-info.
+python-packages.lock lists every package with its version and SHA-256.
+
+For Excel, Word, PowerPoint and PDF files:
+  openpyxl 3.1.5, et-xmlfile 2.0.0, python-docx 1.2.0, python-pptx 1.0.2: MIT
+  lxml 6.2.1, pypdf 7.4.2: BSD-3-Clause
+  xlsxwriter 3.3.7: BSD-2-Clause
+
+The Windows build of lxml, taken unchanged from PyPI, contains these libraries:
+  libxml2 2.11.9, libxslt 1.1.45 with libexslt: MIT (texts in lxml's own LICENSES.txt)
+  zlib: zlib licence
+  libiconv 1.19: GNU Lesser General Public License 2.1 (text in LGPL-2.1.txt beside this file)
+
+Source code:
+  lxml      https://pypi.org/project/lxml/6.2.1/#files
+  libiconv  https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.19.tar.gz
+
+You may replace lxml in brain/python/Lib/site-packages/lxml with a build that uses your own libiconv.

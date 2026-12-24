@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "与电脑对话，Echo 会替你使用鼠标和键盘。Windows 版 FreeFall 目前还没有语音和批准提示。",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "你的显卡自带显存不足 8 GB。Echo 会很慢，并且可能无法启动。",
   "Download progress": "下载进度",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo 位于屏幕顶部。打开它的菜单并开启 Live conversation 即可与它对话。在此之前，麦克风保持关闭。",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo 位于屏幕顶部。按住 AltGr+Space 可与它对话，短按 AltGr+Space 可输入文字。若要让它一直聆听，请在其菜单中开启 Live conversation。在你以其中一种方式说话或点击麦克风按钮之前，麦克风保持关闭。",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "按两次 Esc 可停止它。您可以继续使用鼠标和键盘：Echo 每次点击后会把指针放回原处，并在您打字时等待。",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "请在 Echo 菜单中保持 \"Start with Windows\" 关闭，并从 Eve 启动 Echo。如果由 Windows 启动，它无法通过 Eve 进行规划。",
   "Echo is running. What to do now": "Echo 正在运行。接下来该做什么",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo 绝不会自行更新。",
   "Echo is set up.": "Echo 已设置。",
   "Checking and unpacking Echo…": "正在检查并解压 Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo 已启动。它位于屏幕顶部；在其菜单中开启 Live conversation 即可与它对话。",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo 已启动。它位于屏幕顶部。按住 AltGr+Space 可与它对话，短按 AltGr+Space 可输入文字。",
   "Remove the Echo app? You can set it up again later.": "要移除 Echo 应用吗？之后可以重新设置。",
   "Removing Echo…": "正在移除 Echo…",
   "Echo was removed.": "Echo 已移除。",
@@ -2570,7 +2570,7 @@
   "Stop": "停止",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "在此电脑上，Echo 会随 Windows 启动。以这种方式启动时，它无法通过 Eve 进行规划，并且可能自行打开麦克风。请在 Echo 菜单中关闭 \"Start with Windows\"。",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "在此电脑上，Echo 会随 Windows 启动。以这种方式启动时，它无法通过 Eve 进行规划。请在 Echo 菜单中关闭 \"Start with Windows\"。",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo 还可以读取最前面的页面或文档的文字，包括你尚未滚动到的部分，并列出你文件夹中的文件名。它会将两者发送给负责规划的提供商，且不会事先询问。",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Echo 读取的内容会发送给负责规划的提供商。它无需询问即可读取网页、最前面的窗口（包括你尚未滚动到的部分）、你文件夹中的文件名以及这台电脑的信息。启动时，它会询问一次：在你关闭 Echo 之前，是否可以读取你文件夹中的文件并关闭程序。如果你选择“Ask each time”或在 2 分钟内没有回答，它每次都会询问。",
   "{0} sign-in": "{0} 登录",
   "Finish signing in in your browser. This updates when you are done.": "请在浏览器中完成登录。完成后此处会更新。",
   "Not installed, or its signature could not be verified.": "未安装，或无法验证其签名。",
@@ -2600,5 +2600,6 @@
   "Text description": "文字描述",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "这似乎是免费账户，只允许上传少量图片。如果上传失败，Echo 会在一小时内使用文字描述。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。",
-  "Echo is running": "Echo 正在运行"
+  "Echo is running": "Echo 正在运行",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 还会向该提供商发送你过去 30 分钟内最近的五个请求、Echo 的回答，以及每个请求结束时所在的应用和窗口。Echo 菜单中的 \"Forget my recent requests\" 可清除它们。"
 }

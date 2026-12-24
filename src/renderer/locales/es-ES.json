@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Habla con tu ordenador y Echo usará el ratón y el teclado por ti. FreeFall en Windows todavía no tiene voz ni solicitudes de aprobación.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Tu tarjeta gráfica tiene menos de 8 GB de memoria propia. Echo será lento y es posible que no se inicie.",
   "Download progress": "Progreso de la descarga",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo está en la parte superior de tu pantalla. Abre su menú y activa Live conversation para hablarle. El micrófono permanece apagado hasta que lo hagas.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo está en la parte superior de tu pantalla. Mantén pulsado AltGr+Space para hablarle o pulsa brevemente AltGr+Space para escribir. Para que escuche todo el tiempo, activa Live conversation en su menú. El micrófono permanece apagado hasta que hables de una de estas formas o hagas clic en el botón del micrófono.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Pulsa Esc dos veces para detenerlo. Puedes seguir usando el ratón y el teclado: Echo devuelve el puntero a su sitio después de cada clic y espera mientras escribes.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Deja \"Start with Windows\" desactivado en el menú de Echo e inicia Echo desde Eve. Si lo inicia Windows, no puede planificar a través de Eve.",
   "Echo is running. What to do now": "Echo está en ejecución. Qué hacer ahora",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo nunca se actualiza por sí solo.",
   "Echo is set up.": "Echo está configurado.",
   "Checking and unpacking Echo…": "Verificando y descomprimiendo Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo se ha iniciado. Búscalo en la parte superior de tu pantalla y activa Live conversation en su menú para hablarle.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo se ha iniciado. Búscalo en la parte superior de tu pantalla. Mantén pulsado AltGr+Space para hablarle o pulsa brevemente AltGr+Space para escribir.",
   "Remove the Echo app? You can set it up again later.": "¿Quitar la aplicación Echo? Puedes volver a configurarla más tarde.",
   "Removing Echo…": "Quitando Echo…",
   "Echo was removed.": "Echo se ha quitado.",
@@ -2570,7 +2570,7 @@
   "Stop": "Detener",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se inicia con Windows en este ordenador. Si se inicia así, no puede planificar a través de Eve y podría encender el micrófono por sí solo. Desactiva \"Start with Windows\" en el menú de Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se inicia con Windows en este ordenador. Si se inicia así, no puede planificar a través de Eve. Desactiva \"Start with Windows\" en el menú de Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo también puede leer el texto de la página o el documento que está en primer plano, incluso partes a las que no te has desplazado, y listar los nombres de archivo de tus carpetas. Envía ambas cosas al proveedor que planifica, sin preguntar antes.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Lo que Echo lee va al proveedor que planifica. Sin preguntar, lee páginas web, la ventana que está en primer plano, incluso partes a las que no te has desplazado, los nombres de archivo de tus carpetas e información sobre este ordenador. Al iniciarse, pregunta una vez si puede leer archivos de tus carpetas y cerrar programas hasta que cierres Echo. Si eliges «Ask each time» o no respondes en 2 minutos, pregunta cada vez.",
   "{0} sign-in": "Inicio de sesión de {0}",
   "Finish signing in in your browser. This updates when you are done.": "Termina de iniciar sesión en tu navegador. Esto se actualizará cuando acabes.",
   "Not installed, or its signature could not be verified.": "No está instalado o no se ha podido verificar su firma.",
@@ -2600,5 +2600,6 @@
   "Text description": "Descripción de texto",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Parece una cuenta gratuita, que permite solo unas pocas subidas de imágenes. Si una subida falla, Echo usa una descripción de texto durante una hora.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "En una tarjeta gráfica antigua, describir la pantalla puede tardar un minuto o más por paso.",
-  "Echo is running": "Echo está en ejecución"
+  "Echo is running": "Echo está en ejecución",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "En cada paso, Echo también envía a ese proveedor tus últimas cinco peticiones de los últimos 30 minutos, lo que respondió y la aplicación y la ventana en las que terminó cada una. \"Forget my recent requests\" en el menú de Echo las borra."
 }

@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Hovorte s počítačom a Echo použije myš a klávesnicu za vás. FreeFall vo Windows zatiaľ nemá hlas ani žiadosti o schválenie.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Vaša grafická karta má menej ako 8 GB vlastnej pamäte. Echo bude pomalé a nemusí sa spustiť.",
   "Download progress": "Priebeh sťahovania",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo je v hornej časti obrazovky. Otvorte jeho ponuku a zapnite Live conversation, aby ste s ním mohli hovoriť. Dovtedy je mikrofón vypnutý.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo je v hornej časti obrazovky. Podržte AltGr+Space, aby ste s ním hovorili, alebo krátko stlačte AltGr+Space, aby ste písali. Ak má počúvať stále, v jeho ponuke zapnite Live conversation. Mikrofón je vypnutý, kým nezačnete hovoriť jedným z týchto spôsobov alebo nekliknete na tlačidlo mikrofónu.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Dvojitým stlačením Esc ho zastavíte. Myš a klávesnicu môžete ďalej používať: Echo po každom kliknutí vráti ukazovateľ späť a počká, kým píšete.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "V ponuke Echo nechajte \"Start with Windows\" vypnuté a spúšťajte Echo z Eve. Ak ho spustí Windows, nemôže plánovať cez Eve.",
   "Echo is running. What to do now": "Echo beží. Čo teraz urobiť",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo sa nikdy samo neaktualizuje.",
   "Echo is set up.": "Echo je nastavené.",
   "Checking and unpacking Echo…": "Kontrola a rozbaľovanie Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo bolo spustené. Nájdete ho v hornej časti obrazovky; v jeho ponuke zapnite Live conversation, aby ste s ním mohli hovoriť.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo bolo spustené. Nájdete ho v hornej časti obrazovky. Podržte AltGr+Space, aby ste s ním hovorili, alebo krátko stlačte AltGr+Space, aby ste písali.",
   "Remove the Echo app? You can set it up again later.": "Odstrániť aplikáciu Echo? Neskôr ju môžete nastaviť znova.",
   "Removing Echo…": "Odstraňovanie Echo…",
   "Echo was removed.": "Echo bolo odstránené.",
@@ -2570,7 +2570,7 @@
   "Stop": "Zastaviť",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo sa na tomto počítači spúšťa s Windows. Takto spustené nemôže plánovať cez Eve a môže samo zapnúť mikrofón. Vypnite \"Start with Windows\" v ponuke Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo sa na tomto počítači spúšťa s Windows. Takto spustené nemôže plánovať cez Eve. Vypnite \"Start with Windows\" v ponuke Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo tiež môže čítať text stránky alebo dokumentu v popredí vrátane častí, ku ktorým ste sa neposunuli, a vypísať názvy súborov vo vašich priečinkoch. Oboje odosiela poskytovateľovi, ktorý plánuje, bez predchádzajúcej otázky.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "To, čo Echo prečíta, dostane poskytovateľ, ktorý plánuje. Bez opýtania číta webové stránky, okno v popredí vrátane častí, ku ktorým ste sa neposunuli, názvy súborov vo vašich priečinkoch a informácie o tomto počítači. Pri spustení sa raz opýta, či smie čítať súbory vo vašich priečinkoch a zatvárať programy, kým Echo nezatvoríte. Ak zvolíte „Ask each time“ alebo do 2 minút neodpoviete, opýta sa zakaždým.",
   "{0} sign-in": "Prihlásenie do {0}",
   "Finish signing in in your browser. This updates when you are done.": "Dokončite prihlásenie v prehliadači. Po dokončení sa stav aktualizuje.",
   "Not installed, or its signature could not be verified.": "Nie je nainštalované alebo sa nepodarilo overiť podpis.",
@@ -2600,5 +2600,6 @@
   "Text description": "Textový opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Vyzerá to na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov. Ak nahratie zlyhá, Echo hodinu používa textový opis.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok.",
-  "Echo is running": "Echo beží"
+  "Echo is running": "Echo beží",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "S každým krokom Echo tomuto poskytovateľovi odosiela aj vašich posledných päť požiadaviek za posledných 30 minút, svoje odpovede a aplikáciu a okno, v ktorých sa každá skončila. Vymaže ich \"Forget my recent requests\" v ponuke Echo."
 }

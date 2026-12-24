@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Говорите с компьютером, а Echo использует мышь и клавиатуру за вас. В FreeFall для Windows пока нет ни голоса, ни запросов на подтверждение.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "У вашей видеокарты меньше 8 ГБ собственной памяти. Echo будет работать медленно и может не запуститься.",
   "Download progress": "Ход скачивания",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo находится в верхней части экрана. Откройте его меню и включите Live conversation, чтобы говорить с ним. До этого микрофон выключен.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo находится в верхней части экрана. Удерживайте AltGr+Space, чтобы говорить с ним, или коротко нажмите AltGr+Space, чтобы печатать. Чтобы он слушал постоянно, включите Live conversation в его меню. Микрофон выключен, пока вы не заговорите одним из этих способов или не нажмёте кнопку микрофона.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Дважды нажмите Esc, чтобы остановить его. Мышью и клавиатурой можно пользоваться и дальше: Echo возвращает указатель на место после каждого щелчка и ждёт, пока вы печатаете.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Оставьте \"Start with Windows\" выключенным в меню Echo и запускайте Echo из Eve. Если его запускает Windows, он не может планировать через Eve.",
   "Echo is running. What to do now": "Echo запущен. Что делать теперь",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo никогда не обновляется сам.",
   "Echo is set up.": "Echo настроен.",
   "Checking and unpacking Echo…": "Проверка и распаковка Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo запущен. Он находится в верхней части экрана; включите Live conversation в его меню, чтобы говорить с ним.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo запущен. Он находится в верхней части экрана. Удерживайте AltGr+Space, чтобы говорить с ним, или коротко нажмите AltGr+Space, чтобы печатать.",
   "Remove the Echo app? You can set it up again later.": "Удалить приложение Echo? Позже его можно настроить снова.",
   "Removing Echo…": "Удаление Echo…",
   "Echo was removed.": "Echo удалён.",
@@ -2570,7 +2570,7 @@
   "Stop": "Остановить",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На этом компьютере Echo запускается вместе с Windows. При таком запуске он не может планировать через Eve и может сам включить микрофон. Выключите \"Start with Windows\" в меню Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "На этом компьютере Echo запускается вместе с Windows. При таком запуске он не может планировать через Eve. Выключите \"Start with Windows\" в меню Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo также может читать текст страницы или документа на переднем плане, включая части, до которых вы не прокрутили, и просматривать имена файлов в ваших папках. И то и другое он отправляет провайдеру, который планирует, не спрашивая заранее.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "То, что читает Echo, отправляется провайдеру, который планирует. Без вопроса он читает веб-страницы, окно на переднем плане, включая части, до которых вы не прокрутили, имена файлов в ваших папках и сведения об этом компьютере. При запуске он один раз спрашивает, можно ли читать файлы в ваших папках и закрывать программы, пока вы не закроете Echo. Если вы выберете «Ask each time» или не ответите в течение 2 минут, он будет спрашивать каждый раз.",
   "{0} sign-in": "Вход в {0}",
   "Finish signing in in your browser. This updates when you are done.": "Завершите вход в браузере. Состояние обновится, когда вы закончите.",
   "Not installed, or its signature could not be verified.": "Не установлено, или не удалось проверить подпись.",
@@ -2600,5 +2600,6 @@
   "Text description": "Текстовое описание",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Похоже, это бесплатный аккаунт, который позволяет загрузить лишь несколько изображений. Если загрузка не удастся, Echo в течение часа использует текстовое описание.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "На старой видеокарте описание экрана может занимать минуту или больше на каждый шаг.",
-  "Echo is running": "Echo запущен"
+  "Echo is running": "Echo запущен",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На каждом шаге Echo также отправляет этому провайдеру ваши последние пять запросов за последние 30 минут, свои ответы, а также приложение и окно, в которых завершился каждый из них. \"Forget my recent requests\" в меню Echo удаляет их."
 }

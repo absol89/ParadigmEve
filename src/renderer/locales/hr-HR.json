@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Razgovarajte s računalom, a Echo koristi miš i tipkovnicu umjesto vas. FreeFall u sustavu Windows još nema glas ni upite za odobrenje.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Vaša grafička kartica ima manje od 8 GB vlastite memorije. Echo će biti spor i možda se neće pokrenuti.",
   "Download progress": "Napredak preuzimanja",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo se nalazi na vrhu zaslona. Otvorite njegov izbornik i uključite Live conversation da biste s njim razgovarali. Mikrofon je dotad isključen.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo se nalazi na vrhu zaslona. Držite AltGr+Space da biste s njim razgovarali ili kratko pritisnite AltGr+Space da biste pisali. Ako želite da stalno sluša, u njegovu izborniku uključite Live conversation. Mikrofon je isključen dok ne progovorite na jedan od tih načina ili ne kliknete gumb mikrofona.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Dvaput pritisnite Esc da ga zaustavite. Miš i tipkovnicu možete i dalje koristiti: Echo nakon svakog klika vraća pokazivač i čeka dok tipkate.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "U izborniku Echo ostavite \"Start with Windows\" isključeno i pokrećite Echo iz Eve. Ako ga pokrene Windows, ne može planirati putem Eve.",
   "Echo is running. What to do now": "Echo je pokrenut. Što sada učiniti",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo se nikad ne ažurira sam.",
   "Echo is set up.": "Echo je postavljen.",
   "Checking and unpacking Echo…": "Provjera i raspakiravanje Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo je pokrenut. Potražite ga na vrhu zaslona i u njegovu izborniku uključite Live conversation da biste s njim razgovarali.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo je pokrenut. Potražite ga na vrhu zaslona. Držite AltGr+Space da biste s njim razgovarali ili kratko pritisnite AltGr+Space da biste pisali.",
   "Remove the Echo app? You can set it up again later.": "Ukloniti aplikaciju Echo? Kasnije je možete ponovno postaviti.",
   "Removing Echo…": "Uklanjanje Echo…",
   "Echo was removed.": "Echo je uklonjen.",
@@ -2570,7 +2570,7 @@
   "Stop": "Zaustavi",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na ovom računalu pokreće sa sustavom Windows. Tako pokrenut ne može planirati putem Eve i može sam uključiti mikrofon. Isključite \"Start with Windows\" u izborniku Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo se na ovom računalu pokreće sa sustavom Windows. Tako pokrenut ne može planirati putem Eve. Isključite \"Start with Windows\" u izborniku Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo može i čitati tekst stranice ili dokumenta u prvom planu, uključujući dijelove do kojih niste pomaknuli prikaz, te popisati nazive datoteka u vašim mapama. Oboje šalje pružatelju koji planira, bez prethodnog pitanja.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Ono što Echo pročita šalje se pružatelju koji planira. Bez pitanja čita web-stranice, prozor u prvom planu, uključujući dijelove do kojih niste pomaknuli prikaz, nazive datoteka u vašim mapama i informacije o ovom računalu. Pri pokretanju jednom pita smije li čitati datoteke u vašim mapama i zatvarati programe dok ne zatvorite Echo. Ako odaberete „Ask each time” ili ne odgovorite u roku od 2 minute, pita svaki put.",
   "{0} sign-in": "Prijava u {0}",
   "Finish signing in in your browser. This updates when you are done.": "Dovršite prijavu u pregledniku. Stanje se ažurira kada završite.",
   "Not installed, or its signature could not be verified.": "Nije instalirano ili potpis nije bilo moguće provjeriti.",
@@ -2600,5 +2600,6 @@
   "Text description": "Tekstualni opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ovo izgleda kao besplatan račun, koji dopušta samo nekoliko prijenosa slika. Ako prijenos ne uspije, Echo sat vremena koristi tekstualni opis.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Na starijoj grafičkoj kartici opisivanje zaslona može trajati minutu ili dulje po koraku.",
-  "Echo is running": "Echo je pokrenut"
+  "Echo is running": "Echo je pokrenut",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Uz svaki korak Echo tom pružatelju šalje i vaših posljednjih pet zahtjeva iz proteklih 30 minuta, svoje odgovore te aplikaciju i prozor u kojima je svaki završio. \"Forget my recent requests\" u izborniku Echa briše ih."
 }

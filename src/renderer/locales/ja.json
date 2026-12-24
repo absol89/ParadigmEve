@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "コンピューターに話しかけると、Echo が代わりにマウスとキーボードを操作します。Windows 版 FreeFall には、音声も承認の確認画面もまだありません。",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "お使いのグラフィックカードの専用メモリは 8 GB 未満です。Echo の動作は遅くなり、起動しない場合があります。",
   "Download progress": "ダウンロードの進行状況",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo は画面の上部にあります。話しかけるには、メニューを開いて Live conversation をオンにしてください。それまでマイクはオフのままです。",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo は画面の上部にあります。話しかけるには AltGr+Space を押し続け、文字を入力するには AltGr+Space を短く押してください。常に聞き取らせるには、メニューで Live conversation をオンにします。このいずれかの方法で話しかけるか、マイクのボタンをクリックするまで、マイクはオフのままです。",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "停止するには Esc を 2 回押してください。マウスとキーボードはそのまま使えます。Echo はクリックのたびにポインターを元の位置に戻し、入力中は待ちます。",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Echo のメニューの \"Start with Windows\" はオフのままにし、Eve から Echo を起動してください。Windows から起動すると、Eve を通じた計画ができません。",
   "Echo is running. What to do now": "Echo は実行中です。次に行うこと",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo が自動的に更新されることはありません。",
   "Echo is set up.": "Echo のセットアップが完了しました。",
   "Checking and unpacking Echo…": "Echo を確認して展開しています…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo を起動しました。画面の上部にあります。話しかけるには、メニューで Live conversation をオンにしてください。",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo を起動しました。画面の上部にあります。話しかけるには AltGr+Space を押し続け、文字を入力するには AltGr+Space を短く押してください。",
   "Remove the Echo app? You can set it up again later.": "Echo アプリを削除しますか？後でもう一度セットアップできます。",
   "Removing Echo…": "Echo を削除しています…",
   "Echo was removed.": "Echo を削除しました。",
@@ -2570,7 +2570,7 @@
   "Stop": "停止",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができず、自動的にマイクがオンになる場合があります。Echo のメニューで \"Start with Windows\" をオフにしてください。",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "このコンピューターでは Echo が Windows と同時に起動します。この方法で起動すると、Eve を通じた計画ができません。Echo のメニューで \"Start with Windows\" をオフにしてください。",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo は、前面にあるページや文書のテキストを、まだスクロールしていない部分も含めて読み取り、フォルダー内のファイル名を一覧表示することもできます。どちらも事前の確認なしに、計画を担当するプロバイダーへ送信されます。",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Echo が読み取った内容は、計画を担当するプロバイダーに送信されます。Web ページ、前面にあるウィンドウ（まだスクロールしていない部分も含む）、フォルダー内のファイル名、このコンピューターの情報は、確認なしに読み取ります。起動時に一度だけ、Echo を閉じるまでフォルダー内のファイルを読み取り、プログラムを閉じてよいかを確認します。「Ask each time」を選ぶか、2 分以内に答えない場合は、毎回確認します。",
   "{0} sign-in": "{0} のサインイン",
   "Finish signing in in your browser. This updates when you are done.": "ブラウザーでサインインを完了してください。完了すると表示が更新されます。",
   "Not installed, or its signature could not be verified.": "インストールされていないか、署名を確認できませんでした。",
@@ -2600,5 +2600,6 @@
   "Text description": "テキストでの説明",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
-  "Echo is running": "Echo は実行中です"
+  "Echo is running": "Echo は実行中です",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。"
 }

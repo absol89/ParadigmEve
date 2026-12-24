@@ -21,8 +21,15 @@ const ERRORS: Record<string, string> = {
 };
 export const echoAppError = (error: string): string => ERRORS[error] ? t(ERRORS[error]!) : t('This step failed ({0}). Try again.', [error]);
 export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.' };
-export const echoReads = (): string => t('Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.');
+export const echoReads = (): string => t('What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose "Ask each time" or do not answer within 2 minutes, it asks every time.')
+  + ' ' + t('With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. "Forget my recent requests" in Echo\'s menu clears them.');
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
+
+export function watchEcho(update: () => void): void {
+  window.api.onEchoAppChanged(update);
+  window.addEventListener('focus', update);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+}
 
 export function startupWarning(id: string): { node: HTMLElement; refresh: () => Promise<void> } {
   let startup: EchoStartup = null;
@@ -79,7 +86,7 @@ export function initEchoNotice(): void {
   void recheckNotice();
 }
 
-const ECHO_STARTED = 'Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.';
+const ECHO_STARTED = 'Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.';
 const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   chatgpt: 'ChatGPT (recommended)',
   claude: 'Claude Sonnet 5.6 (paid per step)',
@@ -285,6 +292,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
 
   let status: EchoAppStatus | null = null;
   let busy = false;
+  let missed = false;
   let message: (() => string) | null = null;
   const paint = (): void => {
     const supported = status?.supported === true;
@@ -319,6 +327,17 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
       : !reply.data ? null : status?.installed && !status.vision ? () => echoAppError('ECHO_APP_MODEL_MISSING') : done ? () => t(done) : null;
     paint();
     if (working && reply.ok && reply.data) announceEcho({ from: pane, app: reply.data });
+    if (missed) void follow();
+  };
+  const follow = async (): Promise<void> => {
+    missed = busy;
+    if (busy) return;
+    const reply = await window.api.echoAppStatus();
+    if (busy) { missed = true; return; }
+    if (!reply.ok) return;
+    if (status?.running && !reply.data.running) message = null;
+    status = reply.data;
+    paint();
   };
   const refresh = (): Promise<void> => act('', '', () => window.api.echoAppStatus());
   accept.addEventListener('change', paint);
@@ -332,13 +351,9 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   });
   pane.addEventListener('pointerenter', () => {
     void startup.refresh();
-    if (!busy && status?.installed && (!status.vision || status.running)) void window.api.echoAppStatus().then(reply => {
-      if (!reply.ok || busy) return;
-      if (status?.running && !reply.data.running) message = null;
-      status = reply.data;
-      paint();
-    });
+    if (!busy && status?.installed && (!status.vision || status.running)) void follow();
   });
+  watchEcho(() => { if (status?.installed) void follow(); });
   onEchoChange(({ from, app }) => {
     if (from === pane || busy) return;
     if (app) { status = app; paint(); } else void refresh();

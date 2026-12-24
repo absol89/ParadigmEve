@@ -108,10 +108,11 @@ export function createEchoApp(options: {
   end?: (processes: EchoProcess[], force: boolean) => Promise<void>;
   closing?: () => boolean;
   log?: (line: string) => void;
+  changed?: () => void;
   closeMs?: number;
 }) {
   const { root, parts, platform = process.platform, arch = process.arch, build = ECHO_APP_BUILD, launch = launchDetached, planner, fetchImpl = fetch, readRunValue,
-    processes = listEchoProcesses, end = endEchoProcesses, closing = () => eveClosing, log, closeMs = 15_000 } = options;
+    processes = listEchoProcesses, end = endEchoProcesses, closing = () => eveClosing, log, changed, closeMs = 15_000 } = options;
   const supported = platform === 'win32' && arch === 'x64';
   const folder = path.join(root, build.sha256.slice(0, 16));
   const executable = path.join(folder, 'app', 'Echo.exe');
@@ -223,6 +224,7 @@ export function createEchoApp(options: {
       exited = true;
       if (counted) { connected -= 1; log?.('echo: closed'); }
       session?.close();
+      if (counted) changed?.();
     };
     try {
       if (closing()) throw new Error('ECHO_APP_EVE_CLOSING');
@@ -231,7 +233,7 @@ export function createEchoApp(options: {
         ...(card?.totalMiB && card.totalMiB < LIVE_STREAM_MIN_MIB ? { ECHO_LIVE_STREAM: '0', GGML_VK_ENABLE_MEMORY_PRIORITY: '1' } : {}),
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, onExit);
     } catch (error) { onExit(); throw error; }
-    if (!exited) { counted = true; connected += 1; }
+    if (!exited) { counted = true; connected += 1; changed?.(); }
     log?.(`echo: started${session ? ' with a planner session' : ''}`);
     return status();
   };

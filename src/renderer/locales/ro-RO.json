@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Vorbește cu computerul, iar Echo folosește mouse-ul și tastatura în locul tău. FreeFall pe Windows nu are încă voce și nici solicitări de aprobare.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Placa ta grafică are mai puțin de 8 GB de memorie proprie. Echo va fi lent și este posibil să nu pornească.",
   "Download progress": "Progresul descărcării",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo se află în partea de sus a ecranului. Deschide meniul lui și activează Live conversation ca să vorbești cu el. Microfonul rămâne oprit până atunci.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo se află în partea de sus a ecranului. Ține apăsat AltGr+Space ca să vorbești cu el sau apasă scurt AltGr+Space ca să scrii. Ca să asculte tot timpul, activează Live conversation în meniul lui. Microfonul rămâne oprit până când vorbești într-unul dintre aceste moduri sau dai clic pe butonul microfonului.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Apasă Esc de două ori ca să îl oprești. Poți folosi în continuare mouse-ul și tastatura: Echo pune cursorul la loc după fiecare clic și așteaptă cât timp tastezi.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Lasă \"Start with Windows\" dezactivat în meniul Echo și pornește Echo din Eve. Dacă îl pornește Windows, nu poate planifica prin Eve.",
   "Echo is running. What to do now": "Echo rulează. Ce ai de făcut acum",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo nu se actualizează niciodată singur.",
   "Echo is set up.": "Echo este configurat.",
   "Checking and unpacking Echo…": "Se verifică și se dezarhivează Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo a fost pornit. Îl găsești în partea de sus a ecranului; activează Live conversation în meniul lui ca să vorbești cu el.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo a fost pornit. Îl găsești în partea de sus a ecranului. Ține apăsat AltGr+Space ca să vorbești cu el sau apasă scurt AltGr+Space ca să scrii.",
   "Remove the Echo app? You can set it up again later.": "Elimini aplicația Echo? O poți configura din nou mai târziu.",
   "Removing Echo…": "Se elimină Echo…",
   "Echo was removed.": "Echo a fost eliminat.",
@@ -2570,7 +2570,7 @@
   "Stop": "Oprește",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo pornește odată cu Windows pe acest computer. Pornit astfel, nu poate planifica prin Eve și ar putea porni singur microfonul. Dezactivează \"Start with Windows\" în meniul Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo pornește odată cu Windows pe acest computer. Pornit astfel, nu poate planifica prin Eve. Dezactivează \"Start with Windows\" în meniul Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo poate citi și textul paginii sau al documentului din prim-plan, inclusiv părțile până la care nu ai derulat, și poate lista numele fișierelor din dosarele tale. Le trimite pe amândouă furnizorului care planifică, fără să întrebe înainte.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Ce citește Echo ajunge la furnizorul care planifică. Fără să întrebe, citește pagini web, fereastra din prim-plan, inclusiv părțile până la care nu ai derulat, numele fișierelor din dosarele tale și informații despre acest computer. La pornire întreabă o dată dacă poate citi fișiere din dosarele tale și închide programe până când închizi Echo. Dacă alegi „Ask each time” sau nu răspunzi în 2 minute, întreabă de fiecare dată.",
   "{0} sign-in": "Conectare la {0}",
   "Finish signing in in your browser. This updates when you are done.": "Finalizează conectarea în browser. Starea se actualizează când ai terminat.",
   "Not installed, or its signature could not be verified.": "Nu este instalat sau semnătura nu a putut fi verificată.",
@@ -2600,5 +2600,6 @@
   "Text description": "Descriere text",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini. Dacă o încărcare eșuează, Echo folosește o descriere text timp de o oră.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas.",
-  "Echo is running": "Echo rulează"
+  "Echo is running": "Echo rulează",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "La fiecare pas, Echo îi trimite acelui furnizor și ultimele tale cinci cereri din ultimele 30 de minute, ce a răspuns și aplicația și fereastra în care s-a încheiat fiecare. \"Forget my recent requests\" din meniul Echo le șterge."
 }

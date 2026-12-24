@@ -148,19 +148,22 @@ describe('Echo planner answers', () => {
     for (const value of [
       { lines: ['done "ok"'], end: null, text: '' }, { lines: ['press enter\ntype "x"'], end: null, text: '' },
       { lines: [], end: null, text: '' }, { lines: [], end: 'ask', text: '' }, { lines: ['press enter'], end: null },
-      { lines: ['press enter'], end: null, text: '', note: 'x' }, { lines: Array(21).fill('press enter'), end: null, text: '' }
+      { lines: ['press enter'], end: null, text: '', note: 'x' }, { lines: Array(41).fill('press enter'), end: null, text: '' }
     ]) expect(plans(value)).toBe(false);
   });
   const line = (value: string) => plans({ lines: [value], end: null, text: '' });
   it('accepts the file, script, menu, reading and note commands in their exact form', () => {
     for (const value of ['file.mkdir "Desktop\\\\A"', 'file.write "Desktop\\\\a.txt" "hi"', 'file.copy "a" "b"', 'file.move "a" "b"', 'file.rename "a" "b"',
       'file.list "Desktop"', 'blender.run "new" "a.blend" "import bpy"', 'photoshop.run "undo()"', 'aftereffects.run "new" "a.aep" "x"',
-      'premiere.timeline "a.xml" "b.mp4 | 2 | 10"', 'menu "File > Save"', 'read', 'read "weight | price"', 'remember "a: 1"', 'plan "a | b"', 'check 2']) {
+      'premiere.timeline "a.xml" "b.mp4 | 2 | 10"', 'menu "File > Save"', 'read', 'read "weight | price"', 'remember "a: 1"', 'plan "a | b"', 'check 2',
+      'python.run "print(1)"', 'web.read "https://example.org" "price"', 'file.read "a.pdf"', 'file.find "a"', 'file.zip "a.zip" "b"', 'file.undo', 'pc.info',
+      'paste "a\\tb"', 'fill "Name" "Ana"', 'fill each "Save" "Name" "Ana"', 'screen.draw "cat" "<path/>"', 'select "a" to "b"', 'next click @"Reply"',
+      'click @"+" until "3"', 'wait for "Save As" 10', 'wait gone "Loading"', 'read each "A" "B"', 'media pause', 'sound 30']) {
       expect(line(value), value).toBe(true);
     }
     for (const value of ['file.delete "a"', 'file.run "a"', 'file "a"', 'FILE.MOVE "a" "b"', ' file.move "a" "b"', 'file.move', 'file.moves "a"', 'word.run "x"',
       'blender.run', 'photoshop.runs "x"', 'premiere.export "a"', 'powershell "x"', 'readfile "a"', 'read secrets', 'read "a" file.move "b" "c"',
-      'menu File', 'menu "a" press enter', 'check all', 'check 1; press enter', 'plan a', 'remember', 'wait', 'shell.run "x"']) {
+      'menu File', 'menu "a" press enter', 'check all', 'check 1; press enter', 'plan a', 'remember', 'wait', 'python.exec "x"', 'web.post "a"', 'pc.info now', 'media eject', 'next press enter', 'shell.run "x"']) {
       expect(line(value), value).toBe(false);
     }
   });

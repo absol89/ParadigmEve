@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Говоріть із комп’ютером, а Echo користуватиметься мишею та клавіатурою замість вас. У FreeFall для Windows поки що немає ні голосу, ні запитів на схвалення.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Ваша відеокарта має менше ніж 8 ГБ власної пам’яті. Echo працюватиме повільно й може не запуститися.",
   "Download progress": "Перебіг завантаження",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo розташований угорі екрана. Відкрийте його меню та ввімкніть Live conversation, щоб говорити з ним. До цього мікрофон вимкнено.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo розташований угорі екрана. Утримуйте AltGr+Space, щоб говорити з ним, або коротко натисніть AltGr+Space, щоб друкувати. Щоб він слухав постійно, увімкніть Live conversation у його меню. Мікрофон вимкнено, доки ви не заговорите одним із цих способів або не натиснете кнопку мікрофона.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Двічі натисніть Esc, щоб зупинити його. Мишею та клавіатурою можна користуватися й далі: Echo повертає вказівник на місце після кожного клацання та чекає, поки ви друкуєте.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Залиште \"Start with Windows\" вимкненим у меню Echo і запускайте Echo з Eve. Якщо його запускає Windows, він не може планувати через Eve.",
   "Echo is running. What to do now": "Echo запущено. Що робити тепер",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo ніколи не оновлюється сам.",
   "Echo is set up.": "Echo налаштовано.",
   "Checking and unpacking Echo…": "Перевірка й розпакування Echo…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo запущено. Він угорі екрана; увімкніть Live conversation у його меню, щоб говорити з ним.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo запущено. Він угорі екрана. Утримуйте AltGr+Space, щоб говорити з ним, або коротко натисніть AltGr+Space, щоб друкувати.",
   "Remove the Echo app? You can set it up again later.": "Видалити застосунок Echo? Пізніше його можна налаштувати знову.",
   "Removing Echo…": "Видалення Echo…",
   "Echo was removed.": "Echo видалено.",
@@ -2570,7 +2570,7 @@
   "Stop": "Зупинити",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve і може сам увімкнути мікрофон. Вимкніть \"Start with Windows\" у меню Echo.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "На цьому комп’ютері Echo запускається разом із Windows. За такого запуску він не може планувати через Eve. Вимкніть \"Start with Windows\" у меню Echo.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo також може читати текст сторінки або документа на передньому плані, зокрема частини, до яких ви не прокрутили, і переглядати назви файлів у ваших папках. Він надсилає і те, і те провайдеру, який планує, не запитуючи заздалегідь.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Те, що читає Echo, надсилається провайдеру, який планує. Без запитання він читає вебсторінки, вікно на передньому плані, зокрема частини, до яких ви не прокрутили, назви файлів у ваших папках і відомості про цей комп’ютер. Під час запуску він один раз запитує, чи можна читати файли у ваших папках і закривати програми, доки ви не закриєте Echo. Якщо ви виберете «Ask each time» або не відповісте протягом 2 хвилин, він запитуватиме щоразу.",
   "{0} sign-in": "Вхід до {0}",
   "Finish signing in in your browser. This updates when you are done.": "Завершіть вхід у браузері. Стан оновиться, коли ви закінчите.",
   "Not installed, or its signature could not be verified.": "Не встановлено, або не вдалося перевірити підпис.",
@@ -2600,5 +2600,6 @@
   "Text description": "Текстовий опис",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Схоже, це безкоштовний обліковий запис, який дозволяє завантажити лише кілька зображень. Якщо завантаження не вдасться, Echo протягом години використовує текстовий опис.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "На старішій відеокарті опис екрана може тривати хвилину або довше на кожен крок.",
-  "Echo is running": "Echo запущено"
+  "Echo is running": "Echo запущено",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На кожному кроці Echo також надсилає цьому провайдеру ваші останні п’ять запитів за останні 30 хвилин, свої відповіді, а також програму й вікно, у яких завершився кожен із них. \"Forget my recent requests\" у меню Echo видаляє їх."
 }

@@ -2453,7 +2453,7 @@
   "Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.": "Bilgisayarınızla konuşun, Echo fareyi ve klavyeyi sizin yerinize kullansın. Windows'taki FreeFall'da henüz ses veya onay istemi yok.",
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Ekran kartınızın kendi belleği 8 GB'tan az. Echo yavaş çalışacak ve başlamayabilir.",
   "Download progress": "İndirme ilerlemesi",
-  "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo ekranınızın üst kısmındadır. Onunla konuşmak için menüsünü açıp Live conversation seçeneğini açın. O zamana kadar mikrofon kapalı kalır.",
+  "Echo is at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type. To let it listen all the time, turn on Live conversation in its menu. The microphone stays off until you talk in one of these ways or click the microphone button.": "Echo ekranınızın üst kısmındadır. Onunla konuşmak için AltGr+Space tuşlarını basılı tutun, yazmak için AltGr+Space tuşlarına kısaca basın. Sürekli dinlemesi için menüsünde Live conversation seçeneğini açın. Bu yollardan biriyle konuşana veya mikrofon düğmesine tıklayana kadar mikrofon kapalı kalır.",
   "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Durdurmak için Esc'e iki kez basın. Farenizi ve klavyenizi kullanmaya devam edebilirsiniz: Echo her tıklamadan sonra işaretçiyi yerine koyar ve siz yazarken bekler.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Echo'nun menüsünde \"Start with Windows\" seçeneğini kapalı bırakın ve Echo'yu Eve'den başlatın. Onu Windows başlatırsa Eve üzerinden planlama yapamaz.",
   "Echo is running. What to do now": "Echo çalışıyor. Şimdi yapılacaklar",
@@ -2522,7 +2522,7 @@
   "Echo never updates itself.": "Echo kendini asla güncellemez.",
   "Echo is set up.": "Echo kuruldu.",
   "Checking and unpacking Echo…": "Echo denetleniyor ve açılıyor…",
-  "Echo was started. Look for it at the top of your screen and turn on Live conversation in its menu to talk to it.": "Echo başlatıldı. Ekranınızın üst kısmında bulabilirsiniz; onunla konuşmak için menüsünde Live conversation seçeneğini açın.",
+  "Echo was started. Look for it at the top of your screen. Hold AltGr+Space to talk to it, or tap AltGr+Space to type.": "Echo başlatıldı. Ekranınızın üst kısmında bulabilirsiniz. Onunla konuşmak için AltGr+Space tuşlarını basılı tutun, yazmak için AltGr+Space tuşlarına kısaca basın.",
   "Remove the Echo app? You can set it up again later.": "Echo uygulaması kaldırılsın mı? Daha sonra yeniden kurabilirsiniz.",
   "Removing Echo…": "Echo kaldırılıyor…",
   "Echo was removed.": "Echo kaldırıldı.",
@@ -2570,7 +2570,7 @@
   "Stop": "Durdur",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve and may turn on the microphone by itself. Turn off \"Start with Windows\" in Echo's menu.": "Echo bu bilgisayarda Windows ile birlikte başlıyor. Böyle başlatıldığında Eve üzerinden planlama yapamaz ve mikrofonu kendiliğinden açabilir. Echo'nun menüsünde \"Start with Windows\" seçeneğini kapatın.",
   "Echo starts with Windows on this computer. Started that way, it cannot plan through Eve. Turn off \"Start with Windows\" in Echo's menu.": "Echo bu bilgisayarda Windows ile birlikte başlıyor. Böyle başlatıldığında Eve üzerinden planlama yapamaz. Echo'nun menüsünde \"Start with Windows\" seçeneğini kapatın.",
-  "Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.": "Echo ayrıca öndeki sayfanın veya belgenin metnini, kaydırmadığınız bölümler dahil okuyabilir ve klasörlerinizdeki dosya adlarını listeleyebilir. İkisini de önceden sormadan planlayan sağlayıcıya gönderir.",
+  "What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose \"Ask each time\" or do not answer within 2 minutes, it asks every time.": "Echo'nun okudukları, planlayan sağlayıcıya gider. Web sayfalarını, kaydırmadığınız bölümler dahil öndeki pencereyi, klasörlerinizdeki dosya adlarını ve bu bilgisayarla ilgili bilgileri sormadan okur. Başlarken, siz Echo'yu kapatana kadar klasörlerinizdeki dosyaları okuyup programları kapatıp kapatamayacağını bir kez sorar. \"Ask each time\" seçeneğini seçerseniz veya 2 dakika içinde yanıt vermezseniz her seferinde sorar.",
   "{0} sign-in": "{0} oturumu",
   "Finish signing in in your browser. This updates when you are done.": "Tarayıcınızda oturum açmayı tamamlayın. Bitirdiğinizde burası güncellenir.",
   "Not installed, or its signature could not be verified.": "Yüklü değil veya imzası doğrulanamadı.",
@@ -2600,5 +2600,6 @@
   "Text description": "Metin açıklaması",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Bu, yalnızca birkaç görsel yüklemeye izin veren ücretsiz bir hesaba benziyor. Bir yükleme başarısız olursa Echo bir saat boyunca metin açıklaması kullanır.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir.",
-  "Echo is running": "Echo çalışıyor"
+  "Echo is running": "Echo çalışıyor",
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo her adımda bu sağlayıcıya son 30 dakikadaki son beş isteğinizi, verdiği yanıtları ve her birinin sona erdiği uygulama ile pencereyi de gönderir. Echo'nun menüsündeki \"Forget my recent requests\" bunları temizler."
 }

@@ -858,7 +858,7 @@ export function registerIpc(
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
   const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
-  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, root: join(app.getPath('userData'), 'local-models', 'echo-app'),
+  const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, changed: () => push('echoApp:changed'), root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
       releaseCard: () => echo().stop(), card: () => echo().echoCard() } });
   handle('echoApp:status', async () => echoApp().status());

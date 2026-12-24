@@ -12,7 +12,8 @@ async function open(status: Record<string, unknown>) {
   const routerModels = [{ id: 'z/words', name: 'Words', vision: false }, { id: 'anthropic/claude-sonnet-5.6:batch', name: 'Batch', vision: true }, { id: 'anthropic/claude-sonnet-5.6', name: 'Claude Sonnet 5.6', vision: true }];
   const listOpenRouterModels = vi.fn(async () => ({ ok: true as const, data: { hasKey: true, models: routerModels } }));
   const setAnthropicKey = vi.fn(async (value: string) => { planner = { ...planner, claudeKey: value !== '' }; return { ok: true as const, data: {} }; });
-  Object.assign(dom.window, { api: { echoPlannerSet, setAnthropicKey, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
+  let changed = (): void => {};
+  Object.assign(dom.window, { api: { onEchoAppChanged: (listener: () => void) => { changed = listener; }, echoPlannerSet, setAnthropicKey, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
     listOpenRouterModels,
     listOllamaModels: vi.fn(async () => ({ ok: true, data: [{ id: 'eyes', vision: true, cloud: false }, { id: 'words:cloud', vision: false, cloud: true }] })),
     listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStartsWithWindows: vi.fn(async () => ({ ok: true, data: null })), echoAppStart, echoAppSetup } });
@@ -29,14 +30,14 @@ async function open(status: Record<string, unknown>) {
     select.value = value;
     select.dispatchEvent(new dom.window.Event('change'));
   };
-  return { pane, echoAppStart, echoAppSetup, echoPlannerSet, setAnthropicKey, listOpenRouterModels, choose, node: <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T };
+  return { pane, changed: () => changed(), echoAppStart, echoAppSetup, echoPlannerSet, setAnthropicKey, listOpenRouterModels, choose, node: <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T };
 }
 
 it('starts Echo only after control is accepted, and says what leaves the computer', async () => {
   const { pane, node, echoAppStart } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 74_063_055 });
   expect(pane.textContent).toContain('Echo needs no API key');
-  expect(pane.textContent).toContain('read the text of the page or document in front');
-  expect(pane.textContent).toContain('list the file names in your folders');
+  expect(pane.textContent).toContain('the window in front including parts you have not scrolled to');
+  expect(pane.textContent).toContain('asks once whether it may read files in your folders and close programs');
   expect(pane.textContent).toContain('before it changes files or runs a script');
   expect(pane.textContent).toContain('Echo puts the pointer back after each click and waits while you type');
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
@@ -47,7 +48,7 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   expect(start.disabled).toBe(false);
   start.click();
   expect(echoAppStart).toHaveBeenCalledWith(true);
-  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('turn on Live conversation'));
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Hold AltGr+Space'));
   echoAppStart.mockResolvedValueOnce({ ok: false, error: 'ECHO_APP_ALREADY_RUNNING' } as never);
   start.click();
   await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Echo is already running'));
@@ -65,6 +66,36 @@ it('does not offer to start an Echo that is already running, until it is closed'
   pane.dispatchEvent(new window.Event('pointerenter'));
   await vi.waitFor(() => expect(start.textContent).toBe('Start Echo'));
   expect(start.disabled).toBe(false);
+});
+
+it('follows Echo by itself when it starts or closes, also while a step is still going', async () => {
+  const status: Record<string, unknown> = { supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 };
+  const { changed, node, echoAppStart } = await open(status);
+  const start = node<HTMLButtonElement>('echoAppStart');
+  node<HTMLInputElement>('echoAppAccept').click();
+  const { echoAppStatus } = (window as unknown as { api: { echoAppStatus: ReturnType<typeof vi.fn> } }).api;
+  const now = (running: boolean) => echoAppStatus.mockResolvedValue({ ok: true, data: { ...status, running } });
+  now(true);
+  changed();
+  await vi.waitFor(() => expect(start.textContent).toBe('Echo is running'));
+  now(false);
+  changed();
+  await vi.waitFor(() => expect(start.textContent).toBe('Start Echo'));
+  expect(start.disabled).toBe(false);
+  now(true);
+  window.dispatchEvent(new window.Event('focus'));
+  await vi.waitFor(() => expect(start.textContent).toBe('Echo is running'));
+  now(false);
+  window.dispatchEvent(new window.Event('focus'));
+  await vi.waitFor(() => expect(start.disabled).toBe(false));
+  let finish = (_: unknown): void => {};
+  echoAppStart.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }) as never);
+  start.click();
+  changed();
+  expect(start.disabled).toBe(true);
+  finish({ ok: true, data: { ...status, running: true } });
+  await vi.waitFor(() => expect(start.disabled).toBe(false));
+  expect(start.textContent).toBe('Start Echo');
 });
 
 it.each([true, false])('offers to restart an Echo that is not connected (restart works: %s)', async works => {
