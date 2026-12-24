@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Je grafische kaart heeft minder dan 8 GB eigen geheugen. Echo zal traag zijn en start mogelijk niet.",
   "Download progress": "Downloadvoortgang",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo staat bovenaan je scherm. Open het menu en zet Live conversation aan om ertegen te praten. De microfoon blijft uit totdat je dat doet.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Druk twee keer op Esc om het te stoppen. Neem het over door te klikken, te typen of de muis duidelijk te bewegen; een klein duwtje telt niet.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Druk twee keer op Esc om het te stoppen. Je kunt je muis en toetsenbord blijven gebruiken: Echo zet de aanwijzer na elke klik terug en wacht terwijl je typt.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Laat \"Start with Windows\" uit staan in het menu van Echo en start Echo vanuit Eve. Als Windows het start, kan het niet via Eve plannen.",
   "Echo is running. What to do now": "Echo is actief. Wat je nu moet doen",
   "Try again": "Opnieuw proberen",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Het spraakmodel wordt al gedownload. Wacht tot dat klaar is en probeer het opnieuw.",
   "This step failed ({0}). Try again.": "Deze stap is mislukt ({0}). Probeer het opnieuw.",
   "Let Echo use my mouse and keyboard": "Laat Echo mijn muis en toetsenbord gebruiken",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo vraagt het je vóór riskante stappen en voordat het bestanden wijzigt of een script in een andere app uitvoert. Druk twee keer op Esc om het te stoppen. Neem het over door te klikken, te typen of de muis duidelijk te bewegen; een klein duwtje telt niet.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo vraagt het je vóór riskante stappen en voordat het bestanden wijzigt of een script in een andere app uitvoert. Druk twee keer op Esc om het te stoppen. Je kunt je muis en toetsenbord blijven gebruiken: Echo zet de aanwijzer na elke klik terug en wacht terwijl je typt.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Bij het instellen wordt {0} ({1} MB) van GitHub gedownload en gecontroleerd met een vaste SHA-256, en wordt het spraakmodel (ongeveer 670 MB) gedownload als het ontbreekt.",
   "ChatGPT (recommended)": "ChatGPT (aanbevolen)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Schermafbeeldingen (niet mogelijk met deze keuze)",
   "Text description": "Tekstbeschrijving",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dit lijkt een gratis account, waarmee je maar een paar afbeeldingen kunt uploaden. Als een upload mislukt, gebruikt Echo een uur lang een tekstbeschrijving.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren.",
+  "Echo is running": "Echo is actief"
 }

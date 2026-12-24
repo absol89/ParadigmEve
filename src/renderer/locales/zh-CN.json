@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "你的显卡自带显存不足 8 GB。Echo 会很慢，并且可能无法启动。",
   "Download progress": "下载进度",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo 位于屏幕顶部。打开它的菜单并开启 Live conversation 即可与它对话。在此之前，麦克风保持关闭。",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "按两次 Esc 可停止它。要接管控制，请点击、输入或明显移动鼠标；轻微碰动不算。",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "按两次 Esc 可停止它。您可以继续使用鼠标和键盘：Echo 每次点击后会把指针放回原处，并在您打字时等待。",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "请在 Echo 菜单中保持 \"Start with Windows\" 关闭，并从 Eve 启动 Echo。如果由 Windows 启动，它无法通过 Eve 进行规划。",
   "Echo is running. What to do now": "Echo 正在运行。接下来该做什么",
   "Try again": "重试",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "语音模型已在下载。请等待下载完成，然后重试。",
   "This step failed ({0}). Try again.": "此步骤失败（{0}）。请重试。",
   "Let Echo use my mouse and keyboard": "允许 Echo 使用我的鼠标和键盘",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo 会在执行有风险的步骤前，以及在更改文件或在其他应用中运行脚本前询问。按两次 Esc 可停止它。要接管控制，请点击、输入或明显移动鼠标；轻微碰动不算。",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo 会在执行有风险的步骤前，以及在更改文件或在其他应用中运行脚本前询问。按两次 Esc 可停止它。您可以继续使用鼠标和键盘：Echo 每次点击后会把指针放回原处，并在您打字时等待。",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "设置过程会从 GitHub 下载 {0}（{1} MB），用固定的 SHA-256 进行校验，并在缺少语音模型时下载该模型（约 670 MB）。",
   "ChatGPT (recommended)": "ChatGPT（推荐）",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "屏幕截图（此选项下不可用）",
   "Text description": "文字描述",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "这似乎是免费账户，只允许上传少量图片。如果上传失败，Echo 会在一小时内使用文字描述。",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。"
+  "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。",
+  "Echo is running": "Echo 正在运行"
 }

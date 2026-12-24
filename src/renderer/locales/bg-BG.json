@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Вашата видеокарта има по-малко от 8 GB собствена памет. Echo ще работи бавно и може да не стартира.",
   "Download progress": "Напредък на изтеглянето",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo е в горната част на екрана. Отворете менюто му и включете Live conversation, за да му говорите. Дотогава микрофонът е изключен.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Натиснете Esc два пъти, за да го спрете. За да поемете управлението, щракнете, пишете или преместете мишката ясно; леко побутване не се брои.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Натиснете Esc два пъти, за да го спрете. Можете да продължите да използвате мишката и клавиатурата: Echo връща показалеца след всяко щракване и изчаква, докато пишете.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Оставете \"Start with Windows\" изключено в менюто на Echo и стартирайте Echo от Eve. Ако го стартира Windows, той не може да планира чрез Eve.",
   "Echo is running. What to do now": "Echo работи. Какво да направите сега",
   "Try again": "Опитайте отново",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Моделът за реч вече се изтегля. Изчакайте да приключи и опитайте отново.",
   "This step failed ({0}). Try again.": "Тази стъпка не успя ({0}). Опитайте отново.",
   "Let Echo use my mouse and keyboard": "Разрешаване на Echo да използва моята мишка и клавиатура",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo пита преди рискови стъпки, както и преди да промени файлове или да изпълни скрипт в друго приложение. Натиснете Esc два пъти, за да го спрете. За да поемете управлението, щракнете, пишете или преместете мишката ясно; леко побутване не се брои.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo пита преди рискови стъпки, както и преди да промени файлове или да изпълни скрипт в друго приложение. Натиснете Esc два пъти, за да го спрете. Можете да продължите да използвате мишката и клавиатурата: Echo връща показалеца след всяко щракване и изчаква, докато пишете.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Настройването изтегля {0} ({1} MB) от GitHub, проверява файла спрямо фиксиран SHA-256 и изтегля модела за реч (около 670 MB), ако липсва.",
   "ChatGPT (recommended)": "ChatGPT (препоръчително)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Снимки на екрана (не са възможни с този избор)",
   "Text description": "Текстово описание",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Това изглежда като безплатен акаунт, който позволява само няколко качвания на снимки. Ако качване не успее, Echo използва текстово описание за един час.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "При по-стара видеокарта описването на екрана може да отнеме минута или повече на стъпка."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "При по-стара видеокарта описването на екрана може да отнеме минута или повече на стъпка.",
+  "Echo is running": "Echo работи"
 }

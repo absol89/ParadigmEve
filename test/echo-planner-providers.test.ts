@@ -182,6 +182,25 @@ describe('Echo planner providers', () => {
     expect(await images()).toBe(false);
   });
 
+  it('hands a long request to every provider whole', async () => {
+    const prompt = { system: 'S'.repeat(20_000), text: `first ${'x'.repeat(59_000)} last`, images: [] };
+    mocks.decide.mockResolvedValue('{}'); mocks.claude.mockResolvedValue('{}'); mocks.copilot.mockResolvedValue('{}');
+    mocks.complete.mockResolvedValue({ type: 'final', content: '{}' }); mocks.acp.mockResolvedValue({ final: '{}' });
+    mocks.capabilities.mockResolvedValue(['completion']); mocks.routerKey.mockResolvedValue('router-key'); mocks.routerInfo.mockResolvedValue(null);
+    mocks.health.mockResolvedValue({ authenticated: true, accountType: 'work' });
+    mocks.stage.mockResolvedValue({ launch: {}, remove: async () => {} });
+    const sent = { chatgpt: mocks.decide, claude: mocks.claude, openrouter: mocks.complete, ollama: mocks.complete, llamacpp: mocks.complete, antigravity: mocks.acp,
+      ...(process.platform === 'win32' ? { copilot: mocks.copilot } : {}) };
+    for (const [provider, call] of Object.entries(sent)) {
+      use(provider, { openrouter: 'a/b', ollama: 'words', llamacpp: 'loaded', copilot: 'smart' }[provider] ?? '');
+      mocks.config.agentRuntime = { antigravity: { executablePath: 'agy', authMode: 'gemini-api-key' } };
+      await (await echoPlannerRoute(signal)).ask(prompt, signal);
+      const request = JSON.stringify(call.mock.calls.at(-1));
+      expect(request, provider).toContain(prompt.system);
+      expect(request, provider).toContain(prompt.text);
+    }
+  });
+
   it('sends screenshots to Ollama only for a model that can see', async () => {
     mocks.complete.mockResolvedValue({ type: 'final', content: '{}' });
     use('ollama', 'eyes');

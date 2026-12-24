@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Twoja karta graficzna ma mniej niż 8 GB własnej pamięci. Echo będzie działać wolno i może się nie uruchomić.",
   "Download progress": "Postęp pobierania",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo znajduje się u góry ekranu. Otwórz jego menu i włącz Live conversation, aby do niego mówić. Do tego czasu mikrofon jest wyłączony.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Naciśnij dwa razy Esc, aby je zatrzymać. Aby przejąć kontrolę, kliknij, pisz lub wyraźnie porusz myszą; lekkie trącenie się nie liczy.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Naciśnij dwa razy Esc, aby je zatrzymać. Możesz dalej używać myszy i klawiatury: Echo po każdym kliknięciu przywraca wskaźnik na miejsce i czeka, gdy piszesz.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Pozostaw \"Start with Windows\" wyłączone w menu Echo i uruchamiaj Echo z Eve. Jeśli uruchomi je Windows, nie może planować przez Eve.",
   "Echo is running. What to do now": "Echo działa. Co teraz zrobić",
   "Try again": "Spróbuj ponownie",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Model mowy jest już pobierany. Poczekaj, aż się zakończy, i spróbuj ponownie.",
   "This step failed ({0}). Try again.": "Ten krok się nie powiódł ({0}). Spróbuj ponownie.",
   "Let Echo use my mouse and keyboard": "Pozwól Echo używać mojej myszy i klawiatury",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo pyta przed ryzykownymi krokami oraz zanim zmieni pliki lub uruchomi skrypt w innej aplikacji. Naciśnij dwa razy Esc, aby je zatrzymać. Aby przejąć kontrolę, kliknij, pisz lub wyraźnie porusz myszą; lekkie trącenie się nie liczy.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo pyta przed ryzykownymi krokami oraz zanim zmieni pliki lub uruchomi skrypt w innej aplikacji. Naciśnij dwa razy Esc, aby je zatrzymać. Możesz dalej używać myszy i klawiatury: Echo po każdym kliknięciu przywraca wskaźnik na miejsce i czeka, gdy piszesz.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Konfiguracja pobiera {0} ({1} MB) z GitHub, sprawdza plik ze stałym SHA-256 i pobiera model mowy (około 670 MB), jeśli go brakuje.",
   "ChatGPT (recommended)": "ChatGPT (zalecane)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Zrzuty ekranu (niedostępne przy tym wyborze)",
   "Text description": "Opis tekstowy",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "To wygląda na darmowe konto, które pozwala przesłać tylko kilka obrazów. Jeśli przesyłanie się nie uda, Echo przez godzinę używa opisu tekstowego.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Na starszej karcie graficznej opisanie ekranu może zająć minutę lub dłużej na krok."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Na starszej karcie graficznej opisanie ekranu może zająć minutę lub dłużej na krok.",
+  "Echo is running": "Echo działa"
 }

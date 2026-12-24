@@ -1520,6 +1520,29 @@ describe('desktop input delivery and helper ownership', () => {
     live.document.querySelector('#prompt-textarea')!.textContent = 'My new draft';
     expect(await live.runtimeMessage({ type: 'clf-close-temporary-planner', id: inputId, owner: 'input-owner' })).toEqual({ safe: false });
   });
+  it.each([['untouched', true], ['clicked', false], ['draft', false], ['second question', false], ['another chat', false], ['ordinary chat', false]])(
+    'lets a finished planner page close after the extension restarted (%s)', async (state, safe) => {
+      live = await harness(`https://chatgpt.com/c/${state === 'another chat' ? chatB : chatA}${state === 'ordinary chat' ? '' : '?temporary-chat=true'}`);
+      userTurn(live.document, 'planner-user', text);
+      if (state === 'second question') userTurn(live.document, 'own-user', 'And what about this?');
+      if (state === 'draft') live.document.querySelector('#prompt-textarea')!.textContent = 'My own text';
+      if (state === 'clicked') Object.defineProperty(live.window.navigator, 'userActivation', { value: { hasBeenActive: true } });
+      expect(await live.runtimeMessage({ type: 'clf-close-temporary-planner', id: inputId, owner: 'old-owner', route: `/c/${chatA}` })).toEqual({ safe });
+      if (safe) expect(await live.runtimeMessage({ type: 'clf-close-temporary-planner', id: inputId, owner: 'old-owner' })).toEqual({ safe: false });
+    });
+  it('lets a failed planner page close with only the text Eve wrote there, after the failure was reported', async () => {
+    live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.fail ? { ok: true } : message.authorize ? { ok: false } : { input: claimed({ purpose: 'decision', lifetime: 'temporary-planner' }) } })
+    });
+    const toggle = live.document.createElement('button'); toggle.innerHTML = '<svg><use href="/icons.svg#codex-icon-incognito-fill-light-20"></use></svg>'; Object.defineProperty(toggle, 'getClientRects', { value: () => [{}] }); live.document.body.append(toggle);
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null })).toEqual({ ok: false });
+    const composer = live.document.querySelector('#prompt-textarea')!;
+    composer.textContent = text;
+    const ask = () => live!.runtimeMessage({ type: 'clf-close-temporary-planner', id: inputId, owner: 'input-owner' });
+    expect(await ask()).toEqual({ safe: true });
+    composer.textContent = `${text} and my own words`;
+    expect(await ask()).toEqual({ safe: false });
+  });
 
   it('does not click Send when cancellation revokes the claim after preparation', async () => {
     live = await harness(`https://chatgpt.com/?eve-input=${inputId}`, {

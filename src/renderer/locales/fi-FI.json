@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Näytönohjaimessasi on alle 8 Gt omaa muistia. Echo toimii hitaasti eikä välttämättä käynnisty.",
   "Download progress": "Latauksen edistyminen",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo on näytön yläreunassa. Avaa sen valikko ja ota Live conversation käyttöön, niin voit puhua sille. Mikrofoni on siihen asti pois päältä.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Pysäytä se painamalla Esc kahdesti. Ota ohjaus napsauttamalla, kirjoittamalla tai liikuttamalla hiirtä selvästi; pientä tönäisyä ei lasketa.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Pysäytä se painamalla Esc kahdesti. Voit jatkaa hiiren ja näppäimistön käyttöä: Echo palauttaa osoittimen jokaisen napsautuksen jälkeen ja odottaa, kun kirjoitat.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Pidä \"Start with Windows\" poissa käytöstä Echon valikossa ja käynnistä Echo Evestä. Jos Windows käynnistää sen, se ei voi suunnitella Even kautta.",
   "Echo is running. What to do now": "Echo on käynnissä. Tee nyt näin",
   "Try again": "Yritä uudelleen",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Puhemallia ladataan jo. Odota, että se valmistuu, ja yritä uudelleen.",
   "This step failed ({0}). Try again.": "Tämä vaihe epäonnistui ({0}). Yritä uudelleen.",
   "Let Echo use my mouse and keyboard": "Anna Echon käyttää hiirtäni ja näppäimistöäni",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo kysyy ennen riskialttiita vaiheita sekä ennen kuin se muuttaa tiedostoja tai suorittaa komentosarjan toisessa sovelluksessa. Pysäytä se painamalla Esc kahdesti. Ota ohjaus napsauttamalla, kirjoittamalla tai liikuttamalla hiirtä selvästi; pientä tönäisyä ei lasketa.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo kysyy ennen riskialttiita vaiheita sekä ennen kuin se muuttaa tiedostoja tai suorittaa komentosarjan toisessa sovelluksessa. Pysäytä se painamalla Esc kahdesti. Voit jatkaa hiiren ja näppäimistön käyttöä: Echo palauttaa osoittimen jokaisen napsautuksen jälkeen ja odottaa, kun kirjoitat.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Käyttöönotto lataa kohteen {0} ({1} Mt) GitHubista, tarkistaa sen kiinteää SHA-256-arvoa vasten ja lataa puhemallin (noin 670 Mt), jos se puuttuu.",
   "ChatGPT (recommended)": "ChatGPT (suositus)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Kuvakaappaukset (eivät mahdollisia tällä valinnalla)",
   "Text description": "Tekstikuvaus",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Tämä näyttää ilmaiselta tililtä, joka sallii vain muutaman kuvan lähetyksen. Jos lähetys epäonnistuu, Echo käyttää tekstikuvausta tunnin ajan.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanhemmalla näytönohjaimella näytön kuvaaminen voi kestää minuutin tai enemmän vaihetta kohden."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanhemmalla näytönohjaimella näytön kuvaaminen voi kestää minuutin tai enemmän vaihetta kohden.",
+  "Echo is running": "Echo on käynnissä"
 }

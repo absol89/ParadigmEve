@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Ekran kartınızın kendi belleği 8 GB'tan az. Echo yavaş çalışacak ve başlamayabilir.",
   "Download progress": "İndirme ilerlemesi",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo ekranınızın üst kısmındadır. Onunla konuşmak için menüsünü açıp Live conversation seçeneğini açın. O zamana kadar mikrofon kapalı kalır.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Durdurmak için Esc'e iki kez basın. Kontrolü almak için tıklayın, yazın veya fareyi belirgin şekilde hareket ettirin; küçük bir dokunuş sayılmaz.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Durdurmak için Esc'e iki kez basın. Farenizi ve klavyenizi kullanmaya devam edebilirsiniz: Echo her tıklamadan sonra işaretçiyi yerine koyar ve siz yazarken bekler.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Echo'nun menüsünde \"Start with Windows\" seçeneğini kapalı bırakın ve Echo'yu Eve'den başlatın. Onu Windows başlatırsa Eve üzerinden planlama yapamaz.",
   "Echo is running. What to do now": "Echo çalışıyor. Şimdi yapılacaklar",
   "Try again": "Yeniden dene",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Konuşma modeli zaten indiriliyor. Bitmesini bekleyin ve yeniden deneyin.",
   "This step failed ({0}). Try again.": "Bu adım başarısız oldu ({0}). Yeniden deneyin.",
   "Let Echo use my mouse and keyboard": "Echo'nun faremi ve klavyemi kullanmasına izin ver",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo riskli adımlardan önce ve dosyaları değiştirmeden ya da başka bir uygulamada betik çalıştırmadan önce sorar. Durdurmak için Esc'e iki kez basın. Kontrolü almak için tıklayın, yazın veya fareyi belirgin şekilde hareket ettirin; küçük bir dokunuş sayılmaz.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo riskli adımlardan önce ve dosyaları değiştirmeden ya da başka bir uygulamada betik çalıştırmadan önce sorar. Durdurmak için Esc'e iki kez basın. Farenizi ve klavyenizi kullanmaya devam edebilirsiniz: Echo her tıklamadan sonra işaretçiyi yerine koyar ve siz yazarken bekler.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Kurulum, GitHub'dan {0} dosyasını ({1} MB) indirir, sabit bir SHA-256 değeriyle denetler ve eksikse konuşma modelini (yaklaşık 670 MB) indirir.",
   "ChatGPT (recommended)": "ChatGPT (önerilir)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Ekran görüntüleri (bu seçimle kullanılamaz)",
   "Text description": "Metin açıklaması",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Bu, yalnızca birkaç görsel yüklemeye izin veren ücretsiz bir hesaba benziyor. Bir yükleme başarısız olursa Echo bir saat boyunca metin açıklaması kullanır.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir.",
+  "Echo is running": "Echo çalışıyor"
 }

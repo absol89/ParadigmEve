@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Tu tarjeta gráfica tiene menos de 8 GB de memoria propia. Echo será lento y es posible que no se inicie.",
   "Download progress": "Progreso de la descarga",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo está en la parte superior de tu pantalla. Abre su menú y activa Live conversation para hablarle. El micrófono permanece apagado hasta que lo hagas.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Pulsa Esc dos veces para detenerlo. Para tomar el control, haz clic, escribe o mueve el ratón con claridad; un pequeño roce no cuenta.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Pulsa Esc dos veces para detenerlo. Puedes seguir usando el ratón y el teclado: Echo devuelve el puntero a su sitio después de cada clic y espera mientras escribes.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Deja \"Start with Windows\" desactivado en el menú de Echo e inicia Echo desde Eve. Si lo inicia Windows, no puede planificar a través de Eve.",
   "Echo is running. What to do now": "Echo está en ejecución. Qué hacer ahora",
   "Try again": "Intentar de nuevo",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "El modelo de voz ya se está descargando. Espera a que termine e inténtalo de nuevo.",
   "This step failed ({0}). Try again.": "Este paso ha fallado ({0}). Inténtalo de nuevo.",
   "Let Echo use my mouse and keyboard": "Permitir que Echo use mi ratón y teclado",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo pregunta antes de los pasos arriesgados, y antes de cambiar archivos o ejecutar un script en otra aplicación. Pulsa Esc dos veces para detenerlo. Para tomar el control, haz clic, escribe o mueve el ratón con claridad; un pequeño roce no cuenta.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo pregunta antes de los pasos arriesgados, y antes de cambiar archivos o ejecutar un script en otra aplicación. Pulsa Esc dos veces para detenerlo. Puedes seguir usando el ratón y el teclado: Echo devuelve el puntero a su sitio después de cada clic y espera mientras escribes.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "La configuración descarga {0} ({1} MB) de GitHub, lo verifica con un SHA-256 fijo y descarga el modelo de voz (unos 670 MB) si falta.",
   "ChatGPT (recommended)": "ChatGPT (recomendado)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Capturas de pantalla (no disponibles con esta opción)",
   "Text description": "Descripción de texto",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Parece una cuenta gratuita, que permite solo unas pocas subidas de imágenes. Si una subida falla, Echo usa una descripción de texto durante una hora.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "En una tarjeta gráfica antigua, describir la pantalla puede tardar un minuto o más por paso."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "En una tarjeta gráfica antigua, describir la pantalla puede tardar un minuto o más por paso.",
+  "Echo is running": "Echo está en ejecución"
 }

@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "お使いのグラフィックカードの専用メモリは 8 GB 未満です。Echo の動作は遅くなり、起動しない場合があります。",
   "Download progress": "ダウンロードの進行状況",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo は画面の上部にあります。話しかけるには、メニューを開いて Live conversation をオンにしてください。それまでマイクはオフのままです。",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "停止するには Esc を 2 回押してください。操作を引き継ぐには、クリックや入力をするか、マウスをはっきり動かしてください。わずかな動きは対象外です。",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "停止するには Esc を 2 回押してください。マウスとキーボードはそのまま使えます。Echo はクリックのたびにポインターを元の位置に戻し、入力中は待ちます。",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Echo のメニューの \"Start with Windows\" はオフのままにし、Eve から Echo を起動してください。Windows から起動すると、Eve を通じた計画ができません。",
   "Echo is running. What to do now": "Echo は実行中です。次に行うこと",
   "Try again": "もう一度試す",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "音声モデルはすでにダウンロード中です。完了してから、もう一度お試しください。",
   "This step failed ({0}). Try again.": "この手順は失敗しました（{0}）。もう一度お試しください。",
   "Let Echo use my mouse and keyboard": "Echo に自分のマウスとキーボードの使用を許可する",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo はリスクのある手順の前と、ファイルを変更したり別のアプリでスクリプトを実行したりする前に確認します。停止するには Esc を 2 回押してください。操作を引き継ぐには、クリックや入力をするか、マウスをはっきり動かしてください。わずかな動きは対象外です。",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo はリスクのある手順の前と、ファイルを変更したり別のアプリでスクリプトを実行したりする前に確認します。停止するには Esc を 2 回押してください。マウスとキーボードはそのまま使えます。Echo はクリックのたびにポインターを元の位置に戻し、入力中は待ちます。",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "セットアップでは GitHub から {0}（{1} MB）をダウンロードして固定の SHA-256 で検証し、音声モデル（約 670 MB）がない場合はそれもダウンロードします。",
   "ChatGPT (recommended)": "ChatGPT（推奨）",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "スクリーンショット（この選択では使用できません）",
   "Text description": "テキストでの説明",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。"
+  "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
+  "Echo is running": "Echo は実行中です"
 }

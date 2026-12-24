@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Η κάρτα γραφικών σας έχει λιγότερα από 8 GB δικής της μνήμης. Το Echo θα είναι αργό και ίσως δεν ξεκινήσει.",
   "Download progress": "Πρόοδος λήψης",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Το Echo βρίσκεται στο επάνω μέρος της οθόνης. Ανοίξτε το μενού του και ενεργοποιήστε το Live conversation για να του μιλήσετε. Μέχρι τότε το μικρόφωνο παραμένει κλειστό.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Πατήστε δύο φορές Esc για να το σταματήσετε. Για να αναλάβετε τον έλεγχο, κάντε κλικ, πληκτρολογήστε ή μετακινήστε καθαρά το ποντίκι· ένα μικρό σκούντημα δεν μετράει.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Πατήστε δύο φορές Esc για να το σταματήσετε. Μπορείτε να συνεχίσετε να χρησιμοποιείτε το ποντίκι και το πληκτρολόγιο: το Echo επαναφέρει τον δείκτη μετά από κάθε κλικ και περιμένει όσο πληκτρολογείτε.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Αφήστε το \"Start with Windows\" απενεργοποιημένο στο μενού του Echo και ξεκινήστε το Echo από το Eve. Αν το ξεκινήσουν τα Windows, δεν μπορεί να σχεδιάσει μέσω του Eve.",
   "Echo is running. What to do now": "Το Echo εκτελείται. Τι να κάνετε τώρα",
   "Try again": "Δοκιμή ξανά",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Γίνεται ήδη λήψη του μοντέλου ομιλίας. Περιμένετε να ολοκληρωθεί και δοκιμάστε ξανά.",
   "This step failed ({0}). Try again.": "Αυτό το βήμα απέτυχε ({0}). Δοκιμάστε ξανά.",
   "Let Echo use my mouse and keyboard": "Να επιτρέπεται στο Echo να χρησιμοποιεί το ποντίκι και το πληκτρολόγιό μου",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Το Echo ρωτά πριν από επικίνδυνα βήματα, καθώς και πριν αλλάξει αρχεία ή εκτελέσει δέσμη ενεργειών σε άλλη εφαρμογή. Πατήστε δύο φορές Esc για να το σταματήσετε. Για να αναλάβετε τον έλεγχο, κάντε κλικ, πληκτρολογήστε ή μετακινήστε καθαρά το ποντίκι· ένα μικρό σκούντημα δεν μετράει.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Το Echo ρωτά πριν από επικίνδυνα βήματα, καθώς και πριν αλλάξει αρχεία ή εκτελέσει δέσμη ενεργειών σε άλλη εφαρμογή. Πατήστε δύο φορές Esc για να το σταματήσετε. Μπορείτε να συνεχίσετε να χρησιμοποιείτε το ποντίκι και το πληκτρολόγιο: το Echo επαναφέρει τον δείκτη μετά από κάθε κλικ και περιμένει όσο πληκτρολογείτε.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Η ρύθμιση κατεβάζει το {0} ({1} MB) από το GitHub, το ελέγχει με σταθερό SHA-256 και κατεβάζει το μοντέλο ομιλίας (περίπου 670 MB) αν λείπει.",
   "ChatGPT (recommended)": "ChatGPT (συνιστάται)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Στιγμιότυπα οθόνης (δεν γίνονται με αυτή την επιλογή)",
   "Text description": "Περιγραφή κειμένου",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Αυτός μοιάζει με δωρεάν λογαριασμό, που επιτρέπει μόνο λίγες μεταφορτώσεις εικόνων. Αν μια μεταφόρτωση αποτύχει, το Echo χρησιμοποιεί περιγραφή κειμένου για μία ώρα.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Σε παλαιότερη κάρτα γραφικών, η περιγραφή της οθόνης μπορεί να διαρκέσει ένα λεπτό ή περισσότερο ανά βήμα."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Σε παλαιότερη κάρτα γραφικών, η περιγραφή της οθόνης μπορεί να διαρκέσει ένα λεπτό ή περισσότερο ανά βήμα.",
+  "Echo is running": "Το Echo εκτελείται"
 }

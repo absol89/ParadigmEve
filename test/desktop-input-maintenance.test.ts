@@ -471,8 +471,8 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
   const api = context.testMaintenance as { releaseTab(...args: any[]): Promise<any>; serializeTab(tab: number, operation: () => Promise<any>): Promise<any>; noteTabConversation(source: any, conversationId: string): Promise<any>; applyRequestedBrowserPreferences(request: object): Promise<void>; prepareDesktopInputTarget(tab: Tab, conversationId?: string | null): Promise<boolean>; returnScheduledInputToBackground(source: unknown): Promise<boolean>; authorizeDocument(sender: unknown, message: unknown): Promise<any>; catalog(message: unknown, sender: unknown, source: unknown): Promise<any>; wakeReady(message: unknown, sender: unknown, source: unknown): Promise<any>; load(): Promise<void>; maintain(): Promise<void>; createChatTab(url: string, background: boolean): Promise<Tab>; setPrimeChatId(id: string): void };
   await api.load();
   Object.assign(api, { query });
-  vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, ackCommand, noteSuccessorRedeem })', context);
-  return { ...api, update, noteSuccessorRedeem: (context.testMaintenance as any).noteSuccessorRedeem as (id: string | null) => void, inspectModels: (context.testMaintenance as any).inspectRequestedModels as (request: unknown, background: boolean) => Promise<void>, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, create, sendMessage, tabs, fetch, windows, remove, reload, local, localSaved, saved };
+  vm.runInContext('Object.assign(testMaintenance, { offerStopTurns, noteTabConversation, rememberPlannerRoute, ackCommand, noteSuccessorRedeem })', context);
+  return { ...api, update, rememberPlannerRoute: (context.testMaintenance as any).rememberPlannerRoute as (tab: number, url: string) => Promise<void>, noteSuccessorRedeem: (context.testMaintenance as any).noteSuccessorRedeem as (id: string | null) => void, inspectModels: (context.testMaintenance as any).inspectRequestedModels as (request: unknown, background: boolean) => Promise<void>, ackDesktopInput: (context.testMaintenance as any).ackDesktopInput as (...args: string[]) => Promise<any>, drainCommandAcks: (context.testMaintenance as any).drainCommandAcks as () => Promise<any>, desktopInput: (context.testMaintenance as any).desktopInput as (...args: any[]) => Promise<any>, events: (context.testMaintenance as any).events as (message: any, sender: any, source: any) => Promise<any>, create, sendMessage, tabs, fetch, windows, remove, reload, local, localSaved, saved };
 }
 
 describe('one browser maintenance flight per desktop outbox publication', () => {
@@ -738,7 +738,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     expect(h.create).toHaveBeenCalledTimes(1);
   });
   it.each(['unpinned', 'pinned', 'pinned-during-proof'])('respects pinning when retiring a temporary planner (%s)', async mode => {
-    const h = await worker([{ id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, retire: true } as any]);
+    const h = await worker([{ id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, retire: true } as any], undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
     h.tabs.push({ id: 7, url: `https://chatgpt.com/?temporary-chat=true&eve-input=${firstId}`, pinned: mode === 'pinned' });
     await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
     h.sendMessage.mockImplementation(async () => {
@@ -785,7 +785,7 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     const work = { id: secondId, conversationId: null };
     const cleanup = { id: firstId, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, replacements: [work] };
     const inputs = [cleanup];
-    const h = await worker(inputs);
+    const h = await worker(inputs, undefined, { inputOpenings: { [firstId]: { tab: 7, stage: 'ready' } } });
     h.tabs.push({ id: 7, url: `https://chatgpt.com/?temporary-chat=true&eve-input=${firstId}` }, { id: 8, url: `https://chatgpt.com/c/${firstId}` });
     await h.authorizeDocument({ tab: { id: 7 }, documentId: 'planner', frameId: 0, url: h.tabs[0]!.url }, { navigationEpoch: 1 });
     h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-close-temporary-planner' ? { safe: true } as never : { ok: true });
@@ -809,6 +809,70 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
     h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-close-temporary-planner' ? { safe: true } as never : { ok: true });
     await h.maintain();
     expect(h.remove.mock.calls).toEqual([[7]]);
+  });
+  describe('finished Temporary Chat tabs', () => {
+    const route = '/c/f0f00020-2222-4222-8222-222222222222';
+    const routed = `https://chatgpt.com${route}?temporary-chat=true`;
+    const finished = (id = firstId) => ({ id, conversationId: null, owner: '7:planner:1', lifetime: 'temporary-planner', close: true, retire: true });
+    async function open(rows: any[], openings: Record<string, unknown>, tabs: Tab[], safe = true) {
+      const h = await worker(rows, undefined, { inputOpenings: openings });
+      h.tabs.push(...tabs);
+      for (const tab of tabs) await h.authorizeDocument({ tab: { id: tab.id }, documentId: `page-${tab.id}`, frameId: 0, url: tab.url }, { navigationEpoch: 1 });
+      h.fetch.mockImplementation(async input => ({ ok: true, status: 200, json: async () => new URL(input).pathname === '/hello'
+        ? { app: 'chat-on-steroids', product: 'paradigmeve', bridge: BRIDGE_PROTOCOL, compatible: true, paired: true }
+        : { ok: true, inputs: rows, inputOpeningIds: [], retiredInputOpeningIds: [], background: true } }));
+      h.sendMessage.mockImplementation(async (_id, message) => message.type === 'clf-close-temporary-planner' ? { safe } as never : { ok: true });
+      h.remove.mockImplementation(async id => { h.tabs.splice(h.tabs.findIndex(tab => tab.id === id), 1); });
+      return h;
+    }
+    const own = { tab: 7, stage: 'ready', planner: true, route };
+    const other = { id: 9, windowId: 80, url: `https://chatgpt.com/c/${secondId}` };
+
+    it('closes the tab Eve opened, by her saved record, after the app reports the request finished', async () => {
+      const h = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }, other]);
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+      expect(h.sendMessage).toHaveBeenCalledWith(7, { type: 'clf-close-temporary-planner', id: firstId, owner: '7:planner:1', route }, { documentId: 'page-7' });
+      expect((h.localSaved.inputOpenings as any)[firstId]).toBeUndefined();
+    });
+    it('leaves a Temporary Chat that Eve has no record of, even with the same address', async () => {
+      const h = await open([finished()], {}, [{ id: 7, windowId: 80, url: routed }, { id: 8, windowId: 80, url: `https://chatgpt.com/?temporary-chat=true&eve-input=${firstId}` }, other]);
+      await h.maintain();
+      expect(h.remove).not.toHaveBeenCalled();
+    });
+    it('keeps its record while the page is in use and closes once the page allows it', async () => {
+      const h = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }, other], false);
+      await h.maintain();
+      expect(h.remove).not.toHaveBeenCalled();
+      expect((h.localSaved.inputOpenings as any)[firstId]).toMatchObject({ tab: 7 });
+      h.sendMessage.mockImplementation(async () => ({ safe: true }) as never);
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+    });
+    it('never closes the last tab of a window', async () => {
+      const h = await open([finished(), finished(secondId)], { [firstId]: own, [secondId]: { ...own, tab: 8 } },
+        [{ id: 7, windowId: 80, url: routed }, { id: 8, windowId: 80, url: routed }]);
+      await h.maintain(); await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+      h.tabs.push(other);
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7], [8]]);
+    });
+    it('reaches a finished tab behind more than fifty older finished requests', async () => {
+      const older = Array.from({ length: 60 }, (_, n) => finished(`aaaaaaaa-bbbb-4ccc-8ddd-${String(n).padStart(12, '0')}`));
+      const h = await open([...older, finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }, other]);
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+    });
+    it('records the address ChatGPT gives the chat, but not one for a tab Eve did not open', async () => {
+      const h = await open([], { [firstId]: { tab: 7, stage: 'ready', planner: true }, [secondId]: { tab: 9, stage: 'ready' } }, [{ id: 7, windowId: 80, url: routed }, other]);
+      await h.rememberPlannerRoute(7, routed);
+      await h.rememberPlannerRoute(9, routed);
+      await h.rememberPlannerRoute(7, `https://chatgpt.com/c/${secondId}?temporary-chat=true`);
+      const saved = h.localSaved.inputOpenings as any;
+      expect(saved[firstId].route).toBe(route);
+      expect(saved[secondId].route).toBeUndefined();
+    });
   });
   it('never closes an ordinary chat through a planner election, even when the page reports it safe', async () => {
     const work = { id: secondId, conversationId: null };

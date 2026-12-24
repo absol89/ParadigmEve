@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Vaša grafická karta má menej ako 8 GB vlastnej pamäte. Echo bude pomalé a nemusí sa spustiť.",
   "Download progress": "Priebeh sťahovania",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo je v hornej časti obrazovky. Otvorte jeho ponuku a zapnite Live conversation, aby ste s ním mohli hovoriť. Dovtedy je mikrofón vypnutý.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Dvojitým stlačením Esc ho zastavíte. Ak chcete prevziať ovládanie, kliknite, píšte alebo zreteľne pohnite myšou; malé štuchnutie sa nepočíta.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Dvojitým stlačením Esc ho zastavíte. Myš a klávesnicu môžete ďalej používať: Echo po každom kliknutí vráti ukazovateľ späť a počká, kým píšete.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "V ponuke Echo nechajte \"Start with Windows\" vypnuté a spúšťajte Echo z Eve. Ak ho spustí Windows, nemôže plánovať cez Eve.",
   "Echo is running. What to do now": "Echo beží. Čo teraz urobiť",
   "Try again": "Skúsiť znova",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Model reči sa už sťahuje. Počkajte na dokončenie a skúste to znova.",
   "This step failed ({0}). Try again.": "Tento krok zlyhal ({0}). Skúste to znova.",
   "Let Echo use my mouse and keyboard": "Povoliť aplikácii Echo používať moju myš a klávesnicu",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo sa opýta pred rizikovými krokmi a predtým, ako zmení súbory alebo spustí skript v inej aplikácii. Dvojitým stlačením Esc ho zastavíte. Ak chcete prevziať ovládanie, kliknite, píšte alebo zreteľne pohnite myšou; malé štuchnutie sa nepočíta.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo sa opýta pred rizikovými krokmi a predtým, ako zmení súbory alebo spustí skript v inej aplikácii. Dvojitým stlačením Esc ho zastavíte. Myš a klávesnicu môžete ďalej používať: Echo po každom kliknutí vráti ukazovateľ späť a počká, kým píšete.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Nastavenie stiahne {0} ({1} MB) z GitHubu, skontroluje súbor podľa pevného SHA-256 a stiahne model reči (asi 670 MB), ak chýba.",
   "ChatGPT (recommended)": "ChatGPT (odporúčané)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Snímky obrazovky (s touto voľbou nie sú možné)",
   "Text description": "Textový opis",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Vyzerá to na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov. Ak nahratie zlyhá, Echo hodinu používa textový opis.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok.",
+  "Echo is running": "Echo beží"
 }

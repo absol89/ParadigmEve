@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Ditt grafikkort har mindre än 8 GB eget minne. Echo blir långsamt och kanske inte startar.",
   "Download progress": "Nedladdningsförlopp",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo finns högst upp på skärmen. Öppna dess meny och slå på Live conversation för att prata med det. Mikrofonen är av tills du gör det.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Tryck på Esc två gånger för att stoppa det. Ta över genom att klicka, skriva eller röra musen tydligt; en liten knuff räknas inte.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Tryck på Esc två gånger för att stoppa det. Du kan fortsätta använda musen och tangentbordet: Echo sätter tillbaka pekaren efter varje klick och väntar medan du skriver.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Låt \"Start with Windows\" vara av i Echos meny och starta Echo från Eve. Om Windows startar det kan det inte planera via Eve.",
   "Echo is running. What to do now": "Echo körs. Gör så här nu",
   "Try again": "Försök igen",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Talmodellen laddas redan ner. Vänta tills det är klart och försök sedan igen.",
   "This step failed ({0}). Try again.": "Det här steget misslyckades ({0}). Försök igen.",
   "Let Echo use my mouse and keyboard": "Låt Echo använda min mus och mitt tangentbord",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo frågar före riskabla steg och innan det ändrar filer eller kör ett skript i en annan app. Tryck på Esc två gånger för att stoppa det. Ta över genom att klicka, skriva eller röra musen tydligt; en liten knuff räknas inte.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo frågar före riskabla steg och innan det ändrar filer eller kör ett skript i en annan app. Tryck på Esc två gånger för att stoppa det. Du kan fortsätta använda musen och tangentbordet: Echo sätter tillbaka pekaren efter varje klick och väntar medan du skriver.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Konfigurationen laddar ner {0} ({1} MB) från GitHub, kontrollerar filen mot en fast SHA-256 och laddar ner talmodellen (cirka 670 MB) om den saknas.",
   "ChatGPT (recommended)": "ChatGPT (rekommenderas)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Skärmbilder (går inte med det här valet)",
   "Text description": "Textbeskrivning",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Det här ser ut som ett gratiskonto, som bara tillåter några få bilduppladdningar. Om en uppladdning misslyckas använder Echo en textbeskrivning i en timme.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "På ett äldre grafikkort kan det ta en minut eller mer per steg att beskriva skärmen.",
+  "Echo is running": "Echo körs"
 }

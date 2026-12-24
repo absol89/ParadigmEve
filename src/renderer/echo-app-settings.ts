@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
   FREEFALL_DOWNLOAD_ALREADY_RUNNING: 'The speech model is already being downloaded. Wait until it is done, then try again.'
 };
 export const echoAppError = (error: string): string => ERRORS[error] ? t(ERRORS[error]!) : t('This step failed ({0}). Try again.', [error]);
-export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.' };
+export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.' };
 export const echoReads = (): string => t('Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.');
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
 
@@ -302,7 +302,8 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
     file.hidden = !supported || status?.installed === true;
     start.hidden = remove.hidden = !supported || !status?.installed;
     setup.disabled = file.disabled = remove.disabled = busy;
-    start.disabled = busy || !accept.checked || !status?.vision || !status.speech;
+    start.textContent = status?.running ? t('Echo is running') : t('Start Echo');
+    start.disabled = busy || status?.running === true || !accept.checked || !status?.vision || !status.speech;
   };
   const act = async (working: string, done: string,
     work: () => Promise<{ ok: true; data: EchoAppStatus | null } | { ok: false; error: string }>): Promise<void> => {
@@ -331,7 +332,12 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   });
   pane.addEventListener('pointerenter', () => {
     void startup.refresh();
-    if (!busy && status?.installed && !status.vision) void refresh();
+    if (!busy && status?.installed && (!status.vision || status.running)) void window.api.echoAppStatus().then(reply => {
+      if (!reply.ok || busy) return;
+      if (status?.running && !reply.data.running) message = null;
+      status = reply.data;
+      paint();
+    });
   });
   onEchoChange(({ from, app }) => {
     if (from === pane || busy) return;

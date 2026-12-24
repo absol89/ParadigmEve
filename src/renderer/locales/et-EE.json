@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Sinu graafikakaardil on alla 8 GB oma mälu. Echo töötab aeglaselt ega pruugi käivituda.",
   "Download progress": "Allalaadimise edenemine",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo on ekraani ülaosas. Ava selle menüü ja lülita Live conversation sisse, et sellega rääkida. Seni on mikrofon väljas.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Vajuta selle peatamiseks kaks korda Esc. Juhtimise ülevõtmiseks klõpsa, kirjuta või liiguta hiirt selgelt; väike nügimine ei loe.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Vajuta selle peatamiseks kaks korda Esc. Võid hiirt ja klaviatuuri edasi kasutada: Echo viib kursori pärast iga klõpsu tagasi ja ootab, kuni sa kirjutad.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Jäta \"Start with Windows\" Echo menüüs välja lülitatuks ja käivita Echo Eve'ist. Kui Windows selle käivitab, ei saa see Eve kaudu plaanida.",
   "Echo is running. What to do now": "Echo töötab. Mida nüüd teha",
   "Try again": "Proovi uuesti",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Kõnemudelit juba laaditakse alla. Oota, kuni see on valmis, ja proovi uuesti.",
   "This step failed ({0}). Try again.": "See samm ebaõnnestus ({0}). Proovi uuesti.",
   "Let Echo use my mouse and keyboard": "Luba Echol kasutada minu hiirt ja klaviatuuri",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo küsib enne riskantseid samme ning enne failide muutmist või skripti käivitamist teises rakenduses. Vajuta selle peatamiseks kaks korda Esc. Juhtimise ülevõtmiseks klõpsa, kirjuta või liiguta hiirt selgelt; väike nügimine ei loe.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo küsib enne riskantseid samme ning enne failide muutmist või skripti käivitamist teises rakenduses. Vajuta selle peatamiseks kaks korda Esc. Võid hiirt ja klaviatuuri edasi kasutada: Echo viib kursori pärast iga klõpsu tagasi ja ootab, kuni sa kirjutad.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Seadistamisel laaditakse GitHubist alla {0} ({1} MB), kontrollitakse faili kindla SHA-256 järgi ja laaditakse alla kõnemudel (umbes 670 MB), kui see puudub.",
   "ChatGPT (recommended)": "ChatGPT (soovitatav)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Ekraanipildid (selle valikuga pole võimalik)",
   "Text description": "Tekstikirjeldus",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "See paistab olevat tasuta konto, mis lubab üles laadida vaid mõne pildi. Kui üleslaadimine ebaõnnestub, kasutab Echo tund aega tekstikirjeldust.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta.",
+  "Echo is running": "Echo töötab"
 }

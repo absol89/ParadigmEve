@@ -2454,7 +2454,7 @@
   "Your graphics card has less than 8 GB of its own memory. Echo will be slow and may not start.": "Deine Grafikkarte hat weniger als 8 GB eigenen Speicher. Echo wird langsam sein und startet möglicherweise nicht.",
   "Download progress": "Downloadfortschritt",
   "Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.": "Echo befindet sich oben auf deinem Bildschirm. Öffne das Menü und schalte Live conversation ein, um mit Echo zu sprechen. Das Mikrofon bleibt bis dahin aus.",
-  "Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Drücke zweimal Esc, um es zu stoppen. Zum Übernehmen klicke, tippe oder bewege die Maus deutlich; ein kleiner Stoß zählt nicht.",
+  "Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Drücke zweimal Esc, um es zu stoppen. Du kannst Maus und Tastatur weiter benutzen: Echo setzt den Mauszeiger nach jedem Klick zurück und wartet, während du tippst.",
   "Leave \"Start with Windows\" off in Echo's menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.": "Lass \"Start with Windows\" im Menü von Echo ausgeschaltet und starte Echo über Eve. Wenn Windows es startet, kann es nicht über Eve planen.",
   "Echo is running. What to do now": "Echo läuft. Das ist jetzt zu tun",
   "Try again": "Erneut versuchen",
@@ -2484,7 +2484,7 @@
   "The speech model is already being downloaded. Wait until it is done, then try again.": "Das Modell für die Spracherkennung wird bereits heruntergeladen. Warte, bis es fertig ist, und versuche es dann erneut.",
   "This step failed ({0}). Try again.": "Dieser Schritt ist fehlgeschlagen ({0}). Versuche es erneut.",
   "Let Echo use my mouse and keyboard": "Echo meine Maus und Tastatur verwenden lassen",
-  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.": "Echo fragt vor riskanten Schritten und bevor es Dateien ändert oder ein Skript in einer anderen App ausführt. Drücke zweimal Esc, um es zu stoppen. Zum Übernehmen klicke, tippe oder bewege die Maus deutlich; ein kleiner Stoß zählt nicht.",
+  "Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.": "Echo fragt vor riskanten Schritten und bevor es Dateien ändert oder ein Skript in einer anderen App ausführt. Drücke zweimal Esc, um es zu stoppen. Du kannst Maus und Tastatur weiter benutzen: Echo setzt den Mauszeiger nach jedem Klick zurück und wartet, während du tippst.",
   "Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.": "Die Einrichtung lädt {0} ({1} MB) von GitHub herunter, prüft die Datei anhand eines festen SHA-256 und lädt das Modell für die Spracherkennung (etwa 670 MB) herunter, falls es fehlt.",
   "ChatGPT (recommended)": "ChatGPT (empfohlen)",
   "Antigravity (Gemini)": "Antigravity (Gemini)",
@@ -2599,5 +2599,6 @@
   "Screenshots (not possible with this choice)": "Bildschirmfotos (mit dieser Auswahl nicht möglich)",
   "Text description": "Textbeschreibung",
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Das sieht nach einem kostenlosen Konto aus, das nur wenige Bild-Uploads erlaubt. Schlägt ein Upload fehl, verwendet Echo eine Stunde lang eine Textbeschreibung.",
-  "On an older graphics card, describing the screen can take a minute or more per step.": "Auf einer älteren Grafikkarte kann die Beschreibung des Bildschirms pro Schritt eine Minute oder länger dauern."
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Auf einer älteren Grafikkarte kann die Beschreibung des Bildschirms pro Schritt eine Minute oder länger dauern.",
+  "Echo is running": "Echo läuft"
 }
