@@ -110,6 +110,10 @@ previous Chrome unresponsive-tab report.
 The optional Plugins connector proxies installed enabled MCP servers. `catalog.ts` describes
 reviewed entries; `installer.ts` owns installation/package materialization; `manager.ts` owns
 stdio/remote clients; `exposure.ts` owns accepted live tools; `oauth.ts` owns authorization.
+When an npm or uv install fails or times out, `runInstaller` logs its last lines through `installerOutput`,
+which removes secrets, web address queries and personal paths first. Do not log raw installer output.
+On Intel Macs only, uv must take a ready-made `cryptography` package: versions from 49 have none for them,
+so uv built it from source until the three-minute limit. Remove that rule once no plugin needs it.
 Local npm/Python/MCPB packages and remote endpoints have different setup needs. Editor plugins
 such as Blender also need the editor-side addon and a successful readiness probe.
 
