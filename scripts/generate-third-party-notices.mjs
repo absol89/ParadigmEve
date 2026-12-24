@@ -71,6 +71,7 @@ for (const [relative, entry] of Object.entries(lock.packages).sort(([a], [b]) =>
   }
   await walk(directory);
   if (manifest.name === 'flora-colossus' && !files.length) files.push(path.join(root, 'docs/licenses/flora-colossus-LICENSE'));
+  if (manifest.name === 'standardwebhooks' && !files.length) files.push(path.join(root, 'docs/licenses/standardwebhooks-LICENSE'));
   if (manifest.name.startsWith('@img/')) {
     // libvips distributions publish their composite attribution in README.md.
     try { await fs.access(path.join(directory, 'README.md')); files.push(path.join(directory, 'README.md')); } catch { /* package has separate licenses */ }

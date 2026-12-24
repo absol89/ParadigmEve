@@ -2584,5 +2584,20 @@
   "Restart Echo": "Genstart Echo",
   "Restarting Echo…": "Genstarter Echo…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT arbejder i en midlertidig chat uden skærmbilleder, fordi det ligner en gratis konto, som kun tillader få billeduploads.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT arbejder i en midlertidig chat uden skærmbilleder i en time, fordi den seneste billedupload mislykkedes."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT arbejder i en midlertidig chat uden skærmbilleder i en time, fordi den seneste billedupload mislykkedes.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (betales pr. trin)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude får skærmbilleder, din anmodning og navnene på knapper og felter.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic opkræver hvert trin via din API-nøgle, normalt nogle få cent eller mindre.",
+  "Anthropic API key": "Anthropic API-nøgle",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Opret en på platform.claude.com. Eve gemmer den i systemets sikre lager til loginoplysninger og sender den kun til Anthropic. Et Claude-abonnement erstatter den ikke.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude og andre, betales pr. trin)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter opkræver hvert trin via nøglen, der er gemt i Eve, medmindre modellen er gratis.",
+  "How Echo shows the screen": "Sådan viser Echo skærmen",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Skærmbilleder sendes til den valgte AI, som de er. Ved en tekstbeskrivelse læser Echo Vision skærmen på denne computer, og kun ordene sendes, hvilket tager længere tid.",
+  "Automatic (recommended)": "Automatisk (anbefales)",
+  "Screenshots": "Skærmbilleder",
+  "Screenshots (not possible with this choice)": "Skærmbilleder (ikke muligt med dette valg)",
+  "Text description": "Tekstbeskrivelse",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dette ligner en gratis konto, som kun tillader få billeduploads. Hvis en upload mislykkes, bruger Echo en tekstbeskrivelse i en time.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "På et ældre grafikkort kan det tage et minut eller mere pr. trin at beskrive skærmen."
 }

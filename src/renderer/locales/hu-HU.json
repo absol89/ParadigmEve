@@ -2584,5 +2584,20 @@
   "Restart Echo": "Echo újraindítása",
   "Restarting Echo…": "Echo újraindítása folyamatban…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "A ChatGPT ideiglenes csevegésben, képernyőképek nélkül dolgozik, mert ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "A ChatGPT egy órán át ideiglenes csevegésben, képernyőképek nélkül dolgozik, mert az utolsó képfeltöltés nem sikerült."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "A ChatGPT egy órán át ideiglenes csevegésben, képernyőképek nélkül dolgozik, mert az utolsó képfeltöltés nem sikerült.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (lépésenként fizetős)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "A Claude képernyőképeket, a kérésedet, valamint a gombok és mezők nevét kapja meg.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Az Anthropic minden lépést az API-kulcsodra terhel, általában néhány centet vagy kevesebbet.",
+  "Anthropic API key": "Anthropic API-kulcs",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Hozz létre egyet a platform.claude.com oldalon. Eve az operációs rendszer biztonságos hitelesítőadat-tárában őrzi, és csak az Anthropicnak küldi el. A Claude-előfizetés nem helyettesíti.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude és mások, lépésenként fizetős)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "Az OpenRouter minden lépést az Eve-ben tárolt kulcsra terhel, kivéve, ha a modell ingyenes.",
+  "How Echo shows the screen": "Hogyan mutatja az Echo a képernyőt",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "A képernyőképek változtatás nélkül jutnak el a kiválasztott MI-hez. Szöveges leírásnál az Echo Vision ezen a számítógépen olvassa le a képernyőt, és csak a szavakat küldi el, ami tovább tart.",
+  "Automatic (recommended)": "Automatikus (ajánlott)",
+  "Screenshots": "Képernyőképek",
+  "Screenshots (not possible with this choice)": "Képernyőképek (ezzel a választással nem lehetséges)",
+  "Text description": "Szöveges leírás",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi. Ha egy feltöltés nem sikerül, az Echo egy órán át szöveges leírást használ.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Régebbi videokártyán a képernyő leírása lépésenként egy percig vagy tovább is tarthat."
 }

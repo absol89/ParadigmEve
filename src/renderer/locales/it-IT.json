@@ -2584,5 +2584,20 @@
   "Restart Echo": "Riavvia Echo",
   "Restarting Echo…": "Riavvio di Echo…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT lavora in una chat temporanea senza screenshot, perché questo sembra un account gratuito, che consente solo pochi caricamenti di immagini.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT lavora per un'ora in una chat temporanea senza screenshot, perché l'ultimo caricamento di un'immagine non è riuscito."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT lavora per un'ora in una chat temporanea senza screenshot, perché l'ultimo caricamento di un'immagine non è riuscito.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (a pagamento per passaggio)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude riceve screenshot, la tua richiesta e i nomi di pulsanti e campi.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic addebita ogni passaggio alla tua chiave API, di solito pochi centesimi o meno.",
+  "Anthropic API key": "Chiave API Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Creane una su platform.claude.com. Eve la conserva nell’archivio sicuro delle credenziali del sistema operativo e la invia solo ad Anthropic. Un abbonamento Claude non la sostituisce.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude e altri, a pagamento per passaggio)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter addebita ogni passaggio alla chiave salvata in Eve, a meno che il modello non sia gratuito.",
+  "How Echo shows the screen": "Come Echo mostra lo schermo",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Gli screenshot vengono inviati all'IA scelta così come sono. Per una descrizione testuale, Echo Vision legge lo schermo su questo computer e vengono inviate solo le parole, il che richiede più tempo.",
+  "Automatic (recommended)": "Automatico (consigliato)",
+  "Screenshots": "Schermate",
+  "Screenshots (not possible with this choice)": "Schermate (non possibili con questa scelta)",
+  "Text description": "Descrizione testuale",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Sembra un account gratuito, che consente solo pochi caricamenti di immagini. Se un caricamento non riesce, Echo usa una descrizione testuale per un'ora.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Su una scheda grafica meno recente, descrivere lo schermo può richiedere un minuto o più per passaggio."
 }

@@ -2584,5 +2584,20 @@
   "Restart Echo": "Repornește Echo",
   "Restarting Echo…": "Echo se repornește…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT lucrează într-un chat temporar fără capturi de ecran, deoarece acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT lucrează timp de o oră într-un chat temporar fără capturi de ecran, deoarece ultima încărcare de imagine a eșuat."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT lucrează timp de o oră într-un chat temporar fără capturi de ecran, deoarece ultima încărcare de imagine a eșuat.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (plătit pe pas)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude primește capturi de ecran, cererea ta și numele butoanelor și câmpurilor.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic taxează fiecare pas prin cheia ta API, de obicei câțiva cenți sau mai puțin.",
+  "Anthropic API key": "Cheie API Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Creează una pe platform.claude.com. Eve o păstrează în spațiul securizat pentru acreditări al sistemului de operare și o trimite doar către Anthropic. Un abonament Claude nu o înlocuiește.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude și altele, plătit pe pas)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter taxează fiecare pas prin cheia salvată în Eve, cu excepția cazului în care modelul este gratuit.",
+  "How Echo shows the screen": "Cum arată Echo ecranul",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Capturile de ecran sunt trimise AI-ului ales așa cum sunt. Pentru o descriere text, Echo Vision citește ecranul pe acest computer și sunt trimise doar cuvintele, ceea ce durează mai mult.",
+  "Automatic (recommended)": "Automat (recomandat)",
+  "Screenshots": "Capturi de ecran",
+  "Screenshots (not possible with this choice)": "Capturi de ecran (nu sunt posibile cu această alegere)",
+  "Text description": "Descriere text",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini. Dacă o încărcare eșuează, Echo folosește o descriere text timp de o oră.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas."
 }

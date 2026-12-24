@@ -111,8 +111,22 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   message before she reads an answer. The log names what looked changed, with counts only. Ordinary chats keep the check.
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
-- ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
+- Claude Sonnet 5.6 plans through Anthropic's API with the user's own key, and only when the user picks it. It gets
+  screenshots. Anthropic does not let other apps route requests through a Claude plan, so Eve does not use the Claude
+  Code sign-in here. The key lives in the OS credential storage and goes only to `api.anthropic.com`; an address or token
+  in the environment is ignored. A refusal, a cut-off answer or an empty balance stops Echo with a message. Anthropic's
+  server-side fallback stays off, because another model would plan without the user's choice. Echo's instructions are
+  marked for caching, and the log shows the token counts of each step, never the key or the content.
+- OpenRouter plans with the key already saved in Eve for its other uses, and only after the user picks OpenRouter and a
+  model for Echo, because each step spends that credit. Eve chooses no model. Sonnet 5.6 is listed first, batch models are
+  left out, and models under `anthropic/` get the caching mark that OpenRouter passes on. Both paid routes stay: some
+  Claude plans include API credit, and OpenRouter needs no second account for people who already use it.
+- ChatGPT, Claude, and Ollama or OpenRouter models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
   get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
+- The user can choose how Echo shows the screen: automatically (the rules above), as screenshots, or as a text description
+  that keeps pictures on the computer. The choice is stored with the planner and absent means automatic. Screenshots on a
+  Free account are tried despite the few uploads; a failed one still means an hour of text, and picking screenshots again
+  ends that hour. A provider or model that takes no pictures never gets one, whatever is chosen.
 - Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.
   Eve does not decide what is risky: Echo asks the user before every line that makes, copies, moves or renames a file, runs
   a script in Blender, Photoshop or After Effects, or writes a video timeline. Listing a folder and reading do not ask. A

@@ -7,9 +7,13 @@ async function open(status: Record<string, unknown>) {
   const dom = new JSDOM('<div id="echoVisionPane"></div>', { url: 'http://localhost' });
   const echoAppStart = vi.fn(async () => ({ ok: true as const, data: status }));
   const echoAppSetup = vi.fn(async () => ({ ok: true as const, data: status }));
-  let planner = { provider: 'chatgpt', model: '', providers: ['chatgpt', 'copilot', 'ollama'], helper: { model: 'gpt-6-thinking', reasoningEffort: 'high' } };
-  const echoPlannerSet = vi.fn(async (next: { provider: string; model: string }) => { planner = { ...planner, ...next }; return { ok: true as const, data: planner }; });
-  Object.assign(dom.window, { api: { echoPlannerSet, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
+  let planner: { provider: string; model: string; screen?: string; [key: string]: unknown } = { provider: 'chatgpt', model: '', providers: ['chatgpt', 'claude', 'openrouter', 'copilot', 'ollama'], helper: { model: 'gpt-6-thinking', reasoningEffort: 'high' }, claudeKey: false };
+  const echoPlannerSet = vi.fn(async (next: { provider: string; model: string; screen?: string }) => { planner = { ...planner, screen: undefined, ...next }; return { ok: true as const, data: planner }; });
+  const routerModels = [{ id: 'z/words', name: 'Words', vision: false }, { id: 'anthropic/claude-sonnet-5.6:batch', name: 'Batch', vision: true }, { id: 'anthropic/claude-sonnet-5.6', name: 'Claude Sonnet 5.6', vision: true }];
+  const listOpenRouterModels = vi.fn(async () => ({ ok: true as const, data: { hasKey: true, models: routerModels } }));
+  const setAnthropicKey = vi.fn(async (value: string) => { planner = { ...planner, claudeKey: value !== '' }; return { ok: true as const, data: {} }; });
+  Object.assign(dom.window, { api: { echoPlannerSet, setAnthropicKey, echoPlannerGet: vi.fn(async () => ({ ok: true, data: planner })),
+    listOpenRouterModels,
     listOllamaModels: vi.fn(async () => ({ ok: true, data: [{ id: 'eyes', vision: true, cloud: false }, { id: 'words:cloud', vision: false, cloud: true }] })),
     listCopilotModels: vi.fn(async () => ({ ok: false, error: 'Copilot gateway is not running' })), echoAppStatus: vi.fn(async () => ({ ok: true, data: status })), echoAppStartsWithWindows: vi.fn(async () => ({ ok: true, data: null })), echoAppStart, echoAppSetup } });
   vi.stubGlobal('window', dom.window);
@@ -25,7 +29,7 @@ async function open(status: Record<string, unknown>) {
     select.value = value;
     select.dispatchEvent(new dom.window.Event('change'));
   };
-  return { pane, echoAppStart, echoAppSetup, echoPlannerSet, choose, node: <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T };
+  return { pane, echoAppStart, echoAppSetup, echoPlannerSet, setAnthropicKey, listOpenRouterModels, choose, node: <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T };
 }
 
 it('starts Echo only after control is accepted, and says what leaves the computer', async () => {
@@ -85,6 +89,73 @@ it('downloads the pinned build, or takes a file the user already has', async () 
   await vi.waitFor(() => expect(node<HTMLButtonElement>('echoAppFile').disabled).toBe(false));
   node('echoAppFile').click();
   expect(echoAppSetup).toHaveBeenLastCalledWith('file');
+});
+
+it('asks for an Anthropic key only for Claude, says it costs money, and never shows the key again', async () => {
+  const { node, choose, setAnthropicKey, echoPlannerSet } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 });
+  await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
+  const key = node<HTMLInputElement>('echoPlannerKey');
+  expect(key.closest('label')!.hidden).toBe(true);
+  choose('echoPlannerProvider', 'claude');
+  await vi.waitFor(() => expect(key.closest('label')!.hidden).toBe(false));
+  expect(echoPlannerSet).toHaveBeenCalledWith({ provider: 'claude', model: '' });
+  expect(node('echoPlannerModel').closest('label')!.hidden).toBe(true);
+  expect(node('echoPlannerNote').textContent).toContain('charges each step to your API key');
+  expect(key.type).toBe('password');
+  expect(node('echoPlannerKeyRemove').hidden).toBe(true);
+  key.value = ' made-up ';
+  key.dispatchEvent(new window.Event('change'));
+  await vi.waitFor(() => expect(node('echoPlannerKeyRemove').hidden).toBe(false));
+  expect(setAnthropicKey).toHaveBeenLastCalledWith('made-up');
+  expect(key.value).toBe('');
+  node('echoPlannerKeyRemove').click();
+  await vi.waitFor(() => expect(node('echoPlannerKeyRemove').hidden).toBe(true));
+  expect(setAnthropicKey).toHaveBeenLastCalledWith('');
+});
+
+it('offers OpenRouter models with Sonnet first and none chosen, once a key is saved in Eve', async () => {
+  const { node, choose, listOpenRouterModels } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 });
+  await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
+  listOpenRouterModels.mockResolvedValueOnce({ ok: true, data: { hasKey: false, models: [] } });
+  choose('echoPlannerProvider', 'openrouter');
+  await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('Add your OpenRouter key'));
+  node('echoPlanner').dispatchEvent(new window.Event('pointerenter'));
+  const model = node<HTMLSelectElement>('echoPlannerModel');
+  await vi.waitFor(() => expect([...model.options].map(option => option.value)).toEqual(['', 'anthropic/claude-sonnet-5.6', 'z/words']));
+  expect(model.value).toBe('');
+  choose('echoPlannerModel', 'anthropic/claude-sonnet-5.6');
+  await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('This model can see'));
+  expect(node('echoPlannerNote').textContent).toContain('charges each step to the key saved in Eve');
+});
+
+it('lets the user choose what Echo sends of the screen, and rules out pictures where they cannot work', async () => {
+  const { node, choose, echoPlannerSet } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 });
+  const screen = node<HTMLSelectElement>('echoPlannerScreen');
+  await vi.waitFor(() => expect([...screen.options].map(option => option.value)).toEqual(['', 'screenshots', 'text']));
+  expect(screen.value).toBe('');
+  choose('echoPlannerScreen', 'text');
+  expect(echoPlannerSet).toHaveBeenLastCalledWith({ provider: 'chatgpt', model: '', screen: 'text' });
+  await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('It gets no screenshots'));
+  expect(node('echoPlannerNote').textContent).toContain('a minute or more per step');
+  choose('echoPlannerProvider', 'ollama');
+  expect(echoPlannerSet).toHaveBeenLastCalledWith({ provider: 'ollama', model: '', screen: 'text' });
+  await vi.waitFor(() => expect(node<HTMLSelectElement>('echoPlannerModel').options).toHaveLength(3));
+  choose('echoPlannerScreen', '');
+  expect(echoPlannerSet).toHaveBeenLastCalledWith({ provider: 'ollama', model: '' });
+  await vi.waitFor(() => expect(screen.value).toBe(''));
+  choose('echoPlannerModel', 'words:cloud');
+  await vi.waitFor(() => expect(screen.options[1]!.disabled).toBe(true));
+  expect(screen.options[1]!.textContent).toContain('not possible');
+  choose('echoPlannerModel', 'eyes');
+  await vi.waitFor(() => expect(screen.options[1]!.disabled).toBe(false));
+});
+
+it('warns that a Free account runs out of screenshots', async () => {
+  const { plannerNote } = await import('../src/renderer/echo-app-settings.js');
+  const base = { provider: 'chatgpt' as const, helper: { model: null, reasoningEffort: null }, chatGptFree: true, screen: 'screenshots' as const };
+  expect(plannerNote({ ...base, withoutScreenshots: null }, undefined)).toContain('only a few picture uploads. If an upload fails');
+  expect(plannerNote({ ...base, withoutScreenshots: 'upload-failed' }, undefined)).toContain('for an hour, because the last picture upload failed');
+  expect(plannerNote({ ...base, chatGptFree: false, withoutScreenshots: null }, undefined)).not.toContain('Free account');
 });
 
 it('says why ChatGPT plans without screenshots', async () => {

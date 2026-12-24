@@ -24,9 +24,9 @@ import { echoVision } from './echo-vision.js';
 import { PROVIDER_CLI_IDS } from './provider-cli.js';
 import { appProviderCliService } from './provider-cli-app.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
-import { ECHO_PLANNER_PROVIDERS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
+import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
-import { chatGptWithoutScreenshots, echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
+import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -885,12 +885,13 @@ export function registerIpc(
   handle('echoApp:unconnected', async () => echoApp().unconnected());
   handle('echoApp:restart', async () => echoApp().restart());
   handle('echoApp:remove', async () => echoApp().remove());
-  const plannerView = () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots() });
+  const plannerView = async () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots(), chatGptFree: chatGptLooksFree(), claudeKey: await hasSecret('anthropicApiKey') });
   handle('echoPlanner:get', async () => plannerView());
   handle('echoPlanner:set', async payload => {
-    const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160) }).strict().parse(payload);
+    const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160), screen: z.enum(ECHO_PLANNER_SCREENS).optional() }).strict().parse(payload);
     if (!echoPlannerProvidersFor(process.platform).includes(echoPlanner.provider)) throw new Error('ECHO_PLANNER_UNSUPPORTED');
     await updateConfig(config => ({ ...config, echoPlanner }));
+    if (echoPlanner.screen === 'screenshots') retryChatGptScreenshots();
     return plannerView();
   });
   handle('voice:reply', payload => voiceReply(payload));
@@ -1581,7 +1582,7 @@ export function registerIpc(
     const { value, key } = z
       .object({
         value: z.string().max(500),
-        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'antigravityGeminiApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
+        key: z.enum(['openaiApiKey', 'openRouterApiKey', 'customProviderApiKey', 'ollamaApiKey', 'antigravityGeminiApiKey', 'anthropicApiKey', 'transcriptionGroqApiKey']).default('openaiApiKey')
       })
       .parse(payload);
     if (!(await isEncryptionAvailable())) {
@@ -1600,7 +1601,7 @@ export function registerIpc(
     const activeGoalKey = getConfig().goal.provider.kind === 'custom' ? 'customProviderApiKey' : 'openRouterApiKey';
     if (key === activeGoalKey) retireGoalDrafts();
     if (key === 'antigravityGeminiApiKey') clearGeminiCatalogCache();
-    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
+    const what = key === 'openRouterApiKey' ? 'openrouter key' : key === 'customProviderApiKey' ? 'custom provider key' : key === 'ollamaApiKey' ? 'ollama key' : key === 'antigravityGeminiApiKey' ? 'antigravity key' : key === 'anthropicApiKey' ? 'anthropic key' : key === 'transcriptionGroqApiKey' ? 'transcription key' : 'api key';
     logInfo(value.trim() === '' ? `${what} cleared` : `${what} stored`);
     return buildState();
   });

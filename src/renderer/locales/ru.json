@@ -2584,5 +2584,20 @@
   "Restart Echo": "Перезапустить Echo",
   "Restarting Echo…": "Перезапуск Echo…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT работает во временном чате без снимков экрана, потому что это похоже на бесплатный аккаунт, который позволяет загрузить лишь несколько изображений.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT в течение часа работает во временном чате без снимков экрана, потому что последняя загрузка изображения не удалась."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT в течение часа работает во временном чате без снимков экрана, потому что последняя загрузка изображения не удалась.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (оплата за каждый шаг)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude получает снимки экрана, ваш запрос и названия кнопок и полей.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic списывает плату за каждый шаг через ваш ключ API, обычно несколько центов или меньше.",
+  "Anthropic API key": "Ключ API Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Создайте его на platform.claude.com. Eve хранит его в защищённом хранилище учётных данных ОС и отправляет только в Anthropic. Подписка Claude его не заменяет.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude и другие, оплата за каждый шаг)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter списывает плату за каждый шаг через ключ, сохранённый в Eve, если модель не бесплатная.",
+  "How Echo shows the screen": "Как Echo показывает экран",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Снимки экрана отправляются выбранному ИИ как есть. Для текстового описания Echo Vision читает экран на этом компьютере, и отправляются только слова, что занимает больше времени.",
+  "Automatic (recommended)": "Автоматически (рекомендуется)",
+  "Screenshots": "Снимки экрана",
+  "Screenshots (not possible with this choice)": "Снимки экрана (недоступны при этом выборе)",
+  "Text description": "Текстовое описание",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Похоже, это бесплатный аккаунт, который позволяет загрузить лишь несколько изображений. Если загрузка не удастся, Echo в течение часа использует текстовое описание.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "На старой видеокарте описание экрана может занимать минуту или больше на каждый шаг."
 }

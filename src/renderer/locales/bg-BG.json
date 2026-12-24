@@ -2584,5 +2584,20 @@
   "Restart Echo": "Рестартиране на Echo",
   "Restarting Echo…": "Echo се рестартира…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT работи във временен чат без екранни снимки, защото това изглежда като безплатен акаунт, който позволява само няколко качвания на снимки.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT работи един час във временен чат без екранни снимки, защото последното качване на снимка беше неуспешно."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT работи един час във временен чат без екранни снимки, защото последното качване на снимка беше неуспешно.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (плаща се на стъпка)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude получава екранни снимки, заявката ви и имената на бутони и полета.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic таксува всяка стъпка към вашия API ключ, обикновено няколко цента или по-малко.",
+  "Anthropic API key": "API ключ за Anthropic",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Създайте ключ на platform.claude.com. Eve го пази в защитеното хранилище на операционната система и го изпраща само до Anthropic. Абонамент за Claude не го замества.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude и други, плаща се на стъпка)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter таксува всяка стъпка към ключа, запазен в Eve, освен ако моделът е безплатен.",
+  "How Echo shows the screen": "Как Echo показва екрана",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Снимките на екрана се изпращат на избрания ИИ такива, каквито са. При текстово описание Echo Vision чете екрана на този компютър и се изпращат само думите, което отнема повече време.",
+  "Automatic (recommended)": "Автоматично (препоръчително)",
+  "Screenshots": "Снимки на екрана",
+  "Screenshots (not possible with this choice)": "Снимки на екрана (не са възможни с този избор)",
+  "Text description": "Текстово описание",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Това изглежда като безплатен акаунт, който позволява само няколко качвания на снимки. Ако качване не успее, Echo използва текстово описание за един час.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "При по-стара видеокарта описването на екрана може да отнеме минута или повече на стъпка."
 }

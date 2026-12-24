@@ -2584,5 +2584,20 @@
   "Restart Echo": "Echo opnieuw starten",
   "Restarting Echo…": "Echo wordt opnieuw gestart…",
   "ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.": "ChatGPT werkt in een tijdelijke chat zonder schermafbeeldingen, omdat dit een gratis account lijkt te zijn, waarmee je maar een paar afbeeldingen kunt uploaden.",
-  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT werkt een uur lang in een tijdelijke chat zonder schermafbeeldingen, omdat de laatste upload van een afbeelding is mislukt."
+  "ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.": "ChatGPT werkt een uur lang in een tijdelijke chat zonder schermafbeeldingen, omdat de laatste upload van een afbeelding is mislukt.",
+  "Claude Sonnet 5.6 (paid per step)": "Claude Sonnet 5.6 (betaald per stap)",
+  "Claude gets screenshots, your request and the names of buttons and fields.": "Claude krijgt schermafbeeldingen, je verzoek en de namen van knoppen en velden.",
+  "Anthropic charges each step to your API key, usually a few cents or less.": "Anthropic brengt elke stap in rekening via je API-sleutel, meestal een paar cent of minder.",
+  "Anthropic API key": "Anthropic API-sleutel",
+  "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Maak er een aan op platform.claude.com. Eve bewaart hem in de beveiligde opslag voor inloggegevens van het besturingssysteem en stuurt hem alleen naar Anthropic. Een Claude-abonnement vervangt hem niet.",
+  "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude en andere, betaald per stap)",
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter brengt elke stap in rekening via de sleutel die in Eve is opgeslagen, tenzij het model gratis is.",
+  "How Echo shows the screen": "Hoe Echo het scherm laat zien",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Schermafbeeldingen gaan ongewijzigd naar de gekozen AI. Voor een tekstbeschrijving leest Echo Vision het scherm op deze computer en worden alleen de woorden verstuurd. Dat duurt langer.",
+  "Automatic (recommended)": "Automatisch (aanbevolen)",
+  "Screenshots": "Schermafbeeldingen",
+  "Screenshots (not possible with this choice)": "Schermafbeeldingen (niet mogelijk met deze keuze)",
+  "Text description": "Tekstbeschrijving",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dit lijkt een gratis account, waarmee je maar een paar afbeeldingen kunt uploaden. Als een upload mislukt, gebruikt Echo een uur lang een tekstbeschrijving.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren."
 }
