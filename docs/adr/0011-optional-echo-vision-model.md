@@ -57,8 +57,26 @@ a separate app with its own process and safety stops, not code inside Eve.
   Live stays off when its brain restarts. Eve still sets `ECHO_BAR_NO_AUTO_LISTEN`, which older builds need.
 - A second `Echo.exe` hands over to the first and exits. The first may belong to an earlier run of Eve and hold a dead
   planner address, so Eve waits two seconds and reports an early exit instead of saying that Echo was started.
-- Echo has no spoken answers in this build. Its Kokoro voice needs a GPL phonemizer package, which is left out. It
-  shows its answers as text.
+- Echo shows its answers as text. With its voice installed it also reads them aloud; see below.
+
+## Echo's voice
+
+Echo reads its answers aloud with Supertonic 3, in the language of the answer. The words are on the screen first, and Echo
+stays silent in a language the model does not speak, such as Maltese or Chinese. Its older Kokoro voice needs a GPL
+phonemizer package and stays left out.
+
+- **Optional, after the licence.** The guide and **Settings → Echo** offer the voice once Echo is set up. Nothing is
+  downloaded until the user accepts the licence, BigScience Open RAIL-M. It allows passing the model on, also commercially,
+  if its rules for use bind every user and the licence and notice come along, so both files are part of the download.
+- **Fixed files.** Supertone ended the project, so the files are kept in release `voice-supertonic-3` of `absol89/echo`,
+  unchanged from the pinned revision. `src/main/echo-vision-manifest.json` fixes the size and SHA-256 of each one. Eve fetches only
+  voice F1, about 400 MB, into `local-models/echo-voice` in user data. "Remove Echo" removes it too.
+- **Handed over at start.** Eve passes the folder and her own language to Echo (`ECHO_VOICE_DIR`, `ECHO_VOICE_LANG`). The
+  language decides only where the words of an answer do not. An Echo that is already running gets its voice at the next start.
+- **On the computer.** The model runs on the processor inside Echo's speech service, about 0.5 GB of memory. Text never leaves the
+  computer for it. "Speak answers" in Echo's menu turns it off.
+- **Platforms.** The Echo app is Windows x64 only, so the voice is offered only there. The model, ONNX Runtime and the
+  `supertonic` package also run on macOS and Linux.
 
 ## Where the user finds it
 
