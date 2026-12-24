@@ -94,6 +94,7 @@ it('has no host authority or state shared with the next invocation', async () =>
 it('bounds CPU, unresolved promises, memory, output and call admission', async () => {
   const invoke = vi.fn(async () => result('yes'));
   expect(rendered(await runCodeMode('while(true) {}', [], invoke, { ...limits, cpuMs: 100 }))).toContain('CPU_LIMIT');
+  expect(rendered(await runCodeMode('text(1)', [], invoke, { ...limits, cpuMs: 0 }))).toContain('CPU_LIMIT');
   expect(rendered(await runCodeMode('await new Promise(()=>{})', [], invoke, { ...limits, wallMs: 250 }))).toContain('TIME_LIMIT');
   expect((await runCodeMode('const a=[]; while(true) a.push(new Array(50000).fill("x"));', [], invoke, { ...limits, cpuMs: 1000, memoryBytes: 2 * 1024 * 1024 })).isError).toBe(true);
   expect(rendered(await runCodeMode('text("x".repeat(10000))', [], invoke, { ...limits, textBytes: 100 }))).toContain('OUTPUT_LIMIT');
