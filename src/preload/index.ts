@@ -223,6 +223,11 @@ const api = {
   echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
     call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
   echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
+  onEchoAppChanged: (listener: () => void): (() => void) => {
+    const wrapped = (): void => listener();
+    ipcRenderer.on('echoApp:changed', wrapped);
+    return () => ipcRenderer.removeListener('echoApp:changed', wrapped);
+  },
   echoAppSupported: () => call<boolean>('echoApp:supported'),
   echoAppStartsWithWindows: () => call<import('../main/echo-app.js').EchoStartup>('echoApp:startsWithWindows'),
   echoAppProgress: () => call<import('../main/echo-app.js').EchoAppProgress | null>('echoApp:progress'),

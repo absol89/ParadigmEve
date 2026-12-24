@@ -1,7 +1,7 @@
 import type { EchoAppStatus } from '../main/echo-app.js';
 import type { EchoVisionStatus } from '../main/echo-vision.js';
 import { el } from './dom.js';
-import { checkEchoConnection, ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning } from './echo-app-settings.js';
+import { checkEchoConnection, ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning, watchEcho } from './echo-app-settings.js';
 import { announceEcho, ECHO_VISION_ACCEPT, ECHO_VISION_SLOW, echoVisionDownloadText, echoVisionError, echoVisionNotice, gigabytes, tickRow } from './echo-vision-settings.js';
 import { onLanguageChange, t, ui } from './i18n.js';
 
@@ -89,6 +89,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   let received: { received: number; total: number } | null = null;
   let started = false;
   let cancelled = false;
+  let missed = false;
   let timer: number | undefined;
 
   const step = (): EchoStep | null => vision && app ? nextEchoStep(vision, app, control.input.checked) : null;
@@ -164,6 +165,17 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
     try { await work(); }
     catch (error) { const text = String((error as Error).message); message = () => echoAppError(text); }
     finally { busy = null; received = null; paint(); watch(); }
+    if (missed) void follow();
+  };
+  const follow = async (): Promise<void> => {
+    missed = busy !== null;
+    if (busy || !app || !isOpen()) return;
+    const reply = await window.api.echoAppStatus();
+    if (busy) { missed = true; return; }
+    if (!reply.ok) return;
+    app = reply.data;
+    started = runs(step());
+    paint();
   };
   const refresh = (): Promise<void> => run('check', async () => {
     message = null;
@@ -227,9 +239,9 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   cancel.addEventListener('click', () => { cancelled = true; void window.api.echoVisionCancel(); });
   onLanguageChange(paint);
   section.addEventListener('pointerenter', () => {
-    if (!started || busy) return;
-    void readApp().then(() => { if (!busy) { started = runs(step()); paint(); } });
+    if (started && !busy) void follow();
   });
+  watchEcho(() => void follow());
 
   return {
     section,

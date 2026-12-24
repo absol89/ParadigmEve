@@ -25,6 +25,12 @@ export const echoReads = (): string => t('Echo can also read the text of the pag
   + ' ' + t('With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. "Forget my recent requests" in Echo\'s menu clears them.');
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
 
+export function watchEcho(update: () => void): void {
+  window.api.onEchoAppChanged(update);
+  window.addEventListener('focus', update);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+}
+
 export function startupWarning(id: string): { node: HTMLElement; refresh: () => Promise<void> } {
   let startup: EchoStartup = null;
   const text = (): string => startup === 'older'
@@ -286,6 +292,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
 
   let status: EchoAppStatus | null = null;
   let busy = false;
+  let missed = false;
   let message: (() => string) | null = null;
   const paint = (): void => {
     const supported = status?.supported === true;
@@ -320,6 +327,17 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
       : !reply.data ? null : status?.installed && !status.vision ? () => echoAppError('ECHO_APP_MODEL_MISSING') : done ? () => t(done) : null;
     paint();
     if (working && reply.ok && reply.data) announceEcho({ from: pane, app: reply.data });
+    if (missed) void follow();
+  };
+  const follow = async (): Promise<void> => {
+    missed = busy;
+    if (busy) return;
+    const reply = await window.api.echoAppStatus();
+    if (busy) { missed = true; return; }
+    if (!reply.ok) return;
+    if (status?.running && !reply.data.running) message = null;
+    status = reply.data;
+    paint();
   };
   const refresh = (): Promise<void> => act('', '', () => window.api.echoAppStatus());
   accept.addEventListener('change', paint);
@@ -333,13 +351,9 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   });
   pane.addEventListener('pointerenter', () => {
     void startup.refresh();
-    if (!busy && status?.installed && (!status.vision || status.running)) void window.api.echoAppStatus().then(reply => {
-      if (!reply.ok || busy) return;
-      if (status?.running && !reply.data.running) message = null;
-      status = reply.data;
-      paint();
-    });
+    if (!busy && status?.installed && (!status.vision || status.running)) void follow();
   });
+  watchEcho(() => { if (status?.installed) void follow(); });
   onEchoChange(({ from, app }) => {
     if (from === pane || busy) return;
     if (app) { status = app; paint(); } else void refresh();

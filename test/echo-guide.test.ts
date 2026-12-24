@@ -20,7 +20,9 @@ async function open(options: State & { supported?: boolean } = {}) {
     { url: 'https://local.test/' });
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close')); };
+  let changed = (): void => {};
   const api = {
+    onEchoAppChanged: vi.fn((listener: () => void) => { changed = listener; }),
     echoAppSupported: vi.fn(async () => ok(supported)),
     echoVisionStatus: vi.fn(async () => ok({ ...vision })),
     echoAppStatus: vi.fn(async () => ok({ ...app })),
@@ -46,7 +48,7 @@ async function open(options: State & { supported?: boolean } = {}) {
   const opener = dom.window.document.querySelector<HTMLButtonElement>('.app-topbar button')!;
   const node = <T extends HTMLElement>(id: string): T => dom.window.document.getElementById(id) as T;
   const current = () => dom.window.document.querySelector<HTMLElement>('.echo-steps [aria-current="step"]')?.dataset.step;
-  return { api, vision, show, opener, node, current, body: () => dom.window.document.querySelector('dialog .plugin-dialog-body')! };
+  return { api, vision, changed: () => changed(), show, opener, node, current, body: () => dom.window.document.querySelector('dialog .plugin-dialog-body')! };
 }
 
 describe('the order of the Echo setup', () => {
@@ -164,7 +166,7 @@ describe('the FreeFall button on Windows', () => {
   });
 
   it('shows that Echo is running instead of a start button, until Echo is closed', async () => {
-    const { api, opener, node } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
+    const { api, opener, node, changed } = await open({ model: 'ready', runtime: 'ready', installed: true, speech: true });
     const app = { supported: true, installed: true, speech: true, vision: true };
     api.echoAppStatus.mockResolvedValue(ok({ ...app, running: true } as never));
     opener.click();
@@ -177,6 +179,12 @@ describe('the FreeFall button on Windows', () => {
     node('echoGuideAfter').parentElement!.dispatchEvent(new dom.window.Event('pointerenter'));
     await vi.waitFor(() => expect(node('echoGuideNext').textContent).toBe('Start Echo'));
     expect(node('echoGuideAfter').hidden).toBe(true);
+    for (const running of [true, false]) {
+      api.echoAppStatus.mockResolvedValue(ok({ ...app, running } as never));
+      changed();
+      await vi.waitFor(() => expect(node('echoGuideNext').textContent).toBe(running ? 'Echo is running' : 'Start Echo'));
+      expect(node('echoGuideAfter').hidden).toBe(!running);
+    }
   });
 
   it('is reachable from Settings, where searching finds it, and both places agree on who plans', async () => {
