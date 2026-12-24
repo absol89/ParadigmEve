@@ -2320,7 +2320,7 @@ describe('desktop input delivery and helper ownership', () => {
     user.setAttribute('data-clf-fiber-turn', '0');
     await replyFiber([], [{ conversationId: chatA, turnId: 'fast-markdown-user', messages: [{
       role: 'user', stable: true, messageId: 'm-fast-markdown-user', rawMessageId: 'm-fast-markdown-user', rawText: prompt
-    }] }], null, true, live, true);
+    }] }], null, true, live, true, () => expect(live!.sent.filter(message => message.ack)).toHaveLength(1));
     expect(live.sent.filter(message => message.ack)).toEqual([
       expect.objectContaining({ messageId: 'm-fast-markdown-user' })
     ]);
@@ -2847,7 +2847,8 @@ async function replyFiber(
   // Describe blocks that keep their own harness variable pass it; everything else uses the
   // shared one.
   harnessed: Harness | null = null,
-  observeOnly = false
+  observeOnly = false,
+  until: (() => void) | null = null
 ): Promise<void> {
   const active = harnessed ?? live!;
   const window = active.window as any;
@@ -2894,6 +2895,7 @@ async function replyFiber(
     if (observeOnly) {
       active.hook.observe();
       await new Promise(resolve => globalThis.setTimeout(resolve, 100));
+      if (until) await vi.waitFor(until, { timeout: 10_000 });
     } else await active.hook.refreshFiber(settled);
   } finally {
     window.removeEventListener('message', onAsk);
