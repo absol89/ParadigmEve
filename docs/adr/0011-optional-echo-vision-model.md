@@ -148,7 +148,7 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
     never asking sends file contents to a provider unnoticed. Echo keeps the answer in memory only. After "Ask each time", or
     no answer within 2 minutes, it asks at every such step.
   - Never asked: the text of web pages and of the window Echo works in, public web pages, the file names in a folder,
-    information about the PC, and scripts that only calculate.
+    information about the PC, which windows are open, and scripts that only calculate.
   - Always asked, also after a yes: passwords, cards, signatures, payments, sending, deleting, making or changing files,
     scripts that write, closing something with unsaved work, and shutting down.
 - A `menu` line becomes ordinary clicks, which pass Echo's normal check. A new command may be added to Eve only after
@@ -158,6 +158,10 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   a web page by itself, at most once per request, before it answers with a figure from a page it has not read since its
   last action. `file.read`, `file.find` and `web.read` send what they read in the same way. The settings and the guide say
   what is read without a question and what the question at the start covers, before the user allows control.
+- Echo goes by the window the request names, on any screen, because the window in front is often another one. Before each
+  plan it lists up to 12 open windows as text: program, screen, minimized or mostly covered. A title can be private, so apart from the front window's it goes
+  along only when the request names that program or a word in the title. Password managers are left out, and private browser
+  windows and windows that keep out of pictures are listed without a title. The picture still shows one screen.
 - A line holds at most 2,000 characters. Lines that carry a script, a file's text or a list of clips may hold 14,000,
   because Echo takes scripts of up to 12,000. Line breaks inside them are escaped, so no second command can hide there.
   The request text may be 60,000: four page readings, notes and a screen description came to about 53,000. "Continue"
