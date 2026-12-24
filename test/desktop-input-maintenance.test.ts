@@ -442,6 +442,7 @@ async function worker(inputs: Array<{ id: string; conversationId: string | null;
   });
   const windows = {
     get: vi.fn(async (id: number) => ({ id, focused: false })),
+    getAll: vi.fn(async (): Promise<Array<{ id: number; incognito?: boolean }>> => []),
     create: vi.fn(async ({ url }: { url: string }) => ({ id: 80, tabs: [await create({ url, windowId: 80 })] })),
     update: vi.fn()
   };
@@ -849,14 +850,48 @@ describe('one browser maintenance flight per desktop outbox publication', () => 
       await h.maintain();
       expect(h.remove.mock.calls).toEqual([[7]]);
     });
-    it('never closes the last tab of a window', async () => {
+    it('puts an empty tab in place of the last one, so that the browser stays open', async () => {
       const h = await open([finished(), finished(secondId)], { [firstId]: own, [secondId]: { ...own, tab: 8 } },
         [{ id: 7, windowId: 80, url: routed }, { id: 8, windowId: 80, url: routed }]);
+      h.windows.getAll.mockResolvedValue([{ id: 80 }, { id: 81, incognito: true }]);
       await h.maintain(); await h.maintain();
-      expect(h.remove.mock.calls).toEqual([[7]]);
-      h.tabs.push(other);
-      await h.maintain();
       expect(h.remove.mock.calls).toEqual([[7], [8]]);
+      expect(h.create.mock.calls).toEqual([[{ windowId: 80, active: false }]]);
+      expect(h.create.mock.invocationCallOrder[0]).toBeLessThan(h.remove.mock.invocationCallOrder[1]!);
+      expect(h.tabs).toHaveLength(1);
+    });
+    it('closes the last tab of a window without an empty one while another window is open', async () => {
+      const h = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }]);
+      h.windows.getAll.mockResolvedValue([{ id: 80 }, { id: 81 }]);
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+      expect(h.create).not.toHaveBeenCalled();
+    });
+    it('keeps the only tab, and adds none, when the user used that page or no empty tab could be opened', async () => {
+      const used = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }], false);
+      await used.maintain();
+      expect(used.create).not.toHaveBeenCalled();
+      expect(used.remove).not.toHaveBeenCalled();
+      const h = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }]);
+      h.create.mockRejectedValueOnce(new Error('no tab'));
+      await h.maintain();
+      expect(h.remove).not.toHaveBeenCalled();
+      await h.maintain();
+      expect(h.remove.mock.calls).toEqual([[7]]);
+    });
+    it.each([200, 409])('closes the last chat soon after its answer, also when the request was already stopped (%s)', async status => {
+      const h = await open([finished()], { [firstId]: own }, [{ id: 7, windowId: 80, url: routed }], false);
+      await h.maintain();
+      expect(h.remove).not.toHaveBeenCalled();
+      const projection = h.fetch.getMockImplementation()!;
+      h.fetch.mockImplementation(async (input, init) => new URL(input).pathname === '/input/answer'
+        ? { ok: status === 200, status, json: async () => status === 200 ? { ok: true } : { error: 'input_not_pending' } } : projection(input, init));
+      h.sendMessage.mockImplementation(async () => ({ safe: true }) as never);
+      const sender = { tab: { id: 7 }, documentId: 'page-7', frameId: 0, url: routed };
+      const owner = await h.authorizeDocument(sender, { navigationEpoch: 1 });
+      await h.desktopInput({ id: firstId, owner: '7:page-7:1', lifetime: 'temporary-planner', response: 'Plan' }, sender, owner);
+      await vi.waitFor(() => expect(h.remove.mock.calls).toEqual([[7]]), { timeout: 5000 });
+      expect(h.create).toHaveBeenCalledOnce();
     });
     it('reaches a finished tab behind more than fifty older finished requests', async () => {
       const older = Array.from({ length: 60 }, (_, n) => finished(`aaaaaaaa-bbbb-4ccc-8ddd-${String(n).padStart(12, '0')}`));

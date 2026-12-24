@@ -121,7 +121,8 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   address ChatGPT gave that chat, until the tab is closed; only that record allows closing, never an address alone. The page
   must agree: at most the one message, no answer still being written, no text or files that Eve did not put there, and no
   click or key press from the user in that page. The record outlives an extension restart. A failure reaches the app's
-  log before its page may close. The last tab of a window stays, because closing it would close the window; it goes once another tab is open there.
+  log before its page may close. If it is the last tab of the browser's only window, Eve first opens an
+  empty tab there, because closing it would close the browser she needs for the next plan.
 - Claude Sonnet 5.6 plans through Anthropic's API with the user's own key, and only when the user picks it. It gets
   screenshots. Anthropic does not let other apps route requests through a Claude plan, so Eve does not use the Claude
   Code sign-in here. The key lives in the OS credential storage and goes only to `api.anthropic.com`; an address or token

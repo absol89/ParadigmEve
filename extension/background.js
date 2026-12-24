@@ -2425,6 +2425,11 @@ async function rememberPlannerRoute(tabId, address) {
   await persistLive();
 }
 
+async function keepBrowserOpen(windowId) {
+  const others = await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => []);
+  if (!others.some(row => row.id !== windowId && row.incognito !== true)) await chrome.tabs.create({ windowId, active: false });
+}
+
 async function deliverDesktopInputs(inputs, background, reusableConversations = [], activeIds) {
   if (!Array.isArray(inputs)) return false;
   if (!inputs.length) return false;
@@ -2534,9 +2539,9 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
           temporaryChatRoute(current.url) !== null;
         const neighbours = Number.isInteger(current.windowId)
           ? (await chrome.tabs.query({ windowId: current.windowId })).filter(row => row.windowId === current.windowId && row.id !== current.id) : null;
-        if (neighbours?.length === 0) continue;
         if (proof?.safe === true && ownsDocument(source) && !current.pinned && !current.pendingUrl && helperUrl &&
             (input.retire === true || (successor && replacements.some(next => matchesInput(next, successor))))) {
+          if (neighbours?.length === 0) await keepBrowserOpen(current.windowId);
           await closeTabLogged(tab.id, current, 'decision-helper', 'own opening record + page close check');
           delete elections[input.id];
           await persistLive();
@@ -4447,8 +4452,8 @@ const HANDLERS = {
         ...(message.authorize === true ? { modelProof: message.modelProof } : {}), ...(message.fail === true ? { pickerDiagnostic: message.pickerDiagnostic, modelTrace: message.modelTrace } : {}),
         partial: typeof message.partial === 'string' ? message.partial.slice(-8000) : undefined, messageId: typeof message.messageId === 'string' ? message.messageId : undefined, error: message.error, detail: typeof message.detail === 'string' && INPUT_FAILURE_DETAIL.test(message.detail) ? message.detail : undefined, response: typeof message.response === 'string' ? message.response.slice(0, 16001) : undefined })
     });
-    if (message.lifetime === 'temporary-planner' && (typeof message.response === 'string' || message.fail === true) && result.ok) {
-      await rememberPlannerRoute(source.tab, tab.url);
+    if (message.lifetime === 'temporary-planner' && (typeof message.response === 'string' || message.fail === true)) {
+      if (result.ok) await rememberPlannerRoute(source.tab, tab.url);
       setTimeout(() => void maintain(true).catch(() => undefined), 500);
     }
     if (typeof message.response === 'string' && message.lifetime !== 'temporary-planner' && result.ok && result.data?.ok === true && ownsDocument(source)) {
