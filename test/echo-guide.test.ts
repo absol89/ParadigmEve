@@ -108,7 +108,7 @@ describe('the FreeFall button on Windows', () => {
     expect(dom.window.document.activeElement).toBe(node('echoGuideAllow'));
     expect(api.echoAppStart).not.toHaveBeenCalled();
     expect(node('echoGuideDetail').hidden).toBe(false);
-    expect(node('echoGuideDetail').textContent).toContain('without asking first');
+    expect(node('echoGuideDetail').textContent).toContain('asks once whether it may read files');
     expect(node('echoGuideAfter').hidden).toBe(true);
     node('echoGuideAllow').click();
     expect(current()).toBe('start');

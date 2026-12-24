@@ -25,10 +25,10 @@ It is off until the user accepts a notice and presses Download in **Settings →
 Talking to Echo while it uses the mouse and keyboard is the point of Echo, so the `eve` branch keeps that on by
 default. Risky steps ask first and Esc twice stops it. The user shares the PC with Echo: their mouse and keyboard never
 pause a task. Echo borrows the pointer for a click and puts it back, moved on by what the user's hand did meanwhile, and
-first waits until the user finished typing two seconds ago, because its click can bring another window forward. If another
-window is in front, or the user pressed a key or button after the picture a typed step was planned on, Echo looks again,
-because keys go wherever the cursor is. Not solved: Echo works in the window in front, so what the user types after its
-click goes there. Eve treats it like FreeFall:
+first waits until the user finished typing two seconds ago. Echo keeps to its own window: when the user has another one in
+front, it brings its window forward in such a pause, does the step and gives the user's window back. If the user typed or
+clicked in Echo's window after the picture a typed step was planned on, Echo looks again. Known limit: a key pressed at the
+moment Echo's window is in front can land there. Eve treats Echo like FreeFall:
 a separate app with its own process and safety stops, not code inside Eve.
 
 - `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org
@@ -51,7 +51,9 @@ a separate app with its own process and safety stops, not code inside Eve.
   `ECHO_LIVE_STREAM=0`, which measured about 650 MB less on an 8 GB GTX 1070 (6,962 to 6,308 MB for the model server).
   It also sets `GGML_VK_ENABLE_MEMORY_PRIORITY=1`, which asks the driver to move other programs' memory off the card first.
   This is a request: neither Windows nor Linux lets a program reserve graphics memory.
-- Only the user opens the microphone. The pinned Echo has no code that turns Live on by itself, however it is started, and
+- Only the user opens the microphone: by holding AltGr+Space, which listens for at most 60 seconds, with the microphone
+  button, or with Live, which listens all the time. A short tap on AltGr+Space opens the box to type in, and a typed request
+  never opens the microphone. The pinned Echo has no code that turns Live on by itself, however it is started, and
   Live stays off when its brain restarts. Eve still sets `ECHO_BAR_NO_AUTO_LISTEN`, which older builds need.
 - A second `Echo.exe` hands over to the first and exits. The first may belong to an earlier run of Eve and hold a dead
   planner address, so Eve waits two seconds and reports an early exit instead of saying that Echo was started.
@@ -139,15 +141,23 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   that keeps pictures on the computer. The choice is stored with the planner and absent means automatic. Screenshots on a
   Free account are tried despite the few uploads; a failed one still means an hour of text, and picking screenshots again
   ends that hour. A provider or model that takes no pictures never gets one, whatever is chosen.
-- Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.
-  Eve does not decide what is risky: Echo asks the user before every line that makes, copies, moves or renames a file, runs
-  a script in Blender, Photoshop or After Effects, or writes a video timeline. Listing a folder and reading do not ask. A
-  `menu` line becomes ordinary clicks, which pass Echo's normal check. A new command may be added to Eve only after
+- Eve accepts only the command names Echo 1.0.5 knows, in their exact form. Anything else counts as a malformed answer.
+  Eve does not decide what is risky. Echo sorts the steps into three groups:
+  - Asked once, when Echo starts, and valid until it closes: reading and finding files, scripts that only look but can read
+    files, and closing programs. There is one question per start, because asking at every file interrupts the work and
+    never asking sends file contents to a provider unnoticed. Echo keeps the answer in memory only. After "Ask each time", or
+    no answer within 2 minutes, it asks at every such step.
+  - Never asked: the text of web pages and of the window Echo works in, public web pages, the file names in a folder,
+    information about the PC, and scripts that only calculate.
+  - Always asked, also after a yes: passwords, cards, signatures, payments, sending, deleting, making or changing files,
+    scripts that write, closing something with unsaved work, and shutting down.
+- A `menu` line becomes ordinary clicks, which pass Echo's normal check. A new command may be added to Eve only after
   checking that Echo asks where it should.
 - Echo's `read` command takes the text of the page or document in front, including parts that are not visible, and sends
   it to the chosen provider with the next step. `file.list` does the same with the file names of a folder. Echo also reads
   a web page by itself, at most once per request, before it answers with a figure from a page it has not read since its
-  last action. The settings and the guide say that page text is sent without a question before the user allows control.
+  last action. `file.read`, `file.find` and `web.read` send what they read in the same way. The settings and the guide say
+  what is read without a question and what the question at the start covers, before the user allows control.
 - A line holds at most 2,000 characters. Lines that carry a script, a file's text or a list of clips may hold 14,000,
   because Echo takes scripts of up to 12,000. Line breaks inside them are escaped, so no second command can hide there.
   The request text may be 60,000: four page readings, notes and a screen description came to about 53,000. "Continue"
@@ -155,8 +165,8 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   because upstream's version grew past the limit.
 - Antigravity runs without a project, without tools and with every permission request declined.
 - Echo's check of each single click stays offline. Only the check that a whole task is done goes through Eve.
-- With Live off, Echo asks the user to turn it on. The path without Live asks the planner for pixel positions, which chat
-  models get wrong, and turning Live on by itself would open the microphone without asking.
+- Typed requests and push to talk work with Live off. Echo then plans on the same path as Live with the microphone closed.
+  The older path without Live asks the planner for pixel positions, which chat models get wrong, so Echo never uses it with Eve.
 
 ## When Windows starts Echo
 

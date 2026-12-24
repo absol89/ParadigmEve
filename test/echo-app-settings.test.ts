@@ -36,8 +36,8 @@ async function open(status: Record<string, unknown>) {
 it('starts Echo only after control is accepted, and says what leaves the computer', async () => {
   const { pane, node, echoAppStart } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 74_063_055 });
   expect(pane.textContent).toContain('Echo needs no API key');
-  expect(pane.textContent).toContain('read the text of the page or document in front');
-  expect(pane.textContent).toContain('list the file names in your folders');
+  expect(pane.textContent).toContain('the window in front including parts you have not scrolled to');
+  expect(pane.textContent).toContain('asks once whether it may read files in your folders and close programs');
   expect(pane.textContent).toContain('before it changes files or runs a script');
   expect(pane.textContent).toContain('Echo puts the pointer back after each click and waits while you type');
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
@@ -48,7 +48,7 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   expect(start.disabled).toBe(false);
   start.click();
   expect(echoAppStart).toHaveBeenCalledWith(true);
-  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('turn on Live conversation'));
+  await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Hold AltGr+Space'));
   echoAppStart.mockResolvedValueOnce({ ok: false, error: 'ECHO_APP_ALREADY_RUNNING' } as never);
   start.click();
   await vi.waitFor(() => expect(node('echoAppNote').textContent).toContain('Echo is already running'));
