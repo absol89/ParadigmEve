@@ -35,11 +35,19 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   verify:
-    name: Verify macOS arm64
+    name: Verify ${{ matrix.name }}
     needs: needed
     if: needs.needed.outputs.run == 'true'
-    runs-on: macos-15
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-15
+          - name: macOS x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

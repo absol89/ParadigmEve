@@ -917,7 +917,11 @@ Load command 11
     expect(macos.on.schedule).toHaveLength(1);
     expect(macos.on).toHaveProperty('workflow_dispatch');
     expect(macos.concurrency['cancel-in-progress']).toBe(false);
-    expect(macos.jobs.verify['runs-on']).toBe('macos-15');
+    expect(macos.jobs.verify.strategy['fail-fast']).toBe(false);
+    expect(macos.jobs.verify.strategy.matrix.include.map((entry: any) => entry.runner)).toEqual(['macos-15', 'macos-15-intel']);
+    expect(macos.jobs.verify['runs-on']).toBe('${{ matrix.runner }}');
+    expect(macos.jobs.verify).not.toHaveProperty('continue-on-error');
+    expect(release.jobs.package.strategy.matrix.include.filter((entry: any) => entry.platform === 'darwin').map((entry: any) => entry.runner).sort()).toEqual(['macos-15', 'macos-15-intel']);
     expect(macos.jobs.verify.steps).toEqual(ci.jobs.verify.steps);
     const verify = release.jobs.package.steps.find((step: any) => step.run === 'npm run verify:ci');
     expect(verify).toEqual({ name: 'Verify', run: 'npm run verify:ci' });

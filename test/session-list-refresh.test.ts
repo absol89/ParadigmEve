@@ -212,11 +212,14 @@ describe('visible Chat refresh', () => {
     const detailCalls: Array<{ id: string; options: any }> = [];
     let detailRound = 0;
     let listDelay = 0;
+    let listsPending = 0;
     const ok = (data: any) => Promise.resolve({ ok: true as const, data });
     const api: any = new Proxy(
       {
         listSessions: async () => {
+          listsPending += 1;
           if (listDelay) await new Promise(resolve => setTimeout(resolve, listDelay));
+          listsPending -= 1;
           return ok({
             sessions: [selected],
             activeId: selected.id,
@@ -265,7 +268,11 @@ describe('visible Chat refresh', () => {
     try {
       changed();
       await vi.waitFor(() => expect(detailCalls).toHaveLength(2), { timeout: 1600 });
-    } finally { clearInterval(stream); }
+    } finally {
+      clearInterval(stream);
+      listDelay = 0;
+      await vi.waitFor(() => expect(listsPending).toBe(0), { timeout: 10_000 });
+    }
     expect(detailCalls[1]).toEqual({ id: selected.id, options: { from: 101, limit: 160 } });
     expect(w.document.getElementById('timeline')?.textContent).toContain('initial');
     expect(w.document.getElementById('timeline')?.textContent).toContain('delta');
