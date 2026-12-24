@@ -949,6 +949,85 @@ describe('bounded IPC identities and OS launch results', () => {
     expect(handlers.has('bridge:downloadExtension')).toBe(false);
   });
 
+  it('starts and cancels Teamwork through the selected Prime window and refuses stale restart clicks', async () => {
+    const identity = await import('../src/main/agent-identity.js');
+    const before = identity.snapshotAgentIdentity();
+    const conversationId = 'c0d3bd71-759e-4311-b999-b684c5333811';
+    const sender = trustedEvent().sender as { mainFrame?: unknown };
+    const previous = sender.mainFrame;
+    const frame = {}; sender.mainFrame = frame;
+    const invoke = async (action: string, payload: unknown) =>
+      await handlers.get('teamwork:' + action)!({ sender, senderFrame:frame }, payload) as any;
+    try {
+      identity.restoreAgentIdentity({version:1, conversationId},null);
+      spawn({workers:[{task:'Teamwork IPC fixture'}], caller:{conversationId}});
+      const runId = swarmStateForCaller({conversationId}).agents.find(a=>a.role==='prime')!.runId!;
+      const owner={runId,conversationId,previous:null};
+      const start = await invoke('start',owner);
+      expect(start.ok,start.error).toBe(true);
+      const state = start.data;
+      expect(state).toMatchObject({runId,phase:'builder',pending:false,test:null});
+      expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      const cancelled = await invoke('cancel',{runId,conversationId,id:state.id,revision:state.revision});
+      expect(cancelled).toMatchObject({ok:true,data:{phase:'cancelled'}});
+      expect(await invoke('start',{...owner,previous:{id:state.id,revision:state.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('start',{...owner,previous:{id:state.id,revision:cancelled.data.revision}})).toMatchObject({ok:true,data:{phase:'builder',revision:cancelled.data.revision+1}});
+    } finally { identity.restoreAgentIdentity(before,null); sender.mainFrame = previous; }
+  });
+
+  it('allows a new Teamwork workflow on the revived generation but never credits stale custody', async () => {
+    const identity = await import('../src/main/agent-identity.js');
+    const before = identity.snapshotAgentIdentity();
+    const conversationId = 'c0d3bd71-759e-4311-b999-b684c5333811';
+    const sender = trustedEvent().sender as { mainFrame?: unknown };
+    const previous = sender.mainFrame;
+    const frame = {}; sender.mainFrame = frame;
+    const invoke = async (action: string, payload: unknown) =>
+      await handlers.get('teamwork:' + action)!({ sender, senderFrame:frame }, payload) as any;
+    try {
+      identity.restoreAgentIdentity({version:1, conversationId},null);
+      const oldRun = spawn({workers:[{task:'Teamwork park fixture'}], caller:{conversationId}}).runId;
+      const owner={runId:oldRun,conversationId,previous:null};
+      const started = await invoke('start',owner);
+      expect(started.ok,started.error).toBe(true);
+      const original=started.data;
+      expect(pauseSwarmForDisable()).toBe(true);
+      expect(await invoke('cancel',{runId:oldRun,conversationId,id:original.id,revision:original.revision})).toMatchObject({ok:false,error:'TEAMWORK_OWNER_CHANGED'});
+      const newRun=spawn({workers:[{task:'Teamwork revive fixture'}],caller:{conversationId}}).runId;
+      expect(newRun).not.toBe(oldRun);
+      const held=swarmStateForCaller({conversationId}).teamwork!;
+      expect(held).toMatchObject({runId:oldRun,id:original.id,phase:'blocked',blocker:'generation-changed'});
+      const nextOwner={runId:newRun,conversationId};
+      const prior={id:held.id,revision:held.revision};
+      const stale={...nextOwner,...prior};
+      expect(await invoke('cancel',stale)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('start',{...nextOwner,previous:null})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('start',{...nextOwner,previous:{id:original.id,revision:original.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      const fresh=await invoke('start',{...nextOwner,previous:prior});
+      expect(fresh).toMatchObject({ok:true,data:{runId:newRun,revision:held.revision+1,phase:'builder',attempt:1,packet:null,test:null,repairs:[]}});
+      expect(fresh.data.id).not.toBe(held.id);
+      expect(await invoke('start',{...nextOwner,previous:prior})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('cancel',stale)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+    } finally { identity.restoreAgentIdentity(before,null); sender.mainFrame = previous; }
+  });
+
+  it('refuses Teamwork commands from frames other than the main app frame and validates the exact owner', async () => {
+    const active = trustedEvent().sender as { mainFrame?: unknown };
+    const previous = active.mainFrame;
+    const frame = {};
+    active.mainFrame = frame;
+    try {
+      const badOwner = { conversationId:'not-the-active-owner', runId:'5abac1c1-c600-4438-a990-c8739c366888', previous:null };
+      for (const action of ['start', 'review', 'cancel']) {
+        const invoke = handlers.get('teamwork:' + action)!;
+        expect(await invoke({sender:active, senderFrame:{}}, badOwner)).toMatchObject({ok:false, error:expect.stringMatching(/active ParadigmEve window/)});
+        expect(await invoke({sender:{}, senderFrame:frame}, badOwner)).toMatchObject({ok:false});
+      }
+      expect(await handlers.get('teamwork:start')!({sender:active,senderFrame:frame},badOwner)).toMatchObject({ok:false,error:'TEAMWORK_OWNER_CHANGED'});
+      expect(await handlers.get('teamwork:start')!({sender:active,senderFrame:frame},{...badOwner,model:'other'})).toMatchObject({ok:false});
+    } finally { active.mainFrame = previous; }
+  });
+
   it('bounds and validates an agent id before it reaches the global broker', async () => {
     const clear = handlers.get('swarm:clearAgent')!;
     const oversized = (await clear(trustedEvent(), 'worker-' + 'x'.repeat(200_000))) as { ok: boolean; error?: string };

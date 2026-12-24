@@ -1,4 +1,5 @@
 import { toolDeclaration } from './tool-declarations.js';
+import { teamworkPacketRequest } from '../../shared/teamwork.js';
 import { registerPlanTool } from './plan-tool.js';
 import { registerVideoTool } from './video-tool.js';
 import { registerChatReviewHousekeepingTool, registerChatReviewPlanTool } from './chat-review-plan-tool.js';
@@ -1862,7 +1863,9 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
       description:
         `ChatGPT worker coordination for ${agentName()}. App settings supply model/reasoning defaults; overrides correspond to explicit user choices. Existing sleeping workers can be revived with message, while sleeping and terminal workers remain in durable history. message routes ${agentName()}↔worker, and replies arrive on subsequent tool results. status shows worker history. finish records a worker report and normally makes it sleep. review_key identifies the current ParadigmEve heartbeat review, when present.`,
       inputSchema: z.object({
-        action: z.enum(['spawn', 'message', 'status', 'finish', 'wait']).describe('What to do.'),
+        action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']).describe('What to do.'),
+        teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest }).strict().optional()
+          .describe('teamwork only: after user opts in on the Agents panel, exact Prime registers a candidate packet of approved local files including the test script. No execution or promotion.'),
         seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
           'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
@@ -1951,9 +1954,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
         )
       })
       .superRefine((input, ctx) => {
-        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key' | 'seconds', message: string): void => {
+        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key' | 'seconds' | 'teamwork', message: string): void => {
           if (input[field] !== undefined) ctx.addIssue({ code: 'custom', path: [field], message });
         };
+        if(input.action!=='teamwork')reject('teamwork','teamwork is only valid with action=teamwork');
+        if(input.action==='teamwork')reject('review_key','review keys cannot authorize Teamwork');
         if (input.action !== 'wait') reject('seconds', 'seconds is only valid with action=wait');
         if (input.action !== 'spawn') {
           reject('context', 'context is only valid with action=spawn');
@@ -1982,6 +1987,24 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
       const startedAt = currentCall()?.startedAt ?? Date.now();
       return guard('agents', async () => {
         if (!reg.agentToolsLive) return reg.featureDisabled('Multi-agent mode', 'Multi-agent mode (experimental)');
+
+        if(input.action==='teamwork'){
+          const {exactPrimeSession}=await import('../codex/contained-program-app.js');
+          const {registerTeamworkPacket}=await import('../teamwork-service.js');
+          const caller=await callerNow(startedAt,{exact:true});
+          const session=exactPrimeSession();
+          if(!session || !caller.conversationId || !input.teamwork || currentCaller().sessionId!==session) return fail('TEAMWORK_EXACT_PRIME_REQUIRED');
+          const fileRoot=input.teamwork.packet.workdir.split('/')[1];
+          const endpointAllows=()=>reg.caps.read && reg.ctx.roots.some(r=>r.name===fileRoot &&
+            getConfig().roots.some(configured=>configured.name===r.name && configured.path===r.path));
+          if(!endpointAllows())return fail('TEAMWORK_APPROVED_TEST_PACKET_REQUIRED');
+          const run=currentRunId(caller.conversationId);
+          if(!run) return fail('TEAMWORK_ACTIVE_OWNER_REQUIRED');
+          const {id,revision,packet}=input.teamwork;
+          const state=await registerTeamworkPacket(run,id,revision,packet,()=>endpointAllows() && exactPrimeSession()===session);
+          return ok(JSON.stringify({id:state.id,revision:state.revision,phase:state.phase,candidate:state.packet?.digest,
+            next:'Run the pinned script with run_program, the same workdir and ordered inputs, empty args and teamwork:{id,revision}. Review only after the actual test receipt.'}));
+        }
 
         if (input.action === 'spawn') {
           if (!input.workers) return fail('agents action=spawn requires workers.');
@@ -2345,6 +2368,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             run_id: status.runId,
             self: me.id,
             free_worker_slots: slots,
+            ...(!sharedOwner && me.id===PRIME_ID && state.teamwork ? {teamwork:state.teamwork} : {}),
             agents: state.agents.map((info) => ({
               id: info.id,
               role: info.role,

@@ -54,6 +54,27 @@ async function fixture() {
 }
 
 describe('Eve approval-to-runner broker', () => {
+  it.each([false, true])('pins Teamwork to the exact staged bytes before approval (matching=%s)', async matches => {
+    const f = await fixture();
+    const digest = createHash('sha256').update(JSON.stringify([['probe.mjs', 'a'.repeat(64)]])).digest('hex');
+    const result = await f.runtime.execute({
+      approvedRoot: path.dirname(f.child), cwd: f.child, cwdIdentity: 'child', rootIdentity: 'root',
+      virtualWorkdir: args.workdir, grantName: 'project', files: args.inputs,
+      argv: [args.script], owner: f.getState().owner, expectedPacketDigest: matches ? digest : 'b'.repeat(64)
+    }, async () => true);
+    if (matches) {
+      expect(result).toMatchObject({ status: 'finished', approval: 'native-allow-once', staging: 'copy',
+        verifiedPacket: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), digest }, exitCode: 0 });
+      expect(f.nativeDecision).toHaveBeenCalledOnce();
+      expect(f.reachedProgram).toHaveBeenCalledOnce();
+    } else {
+      expect(result).toEqual({ status: 'changed-or-expired' });
+      expect(f.nativeDecision).not.toHaveBeenCalled();
+      expect(f.reachedProgram).not.toHaveBeenCalled();
+    }
+    expect(f.backend.discard).toHaveBeenCalledOnce();
+  });
+
   it('uses the exact reviewed script and file list once after a trusted positive decision', async () => {
     const f = await fixture();
     expect((await runContainedProgramTool(f.runtime, args)).isError).not.toBe(true);

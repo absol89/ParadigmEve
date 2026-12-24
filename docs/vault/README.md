@@ -3,15 +3,15 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current development source/manual line (22 December 2026):** `release/2.5.3`, not yet tagged. Eve and the Chromium Companion are 2.5.3; bridge protocol is 15. The latest installed private candidate is C14 for Windows x64, and the source is newer. The app offers 33 languages. The optional Echo features are visible in the installed app but have not been tried live. See [current state and acceptance](10-current-state-and-acceptance.md#253-outstanding-verification-echo-and-the-33-ui-languages) and the [2.5.3 preparation notes](../release-notes/v2.5.3.md).
+> **Current candidate source:** `release/2.5.4`, app/Chromium Companion 2.5.4, bridge protocol 15. For the proposed Teamwork evaluation and its limits, see the [2.5.4 candidate notes](../release-notes/v2.5.4.md). Installed acceptance is recorded separately from candidate packaging.
 > **Bridge protocol:** 15
-> **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7, 2.4.8 and 2.5.1 acceptance results are not proof of the current 2.5.3 candidate. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Echo runs, live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
+> **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7, 2.4.8 and 2.5.1 acceptance results are not proof of the current 2.5.4 candidate. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Echo runs, live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
 
 This folder is the fast, linked operational manual for how the current ParadigmEve source fits together. It is
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
 the Vault always teaches the behavior, names and operating model that are true now.
 
-The [2.5.3 preparation notes](../release-notes/v2.5.3.md) and
+The [2.5.4 candidate notes](../release-notes/v2.5.4.md) and
 [current state and acceptance](10-current-state-and-acceptance.md) describe this
 development line. The [2.5.1 workflow inventory](29-2.5.1-workflows-and-self-tests.md)
 and [2.5.0](../release-notes/v2.5.0.md), [2.4.9](../release-notes/v2.4.9.md)

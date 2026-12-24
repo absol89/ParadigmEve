@@ -39,6 +39,20 @@ async function fixture() {
 }
 
 describe('approved-folder program tool admission', () => {
+  it.each(['unsandboxed', 'keep', 'args', 'app', 'worker', 'prime-without-call'] as const)(
+    'does not launch a Teamwork test under disallowed context: %s', async which => {
+      const f = await fixture();
+      const request = { ...args, args: which === 'args' ? ['surprise'] : [],
+        ...(which === 'keep' ? { keep: ['result.json'] } : {}), teamwork: { id: 'd496b10f-64e8-4ed1-bf1a-0aad1ecf4ca7', revision: 1 } };
+      f.runtime.mode = () => which === 'unsandboxed' ? 'unsandboxed' : 'contained';
+      const state = f.getState();
+      if (which === 'app') f.setState({ ...state,
+        appTurn: { signal: new AbortController().signal, outputRecipient: 'other', revalidate: async () => true } });
+      if (which === 'worker') f.setState({ ...state, owner: { ...state.owner, workerId: 'worker-1', runId: 'other-run' } });
+      expect((await runContainedProgramTool(f.runtime, request)).isError).toBe(true);
+      expect(f.execute).not.toHaveBeenCalled();
+    });
+
   it('passes only the exact approved child and structured argv to the trusted runner', async () => {
     const f = await fixture();
     const result = await runContainedProgramTool(f.runtime, args);

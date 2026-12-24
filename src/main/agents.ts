@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { restoreTeamwork, stopForChangedGeneration, type TeamworkState } from '../shared/teamwork.js';
 import type { AgentInfo, AgentMessage, AgentState, ReasoningEffort, SwarmState } from '../shared/session.js';
 import { HEARTBEAT_REVIEW_WORKER_MARKER, REASONING_EFFORTS, isReasoningEffort } from '../shared/session.js';
 import { AGENT_BACKEND_IDS, agentBackendExecutionStatus, type AgentBackendId } from '../shared/agent-backends.js';
@@ -239,6 +240,7 @@ interface PrimeTransfer {
 }
 
 interface Run {
+  teamwork?: TeamworkState;
   runId: string;
   primeConversationId: string;
   startedAt: number;
@@ -306,6 +308,7 @@ export function activeRunIds(): string[] { return [...runs.values()].filter(r =>
 
 /** Prime-owned durable history while none of its workers occupies a slot. */
 interface DormantRun {
+  teamwork?: TeamworkState;
   primeConversationId: string;
   startedAt: number;
   parkedAt: number;
@@ -437,6 +440,50 @@ interface FinishStageState {
   settled: boolean;
 }
 const activeFinishStages = new Map<Agent, FinishStageState>();
+const pendingTeamwork = new WeakMap<Run, { prime: string; next: TeamworkState }>();
+const teamworkWrites = new WeakMap<Run, Promise<void>>();
+
+function teamworkProjection(state?: TeamworkState): { teamwork?: TeamworkState } {
+  return state ? { teamwork: structuredClone(state) } : {};
+}
+
+export function getTeamworkState(runId: string): TeamworkState | null {
+  const run = runs.get(runId);
+  return run && !unpublishedRuns.has(run) && run.teamwork ? structuredClone(run.teamwork) : null;
+}
+
+export async function settleTeamworkState(runId: string, expected: TeamworkState | null, next: TeamworkState): Promise<void> {
+  const run = runs.get(runId);
+  if (!run || unpublishedRuns.has(run) || run.transfer) throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  const prime = run.primeConversationId;
+  const prior = expected && { id: expected.id, runId: expected.runId, revision: expected.revision };
+  const proposed = structuredClone(next);
+  const owned = () => runs.get(runId) === run && run.primeConversationId === prime && !run.transfer &&
+    !unpublishedRuns.has(run) && getConfig().multiAgent.enabled;
+  const write = async (): Promise<void> => {
+    if (!owned()) throw new AgentError('TEAMWORK_OWNER_CHANGED');
+    const current = run.teamwork;
+    if ((prior ? !current || current.id !== prior.id || current.runId !== prior.runId || current.revision !== prior.revision : !!current) ||
+        proposed.runId !== runId || !Number.isSafeInteger(proposed.revision) ||
+        proposed.revision !== (current?.revision ?? 0) + 1) throw new AgentError('TEAMWORK_STALE_REVISION');
+    pendingTeamwork.set(run, { prime, next: proposed });
+    let committed = false;
+    try {
+      changed();
+      if (!await persistCriticalSwarmNow()) throw new AgentError('TEAMWORK_PERSISTENCE_UNAVAILABLE');
+      if (!owned()) throw new AgentError('TEAMWORK_OWNER_CHANGED');
+      run.teamwork = proposed;
+      committed = true;
+    } finally {
+      pendingTeamwork.delete(run);
+      changed(committed ? 'telemetry' : 'critical');
+    }
+  };
+  const operation = (teamworkWrites.get(run) ?? Promise.resolve()).then(write);
+  const settled = operation.catch(() => {});
+  teamworkWrites.set(run, settled);
+  try { await operation; } finally { if (teamworkWrites.get(run) === settled) teamworkWrites.delete(run); }
+}
 
 // ------------------------------------------------------------------ listeners
 
@@ -876,6 +923,7 @@ function reactivateDormantRun(dormant: DormantRun): Run | null {
     transfer: dormant.transfer,
     primeGoneAt: null
   };
+  if (dormant.teamwork) run.teamwork = stopForChangedGeneration(dormant.teamwork, run.runId);
   runs.set(run.runId, run);
   stampOwner(run);
   logInfo(`multi-agent: reactivated workers owned by conversation ${dormant.primeConversationId} as run ${run.runId}`);
@@ -916,13 +964,13 @@ export function swarmStateForCaller(caller: Caller): SwarmState {
 
   if (run) {
     const member = resolve(caller);
-    if (member) return stateForAgents(run.agents, true);
+    if (member) return stateForAgents(run.agents, true, member.info.role === 'prime' && !caller.attributionSource ? run.teamwork : undefined);
   }
 
   if (caller.localPrincipal) throw new AgentsBusyError();
 
   const dormant = dormantRunForPrime(caller.conversationId);
-  if (dormant) return stateForAgents(dormant.agents, false);
+  if (dormant) return stateForAgents(dormant.agents, false, caller.attributionSource ? undefined : dormant.teamwork);
 
   if (runs.size > 0) throw new AgentsBusyError();
   throw new AgentError(
@@ -949,7 +997,7 @@ export function statusForCaller(caller: Caller): CallerSwarmStatus {
     if (member) {
       return {
         self: { ...member.info },
-        state: stateForAgents(run.agents, true),
+        state: stateForAgents(run.agents, true, member.info.role === 'prime' && !caller.attributionSource ? run.teamwork : undefined),
         runId: run.runId,
         freeWorkerSlots: freeWorkerSlots(run.runId)
       };
@@ -961,7 +1009,7 @@ export function statusForCaller(caller: Caller): CallerSwarmStatus {
   if (dormant && prime) {
     return {
       self: { ...prime.info },
-      state: stateForAgents(dormant.agents, false),
+      state: stateForAgents(dormant.agents, false, caller.attributionSource ? undefined : dormant.teamwork),
       runId: null,
       freeWorkerSlots: Math.max(
         0,
@@ -980,7 +1028,7 @@ export function statusForCaller(caller: Caller): CallerSwarmStatus {
 /** Account-authorized status of the installation's existing Prime family, not caller identity. */
 export function statusForSharedEvePrime(ownerConversationId: string): CallerSwarmStatus {
   requireSharedEvePrime(ownerConversationId);
-  return statusForCaller({ conversationId: ownerConversationId });
+  return statusForCaller({ conversationId: ownerConversationId, attributionSource: 'installation_prime' });
 }
 
 /** An opted-in account operator can add workers to Eve's retained family without page proof. */
@@ -1505,6 +1553,7 @@ function parkRun(run: Run | null, reason: string): boolean {
     primeConversationId: current.primeConversationId,
     startedAt: current.startedAt,
     parkedAt: Date.now(),
+    ...teamworkProjection(current.teamwork),
     agents: current.agents,
     transfer: current.transfer
   });
@@ -3088,7 +3137,8 @@ export function releaseQuiescentRun(options: { allowPendingReports?: boolean; re
   if (runId === undefined) { let parked = false; for (const id of [...runs.keys()]) parked = releaseQuiescentRun(options, id) || parked; return parked; }
   const run = scopedRun(runId);
   if (!run) return false;
-  if (activeSpawnStages.has(run)) return false;
+  if (activeSpawnStages.has(run) || pendingTeamwork.has(run)) return false;
+  if (run.teamwork && ['builder', 'integration', 'system'].includes(run.teamwork.phase)) return false;
   // `pending` intentionally hides messages that are still behind an immediate durability
   // barrier. That visibility rule must not make them look nonexistent to lifecycle teardown:
   // a parallel worker finish + prime ACK can otherwise make pending=0 and destroy the run while
@@ -4844,7 +4894,7 @@ export function repairPrimeConversationAfterRecovery(
 
 // -------------------------------------------------------------------- state
 
-function stateForAgents(agents: Map<string, Agent>, running: boolean, retainedHistory = !running): SwarmState {
+function stateForAgents(agents: Map<string, Agent>, running: boolean, teamwork?: TeamworkState): SwarmState {
   const list = [...agents.values()]
     .filter((agent) => !unpublishedAgents.has(agent))
     .map((agent) => ({ ...agent.info }));
@@ -4854,7 +4904,8 @@ function stateForAgents(agents: Map<string, Agent>, running: boolean, retainedHi
     running,
     currentAgentConversationId:
       agents.get(PRIME_ID)?.info.conversationId === currentPrimeConversationId ? currentPrimeConversationId : null,
-    retainedHistory,
+    retainedHistory: !running,
+    ...teamworkProjection(teamwork),
     agents: list
   };
 }
@@ -4862,7 +4913,9 @@ function stateForAgents(agents: Map<string, Agent>, running: boolean, retainedHi
 export function swarmState(runId?: string): SwarmState {
   const visible = [...runs.values()].filter(r => !unpublishedRuns.has(r) && (runId === undefined || r.runId === runId));
   const selected = currentPrimeRecoveryCandidate();
-  return { enabled: getConfig().multiAgent.enabled, running: visible.length > 0,
+  const owner = runId === undefined ? visible.find(run => run.primeConversationId === selected) ??
+    (selected ? dormantRuns.get(selected) : undefined) : visible.find(run => run.runId === runId);
+  return { enabled: getConfig().multiAgent.enabled, running: visible.length > 0, ...teamworkProjection(owner?.teamwork),
     currentAgentConversationId: runId === undefined || visible.some((run) => run.runId === runId && run.primeConversationId === selected)
       ? selected : null,
     retainedHistory: dormantRuns.size > 0,
@@ -5206,6 +5259,7 @@ interface SerializedAgent {
 }
 
 interface DormantRunSnapshot {
+  teamwork?: TeamworkState;
   primeConversationId: string;
   startedAt: number;
   parkedAt: number;
@@ -5224,7 +5278,7 @@ export interface SwarmSnapshot {
   version: 4 | 5 | 6 | 7;
   /** Present in v7. Null is an intentional fail-closed state, never an invitation to guess. */
   currentAgentConversationId?: string | null;
-  activeRuns?: Array<{ runId: string; primeConversationId: string; startedAt: number; agents: SerializedAgent[] }>;
+  activeRuns?: Array<{ runId: string; primeConversationId: string; startedAt: number; agents: SerializedAgent[]; teamwork?: TeamworkState }>;
   savedAt: number;
   /** Top-level fields are the active incarnation; all are null/empty while only history remains. */
   runId: string | null;
@@ -5281,8 +5335,10 @@ function buildSwarmSnapshot(includeUnpublished: boolean): SwarmSnapshot | null {
     primeConversationId: sole?.primeConversationId ?? null, startedAt: sole?.startedAt ?? null,
     agents: sole ? serializeAgents(sole.agents, includeUnpublished) : [],
     activeRuns: active.map(r => ({ runId: r.runId, primeConversationId: r.primeConversationId,
+      ...teamworkProjection((includeUnpublished && !r.transfer && pendingTeamwork.get(r)?.prime === r.primeConversationId
+        ? pendingTeamwork.get(r)?.next : undefined) ?? r.teamwork),
       startedAt: r.startedAt, agents: serializeAgents(r.agents, includeUnpublished) })),
-    dormantRuns: dormant.map(h => ({ primeConversationId: h.primeConversationId, startedAt: h.startedAt,
+    dormantRuns: dormant.map(h => ({ primeConversationId: h.primeConversationId, startedAt: h.startedAt, ...teamworkProjection(h.teamwork),
       parkedAt: h.parkedAt, agents: serializeAgents(h.agents, includeUnpublished) })) };
 }
 
@@ -5381,6 +5437,12 @@ export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
       repaired = true;
     }
   }
+  const restoredTeamwork = (raw: unknown, runId: string): { teamwork?: TeamworkState } => {
+    if (snapshot.version !== 7 || raw === undefined) return {};
+    const recovered = restoreTeamwork(raw, runId);
+    if (!recovered || recovered.revision !== (raw as Partial<TeamworkState> | null)?.revision) repaired = true;
+    return teamworkProjection(recovered);
+  };
   const occupiedConversations = new Set<string>();
 
   const acceptOwner = (primeConversationId: string, agents: Map<string, Agent>): boolean => {
@@ -5418,6 +5480,7 @@ export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
         continue;
       }
       dormantRuns.set(saved.primeConversationId, {
+        ...restoredTeamwork(saved.teamwork, restored.agents.get(PRIME_ID)?.info.runId ?? ''),
         primeConversationId: saved.primeConversationId,
         startedAt: Number.isFinite(saved.startedAt) ? saved.startedAt : snapshot.savedAt || Date.now(),
         parkedAt: Number.isFinite(saved.parkedAt) ? saved.parkedAt : snapshot.savedAt || Date.now(),
@@ -5460,6 +5523,7 @@ export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
           logWarn('multi-agent: re-keyed a restored run whose legacy incarnation id was not a full UUID');
         }
         const run: Run = {
+          ...restoredTeamwork('teamwork' in saved ? saved.teamwork : undefined, restoredRunId),
           runId: restoredRunId,
           primeConversationId,
           startedAt: Number.isFinite(saved.startedAt) ? (saved.startedAt as number) : snapshot.savedAt || Date.now(),

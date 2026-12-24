@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Acesta pare a fi un cont gratuit, care permite doar câteva încărcări de imagini. Dacă o încărcare eșuează, Echo folosește o descriere text timp de o oră.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Pe o placă grafică mai veche, descrierea ecranului poate dura un minut sau mai mult la fiecare pas.",
   "Echo is running": "Echo rulează",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "La fiecare pas, Echo îi trimite acelui furnizor și ultimele tale cinci cereri din ultimele 30 de minute, ce a răspuns și aplicația și fereastra în care s-a încheiat fiecare. \"Forget my recent requests\" din meniul Echo le șterge."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "La fiecare pas, Echo îi trimite acelui furnizor și ultimele tale cinci cereri din ultimele 30 de minute, ce a răspuns și aplicația și fereastra în care s-a încheiat fiecare. \"Forget my recent requests\" din meniul Echo le șterge.",
+  "Assisted teamwork": "Lucru în echipă asistat",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Pregătește versiunea candidată în această conversație sau preia contribuția modelului {0}. Evaluările de la {1} și {2} trebuie importate manual. Eve nu pornește aceste modele și nu le verifică identitatea.",
+  "Ask Prime to register the candidate files and run the test.": "Cere-i lui Prime să înregistreze fișierele versiunii candidate și să ruleze testul.",
+  "Attempt {0} of {1} · revision {2}": "Încercarea {0} din {1} · revizia {2}",
+  "Build candidate": "Pregătirea versiunii candidate",
+  "Integration review": "Evaluarea integrării",
+  "System review": "Evaluarea sistemului",
+  "Paste the independent review for this candidate.": "Lipește evaluarea independentă a acestei versiuni candidate.",
+  "Record a pass": "Înregistrează aprobarea",
+  "Request changes": "Solicită modificări",
+  "Test receipt": "Confirmarea testului",
+  "Imported review": "Evaluare importată",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Pentru lucrul în echipă, activează agenții și pornește unul în această conversație Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Fluxul de lucru anterior este închis. Începeți unul nou pentru această execuție.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Dacă sunt necesare modificări, copiați constatările în conversația dezvoltatorului înainte de a înregistra revizuirea. Se salvează doar amprenta SHA-256 a revizuirii."
 }

@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Схоже, це безкоштовний обліковий запис, який дозволяє завантажити лише кілька зображень. Якщо завантаження не вдасться, Echo протягом години використовує текстовий опис.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "На старішій відеокарті опис екрана може тривати хвилину або довше на кожен крок.",
   "Echo is running": "Echo запущено",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На кожному кроці Echo також надсилає цьому провайдеру ваші останні п’ять запитів за останні 30 хвилин, свої відповіді, а також програму й вікно, у яких завершився кожен із них. \"Forget my recent requests\" у меню Echo видаляє їх."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "На кожному кроці Echo також надсилає цьому провайдеру ваші останні п’ять запитів за останні 30 хвилин, свої відповіді, а також програму й вікно, у яких завершився кожен із них. \"Forget my recent requests\" у меню Echo видаляє їх.",
+  "Assisted teamwork": "Командна робота з помічниками",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Підготуйте кандидата в цьому чаті або використайте результат роботи {0}. Відгуки від {1} та {2} треба імпортувати вручну. Eve не запускає ці моделі й не підтверджує їхню автентичність.",
+  "Ask Prime to register the candidate files and run the test.": "Попросіть Prime зареєструвати файли кандидата та запустити тест.",
+  "Attempt {0} of {1} · revision {2}": "Спроба {0} з {1} · редакція {2}",
+  "Build candidate": "Підготовка кандидата",
+  "Integration review": "Перевірка інтеграції",
+  "System review": "Перевірка системи",
+  "Paste the independent review for this candidate.": "Вставте незалежну оцінку цього кандидата.",
+  "Record a pass": "Зафіксувати схвалення",
+  "Request changes": "Запросити зміни",
+  "Test receipt": "Підтвердження тесту",
+  "Imported review": "Імпортована оцінка",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Для командної роботи увімкніть робочих агентів і запустіть одного з них у цьому чаті Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Попередній робочий процес закрито. Розпочніть новий процес для цього запуску.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Якщо потрібні зміни, скопіюйте зауваження в чат розробника, перш ніж реєструвати перевірку. Зберігається лише хеш SHA-256 тексту перевірки."
 }

@@ -225,6 +225,8 @@ import {
   resetSwarm,
   swarmState
 } from './agents.js';
+import { teamworkReviewRequest } from '../shared/teamwork.js';
+import { startTeamwork, cancelTeamwork, importTeamworkReview } from './teamwork-service.js';
 import { tokenPressure } from '../shared/session.js';
 import { forgetWorkspaceRoot, renameWorkspaceRoot } from './workspace.js';
 import { hostPlatformInfo } from './platform.js';
@@ -781,11 +783,12 @@ async function buildState(): Promise<AppState> {
 
 /** Wraps a handler so only the live app renderer can invoke it and errors become UI messages. */
 function rendererHandle(getWindow: () => BrowserWindow | null) {
-  return function handle<T>(channel: string, fn: (payload: unknown) => Promise<T>): void {
+  return function handle<T>(channel: string, fn: (payload: unknown) => Promise<T>, mainFrameOnly = false): void {
     ipcMain.handle(channel, async (event, payload: unknown) => {
       try {
         const window = getWindow();
-        if (!window || window.isDestroyed() || event.sender !== window.webContents) {
+        if (!window || window.isDestroyed() || event.sender !== window.webContents ||
+            (mainFrameOnly && (!event.senderFrame || event.senderFrame !== window.webContents.mainFrame))) {
           throw new Error('IPC request was not sent by the active ParadigmEve window.');
         }
         return { ok: true as const, data: await fn(payload) };
@@ -2399,6 +2402,31 @@ export function registerIpc(
     currentAgentConversationId: currentAgentConversationId()
   });
 
+  const twOwner = z.object({ conversationId: z.string().min(1).max(240), runId: z.string().uuid() }).strict();
+  const twMutation = twOwner.extend({ id: z.string().uuid(), revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict();
+  const requireTwOwner = (owner: z.infer<typeof twOwner>) => {
+    const s = swarmState();
+    const matches = s.agents.filter(agent => agent.role === 'prime' && agent.conversationId === owner.conversationId);
+    if (!s.enabled || owner.conversationId !== currentAgentConversationId() || matches.length !== 1 || matches[0]?.runId !== owner.runId) {
+      throw new Error('TEAMWORK_OWNER_CHANGED');
+    }
+  };
+  handle('teamwork:start', async raw => {
+    const owner = twOwner.extend({ previous: twMutation.pick({ id:true, revision:true }).strict().nullable() }).strict().parse(raw);
+    requireTwOwner(owner);
+    const previous = swarmState(owner.runId).teamwork;
+    if (previous?.id !== owner.previous?.id || previous?.revision !== owner.previous?.revision) throw new Error('TEAMWORK_STATE_CHANGED');
+    return startTeamwork(owner.runId);
+  }, true);
+  handle('teamwork:cancel', async raw => {
+    const req = twMutation.parse(raw); requireTwOwner(req);
+    return cancelTeamwork(req.runId, req.id, req.revision);
+  }, true);
+  handle('teamwork:review', async raw => {
+    const req = twMutation.extend({ input: teamworkReviewRequest }).strict().parse(raw);
+    requireTwOwner(req);
+    return importTeamworkReview(req.runId, req.id, req.revision, req.input);
+  }, true);
   handle('swarm:get', async () => publicSwarmState());
   handle('swarm:reset', async () => {
     resetSwarm();

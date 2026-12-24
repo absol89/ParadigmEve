@@ -1,3 +1,4 @@
+import type { TeamworkReviewInput, TeamworkState } from '../shared/teamwork.js';
 import type { ChatModelCatalog } from '../shared/chat-models.js';
 import type { TranscriptionJob, TranscriptionSettings } from '../shared/transcription.js';
 import type { TaskProgress } from '../shared/task-progress.js';
@@ -425,6 +426,12 @@ const api = {
     return () => ipcRenderer.removeListener('setup:changed', wrapped);
   },
 
+  startTeamwork: (owner: { conversationId:string; runId:string }, previous:Pick<TeamworkState,'id'|'revision'> | null) =>
+    call<TeamworkState>('teamwork:start', { conversationId:owner.conversationId, runId:owner.runId, previous }),
+  cancelTeamwork: (owner: { conversationId:string; runId:string }, id:string, revision:number) =>
+    call<TeamworkState>('teamwork:cancel', { conversationId:owner.conversationId, runId:owner.runId, id, revision }),
+  importTeamworkReview: (owner: { conversationId:string; runId:string }, id:string, revision:number, input:TeamworkReviewInput) =>
+    call<TeamworkState>('teamwork:review', { conversationId:owner.conversationId, runId:owner.runId, id, revision, input }),
   getSwarm: () => call<SwarmState>('swarm:get'),
   resetSwarm: () => call<SwarmState>('swarm:reset'),
   // Clearing the prime ends the run; clearing a worker frees that slot. Which of the two

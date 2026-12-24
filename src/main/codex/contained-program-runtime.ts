@@ -148,6 +148,9 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
           return { status: 'unavailable' };
         }
 
+        const packet = command.expectedPacketDigest === undefined ? undefined : createHash('sha256')
+          .update(JSON.stringify(preview.stagedInputDigests.map(file => [file.relativePath, file.sha256.toLowerCase()]))).digest('hex');
+        if (packet !== command.expectedPacketDigest) return { status: 'changed-or-expired' };
         const argv: [string, ...string[]] = [backend.executable, ...command.argv];
         const revision = randomUUID();
         const fingerprint = createHash('sha256').update(JSON.stringify([
@@ -188,6 +191,7 @@ export function createContainedProgramRuntime(deps: Dependencies): ContainedProg
           return { status: 'result-withheld' };
         }
         return { status: 'finished', staging: 'copy', approval: outcome.approval, exitCode: result.exitCode,
+          ...(packet ? { verifiedPacket: { id: revision, digest: packet } } : {}),
           stdout: result.stdout, stderr: result.stderr, originalWrites: false,
           ...(command.keep ? { kept: result.kept, notKept: result.notKept } : {}) };
       } finally {

@@ -26,6 +26,7 @@ const inputSchema = z.object({
   script: snapshotFile.refine(file => /\.(?:[cm]?js)$/i.test(file)),
   inputs: z.array(snapshotFile).min(1).max(48),
   keep: z.array(keptFile).min(1).max(MAX_KEPT_FILES).optional(),
+  teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().nonnegative() }).strict().optional(),
   args: z.array(z.string().max(512).regex(/^[^\x00-\x1f\x7f]*$/u)).max(12)
 }).strict();
 
@@ -60,13 +61,14 @@ export interface ContainedProgramRequest {
   readonly virtualWorkdir: string;
   readonly grantName: string;
   readonly files: readonly string[];
+  readonly expectedPacketDigest?: string;
   readonly keep?: readonly string[];
   readonly argv: readonly [script: string, ...args: string[]];
   readonly owner: CommandApprovalOwner;
 }
 
 export type ContainedProgramResult =
-  | { status: 'finished'; staging?: 'copy'; approval?: ProgramApprovalDecision; exitCode: number; stdout: string; stderr: string; originalWrites: false; kept?: readonly KeptOutput[]; notKept?: readonly NotKeptOutput[] }
+  | { status: 'finished'; staging?: 'copy'; verifiedPacket?: { id: string; digest: string }; approval?: ProgramApprovalDecision; exitCode: number; stdout: string; stderr: string; originalWrites: false; kept?: readonly KeptOutput[]; notKept?: readonly NotKeptOutput[] }
   | { status: 'finished'; staging: 'direct'; approval?: ProgramApprovalDecision; exitCode: number; stdout: string; stderr: string; originalWrites: true }
   | { status: 'result-withheld' }
   | { status: 'denied' | 'changed-or-expired' | 'unavailable' | 'approval-details-too-long' };
@@ -203,6 +205,7 @@ export async function runProjectCommand(runtime: ContainedProgramToolRuntime | n
 
 async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
   workdir: string; inputs: string[]; args: string[]; keep?: string[]; outside?: boolean;
+  teamwork?: { id: string; revision: number };
 } & ({ script: string; project?: never } | { project: ProjectProgram; script?: never })): Promise<ToolResult> {
   const unsandboxed = runtime?.mode?.() === 'unsandboxed';
   if (input.project && !unsandboxed) return fail('UNSANDBOXED_PROGRAMS_UNAVAILABLE');
@@ -217,6 +220,10 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
     return fail('CONTAINED_PROGRAMS_UNAVAILABLE: app chat requires a verified contained backend.');
   }
   const keep = input.keep;
+  if (input.teamwork && (runtime.mode?.() !== 'contained' || start.appTurn || start.owner.workerId !== null ||
+      start.owner.runId !== null || keep || input.project || input.args.length !== 0)) {
+    return fail('TEAMWORK_TEST_REQUIRES_PRIME_SNAPSHOT: use the exact Prime, contained mode, the pinned script and inputs, empty args and no keep.');
+  }
   if (keep) {
     if (unsandboxed || start.appTurn || start.create !== true) {
       return fail('KEEP_UNAVAILABLE: keeping new files needs the Eve sandbox, a Prime caller and the Create permission.');
@@ -238,9 +245,10 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
     }
   }
 
+  let gate: Awaited<ReturnType<typeof import('./teamwork-program.js')['openTeamworkProgramGate']>> | null = null;
   const currentAuthority = () => {
     const live = runtime.authority();
-    return live && live.generation === start.generation && sameOwner(live.owner, start.owner) &&
+    return live && (!gate || gate.current()) && live.generation === start.generation && sameOwner(live.owner, start.owner) &&
       live.appTurn === start.appTurn && !live.appTurn?.signal.aborted ? live : null;
   };
   const stillAuthorized = async () => {
@@ -256,7 +264,14 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
 
   if (!await stillAuthorized()) return fail('CONTAINED_PROGRAM_AUTHORITY_CHANGED: nothing was launched.');
   try {
+    if (input.teamwork && !input.project && input.script) {
+      const { openTeamworkProgramGate } = await import('./teamwork-program.js');
+      gate = await openTeamworkProgramGate(input.teamwork, { ...scope, workdir: input.workdir,
+        script: input.script, inputs: input.inputs, sessionId: start.owner.sessionId! });
+      if (!gate) return fail('TEAMWORK_PACKET_NOT_CURRENT: the Prime, revision, project, script or ordered input list no longer matches. No test was launched.');
+    }
     const result = await runtime.execute(Object.freeze({
+      ...(gate ? { expectedPacketDigest: gate.digest } : {}),
       approvedRoot: scope.approvedRoot,
       cwd: scope.cwd,
       cwdIdentity: scope.cwdIdentity,
@@ -269,6 +284,16 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
       argv: Object.freeze(input.project ? input.args : [input.script, ...input.args]) as ContainedProgramRequest['argv'],
       owner: start.owner
     }), stillAuthorized, start.appTurn);
+    if (gate) {
+      if (result.status === 'finished' && result.originalWrites === false && result.staging === 'copy' &&
+          result.verifiedPacket?.digest === gate.digest && result.approval && await stillAuthorized()) {
+        await gate.record(result.verifiedPacket.id, result.exitCode, result.approval);
+        gate = null;
+      } else {
+        await gate.block(result.status === 'denied' ? 'denied' : 'unknown');
+        return fail('TEAMWORK_TEST_NOT_VERIFIED: ' + result.status + '. Do not repeat this execution to repair the receipt.');
+      }
+    }
     if (result.status === 'approval-details-too-long') {
       return fail('PROGRAM_APPROVAL_DETAILS_TOO_LONG: shorten the arguments or use a shorter project path so the complete approval can be displayed.');
     }
@@ -305,6 +330,10 @@ async function runScoped(runtime: ContainedProgramToolRuntime | null, input: {
       ...(adopted ?? {})
     }));
   } catch {
+    if (gate) {
+      await gate.block('unknown').catch(() => undefined);
+      return fail('TEAMWORK_TEST_OUTCOME_UNKNOWN: no verified receipt. Do not retry the operation.');
+    }
     return fail(unsandboxed
       ? 'UNSANDBOXED_PROGRAM_FAILED: the unsandboxed runner did not complete successfully.'
       : 'CONTAINED_PROGRAM_FAILED: the qualified runner did not complete successfully. No host fallback was attempted.');
@@ -324,7 +353,7 @@ export function registerContainedProgramTool(reg: SurfaceRegistrar, live: () => 
   reg.register('run_program', {
     description: unsandboxed
       ? 'Run one Node script directly in a child of an approved folder in Windows unsandboxed mode, only after the user explicitly enables it. Runs as the Windows user and can read or change files outside approved folders and access the network. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native exact-command approval may be required. No shell text or interactive terminal.'
-      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network. status "pending" means repeat the same call for the result.',
+      : 'Run one Node script in an isolated offline copy of explicitly listed files in a child of an approved folder. Supply a virtual workdir, a relative .js/.cjs/.mjs script, the exact relative input files (including the script), and literal args. A native approval may be required. For an admitted Teamwork integration test only, exact Prime may supply the active teamwork id and revision with its pinned inputs, empty args and no keep. This records Prime execution separately from model review. Original files are never modified, except that `keep` (1-4 new flat file names) copies those files from process.env.EVE_PROGRAM_SCRATCH into workdir after a successful run; existing files are never replaced. No shell text, interactive terminal, package installs or implicit network. status "pending" means repeat the same call for the result.',
     inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: unsandboxed, idempotentHint: false, openWorldHint: unsandboxed }
   }, async input => {

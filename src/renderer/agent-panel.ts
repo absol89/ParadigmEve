@@ -1,5 +1,6 @@
 import { ui, t } from './i18n.js';
 import type { SessionSummary, SessionEvent } from '../shared/session.js';
+import { createTeamworkControls, type TeamworkControls, type TeamworkPanelView } from './teamwork-controls.js';
 import { el } from './dom.js';
 
 export type AgentPanelLifecycle = 'working' | 'waiting' | 'sleeping' | 'stale-unattributed' | 'terminal';
@@ -18,6 +19,7 @@ const LIFECYCLE_GROUPS: ReadonlyArray<{
 
 /** A read-only second pane. Its selection never changes the main chat's composer. */
 export function createAgentPanel(options: {
+  teamwork?: TeamworkControls;
   host: HTMLElement;
   toggle: HTMLButtonElement;
   load: (id: string) => Promise<{ events: SessionEvent[] } | null>;
@@ -33,7 +35,10 @@ export function createAgentPanel(options: {
   const title = el('strong', '', () => t("Sub-agents"));
   const close = el('button', 'btn', '×'); close.setAttribute('type', 'button'); ui(close, 'aria-label', () => t("Close sub-agents"));
   const body = el('div', 'agent-panel-body');
-  head.append(back, title, close); pane.append(head, body); options.host.append(pane);
+  const teamwork = options.teamwork ? createTeamworkControls(options.teamwork) : null;
+  const teamworkHost = el('div', 'agent-panel-teamwork');
+  if (teamwork) teamworkHost.append(teamwork.node);
+  head.append(back, title, close); pane.append(head, teamworkHost, body); options.host.append(pane);
   let parent: string | null = null, workers: SessionSummary[] = [], selected: string | null = null;
   let generation = 0;
   function hide(): void {
@@ -44,6 +49,7 @@ export function createAgentPanel(options: {
     pane.hidden = false; options.host.classList.add('has-agent-panel'); options.toggle.setAttribute('aria-expanded', 'true');
   }
   function list(): void {
+    teamworkHost.hidden = false;
     generation++; selected = null; back.hidden = true; ui(title, 'textContent', () => t("Sub-agents")); body.replaceChildren();
     for (const lifecycle of LIFECYCLE_GROUPS) {
       const group = workers.filter(worker => options.lifecycle(worker) === lifecycle.state);
@@ -65,6 +71,7 @@ export function createAgentPanel(options: {
     const worker = workers.find(row => row.id === id);
     if (!worker) return;
     const preserve = refresh && selected === id && !pane.hidden;
+    teamworkHost.hidden = true;
     show(); selected = id; const request = ++generation;
     back.hidden = false; title.textContent = worker.title;
     if (!preserve) body.replaceChildren(el('p', 'meta', () => t("Loading conversation…")));
@@ -87,7 +94,8 @@ export function createAgentPanel(options: {
   options.toggle.onclick = () => { if (pane.hidden) { show(); list(); } else hide(); };
   return {
     open,
-    update(id: string | null, next: SessionSummary[]): void {
+    update(id: string | null, next: SessionSummary[], view: TeamworkPanelView | null = null): void {
+      teamwork?.show(view);
       if (parent !== id) { hide(); parent = id; }
       const previous = workers.find(worker => worker.id === selected);
       workers = next; options.toggle.hidden = id === null;

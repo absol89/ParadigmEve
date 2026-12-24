@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Αυτός μοιάζει με δωρεάν λογαριασμό, που επιτρέπει μόνο λίγες μεταφορτώσεις εικόνων. Αν μια μεταφόρτωση αποτύχει, το Echo χρησιμοποιεί περιγραφή κειμένου για μία ώρα.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Σε παλαιότερη κάρτα γραφικών, η περιγραφή της οθόνης μπορεί να διαρκέσει ένα λεπτό ή περισσότερο ανά βήμα.",
   "Echo is running": "Το Echo εκτελείται",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Σε κάθε βήμα το Echo στέλνει επίσης σε αυτόν τον πάροχο τα πέντε τελευταία αιτήματά σας από τα τελευταία 30 λεπτά, τι απάντησε και την εφαρμογή και το παράθυρο όπου κατέληξε το καθένα. Η επιλογή \"Forget my recent requests\" στο μενού του Echo τα διαγράφει."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Σε κάθε βήμα το Echo στέλνει επίσης σε αυτόν τον πάροχο τα πέντε τελευταία αιτήματά σας από τα τελευταία 30 λεπτά, τι απάντησε και την εφαρμογή και το παράθυρο όπου κατέληξε το καθένα. Η επιλογή \"Forget my recent requests\" στο μενού του Echo τα διαγράφει.",
+  "Assisted teamwork": "Υποβοηθούμενη ομαδική εργασία",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Ετοιμάστε την υποψήφια έκδοση εδώ ή χρησιμοποιήστε την εργασία του {0}. Οι αξιολογήσεις από τα {1} και {2} εισάγονται χειροκίνητα. Η Eve δεν εκκινεί αυτά τα μοντέλα ούτε επαληθεύει την ταυτότητά τους.",
+  "Ask Prime to register the candidate files and run the test.": "Ζητήστε από το Prime να καταχωρίσει τα αρχεία της υποψήφιας έκδοσης και να εκτελέσει τη δοκιμή.",
+  "Attempt {0} of {1} · revision {2}": "Προσπάθεια {0} από {1} · αναθεώρηση {2}",
+  "Build candidate": "Προετοιμασία υποψήφιας έκδοσης",
+  "Integration review": "Έλεγχος ενσωμάτωσης",
+  "System review": "Έλεγχος συστήματος",
+  "Paste the independent review for this candidate.": "Επικολλήστε την ανεξάρτητη αξιολόγηση της υποψήφιας έκδοσης.",
+  "Record a pass": "Καταγραφή έγκρισης",
+  "Request changes": "Αίτημα αλλαγών",
+  "Test receipt": "Αποδεικτικό δοκιμής",
+  "Imported review": "Εισαγόμενη αξιολόγηση",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Για να εργαστείτε ομαδικά, ενεργοποιήστε τους πράκτορες εργασίας και εκκινήστε έναν σε αυτή τη συνομιλία του Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Η προηγούμενη ροή εργασίας έχει κλείσει. Ξεκινήστε νέα ροή για αυτή την εκτέλεση.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Αν χρειάζονται αλλαγές, αντιγράψτε τα ευρήματα στη συνομιλία του δημιουργού πριν καταχωρίσετε την αξιολόγηση. Αποθηκεύεται μόνο το αποτύπωμα SHA-256 της αξιολόγησης."
 }

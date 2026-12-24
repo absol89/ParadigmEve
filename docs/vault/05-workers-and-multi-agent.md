@@ -6,6 +6,12 @@ Back to [vault index](README.md).
 broker owner role is still named `prime` internally for compatibility; it is not a second persona
 above Eve, Eva, or whatever name `mcp.connectorName` gives this installation's agent.
 
+## Assisted Teamwork (2.5.4 candidate)
+
+The selected Prime family can opt into Assisted teamwork in the Agents panel. It is an evidence broker, not a model launcher. Build in the selected chat or explicitly bring a result from an external builder. Prime registers the candidate's exact workdir, ordered inputs and test script with `agents action=teamwork`. Only the qualified contained `run_program` route can admit a test matching the current Teamwork id/revision, script, ordered files and scope. No keep or unsandboxed fallback is available. The gate records the actual approval and test receipt, not the builder's prose.
+
+After a passing test, the user imports distinct integration and final system reviews tied to the full packet digest (recommended external Neon and Opus roles). The broker does not attest those model identities or auto-dispatch them. Repairs are bounded to two; a pending test restored after restart blocks rather than replaying. Reviewed status is not publication or a general system acceptance claim. See [2.5.4 candidate notes](../release-notes/v2.5.4.md).
+
 ## Topology
 
 ```mermaid

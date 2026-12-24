@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Bu, yalnızca birkaç görsel yüklemeye izin veren ücretsiz bir hesaba benziyor. Bir yükleme başarısız olursa Echo bir saat boyunca metin açıklaması kullanır.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir.",
   "Echo is running": "Echo çalışıyor",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo her adımda bu sağlayıcıya son 30 dakikadaki son beş isteğinizi, verdiği yanıtları ve her birinin sona erdiği uygulama ile pencereyi de gönderir. Echo'nun menüsündeki \"Forget my recent requests\" bunları temizler."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo her adımda bu sağlayıcıya son 30 dakikadaki son beş isteğinizi, verdiği yanıtları ve her birinin sona erdiği uygulama ile pencereyi de gönderir. Echo'nun menüsündeki \"Forget my recent requests\" bunları temizler.",
+  "Assisted teamwork": "Destekli ekip çalışması",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Aday sürümü bu sohbette hazırlayın veya {0} tarafından hazırlanan çalışmayı kullanın. {1} ve {2} incelemelerini elle içe aktarmanız gerekir. Eve bu modelleri başlatmaz veya kimliklerini doğrulamaz.",
+  "Ask Prime to register the candidate files and run the test.": "Prime’dan aday dosyalarını kaydetmesini ve testi çalıştırmasını isteyin.",
+  "Attempt {0} of {1} · revision {2}": "Deneme {0}/{1} · revizyon {2}",
+  "Build candidate": "Aday sürümü hazırla",
+  "Integration review": "Entegrasyon incelemesi",
+  "System review": "Sistem incelemesi",
+  "Paste the independent review for this candidate.": "Bu aday sürümün bağımsız incelemesini yapıştırın.",
+  "Record a pass": "Başarılı sonucu kaydet",
+  "Request changes": "Değişiklik iste",
+  "Test receipt": "Test kaydı",
+  "Imported review": "İçe aktarılan inceleme",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Ekip çalışmasını kullanmak için çalışan aracıları etkinleştirip bu Prime sohbetinde birini başlatın.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Önceki iş akışı kapatıldı. Bu çalışma için yeni bir iş akışı başlatın.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Değişiklik gerekiyorsa incelemeyi kaydetmeden önce bulguları geliştiricinin sohbetine kopyalayın. Yalnızca incelemenin SHA-256 özeti kaydedilir."
 }

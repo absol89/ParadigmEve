@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "이미지를 몇 장만 업로드할 수 있는 무료 계정으로 보입니다. 업로드에 실패하면 Echo가 한 시간 동안 텍스트 설명을 사용합니다.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "오래된 그래픽 카드에서는 화면을 설명하는 데 단계마다 1분 이상 걸릴 수 있습니다.",
   "Echo is running": "Echo가 실행 중입니다",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo는 각 단계마다 지난 30분 동안의 최근 요청 5개, Echo의 답변, 각 요청이 끝난 앱과 창도 해당 제공업체로 보냅니다. Echo 메뉴의 \"Forget my recent requests\"를 선택하면 지워집니다."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo는 각 단계마다 지난 30분 동안의 최근 요청 5개, Echo의 답변, 각 요청이 끝난 앱과 창도 해당 제공업체로 보냅니다. Echo 메뉴의 \"Forget my recent requests\"를 선택하면 지워집니다.",
+  "Assisted teamwork": "지원형 팀 작업",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "이 채팅에서 후보 버전을 만들거나 {0}의 작업을 가져오세요. {1} 및 {2}의 검토 결과는 직접 가져와야 합니다. Eve는 해당 모델을 실행하거나 모델의 신원을 확인하지 않습니다.",
+  "Ask Prime to register the candidate files and run the test.": "Prime에 후보 파일을 등록하고 테스트를 실행하도록 요청하세요.",
+  "Attempt {0} of {1} · revision {2}": "시도 {0}/{1} · 리비전 {2}",
+  "Build candidate": "후보 버전 만들기",
+  "Integration review": "통합 검토",
+  "System review": "시스템 검토",
+  "Paste the independent review for this candidate.": "이 후보 버전에 대한 독립 검토 내용을 붙여 넣으세요.",
+  "Record a pass": "통과로 기록",
+  "Request changes": "변경 요청",
+  "Test receipt": "테스트 실행 기록",
+  "Imported review": "가져온 검토",
+  "Enable workers and start one in this Prime chat to use teamwork.": "팀 작업을 사용하려면 작업자를 활성화하고 이 Prime 채팅에서 하나를 시작하세요.",
+  "The previous workflow is closed. Start a new workflow for this run.": "이전 워크플로가 종료되었습니다. 이번 실행을 위한 새 워크플로를 시작하세요.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "변경이 필요하면 리뷰를 기록하기 전에 검토 결과를 구현 담당자의 채팅에 복사하세요. 리뷰의 SHA-256 해시만 저장됩니다."
 }

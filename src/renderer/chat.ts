@@ -5,6 +5,7 @@ import { applyComposerProvider, applyOllamaModelPreferences, applyNewChatProvide
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
+import { teamworkForChat } from './teamwork-controls.js';
 import { renderAgentPlan } from './agent-plan.js';
 import { userPromptText } from '../shared/user-prompt.js';
 import { isUnresolvedContentReference } from '../shared/content-reference.js';
@@ -951,7 +952,8 @@ function paintSessions(): void {
   }
   // Projects must remain discoverable without scrolling through the entire ungrouped history.
   list.replaceChildren(...projectSections, ...rows);
-  agentPanel?.update(selectedId, sessions.filter(entry => entry.origin?.kind === 'worker' && entry.origin.fromSessionId === selectedId && selectedId !== null));
+  agentPanel?.update(selectedId, sessions.filter(entry => entry.origin?.kind === 'worker' && entry.origin.fromSessionId === selectedId && selectedId !== null),
+    teamworkForChat(sessions.find(entry => entry.id === selectedId)?.conversationId ?? null, swarm));
   badgeKey = badgeSignature();
   $('sessionsEmpty').hidden = sessions.length > 0 || projects.some(project => !project.ungrouped);
 
@@ -4577,6 +4579,12 @@ export function initChat(next: Deps): void {
   $('installUpdate').before(agentToggle);
   const agentToolGroups = new Map<string, HTMLDetailsElement>();
   agentPanel = createAgentPanel({
+    teamwork: {
+      start: (owner, previous) => run(api.startTeamwork(owner, previous)),
+      cancel: (owner, state) => run(api.cancelTeamwork(owner, state.id, state.revision)),
+      review: (owner, state, input) => run(api.importTeamworkReview(owner, state.id, state.revision, input)),
+      copy: text => run(api.writeClipboard(text))
+    },
     host: document.querySelector<HTMLElement>('[data-panel="chat"]')!, toggle: agentToggle,
     load: id => run(api.getSession(id, { limit: 160 })), openMain: selectSession, lifecycle: workerLifecycle,
     render: (source, id, current) => {

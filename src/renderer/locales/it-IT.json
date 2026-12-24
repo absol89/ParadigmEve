@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Sembra un account gratuito, che consente solo pochi caricamenti di immagini. Se un caricamento non riesce, Echo usa una descrizione testuale per un'ora.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Su una scheda grafica meno recente, descrivere lo schermo può richiedere un minuto o più per passaggio.",
   "Echo is running": "Echo è in esecuzione",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "A ogni passaggio Echo invia a quel provider anche le tue ultime cinque richieste degli ultimi 30 minuti, le sue risposte e l'app e la finestra in cui ciascuna è terminata. \"Forget my recent requests\" nel menu di Echo le cancella."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "A ogni passaggio Echo invia a quel provider anche le tue ultime cinque richieste degli ultimi 30 minuti, le sue risposte e l'app e la finestra in cui ciascuna è terminata. \"Forget my recent requests\" nel menu di Echo le cancella.",
+  "Assisted teamwork": "Lavoro di squadra assistito",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Prepara la versione candidata in questa chat o importa il lavoro di {0}. Le revisioni di {1} e {2} vanno importate manualmente. Eve non avvia questi modelli né ne verifica l’identità.",
+  "Ask Prime to register the candidate files and run the test.": "Chiedi a Prime di registrare i file della versione candidata ed eseguire il test.",
+  "Attempt {0} of {1} · revision {2}": "Tentativo {0} di {1} · revisione {2}",
+  "Build candidate": "Prepara la versione candidata",
+  "Integration review": "Revisione dell’integrazione",
+  "System review": "Revisione del sistema",
+  "Paste the independent review for this candidate.": "Incolla la revisione indipendente di questa versione candidata.",
+  "Record a pass": "Registra esito positivo",
+  "Request changes": "Richiedi modifiche",
+  "Test receipt": "Attestazione del test",
+  "Imported review": "Revisione importata",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Per lavorare in squadra, abilita gli agenti e avviane uno in questa chat di Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Il flusso di lavoro precedente è chiuso. Avviane uno nuovo per questa esecuzione.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Se servono modifiche, copia i rilievi nella chat dello sviluppatore prima di registrare la revisione. Viene salvata solo l'impronta SHA-256 della revisione."
 }

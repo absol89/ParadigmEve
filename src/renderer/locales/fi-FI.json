@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Tämä näyttää ilmaiselta tililtä, joka sallii vain muutaman kuvan lähetyksen. Jos lähetys epäonnistuu, Echo käyttää tekstikuvausta tunnin ajan.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Vanhemmalla näytönohjaimella näytön kuvaaminen voi kestää minuutin tai enemmän vaihetta kohden.",
   "Echo is running": "Echo on käynnissä",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Jokaisessa vaiheessa Echo lähettää tälle palveluntarjoajalle myös viisi viimeisintä pyyntöäsi viimeisten 30 minuutin ajalta, vastauksensa sekä sovelluksen ja ikkunan, joihin kukin päättyi. \"Forget my recent requests\" Echon valikossa poistaa ne."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Jokaisessa vaiheessa Echo lähettää tälle palveluntarjoajalle myös viisi viimeisintä pyyntöäsi viimeisten 30 minuutin ajalta, vastauksensa sekä sovelluksen ja ikkunan, joihin kukin päättyi. \"Forget my recent requests\" Echon valikossa poistaa ne.",
+  "Assisted teamwork": "Avustettu tiimityö",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Kokoa ehdokas tässä keskustelussa tai tuo työ mallilta {0}. Mallien {1} ja {2} arviot on tuotava käsin. Eve ei käynnistä näitä malleja eikä todenna niiden identiteettiä.",
+  "Ask Prime to register the candidate files and run the test.": "Pyydä Primea rekisteröimään ehdokkaan tiedostot ja suorittamaan testi.",
+  "Attempt {0} of {1} · revision {2}": "Yritys {0}/{1} · versio {2}",
+  "Build candidate": "Kokoa ehdokas",
+  "Integration review": "Integraation arviointi",
+  "System review": "Järjestelmän arviointi",
+  "Paste the independent review for this candidate.": "Liitä tämän ehdokkaan riippumaton arvio.",
+  "Record a pass": "Kirjaa hyväksyntä",
+  "Request changes": "Pyydä muutoksia",
+  "Test receipt": "Testin tosite",
+  "Imported review": "Tuotu arvio",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Ota työntekijät käyttöön ja käynnistä yksi tässä Prime-keskustelussa, jotta voit käyttää tiimityötä.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Edellinen työnkulku on suljettu. Aloita tätä ajoa varten uusi työnkulku.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jos muutoksia tarvitaan, kopioi havainnot toteuttajan keskusteluun ennen katselmoinnin kirjaamista. Vain katselmoinnin SHA-256-tiiviste tallennetaan."
 }

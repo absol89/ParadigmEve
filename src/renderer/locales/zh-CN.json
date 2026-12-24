@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "这似乎是免费账户，只允许上传少量图片。如果上传失败，Echo 会在一小时内使用文字描述。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。",
   "Echo is running": "Echo 正在运行",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 还会向该提供商发送你过去 30 分钟内最近的五个请求、Echo 的回答，以及每个请求结束时所在的应用和窗口。Echo 菜单中的 \"Forget my recent requests\" 可清除它们。"
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 还会向该提供商发送你过去 30 分钟内最近的五个请求、Echo 的回答，以及每个请求结束时所在的应用和窗口。Echo 菜单中的 \"Forget my recent requests\" 可清除它们。",
+  "Assisted teamwork": "辅助团队协作",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "在此对话中准备候选版本，或导入 {0} 的工作成果。{1} 和 {2} 的评审必须手动导入。Eve 不会启动这些模型，也不会验证其身份。",
+  "Ask Prime to register the candidate files and run the test.": "请让 Prime 登记候选文件并运行测试。",
+  "Attempt {0} of {1} · revision {2}": "第 {0} 次尝试，共 {1} 次 · 修订版 {2}",
+  "Build candidate": "准备候选版本",
+  "Integration review": "集成评审",
+  "System review": "系统评审",
+  "Paste the independent review for this candidate.": "粘贴此候选版本的独立评审意见。",
+  "Record a pass": "记录为通过",
+  "Request changes": "请求修改",
+  "Test receipt": "测试回执",
+  "Imported review": "已导入的评审",
+  "Enable workers and start one in this Prime chat to use teamwork.": "要使用团队协作，请先启用工作代理，并在此 Prime 对话中启动一个。",
+  "The previous workflow is closed. Start a new workflow for this run.": "上一个工作流程已关闭。请为本次运行启动新的工作流程。",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "如果需要修改，请在记录审查之前将审查意见复制到开发者聊天中。系统仅保存审查文本的 SHA-256 哈希值。"
 }

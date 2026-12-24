@@ -6,20 +6,20 @@ Back to [vault index](README.md).
 
 For a build to be coherent, these declarations must agree:
 
-- `package.json`
+- `package.json` and both root version entries in `package-lock.json`
 - `src/main/version.ts::APP_VERSION`
 - `extension/manifest.json`
 
 Tests enforce agreement.
 
-The 2.5.2 line is released. The current primary development checkout is
-`release/2.5.3`, preparing app and Companion version **2.5.3**, with
-bridge protocol **15**. The Copilot Windows x64 gateway remains independently
-pinned to **C28** (`scripts/copilot-gateway-pin.json`) and must match
-`REQUIRED_GATEWAY_BUILD`. The private C16 Windows x64 candidate has passed verification,
-but it predates the CLI sign-in UI and the Echo update. No 2.5.3 tag, publication or final installed
-acceptance is implied by candidate or source tests. See [2.5.3 preparation notes](../release-notes/v2.5.3.md)
-and [2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md).
+The primary checkout for this candidate is `release/2.5.4`, preparing app and
+Companion version **2.5.4**, with bridge protocol **15**. The pinned Windows x64
+Copilot gateway remains **C28** (`scripts/copilot-gateway-pin.json`) and must
+match `REQUIRED_GATEWAY_BUILD`. A clean release branch with the matching
+version and tracked [2.5.4 notes](../release-notes/v2.5.4.md) qualifies for a
+local numbered build without a public tag. No push, publication or installation
+is implied. Earlier [2.5.3 preparation notes](../release-notes/v2.5.3.md) and
+[2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md) describe their own lines.
 Historical 2.4.8
 C6/C7 records are not current installed 2.5.1 evidence. The earlier
 **App + Companion 2.2.2** Angel checkpoint remains part of release history,

@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dan jidher li hu kont b'xejn, li jippermetti biss ftit uploads ta' stampi. Jekk upload ifalli, Echo juża deskrizzjoni bit-test għal siegħa.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Fuq kard tal-grafika eqdem, id-deskrizzjoni tal-iskrin tista' tieħu minuta jew aktar għal kull pass.",
   "Echo is running": "Echo qed jaħdem",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ma’ kull pass, Echo jibgħat ukoll lil dak il-fornitur l-aħħar ħames talbiet tiegħek mill-aħħar 30 minuta, x’wieġeb, u l-app u t-tieqa fejn intemmet kull waħda. \"Forget my recent requests\" fil-menu ta’ Echo tħassarhom."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ma’ kull pass, Echo jibgħat ukoll lil dak il-fornitur l-aħħar ħames talbiet tiegħek mill-aħħar 30 minuta, x’wieġeb, u l-app u t-tieqa fejn intemmet kull waħda. \"Forget my recent requests\" fil-menu ta’ Echo tħassarhom.",
+  "Assisted teamwork": "Ħidma f’tim bl-għajnuna",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Ħejji l-verżjoni kandidata f’din it-taħdita jew uża x-xogħol ta’ {0}. Ir-reviżjonijiet ta’ {1} u {2} iridu jiġu importati manwalment. Eve ma tħaddimx dawn il-mudelli u ma tivverifikax l-identità tagħhom.",
+  "Ask Prime to register the candidate files and run the test.": "Itlob lil Prime jirreġistra l-fajls tal-verżjoni kandidata u jħaddem it-test.",
+  "Attempt {0} of {1} · revision {2}": "Tentattiv {0} minn {1} · reviżjoni {2}",
+  "Build candidate": "Ħejji l-verżjoni kandidata",
+  "Integration review": "Reviżjoni tal-integrazzjoni",
+  "System review": "Reviżjoni tas-sistema",
+  "Paste the independent review for this candidate.": "Waħħal ir-reviżjoni indipendenti ta’ din il-verżjoni kandidata.",
+  "Record a pass": "Irreġistra approvazzjoni",
+  "Request changes": "Itlob bidliet",
+  "Test receipt": "Konferma tat-test",
+  "Imported review": "Reviżjoni importata",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Biex taħdem f’tim, attiva l-aġenti tax-xogħol u ħaddem wieħed f’din it-taħdita ta’ Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Il-fluss tax-xogħol preċedenti ngħalaq. Ibda fluss tax-xogħol ġdid għal din l-eżekuzzjoni.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jekk hemm bżonn ta’ bidliet, ikkopja s-sejbiet fiċ-chat tal-iżviluppatur qabel tirreġistra r-reviżjoni. Jinżamm biss il-valur hash SHA-256 tar-reviżjoni."
 }

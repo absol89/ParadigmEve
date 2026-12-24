@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Vyzerá to na bezplatný účet, ktorý povoľuje len niekoľko nahratí obrázkov. Ak nahratie zlyhá, Echo hodinu používa textový opis.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Na staršej grafickej karte môže opis obrazovky trvať minútu alebo dlhšie na krok.",
   "Echo is running": "Echo beží",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "S každým krokom Echo tomuto poskytovateľovi odosiela aj vašich posledných päť požiadaviek za posledných 30 minút, svoje odpovede a aplikáciu a okno, v ktorých sa každá skončila. Vymaže ich \"Forget my recent requests\" v ponuke Echo."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "S každým krokom Echo tomuto poskytovateľovi odosiela aj vašich posledných päť požiadaviek za posledných 30 minút, svoje odpovede a aplikáciu a okno, v ktorých sa každá skončila. Vymaže ich \"Forget my recent requests\" v ponuke Echo.",
+  "Assisted teamwork": "Tímová práca s asistenciou",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Pripravte kandidáta v tomto čete alebo prevezmite prácu modelu {0}. Posudky od {1} a {2} treba importovať ručne. Eve tieto modely nespúšťa ani neoveruje ich identitu.",
+  "Ask Prime to register the candidate files and run the test.": "Požiadajte Prime o registráciu súborov kandidáta a spustenie testu.",
+  "Attempt {0} of {1} · revision {2}": "Pokus {0} z {1} · revízia {2}",
+  "Build candidate": "Pripraviť kandidáta",
+  "Integration review": "Kontrola integrácie",
+  "System review": "Kontrola systému",
+  "Paste the independent review for this candidate.": "Vložte nezávislý posudok tohto kandidáta.",
+  "Record a pass": "Zaznamenať schválenie",
+  "Request changes": "Vyžiadať zmeny",
+  "Test receipt": "Potvrdenie o teste",
+  "Imported review": "Importovaný posudok",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Ak chcete využiť tímovú prácu, povoľte pracovných agentov a jedného spustite v tomto čete Prime.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Predchádzajúci pracovný postup je uzavretý. Pre toto spustenie začnite nový postup.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ak sú potrebné zmeny, pred zaznamenaním kontroly skopírujte zistenia do chatu vývojára. Ukladá sa iba odtlačok SHA-256 kontroly."
 }

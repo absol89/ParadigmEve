@@ -2,7 +2,9 @@
 
 Back to [vault index](README.md).
 
-**Current 2.5.3 development evidence (22 December 2026):** The checkout is `release/2.5.3`, not yet tagged. The latest installed private candidate is **C16** for Windows x64; its full `verify:ci` and packaging passed. C16 contains the restart draft recovery ([ADR 0014](../adr/0014-clear-leftover-drafts-on-restart.md)) and the first post-compaction answer fix ([ADR 0013](../adr/0013-read-the-committed-page-copy.md)); both still need installed-app scenario checks. The CLI sign-in buttons, the fix that keeps the wake of a later restart, and the Echo update came **after C16** and require a new candidate. See the [2.5.3 release preparation notes](../release-notes/v2.5.3.md). The 2.4.1–2.4.8 cases below are **historical**. Source, tests, packages, installed bytes, provider replies and GitHub Release assets are separate levels of proof; never substitute one for another.
+**Current candidate line: 2.5.4.** Use the [2.5.4 notes](../release-notes/v2.5.4.md) for current scope; a source revision, packaged installer and installed dogfood pass are separate receipts.
+
+**Historical 2.5.3 development evidence (22 December 2026):** The checkout was `release/2.5.3`, not yet tagged. The latest installed private candidate is **C16** for Windows x64; its full `verify:ci` and packaging passed. C16 contains the restart draft recovery ([ADR 0014](../adr/0014-clear-leftover-drafts-on-restart.md)) and the first post-compaction answer fix ([ADR 0013](../adr/0013-read-the-committed-page-copy.md)); both still need installed-app scenario checks. The CLI sign-in buttons, the fix that keeps the wake of a later restart, and the Echo update came **after C16** and require a new candidate. See the [2.5.3 release preparation notes](../release-notes/v2.5.3.md). The 2.4.1–2.4.8 cases below are **historical**. Source, tests, packages, installed bytes, provider replies and GitHub Release assets are separate levels of proof; never substitute one for another.
 
 ### 2.5.3 outstanding verification: Echo and the 33 UI languages
 

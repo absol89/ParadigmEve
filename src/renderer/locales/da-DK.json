@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dette ligner en gratis konto, som kun tillader få billeduploads. Hvis en upload mislykkes, bruger Echo en tekstbeskrivelse i en time.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "På et ældre grafikkort kan det tage et minut eller mere pr. trin at beskrive skærmen.",
   "Echo is running": "Echo kører",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ved hvert trin sender Echo også udbyderen dine seneste fem anmodninger fra de sidste 30 minutter, hvad det svarede, og den app og det vindue, som hver af dem endte i. \"Forget my recent requests\" i Echos menu rydder dem."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Ved hvert trin sender Echo også udbyderen dine seneste fem anmodninger fra de sidste 30 minutter, hvad det svarede, og den app og det vindue, som hver af dem endte i. \"Forget my recent requests\" i Echos menu rydder dem.",
+  "Assisted teamwork": "Assisteret teamsamarbejde",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Byg i denne chat, eller hent arbejde fra {0}. Gennemgange fra {1} og {2} skal importeres manuelt. Eve starter ikke disse modeller og verificerer ikke deres identitet.",
+  "Ask Prime to register the candidate files and run the test.": "Bed Prime om at registrere kandidatens filer og køre testen.",
+  "Attempt {0} of {1} · revision {2}": "Forsøg {0} af {1} · revision {2}",
+  "Build candidate": "Byg kandidat",
+  "Integration review": "Integrationsgennemgang",
+  "System review": "Systemgennemgang",
+  "Paste the independent review for this candidate.": "Indsæt den uafhængige gennemgang af denne kandidat.",
+  "Record a pass": "Registrér godkendelse",
+  "Request changes": "Anmod om ændringer",
+  "Test receipt": "Testkvittering",
+  "Imported review": "Importeret gennemgang",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Aktivér arbejdere, og start en i denne Prime-chat for at bruge teamsamarbejde.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Det forrige arbejdsforløb er lukket. Start et nyt forløb til denne kørsel.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Hvis der kræves ændringer, skal du kopiere bemærkningerne til udviklerens chat, før du registrerer gennemgangen. Kun gennemgangens SHA-256-hash gemmes."
 }

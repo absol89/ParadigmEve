@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dit lijkt een gratis account, waarmee je maar een paar afbeeldingen kunt uploaden. Als een upload mislukt, gebruikt Echo een uur lang een tekstbeschrijving.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Op een oudere grafische kaart kan het beschrijven van het scherm een minuut of langer per stap duren.",
   "Echo is running": "Echo is actief",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Bij elke stap stuurt Echo die provider ook je laatste vijf verzoeken van de afgelopen 30 minuten, wat het heeft geantwoord en de app en het venster waarin elk verzoek eindigde. \"Forget my recent requests\" in het menu van Echo wist ze."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Bij elke stap stuurt Echo die provider ook je laatste vijf verzoeken van de afgelopen 30 minuten, wat het heeft geantwoord en de app en het venster waarin elk verzoek eindigde. \"Forget my recent requests\" in het menu van Echo wist ze.",
+  "Assisted teamwork": "Ondersteund teamwerk",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Maak de kandidaat in deze chat of neem werk van {0} over. Beoordelingen van {1} en {2} moeten handmatig worden geïmporteerd. Eve start deze modellen niet en verifieert hun identiteit niet.",
+  "Ask Prime to register the candidate files and run the test.": "Vraag Prime de bestanden van de kandidaat te registreren en de test uit te voeren.",
+  "Attempt {0} of {1} · revision {2}": "Poging {0} van {1} · revisie {2}",
+  "Build candidate": "Kandidaat bouwen",
+  "Integration review": "Integratiebeoordeling",
+  "System review": "Systeembeoordeling",
+  "Paste the independent review for this candidate.": "Plak de onafhankelijke beoordeling van deze kandidaat.",
+  "Record a pass": "Goedkeuring vastleggen",
+  "Request changes": "Wijzigingen vragen",
+  "Test receipt": "Testbewijs",
+  "Imported review": "Geïmporteerde beoordeling",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Schakel werkers in en start er één in deze Prime-chat om in teamverband te werken.",
+  "The previous workflow is closed. Start a new workflow for this run.": "De vorige workflow is gesloten. Start een nieuwe workflow voor deze uitvoering.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Als er wijzigingen nodig zijn, kopieer je de bevindingen naar de chat van de ontwikkelaar voordat je de beoordeling vastlegt. Alleen de SHA-256-hash van de beoordeling wordt opgeslagen."
 }

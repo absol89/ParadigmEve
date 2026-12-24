@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "See paistab olevat tasuta konto, mis lubab üles laadida vaid mõne pildi. Kui üleslaadimine ebaõnnestub, kasutab Echo tund aega tekstikirjeldust.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta.",
   "Echo is running": "Echo töötab",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Iga sammuga saadab Echo sellele teenusepakkujale ka sinu viimased viis soovi viimase 30 minuti jooksul, oma vastused ning rakenduse ja akna, kus igaüks neist lõppes. \"Forget my recent requests\" Echo menüüs kustutab need."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Iga sammuga saadab Echo sellele teenusepakkujale ka sinu viimased viis soovi viimase 30 minuti jooksul, oma vastused ning rakenduse ja akna, kus igaüks neist lõppes. \"Forget my recent requests\" Echo menüüs kustutab need.",
+  "Assisted teamwork": "Abistatud meeskonnatöö",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Koosta kandidaat selles vestluses või kasuta mudeli {0} tööd. Mudelite {1} ja {2} hinnangud tuleb käsitsi importida. Eve ei käivita neid mudeleid ega kontrolli nende identiteeti.",
+  "Ask Prime to register the candidate files and run the test.": "Palu Primel kandidaadi failid registreerida ja test käivitada.",
+  "Attempt {0} of {1} · revision {2}": "Katse {0}/{1} · versioon {2}",
+  "Build candidate": "Koosta kandidaat",
+  "Integration review": "Integratsiooni ülevaatus",
+  "System review": "Süsteemi ülevaatus",
+  "Paste the independent review for this candidate.": "Kleebi siia kandidaadi sõltumatu hinnang.",
+  "Record a pass": "Märgi heakskiit",
+  "Request changes": "Palu teha muudatusi",
+  "Test receipt": "Testi kinnitus",
+  "Imported review": "Imporditud hinnang",
+  "Enable workers and start one in this Prime chat to use teamwork.": "Meeskonnatöö kasutamiseks luba tööagendid ja käivita üks selles Prime’i vestluses.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Eelmine töövoog on suletud. Alusta selle käituse jaoks uut töövoogu.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Kui on vaja muudatusi, kopeeri tähelepanekud enne ülevaatuse salvestamist arendaja vestlusse. Salvestatakse ainult ülevaatuse SHA-256 räsi."
 }

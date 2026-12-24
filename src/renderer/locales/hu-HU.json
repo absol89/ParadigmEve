@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Ez ingyenes fióknak tűnik, amely csak néhány kép feltöltését engedi. Ha egy feltöltés nem sikerül, az Echo egy órán át szöveges leírást használ.",
   "On an older graphics card, describing the screen can take a minute or more per step.": "Régebbi videokártyán a képernyő leírása lépésenként egy percig vagy tovább is tarthat.",
   "Echo is running": "Az Echo fut",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Az Echo minden lépésnél elküldi ennek a szolgáltatónak az elmúlt 30 perc legutóbbi öt kérését, a saját válaszait, valamint azt az alkalmazást és ablakot, amelyben az egyes kérések befejeződtek. Az Echo menüjében a \"Forget my recent requests\" törli őket."
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Az Echo minden lépésnél elküldi ennek a szolgáltatónak az elmúlt 30 perc legutóbbi öt kérését, a saját válaszait, valamint azt az alkalmazást és ablakot, amelyben az egyes kérések befejeződtek. Az Echo menüjében a \"Forget my recent requests\" törli őket.",
+  "Assisted teamwork": "Segített csapatmunka",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "Készítse el a jelöltet ebben a beszélgetésben, vagy vegye át a(z) {0} munkáját. A(z) {1} és {2} értékelését kézzel kell importálni. Eve nem indítja el ezeket a modelleket, és a kilétüket sem ellenőrzi.",
+  "Ask Prime to register the candidate files and run the test.": "Kérje meg a Prime-ot, hogy regisztrálja a jelölt fájljait, és futtassa a tesztet.",
+  "Attempt {0} of {1} · revision {2}": "{0}. kísérlet (összesen {1}) · {2}. változat",
+  "Build candidate": "Jelölt elkészítése",
+  "Integration review": "Integrációs felülvizsgálat",
+  "System review": "Rendszerfelülvizsgálat",
+  "Paste the independent review for this candidate.": "Illessze be a jelölt független értékelését.",
+  "Record a pass": "Elfogadás rögzítése",
+  "Request changes": "Módosítások kérése",
+  "Test receipt": "Tesztigazolás",
+  "Imported review": "Importált értékelés",
+  "Enable workers and start one in this Prime chat to use teamwork.": "A csapatmunkához engedélyezze a munkavégző ügynököket, és indítson el egyet ebben a Prime-beszélgetésben.",
+  "The previous workflow is closed. Start a new workflow for this run.": "Az előző munkafolyamat lezárult. Indítson új munkafolyamatot ehhez a futáshoz.",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ha módosításokra van szükség, a felülvizsgálat rögzítése előtt másolja a megállapításokat a fejlesztő csevegésébe. Csak a felülvizsgálat SHA-256 lenyomata kerül mentésre."
 }

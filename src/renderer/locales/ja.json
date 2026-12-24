@@ -2601,5 +2601,20 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
   "Echo is running": "Echo は実行中です",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。"
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。",
+  "Assisted teamwork": "支援付きチーム作業",
+  "Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.": "このチャットで候補版を作成するか、{0} の成果を取り込んでください。{1} と {2} のレビューは手動で取り込みます。Eve はこれらのモデルを起動せず、モデルの本人性も検証しません。",
+  "Ask Prime to register the candidate files and run the test.": "候補版のファイルを登録してテストを実行するよう Prime に依頼してください。",
+  "Attempt {0} of {1} · revision {2}": "試行 {0}/{1}・リビジョン {2}",
+  "Build candidate": "候補版の作成",
+  "Integration review": "統合レビュー",
+  "System review": "システムレビュー",
+  "Paste the independent review for this candidate.": "この候補版に対する独立したレビューを貼り付けてください。",
+  "Record a pass": "合格と記録",
+  "Request changes": "変更を依頼",
+  "Test receipt": "テスト実行記録",
+  "Imported review": "取り込んだレビュー",
+  "Enable workers and start one in this Prime chat to use teamwork.": "チーム作業を利用するには、ワーカーを有効にして、この Prime チャットで 1 つ起動してください。",
+  "The previous workflow is closed. Start a new workflow for this run.": "前のワークフローは終了しました。この実行用に新しいワークフローを開始してください。",
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "修正が必要な場合は、レビューを記録する前に指摘事項を実装担当のチャットにコピーしてください。保存されるのはレビューの SHA-256 ハッシュのみです。"
 }

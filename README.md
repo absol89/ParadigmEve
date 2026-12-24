@@ -14,7 +14,7 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
   &nbsp;·&nbsp;
   <a href="docs/release-notes/v2.5.2.md">2.5.2 release notes</a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.5.3.md">2.5.3 source preparation</a>
+  <a href="docs/release-notes/v2.5.4.md">2.5.4 candidate notes</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
@@ -23,17 +23,19 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 
 > **Open-source beta.** Download only packages actually listed on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases). Source branches, Git tags, installed test builds, and published installers are not interchangeable. Packages may be unsigned.
 
-## What's being prepared for 2.5.3
+## What's being prepared for 2.5.4
 
-**2.5.3 is not published yet; 2.5.2 remains the public release.** The current development line adds:
+**Eve Teamwork** is an opt-in, assisted experiment on the private 2.5.4 candidate line. An existing Eve chat builds a change (or accepts an explicit external handoff), the qualified runner tests the exact candidate, and you import independent integration and system reviews. Eve tracks the evidence and can send a change back for repair; it does not automatically launch the external reviewers or promote the result. See the [candidate notes](docs/release-notes/v2.5.4.md) for the workflow and what still needs testing.
+
+### Inherited from the 2.5.3 source line
 
 - **Safer continuity:** recovery for finished answers after Compact & Resume, plus a saved copy of stale unsent text before Eve clears her own chat drafts on restart. These fixes have source tests; their installed-app restart and compaction behavior still needs acceptance testing.
 - **An opt-in terminal:** `exec_command` and `write_stdin` for approved local work when **Run unsandboxed** is explicitly enabled. Commands run with your operating-system account's permissions and may access resources outside their starting folder. Windows 11 x64 also offers a separately approved, offline `sandbox_project` review-and-apply path when unsandboxed execution is off.
 - **Codex CLI and Claude Code integration:** choose an explicit CLI model under **Settings → Agents & automation**, see whether the signed executable is logged in, and use **Sign in** when needed. Sign-in is user-initiated through the CLI's own browser flow, not an Eve password prompt; delegated CLI runs are read-only and follow your **Run programs** approval setting.
 - **33 interface languages:** English plus 32 catalogs. The new CLI sign-in states and buttons are translated across all catalogs, alongside Echo and FreeFall setup. Automated audits check source keys and placeholders; fluency still needs native-speaker review.
-- **Optional local features:** separated Eve Companion ports, FreeFall/Parakeet setup guidance and experimental Echo controls, subject to their own hardware, permissions and verification requirements.
+- **Optional local features:** separated Eve Companion ports, FreeFall/Parakeet setup guidance and experimental Echo controls. The reported C26 Windows x64 desktop trial found windows on a second screen, used push-to-talk with Live off, and created a file directly. Newer Echo changes still need live checks. See the [2.5.3 evidence and privacy notes](docs/release-notes/v2.5.3.md).
 
-See the [2.5.3 preparation notes](docs/release-notes/v2.5.3.md) and [Changelog](CHANGELOG.md) for the current scope and remaining release gates.
+**What Echo sends:** the planning provider receives a screenshot or local text description and a list of up to 12 open windows before each plan. The front window title is included; other titles are disclosed only when the request names the program or a title word. Password managers are excluded and private browser windows not in front are listed without a title. See the [2.5.3 notes](docs/release-notes/v2.5.3.md) and [Changelog](CHANGELOG.md) for the earlier line’s scope and verification record.
 
 ## Why Eve instead of only a chat app?
 
@@ -178,9 +180,9 @@ The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supp
 for the FreeFall and Windows contained-program correction. The 2.5.2 tag,
 installers and release history are not changed by subsequent source work.
 
-**2.5.3 is in preparation, not yet tagged or published.** The app and Chromium
-Companion source versions are **2.5.3**, and **bridge protocol 15** remains
-unchanged. Eve's loopback bridge moves to **18765–18769**, leaving 8765–8769
+**2.5.4 is a candidate, not a published release.** The app and Chromium
+Companion source versions are **2.5.4**, and **bridge protocol 15** remains
+unchanged. Since the 2.5.3 line, Eve's loopback bridge uses **18765–18769**, leaving 8765–8769
 to Chat-on-Steroids; a manually maintained unpacked Companion may require an
 extension Reload and permission confirmation for the new host permissions.
 Never reload the active ChatGPT Prime tab as a migration shortcut. The 2.5.3
@@ -190,15 +192,15 @@ FreeFall setup guidance. These are source changes pending local candidate and
 installed acceptance; macOS/Linux do not yet have a qualified contained runner.
 
 The 2.5.3 source also restores the 2.5.0 terminal behind the **Run unsandboxed** opt-in, with Run once approval outside approved folders.
-It also adds the optional, experimental Echo Vision 1 model and, on Windows x64, the Echo app for voice control of the mouse and keyboard, reached through **Echo / FreeFall** in the top bar; both are off by default and not yet tested end to end.
+It also adds the optional, experimental Echo Vision 1 model and, on Windows x64, the Echo app for voice control of the mouse and keyboard, reached through **Echo / FreeFall** in the top bar; both are off by default. Some Windows ChatGPT-assisted tasks have been tried in earlier candidates; the newer pin, other provider routes and complete installed acceptance require their own checks.
 
 The optional **Windows x64 CopilotEve gateway is separately versioned C28**,
 pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
 Eve's `REQUIRED_GATEWAY_BUILD` and the pin both require C28; incrementing Eve
-to 2.5.3 does not increment the Copilot gateway. Windows candidate packaging
+to 2.5.4 does not increment the Copilot gateway. Windows candidate packaging
 must still verify that exact gateway bundle and installed behavior, including
 the gateway's separate Edge authorization. See
-[2.5.3 source and release gates](docs/release-notes/v2.5.3.md).
+[2.5.4 candidate and release gates](docs/release-notes/v2.5.4.md).
 A Git tag, CI pass, installer artifact and installed acceptance are distinct.
 
 **2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).

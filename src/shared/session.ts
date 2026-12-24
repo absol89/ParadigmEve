@@ -1037,6 +1037,7 @@ export interface AgentMessage {
 }
 
 export interface SwarmState {
+  teamwork?: import('./teamwork.js').TeamworkState;
   enabled: boolean;
   /** True while at least one worker is invited or active. */
   running: boolean;

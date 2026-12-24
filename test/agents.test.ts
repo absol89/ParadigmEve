@@ -2965,9 +2965,7 @@ describe('through the MCP endpoint', () => {
     await endpoint.stop();
   });
 
-  // One flat tool with five actions. The names it replaced are gone outright, not aliased,
-  // so a chat still holding the old instructions gets an honest unknown-tool error.
-  it('publishes one agents tool with exactly five actions', async () => {
+  it('publishes one agents tool with classic actions and an opt-in Teamwork handoff', async () => {
     const reply = await post({ jsonrpc: '2.0', id: nextId++, method: 'tools/list', params: {} });
     const names = (reply.result.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(names).toContain('agents');
@@ -2986,9 +2984,18 @@ describe('through the MCP endpoint', () => {
     const schema = (reply.result.tools as Array<{ name: string; inputSchema: any }>).find(
       (tool) => tool.name === 'agents'
     )!.inputSchema;
-    expect(schema.properties.action.enum.slice().sort()).toEqual(['finish', 'message', 'spawn', 'status', 'wait']);
+    expect(schema.properties.action.enum.slice().sort()).toEqual(['finish', 'message', 'spawn', 'status', 'teamwork', 'wait']);
     // Revive is gone from the wire as well as from the broker: no field survives for it.
     expect(Object.keys(schema.properties)).not.toContain('agent');
+  });
+
+  it('cannot create or bind a Teamwork packet by merely naming the workflow in chat',async()=>{
+    startSwarm(1);
+    const input={teamwork:{id:'b9e2962a-7f6d-4964-a237-69328c8c6290',revision:1,
+      packet:{workdir:'/projects/fixture',inputs:['check.cjs'],script:'check.cjs'}}};
+    const denied=await asChat('other-chat','teamwork',input);
+    expect(denied).toMatch(/TEAMWORK_EXACT_PRIME_REQUIRED|does not identify this caller|AGENTS_BUSY/);
+    expect(snapshotSwarm()?.activeRuns?.[0]?.teamwork).toBeUndefined();
   });
 
   it('is identified by exact request-id evidence that arrived before the call it names', async () => {
