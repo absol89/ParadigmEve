@@ -852,8 +852,7 @@
   // Compare the text, not that encoding; both sides are normalised the same way.
   const sendText = (value) => String(value || '')
     .replace(/&#x20;/gi, ' ')
-    .replace(/\\([\\`*_{}[\]()#+\-.!|>~<:])/g, '$1')
-    .replace(/\\(?=\s)/g, '')
+    .replace(/\\/g, '')
     .replace(/\s+/g, '')
     .replace(/\[([^[\]]{1,2048})\]\((?:https?:\/\/|mailto:)?\1\/?\)/g, (link, label) => /[.:@]/.test(label) ? label : link);
   /** Receipt, transcript and presentation share the same exact native user source. */
@@ -934,8 +933,8 @@
       return !revoked;
     };
   }
-  function sendSubmittedText(stillCurrent, clearAcceptedDraft = true, beforeSend = null, matchesUser = matchesSubmittedUser) {
-    return CLF_DOM.send({ stillCurrent, clearAcceptedDraft, beforeSend, matchesUser,
+  function sendSubmittedText(stillCurrent, clearAcceptedDraft = true, beforeSend = null, matchesUser = matchesSubmittedUser, checkDraft = true) {
+    return CLF_DOM.send({ stillCurrent, clearAcceptedDraft, beforeSend, matchesUser, checkDraft,
       observeEvidence: check => { pageViewChecks.add(check); return () => pageViewChecks.delete(check); } });
   }
   const GOAL_MARKER_INSTRUCTION = '\n\nFor this Goal session only: at the end of each final reply, write exactly one separate last line: [[PARADIGMEVE_GOAL:COMPLETE]] if the entire requested task is finished, or [[PARADIGMEVE_GOAL:CONTINUE]] if requested work remains. Do not claim completion for partial work. If user input is required, explain it and omit both markers.';
@@ -948,7 +947,7 @@
       const raw = composer?.innerText || composer?.textContent || '';
       if (raw.trim() && !raw.includes(GOAL_MARKER_INSTRUCTION.trim())) CLF_DOM.insertPrompt(raw + GOAL_MARKER_INSTRUCTION, true);
     }
-    const text = sendText(CLF_DOM.composer()?.textContent);
+    const text = sendText(CLF_DOM.editorAuthoredText(CLF_DOM.composer()));
     const attachmentNames = CLF_DOM.composerAttachmentNames();
     if (!text && !attachmentNames.length) return;
     let previousMessageId = null;
@@ -12038,7 +12037,9 @@
       const preparedBy = Date.now() + 50_000;
       const inTime = () => onTarget() && Date.now() < preparedBy;
       const debugPicker = reply?.data?.pickerDiagnostics === true;
+      let failed = false;
       const fail = async (error, detail = 'page-prepare-failure', diagnostic = null) => {
+        failed = true;
         await ask({ type: 'desktop_input', id: input.id, owner: input.owner, fail: true, error, detail,
           ...(debugPicker && diagnostic ? { pickerDiagnostic: diagnostic } : {}) });
         return false;
@@ -12139,7 +12140,25 @@
         return fail(`Attachment upload was not confirmed (${reason}). Check the unsent draft and any file error in ChatGPT before trying again.`);
       }
       await Promise.resolve();
-      if (!onTarget() || !draftCurrent() || sendText(CLF_DOM.composer()?.textContent) !== sendText(input.text)) return fail('The composer changed; your draft was preserved');
+      const squeezed = text => String(text || '').replace(/\s+/g, '');
+      const draftChange = () => {
+        const present = squeezed(CLF_DOM.editorAuthoredText(CLF_DOM.composer())), expected = squeezed(input.text);
+        if (draftCurrent() && present === expected) return null;
+        let at = 0;
+        while (at < present.length && present[at] === expected[at]) at += 1;
+        return `composer ${draft.problem()} sent-${expected.length} shown-${present.length} at-${at}`.slice(0, 80);
+      };
+      const chatChanged = () => fail('The chat changed before Eve could press Send. Nothing was sent.',
+        `page-changed alive-${Number(alive)} epoch-${epoch - forEpoch} chat-${Number(CLF_DOM.conversationId() === target)}`);
+      if (!onTarget()) return chatChanged();
+      let changedDraft = draftChange();
+      if (changedDraft && !temporary) return fail('The composer changed; your draft was preserved', changedDraft);
+      if (temporary) {
+        await waitPageView(() => CLF_DOM.editorAuthoredText(CLF_DOM.composer()).trim(), onTarget, 3000);
+        if (!onTarget()) return chatChanged();
+        if (!temporaryPlannerPage()) return fail('Temporary Chat was not confirmed. Nothing was sent.', 'temporary-chat-lost');
+      }
+      const draftHeld = () => temporary || draft.current();
       const requiresModelProof = !!(input.model || input.reasoningEffort);
       const freshModelProof = () => CLF_DOM.modelSelectionProof?.(input.model, input.reasoningEffort, onTarget);
       const validModelProof = proof => proof?.path === 'picker-selected' && proof.matches === true;
@@ -12147,7 +12166,7 @@
         debugPicker ? pickerDiagnostic(input.model, input.reasoningEffort, 'pre-send-refused', 'model_drift_before_send', proof) : null);
       const previousUserId = CLF_DOM.messages().filter(row => row.role === 'user').at(-1)?.id;
       rememberUserSend();
-      const submittedText = sendText(CLF_DOM.composer()?.textContent);
+      const submittedText = sendText(CLF_DOM.editorAuthoredText(CLF_DOM.composer()));
       const marker = `[[PARADIGMEVE_INPUT_RECEIPT:${input.id}]]`;
       const authoredOpening = CLF_DOM.userPromptText(input.text);
       const openingFrame = authoredOpening !== null ? input.text.slice(authoredOpening.length) : '';
@@ -12156,7 +12175,7 @@
         /^\n\n\[\[PARADIGMEVE_CONTEXT:\d{1,6}:\d{1,6}\]\]\n/.test(openingFrame) &&
         openingFrame.replace(/^\n\n\[\[PARADIGMEVE_CONTEXT:\d{1,6}:\d{1,6}\]\]\n/, '').startsWith(`${marker}\n\n`) ? marker : null;
       const matchesDesktopUser = (message, expected) => {
-        if (matchesSubmittedUser(message, expected)) return true;
+        if (matchesSubmittedUser(message, expected) || (temporary && matchesSubmittedUser(message, input.text))) return true;
         if (!openingMarker || !sendAttempted || !sendingTarget() || !CLF_DOM.conversationId()) return false;
         const wanted = sendText(expected);
         const markerAt = wanted.indexOf(openingMarker);
@@ -12186,10 +12205,12 @@
         }
         const modelProof = requiresModelProof ? await freshModelProof() : null;
         if (requiresModelProof && !validModelProof(modelProof)) return refuseModelDrift(modelProof);
-        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
+        if (!sendCurrent() || !onTarget() || !draftHeld()) return false;
+        changedDraft ||= draftChange();
         authorizing = true;
-        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof });
-        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
+        const authorized = await ask({ type: 'desktop_input', id: input.id, owner: input.owner, conversationId: target, authorize: true, modelProof,
+          ...(changedDraft ? { detail: changedDraft } : {}) });
+        if (!sendCurrent() || !onTarget() || !draftHeld()) return false;
         if (authorized?.data?.ok !== true) {
           if (input.restartWake === true && authorized?.data?.reason === 'restart-already-working') return false;
           const reason = authorized?.data?.reason;
@@ -12205,13 +12226,18 @@
         const finalProof = requiresModelProof ? await freshModelProof() : null;
         if (requiresModelProof && (!validModelProof(finalProof) || finalProof.visibleModel !== modelProof.visibleModel ||
             finalProof.visibleEffort !== modelProof.visibleEffort || finalProof.version !== modelProof.version)) return refuseModelDrift(finalProof);
-        if (!sendCurrent() || !onTarget() || !draft.current()) return false;
+        if (!sendCurrent() || !onTarget() || !draftHeld()) return false;
         sendAttempted = true;
         return true;
-      }, matchesDesktopUser);
+      }, matchesDesktopUser, !temporary);
       // One retry when the editor was replaced before anything asked to send it (#744).
       if (!(await nativeSend()) &&
-          !(!authorizing && !sendAttempted && !draft.current() && draftCurrent() && await nativeSend())) return false;
+          !(!authorizing && !sendAttempted && !draft.current() && draftCurrent() && await nativeSend())) {
+        if (!temporary || failed) return false;
+        if (!sendingTarget()) return chatChanged();
+        return fail(sendAttempted ? 'Eve pressed Send, but ChatGPT did not take the message.' : 'ChatGPT\'s Send button did not become ready. Nothing was sent.',
+          sendAttempted ? 'send-not-accepted' : 'send-not-ready');
+      }
       // Composer clear/Stop can prove acceptance before React mounts the user row.
       // Wait for that exact receipt, not merely /c navigation: Temporary Chat never
       // acquires a /c URL and used to discard its live decision during this gap.
