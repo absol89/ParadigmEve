@@ -1381,6 +1381,82 @@ describe('desktop input delivery and helper ownership', () => {
       expect(JSON.stringify(failed[0])).not.toContain('github');
     }
   });
+  it.each([
+    ['a drive path at the end of a line', 'Folder: D:\\\nNext label', 'Folder: D:\\\nNext label', null],
+    ['a drive path before a blank line', 'Folder: D:\\\n\nNext label', 'Folder: D:\\\\\n\nNext label', null],
+    ['paths ChatGPT escapes', 'Open C:\\Tools\\me\\.claude\\_old\\', 'Open C:\\\\Tools\\\\me\\\\.claude\\\\\\_old\\\\', null],
+    ['a message box ChatGPT rebuilds with the same text', 'Request: open Notepad', 'Request: open Notepad', 'rebuilt'],
+    ['a message box marked busy without a file', 'Request: open Notepad', 'Request: open Notepad', 'busy'],
+    ['text ChatGPT changes', 'Request: open Notepad', 'Request: open Notepad!', 'changed'],
+    ['a control that looks like a file', 'Request: open Notepad', 'Request: open Notepad', 'file'],
+    ['another chat opened', 'Request: open Notepad', null, 'chat']
+  ])('sends a temporary plan with %s as long as the chat is the same', async (_name, plan, stored, change) => {
+    live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.fail ? { ok: true } : { input: claimed({ text: plan, purpose: 'decision', lifetime: 'temporary-planner' }) } })
+    });
+    const page = live.document;
+    const toggle = page.createElement('button'); toggle.innerHTML = '<svg><use href="/icons.svg#codex-icon-incognito-fill-light-20"></use></svg>'; Object.defineProperty(toggle, 'getClientRects', { value: () => [{}] }); page.body.append(toggle);
+    const insert = page.execCommand.bind(page);
+    page.execCommand = (command, ui, value) => {
+      const accepted = insert(command, ui, value);
+      if (command === 'insertHTML' && value) queueMicrotask(() => {
+        const box = page.querySelector('#prompt-textarea')!;
+        if (change === 'rebuilt') box.replaceWith(box.cloneNode(true));
+        if (change === 'changed') box.append('!');
+        if (change === 'busy') { const mark = page.createElement('i'); mark.setAttribute('aria-busy', 'true'); box.closest('form')!.append(mark); }
+        if (change === 'chat') live!.dom.reconfigure({ url: `https://chatgpt.com/c/${chatB}` });
+        if (change === 'file') { const file = page.createElement('button'); file.setAttribute('aria-label', 'Remove file: x.png'); box.closest('form')!.append(file); }
+      });
+      return accepted;
+    };
+    let clicks = 0;
+    let clicked!: () => void;
+    const accepted = new Promise<void>(resolve => { clicked = resolve; });
+    page.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      clicks++;
+      page.querySelector('#prompt-textarea')!.textContent = '';
+      clicked();
+    });
+    const sending = live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null });
+    if (stored === null) {
+      expect(await sending).toEqual({ ok: false });
+      expect(clicks).toBe(0);
+      const failed = live.sent.filter(message => message.fail);
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toMatchObject({ error: expect.stringContaining('The chat changed'), detail: expect.stringMatching(/^page-changed alive-1 epoch-\d chat-0$/) });
+      return;
+    }
+    await Promise.race([accepted, sending]);
+    expect(live.sent.filter(message => message.fail)).toEqual([]);
+    expect(clicks).toBe(1);
+    expect(live.sent.find(message => message.authorize)!.detail).toBe({ rebuilt: 'composer editor-detached sent-19 shown-19 at-19',
+      changed: 'composer text sent-19 shown-20 at-19', file: 'composer files-1 sent-19 shown-19 at-19' }[change ?? '']);
+    userTurn(page, 'path-user', plan);
+    const section = page.querySelector('[data-turn-id="path-user"]') as HTMLElement;
+    await bindFiberTurns([{ section, turn: { conversationId: null, messages: [{ role: 'user', stable: true, messageId: 'm-path-user', rawMessageId: 'm-path-user', rawText: stored }] } }]);
+    expect(await sending).toEqual({ ok: true });
+    expect(clicks).toBe(1);
+  });
+  it.each([
+    ['sends', 'Folder: D:\\\nNext label', false],
+    ['keeps', 'Request: open Notepad', true]
+  ])('%s an ordinary message by the text in the message box', async (_name, plan, changes) => {
+    live = await harness(`https://chatgpt.com/c/${chatA}`, {
+      desktop_input: message => ({ ok: true, data: message.authorize || message.ack || message.fail ? { ok: true } : { input: claimed({ text: plan, purpose: 'decision' }) } })
+    });
+    const page = live.document;
+    const insert = page.execCommand.bind(page);
+    page.execCommand = (command, ui, value) => {
+      const accepted = insert(command, ui, value);
+      if (changes && command === 'insertHTML' && value) queueMicrotask(() => page.querySelector('#prompt-textarea')!.append('!'));
+      return accepted;
+    };
+    let clicks = 0;
+    page.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => { clicks++; userTurn(page, 'ordinary-user', plan, { sent: true }); });
+    expect(await live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: chatA })).toEqual({ ok: !changes });
+    expect(clicks).toBe(changes ? 0 : 1);
+    expect(live.sent.filter(message => message.fail).map(message => message.detail)).toEqual(changes ? ['composer text sent-19 shown-20 at-19'] : []);
+  });
   it.each(['one address', 'a second address'])('keeps the plan when ChatGPT gives the temporary chat %s after the sent message', async variant => {
     const canonical = '{"action":"continue","reply":"routed late"}';
     live = await harness(`https://chatgpt.com/?temporary-chat=true&eve-input=${inputId}`, {

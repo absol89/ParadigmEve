@@ -2492,6 +2492,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       if (ok && body.error === 'Requested model or reasoning could not be confirmed') requestChatModels(false);
       return json(res, 200, { ok }, origin);
     }
+    if (route === '/input/claim' && body.authorize === true && typeof body.detail === 'string' && /^composer [a-z0-9 _-]{0,71}$/.test(body.detail)) {
+      logInfo(`input ${body.id}: message box looked changed before Send — ${body.detail}`);
+    }
     if (route === '/input/progress') {
       const target = conversationId(body.conversationId);
       const temporary = (await listInputs()).some(row => row.id === body.id && row.owner === body.owner && row.lifetime === 'temporary-planner');

@@ -102,6 +102,13 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
 - The code block around an answer may carry any label. The JSON inside is checked in full.
 - ChatGPT stores a sent message as Markdown: `https\://…`, or `[address](address)`. For the exact new message, Eve accepts the
   stored text with those undone. The text shown on the page never overrides what ChatGPT stored. A link whose label and address differ is not undone.
+  Backslashes are left out of this comparison on both sides: ChatGPT adds them as escapes, and a Windows path such as
+  `D:\` at the end of a line cannot be told apart from an escaped line break.
+- In a Temporary Chat that Eve opened for a plan, a message box whose text, editor or files look changed no longer stops
+  her before Send. That check stopped real plans on a Free account although nobody had touched the box. The tab is Eve's
+  own, so there is no draft of the user's to protect, but text typed into that box is sent along. Eve still requires the
+  same page, chat and Temporary Chat address, checked in the extension without a model, and she still recognises the sent
+  message before she reads an answer. The log names what looked changed, with counts only. Ordinary chats keep the check.
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
 - ChatGPT and Ollama models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models

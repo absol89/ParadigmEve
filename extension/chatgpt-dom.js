@@ -866,22 +866,29 @@ var CLF_DOM = (() => {
     const changed = event => { if (event.isTrusted) touched = true; };
     for (const name of events) host?.addEventListener(name, changed, true);
     const same = () => !touched && stillCurrent() && composer() === box && box?.isConnected && compact(editorAuthoredText(box)) === insertedText;
+    const uploading = () => host.querySelector(files.length ? '[aria-busy="true"], [role="progressbar"], [data-inline-file-uploading]'
+      : '[role="progressbar"], [data-inline-file-uploading]');
     const ownsAttachments = () => {
       if (!same() || !host) return false;
       const current = [...host.querySelectorAll('button[aria-label]')].filter(node => composerFileName(node));
-      return current.length === files.length && current.every(node => files.includes(node)) &&
-        !host.querySelector('[aria-busy="true"], [role="progressbar"], [data-inline-file-uploading]');
+      return current.length === files.length && current.every(node => files.includes(node)) && !uploading();
     };
     return {
       attachments(nodes) { if (same()) files = [...nodes]; },
       current: ownsAttachments,
       untouched: same,
+      problem() {
+        const next = composer(), shown = host ? [...host.querySelectorAll('button[aria-label]')].filter(node => composerFileName(node)).length : 0;
+        return [touched && 'touched', !stillCurrent() && 'page', next !== box && (next ? 'editor' : 'gone'), !box?.isConnected && 'detached',
+          compact(editorAuthoredText(next)) !== insertedText && 'text', !host && 'host', shown !== files.length && `files-${shown}`,
+          host && uploading() && 'busy', host?.querySelector('[aria-busy="true"]') && 'aria-busy', rebound && 'rebound'].filter(Boolean).join('-') || 'none';
+      },
       async clear(unsent = false) {
         if (unsent && !same()) this.rebind();
         if (!ownsAttachments() || !host) return false;
         const current = [...host.querySelectorAll('button[aria-label]')].filter(node => composerFileName(node));
         if (current.length !== files.length || current.some(node => !files.includes(node)) ||
-            host.querySelector('[aria-busy="true"], [role="progressbar"], [data-inline-file-uploading]')) return false;
+            uploading()) return false;
         for (const node of current) {
           if (!same() || !node.isConnected) return false;
           node.click();
@@ -2143,7 +2150,7 @@ var CLF_DOM = (() => {
     }, false);
   }
 
-  async function send({ acceptanceTimeoutMs = 30000, stillCurrent = () => true, matchesUser = null, observeEvidence = null, clearAcceptedDraft = true, beforeSend = null } = {}) {
+  async function send({ acceptanceTimeoutMs = 30000, stillCurrent = () => true, matchesUser = null, observeEvidence = null, clearAcceptedDraft = true, beforeSend = null, checkDraft = true } = {}) {
     try {
       const box = composer();
       if (!box || !box.isConnected || !stillCurrent() || generating() || stopButton()) return false;
@@ -2158,6 +2165,7 @@ var CLF_DOM = (() => {
       };
       const submitted = draftText();
       if (!submitted) return false;
+      const draftHeld = () => !checkDraft || (composer() === box && box.isConnected && draftText() === submitted);
       const compact = (value) => String(value || '').replace(/\s+/g, ' ').trim();
       const expected = compact(submitted);
       const beforeConversation = conversationId();
@@ -2188,7 +2196,7 @@ var CLF_DOM = (() => {
         }
         if (currentConversation !== beforeConversation) return false;
         const current = composer();
-        if (current === box && box.isConnected && (current.textContent || '').trim() === '') return true;
+        if ((current === box || (!checkDraft && current)) && current.isConnected && (current.textContent || '').trim() === '') return true;
         if (!beforeGenerating && generating()) return true;
         if (!beforeStop && stopButton()) return true;
         return false;
@@ -2224,22 +2232,21 @@ var CLF_DOM = (() => {
           // React can enable/mount Send after accepting our editor input. Observe that
           // readiness through this same bounded operation; neither a guessed Enter nor
           // an unrelated Stop/composer-clear is evidence that this draft was submitted.
-          if (conversationId() !== beforeConversation || composer() !== box || !box.isConnected ||
-              draftText() !== submitted || generating()) return finish(false);
+          if (conversationId() !== beforeConversation || !draftHeld() || generating()) return finish(false);
           if (box.getAttribute('aria-disabled') === 'true' || box.getAttribute('contenteditable') === 'false') return;
           const button = sendButton();
           if (!sendButtonEnabled(button)) return;
           if (authorizing) return;
           const click = () => {
             if (done) return;
+            const current = checkDraft ? button : sendButton();
             // Authorization can await the app. The exact editor, text and native control
             // must still be the ones it authorized; a late answer cannot revive this send.
-            if (!stillCurrent() || conversationId() !== beforeConversation || composer() !== box ||
-                !box.isConnected || draftText() !== submitted || generating() || sendButton() !== button ||
-                !sendButtonEnabled(button) || box.getAttribute('aria-disabled') === 'true' ||
+            if (!stillCurrent() || conversationId() !== beforeConversation || !draftHeld() || generating() || sendButton() !== current ||
+                !sendButtonEnabled(current) || box.getAttribute('aria-disabled') === 'true' ||
                 box.getAttribute('contenteditable') === 'false') return finish(false);
             attempted = true;
-            try { button.click(); } catch { return finish(false); }
+            try { current.click(); } catch { return finish(false); }
             check(); // Synchronous navigation/cancellation during click also re-proves ownership.
           };
           if (!beforeSend) return click();
