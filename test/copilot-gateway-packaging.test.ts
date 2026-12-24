@@ -8,6 +8,7 @@ import { copilotGatewayTreeSha256 } from '../scripts/copilot-gateway-tree.mjs';
 // @ts-expect-error A packaging script, without type declarations.
 import { safeCopilotGatewayStageTarget } from '../scripts/copilot-gateway-stage.mjs';
 import { REQUIRED_GATEWAY_BUILD } from '../src/main/copilot-client.js';
+import { packageAssets } from '../scripts/release-platforms.mjs';
 
 vi.mock('../src/main/secrets.js', () => ({ getSecret: async () => null, setSecret: async () => undefined }));
 
@@ -49,7 +50,7 @@ it('pins the gateway build this Eve requires, and CI builds it from that pin onl
   expect(pin.commit).toMatch(/^[a-f0-9]{40}$/);
   expect(workflow).toMatch(/Build pinned CopilotEve gateway\n\s+if: matrix\.platform == 'win32' && matrix\.arch == 'x64'\n\s+run: node scripts\/build-copilot-gateway\.mjs/);
   expect(workflow.indexOf('build-copilot-gateway')).toBeLessThan(workflow.indexOf('npm run ${{ matrix.script }}'));
-  expect(workflow).toContain('ParadigmEve-Windows-arm64-debug.exe');
+  expect(packageAssets(['windows'])).toContain('ParadigmEve-Windows-arm64-debug.exe');
 });
 
 it('stages an empty gateway for Windows arm64 rather than failing the release or shipping an x64 binary', () => {

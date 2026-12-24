@@ -11,6 +11,7 @@ import * as packagingVersions from '../scripts/packaging-versions.mjs';
 import * as packagingTargets from '../scripts/packaging-targets.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
 import { assertReleaseAbsent } from '../scripts/check-release-absent.mjs';
+import { type ReleasePlatform, PLATFORMS, assertCanAdd, candidateFiles, packageAssets, packageMatrix, publicChecksums, releaseNotes, selectedPlatforms } from '../scripts/release-platforms.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
 import { assertCurrentTunnelRelease } from '../scripts/verify-current-tunnel.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
@@ -414,7 +415,9 @@ describe('cross-platform packaging targets', () => {
   it('assembles every platform artifact in the reusable release workflow', () => {
     const workflow = readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
     const parsed = yamlFile('.github/workflows/release.yml');
-    const matrix = parsed.jobs.package.strategy.matrix.include;
+    expect(parsed.jobs.package.strategy.matrix).toBe('${{ fromJSON(needs.plan.outputs.matrix) }}');
+    expect(parsed.jobs.package.needs).toBe('plan');
+    const matrix = packageMatrix(selectedPlatforms({})).include;
     expect(matrix).toHaveLength(6);
     expect(matrix).toEqual([
       {
@@ -428,22 +431,22 @@ describe('cross-platform packaging targets', () => {
       {
         name: 'macOS x64', platform: 'darwin', arch: 'x64', runner: 'macos-15-intel',
         script: 'dist:mac:x64', artifact: 'package-macos-x64',
-        files: 'release/ParadigmEve-macOS-x64-debug.dmg\nrelease/ParadigmEve-macOS-x64-debug.zip\n'
+        files: 'release/ParadigmEve-macOS-x64-debug.dmg\nrelease/ParadigmEve-macOS-x64-debug.zip'
       },
       {
         name: 'macOS arm64', platform: 'darwin', arch: 'arm64', runner: 'macos-15',
         script: 'dist:mac:arm64', artifact: 'package-macos-arm64',
-        files: 'release/ParadigmEve-macOS-arm64-debug.dmg\nrelease/ParadigmEve-macOS-arm64-debug.zip\n'
+        files: 'release/ParadigmEve-macOS-arm64-debug.dmg\nrelease/ParadigmEve-macOS-arm64-debug.zip'
       },
       {
         name: 'Linux x64', platform: 'linux', arch: 'x64', runner: 'ubuntu-24.04',
         script: 'dist:linux:x64', artifact: 'package-linux-x64',
-        files: 'release/ParadigmEve-Linux-x64-debug.AppImage\nrelease/ParadigmEve-Linux-x64-debug.deb\n'
+        files: 'release/ParadigmEve-Linux-x64-debug.AppImage\nrelease/ParadigmEve-Linux-x64-debug.deb'
       },
       {
         name: 'Linux arm64', platform: 'linux', arch: 'arm64', runner: 'ubuntu-24.04-arm',
         script: 'dist:linux:arm64', artifact: 'package-linux-arm64',
-        files: 'release/ParadigmEve-Linux-arm64-debug.AppImage\nrelease/ParadigmEve-Linux-arm64-debug.deb\n'
+        files: 'release/ParadigmEve-Linux-arm64-debug.AppImage\nrelease/ParadigmEve-Linux-arm64-debug.deb'
       }
     ]);
     expect(parsed.jobs.package['runs-on']).toBe('${{ matrix.runner }}');
@@ -921,7 +924,7 @@ Load command 11
     expect(macos.jobs.verify.strategy.matrix.include.map((entry: any) => entry.runner)).toEqual(['macos-15', 'macos-15-intel']);
     expect(macos.jobs.verify['runs-on']).toBe('${{ matrix.runner }}');
     expect(macos.jobs.verify).not.toHaveProperty('continue-on-error');
-    expect(release.jobs.package.strategy.matrix.include.filter((entry: any) => entry.platform === 'darwin').map((entry: any) => entry.runner).sort()).toEqual(['macos-15', 'macos-15-intel']);
+    expect(packageMatrix(PLATFORMS).include.filter((entry: any) => entry.platform === 'darwin').map((entry: any) => entry.runner).sort()).toEqual(['macos-15', 'macos-15-intel']);
     expect(macos.jobs.verify.steps).toEqual(ci.jobs.verify.steps);
     const verify = release.jobs.package.steps.find((step: any) => step.run === 'npm run verify:ci');
     expect(verify).toEqual({ name: 'Verify', run: 'npm run verify:ci' });
@@ -983,36 +986,56 @@ Load command 11
       'ParadigmEve-Native-Sources.tar.gz',
       'SHA256SUMS.txt'
     ];
-    const checksumStep = release.slice(
-      release.indexOf('      - name: Create SHA-256 checksums'),
-      release.indexOf('      - name: Upload release candidate')
-    );
-    const candidateUpload = release.slice(release.indexOf('      - name: Upload release candidate'));
-    const publishStep = publish.slice(publish.indexOf('      - name: Publish the release'));
-    for (const artifact of artifacts) {
-      expect(notes).toContain(`\`${artifact}\``);
-      expect(publishStep).toContain(artifact);
-    }
-    for (const artifact of artifacts) expect(candidateUpload).toContain(artifact);
-    for (const ciOnly of ['ParadigmEve-macOS-x64-debug.zip', 'ParadigmEve-macOS-arm64-debug.zip']) {
-      expect(candidateUpload).toContain(ciOnly);
-      expect(checksumStep).toContain(ciOnly);
-      expect(publishStep).not.toContain(ciOnly);
-      expect(notes).not.toContain(`\`${ciOnly}\``);
-    }
+    expect([...packageAssets(PLATFORMS), 'ParadigmEve-Extension.zip', 'ParadigmEve-Native-Sources.tar.gz', 'SHA256SUMS.txt']).toEqual(artifacts);
+    for (const artifact of artifacts) expect(notes).toContain(`\`${artifact}\``);
+    const ciOnly = ['ParadigmEve-macOS-x64-debug.zip', 'ParadigmEve-macOS-arm64-debug.zip'];
+    expect(candidateFiles(PLATFORMS).filter((name: string) => !artifacts.includes(name))).toEqual(ciOnly);
+    for (const name of ciOnly) expect(notes).not.toContain(`\`${name}\``);
+    expect(release).toContain('node scripts/release-platforms.mjs candidate-files > candidate-files.txt');
     // The candidate's checksums still cover the ZIPs, but after the full re-verify the public
     // SHA256SUMS.txt drops them so it lists only attached release assets.
+    const candidateSums = candidateFiles(PLATFORMS).map((name: string) => `${'a'.repeat(64)}  ${name}\n`).join('');
+    const listed = publicChecksums(PLATFORMS, candidateSums).split('\n').filter(Boolean).map((line: string) => line.slice(66));
+    expect([...listed, 'SHA256SUMS.txt']).toEqual(artifacts);
     const reverify = publish.indexOf('      - name: Re-verify the checksums');
     const publicStart = publish.indexOf('      - name: Keep CI-only archives out of the public checksums');
-    const publicSums = publish.slice(publicStart, publish.indexOf('      - name: Publish the release'));
     expect(reverify).toBeGreaterThan(0);
     expect(publicStart).toBeGreaterThan(reverify);
-    expect(publicSums).toContain("grep -v -E '  ParadigmEve-macOS-(x64|arm64)-debug\\.zip$' SHA256SUMS.txt > SHA256SUMS.public.txt");
-    expect(publicSums).toContain('sha256sum -c SHA256SUMS.txt');
-    for (const artifact of artifacts.filter((artifact) => artifact !== 'SHA256SUMS.txt')) {
-      expect(checksumStep).toContain(artifact);
-    }
+    const publishStep = publish.slice(publish.indexOf('      - name: Publish the release'));
+    expect(publishStep).toContain('node scripts/release-platforms.mjs release-assets > release-assets.txt');
     // Every published release starts as a pre-release; only a manual promotion makes it Latest.
-    expect(publishStep).toMatch(/--notes-file "docs\/release-notes\/\$TAG\.md" \\\n\s+--prerelease\n/);
+    expect(publishStep).toMatch(/--notes-file release-notes\.md \\\n\s+--prerelease\n/);
+  });
+
+  it('releases every platform unless one is switched off, and adds the missing files later', () => {
+    const publish = yamlFile('.github/workflows/publish.yml');
+    const release = yamlFile('.github/workflows/release.yml');
+    for (const inputs of [publish.on.workflow_dispatch.inputs, release.on.workflow_dispatch.inputs, release.on.workflow_call.inputs]) {
+      for (const platform of PLATFORMS) expect(inputs[platform]).toMatchObject({ type: 'boolean', default: true });
+    }
+    expect(publish.on.workflow_dispatch.inputs.add_to_release.default).toBe(false);
+    expect(publish.jobs.candidate.with).toEqual({ windows: '${{ inputs.windows }}', macos: '${{ inputs.macos }}', linux: '${{ inputs.linux }}' });
+
+    expect(selectedPlatforms({ RELEASE_WINDOWS: 'true', RELEASE_MACOS: '', RELEASE_LINUX: 'true' })).toEqual(PLATFORMS);
+    const withoutMac = selectedPlatforms({ RELEASE_MACOS: 'false' });
+    expect(withoutMac).toEqual(['windows', 'linux']);
+    expect(() => selectedPlatforms({ RELEASE_WINDOWS: 'false', RELEASE_MACOS: 'false', RELEASE_LINUX: 'false' })).toThrow(/at least one/);
+    expect(() => selectedPlatforms({ RELEASE_MACOS: 'no' })).toThrow(/true or false/);
+    expect(packageMatrix(withoutMac).include.map((entry: any) => entry.platform)).toEqual(['win32', 'win32', 'linux', 'linux']);
+
+    const sums = (platforms: ReleasePlatform[], digit: string) => candidateFiles(platforms).map((name: string) => `${digit.repeat(64)}  ${name}\n`).join('');
+    const names = (text: string) => text.split('\n').filter(Boolean).map((line) => line.slice(66));
+    const first = publicChecksums(withoutMac, sums(withoutMac, 'a'));
+    expect(first).not.toContain('macOS');
+    const notes = '# Notes\n\n## 2.5.3\n';
+    expect(releaseNotes(notes, names(first))).toMatch(/^> \*\*Not in this release yet: macOS\.\*\*[^]*## 2\.5\.3\n$/);
+
+    const both = publicChecksums(['macos'], sums(['macos'], 'b'), first);
+    expect(names(both)).toEqual([...packageAssets(PLATFORMS), 'ParadigmEve-Extension.zip', 'ParadigmEve-Native-Sources.tar.gz']);
+    expect(both).toContain(`${'b'.repeat(64)}  ParadigmEve-macOS-x64-debug.dmg`);
+    expect(both).toContain(`${'a'.repeat(64)}  ParadigmEve-Extension.zip`);
+    expect(releaseNotes(notes, names(both))).toBe(notes);
+    expect(() => publicChecksums(['macos'], sums(['macos'], 'c'), both)).toThrow(/refusing to replace/);
+    expect(() => assertCanAdd(['linux'], names(first))).toThrow(/refusing to replace/);
   });
 });

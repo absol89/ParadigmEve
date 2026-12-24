@@ -11,6 +11,23 @@ name: Publish release
 # pipeline in that tag's own tree.
 on:
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Build Windows
+        type: boolean
+        default: true
+      macos:
+        description: Build macOS
+        type: boolean
+        default: true
+      linux:
+        description: Build Linux
+        type: boolean
+        default: true
+      add_to_release:
+        description: Add the chosen platforms to the release that this tag already has
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +44,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
+      RELEASE_WINDOWS: ${{ inputs.windows }}
+      RELEASE_MACOS: ${{ inputs.macos }}
+      RELEASE_LINUX: ${{ inputs.linux }}
 
     steps:
       # Fail cheap before allocating the six native packaging runners. The final publish step
@@ -97,6 +117,7 @@ jobs:
       # A release remains reproducible because the tunnel bytes are version/checksum pinned.
       # Refuse a stale pin instead of silently changing the payload named by this tag.
       - name: Require current OpenAI tunnel-client
+        if: ${{ !inputs.add_to_release }}
         run: npm run verify:tunnel-current
 
       - name: Verify public-history privacy
@@ -112,12 +133,24 @@ jobs:
           fi
 
       - name: Refuse an existing release
+        if: ${{ !inputs.add_to_release }}
         run: node scripts/check-release-absent.mjs
+
+      - name: Refuse to replace files of an existing release
+        if: ${{ inputs.add_to_release }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets --jq '.assets[].name' > released-files.txt
+          node scripts/release-platforms.mjs check-add released-files.txt
 
   candidate:
     name: Build candidate
     needs: preflight
     uses: ./.github/workflows/release.yml
+    with:
+      windows: ${{ inputs.windows }}
+      macos: ${{ inputs.macos }}
+      linux: ${{ inputs.linux }}
 
   publish:
     name: Publish
@@ -129,6 +162,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
+      RELEASE_WINDOWS: ${{ inputs.windows }}
+      RELEASE_MACOS: ${{ inputs.macos }}
+      RELEASE_LINUX: ${{ inputs.linux }}
 
     steps:
       # A branch has no version guarantee — release.yml only checks the tag against
@@ -175,38 +211,48 @@ jobs:
       # The macOS ZIPs are built and checked above for CI coverage but are not release assets
       # (the DMG is the public macOS download). Publish checksums only for files actually attached.
       - name: Keep CI-only archives out of the public checksums
-        working-directory: publish
         run: |
           set -euo pipefail
-          grep -v -E '  ParadigmEve-macOS-(x64|arm64)-debug\.zip$' SHA256SUMS.txt > SHA256SUMS.public.txt
-          mv SHA256SUMS.public.txt SHA256SUMS.txt
-          if grep -q -E 'ParadigmEve-macOS-.*\.zip' SHA256SUMS.txt; then
+          released=()
+          if [ '${{ inputs.add_to_release }}' = true ]; then
+            gh release view "$TAG" --json assets --jq '.assets[].name' > released-files.txt
+            node scripts/release-platforms.mjs check-add released-files.txt
+            gh release download "$TAG" --pattern SHA256SUMS.txt --dir released
+            released=(released/SHA256SUMS.txt)
+          fi
+          node scripts/release-platforms.mjs checksums publish/SHA256SUMS.txt SHA256SUMS.public.txt "${released[@]}"
+          mv SHA256SUMS.public.txt publish/SHA256SUMS.txt
+          if grep -q -E 'ParadigmEve-macOS-.*\.zip' publish/SHA256SUMS.txt; then
             echo "CI-only macOS ZIP still listed in the public checksums" >&2
             exit 1
           fi
-          sha256sum -c SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          if [ ${#released[@]} -eq 0 ]; then (cd publish && sha256sum -c SHA256SUMS.txt); fi
+          cat publish/SHA256SUMS.txt
+          node scripts/release-platforms.mjs notes "docs/release-notes/$TAG.md" publish/SHA256SUMS.txt release-notes.md
 
       - name: Publish the release
+        if: ${{ !inputs.add_to_release }}
         run: |
           set -euo pipefail
           # Repeat after the native candidate build so a new upstream release published while
           # the six runners were working cannot leave this release stale.
           npm run verify:tunnel-current
           node scripts/check-release-absent.mjs
-          gh release create "$TAG" \
-            publish/ParadigmEve-Windows-x64-debug.exe \
-            publish/ParadigmEve-Windows-arm64-debug.exe \
-            publish/ParadigmEve-macOS-x64-debug.dmg \
-            publish/ParadigmEve-macOS-arm64-debug.dmg \
-            publish/ParadigmEve-Linux-x64-debug.AppImage \
-            publish/ParadigmEve-Linux-x64-debug.deb \
-            publish/ParadigmEve-Linux-arm64-debug.AppImage \
-            publish/ParadigmEve-Linux-arm64-debug.deb \
-            publish/ParadigmEve-Extension.zip \
-            publish/ParadigmEve-Native-Sources.tar.gz \
-            publish/SHA256SUMS.txt \
+          node scripts/release-platforms.mjs release-assets > release-assets.txt
+          mapfile -t assets < release-assets.txt
+          gh release create "$TAG" "${assets[@]/#/publish/}" \
             --title "$(sed -n 's/^## //p' "docs/release-notes/$TAG.md" | head -n 1)" \
-            --notes-file "docs/release-notes/$TAG.md" \
+            --notes-file release-notes.md \
             --prerelease
+          gh release view "$TAG" --json url --jq .url
+
+      - name: Add the files to the release
+        if: ${{ inputs.add_to_release }}
+        run: |
+          set -euo pipefail
+          node scripts/release-platforms.mjs package-assets > package-assets.txt
+          mapfile -t assets < package-assets.txt
+          gh release upload "$TAG" "${assets[@]/#/publish/}"
+          gh release upload "$TAG" publish/SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --notes-file release-notes.md
           gh release view "$TAG" --json url --jq .url
