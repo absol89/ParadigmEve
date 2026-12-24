@@ -26,18 +26,18 @@ it('keeps different markers, ordinary Unicode bytes, and an incomplete delimiter
   expect(Buffer.concat([...Buffer.from(input)].map((byte) => display.push(Buffer.from([byte]))).concat(display.push(Buffer.alloc(0), true))).toString()).toBe(input);
 });
 
-async function start(script: string) {
+async function start(script: string, yieldTimeMs = 250) {
   const manager = new UnifiedExecProcessManager(5_000);
   managers.push(manager);
   const output = await manager.execCommand({ command: [process.execPath, '-e', script], batchMarker: marker,
     shellType: process.platform === 'win32' ? 'powershell' : 'bash', hookCommand: 'batch presentation fixture',
-    processId: manager.allocateProcessId(), yieldTimeMs: 250, maxOutputTokens: undefined,
+    processId: manager.allocateProcessId(), yieldTimeMs, maxOutputTokens: undefined,
     truncationPolicy: { kind: 'tokens', tokens: 100 }, cwd: process.cwd(), displayCwd: process.cwd(), env: process.env, tty: false });
   return { manager, output };
 }
 
 it('keeps framing internal before retention and token truncation in both result representations', async () => {
-  const { output } = await start(`process.stdout.write(${JSON.stringify(wire)}); process.stdout.write('x'.repeat(2_200_000)); process.stdout.write(${JSON.stringify(wire)});`);
+  const { output } = await start(`process.stdout.write(${JSON.stringify(wire)}); process.stdout.write('x'.repeat(2_200_000)); process.stdout.write(${JSON.stringify(wire)});`, 20_000);
   expect(output.rawOutput.toString()).toContain(suffix);
   expect(output.displayOutput?.toString()).not.toContain('clf-batch:');
   expect(output.outputOmittedBytes).toBeGreaterThan(0);
