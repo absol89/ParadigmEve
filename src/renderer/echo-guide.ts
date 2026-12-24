@@ -76,7 +76,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   const tips = el('ul');
   tips.append(
     el('li', '', () => t('Echo is at the top of your screen. Open its menu and turn on Live conversation to talk to it. The microphone stays off until you do.')),
-    el('li', '', () => t('Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.')),
+    el('li', '', () => t('Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.')),
     el('li', '', () => t('Leave "Start with Windows" off in Echo\'s menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.')));
   after.append(el('h4', '', () => t('Echo is running. What to do now')), tips);
   const plannerSlot = el('div');

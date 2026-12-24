@@ -23,11 +23,12 @@ It is off until the user accepts a notice and presses Download in **Settings →
 ## The Echo app
 
 Talking to Echo while it uses the mouse and keyboard is the point of Echo, so the `eve` branch keeps that on by
-default. Risky steps ask first, Esc twice stops it, and the user's own input while Echo acts takes over. A chat provider can
-need a minute per step, so input during planning cancels nothing: the answer waits for two seconds of rest. Echo plans again
-if another window is in front by then, or if this window changed and the step starts with keys, because keys go wherever the
-cursor is. A mouse movement counts only
-when it is clear (about 15 pixels), and right after a request it is ignored until the mouse has rested. Eve treats it like FreeFall:
+default. Risky steps ask first and Esc twice stops it. The user shares the PC with Echo: their mouse and keyboard never
+pause a task. Echo borrows the pointer for a click and puts it back, moved on by what the user's hand did meanwhile, and
+first waits until the user finished typing two seconds ago, because its click can bring another window forward. If another
+window is in front, or the user pressed a key or button after the picture a typed step was planned on, Echo looks again,
+because keys go wherever the cursor is. Not solved: Echo works in the window in front, so what the user types after its
+click goes there. Eve treats it like FreeFall:
 a separate app with its own process and safety stops, not code inside Eve.
 
 - `scripts/build-echo-app.py` assembles one archive from the pinned `eve` commit, a locked Rust build, the python.org

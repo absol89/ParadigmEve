@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
   FREEFALL_DOWNLOAD_ALREADY_RUNNING: 'The speech model is already being downloaded. Wait until it is done, then try again.'
 };
 export const echoAppError = (error: string): string => ERRORS[error] ? t(ERRORS[error]!) : t('This step failed ({0}). Try again.', [error]);
-export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. To take over, click, type or move the mouse clearly; a small nudge does not count.' };
+export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detail: 'Echo asks before risky steps, and before it changes files or runs a script in another app. Press Esc twice to stop it. You can keep using your mouse and keyboard: Echo puts the pointer back after each click and waits while you type.' };
 export const echoReads = (): string => t('Echo can also read the text of the page or document in front, including parts you have not scrolled to, and list the file names in your folders. It sends both to the provider that plans, without asking first.');
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
 

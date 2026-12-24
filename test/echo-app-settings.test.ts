@@ -38,7 +38,7 @@ it('starts Echo only after control is accepted, and says what leaves the compute
   expect(pane.textContent).toContain('read the text of the page or document in front');
   expect(pane.textContent).toContain('list the file names in your folders');
   expect(pane.textContent).toContain('before it changes files or runs a script');
-  expect(pane.textContent).toContain('a small nudge does not count');
+  expect(pane.textContent).toContain('Echo puts the pointer back after each click and waits while you type');
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));
   expect(node('echoPlannerNote').textContent).toContain('gpt-6-thinking with high reasoning');
   const start = node<HTMLButtonElement>('echoAppStart');
