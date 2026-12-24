@@ -42,6 +42,19 @@ describe('Echo planner endpoint', () => {
     expect(log.mock.calls.join('\n')).not.toContain('Notepad');
   });
 
+  it('passes a long request with earlier requests on whole, and logs none of it', async () => {
+    const ask = vi.fn(async (_prompt: EchoPlannerPrompt) => ask.mock.calls.length === 1 ? 'SECRET WORDS, not JSON' : PLAN);
+    const { post, log } = await planner(ask);
+    const text = `Earlier requests: open SECRET LETTER\n${'x'.repeat(59_900)}\nRequest: write this END`;
+    const system = 's'.repeat(40_000);
+    expect((await post({ ...plan, system, text })).status).toBe(200);
+    expect(ask.mock.calls[0]![0].text).toBe(text);
+    expect(ask.mock.calls[0]![0].system.startsWith(system)).toBe(true);
+    expect(ask.mock.calls[1]![0].text.startsWith(text)).toBe(true);
+    expect((await post({ ...plan, text: 'SECRET'.repeat(10_001) })).status).toBe(400);
+    expect(log.mock.calls.join('\n')).not.toMatch(/SECRET|LETTER|write this/);
+  });
+
   it('refuses a wrong token, another host name and web pages', async () => {
     const ask = vi.fn(async () => PLAN);
     const { session, post } = await planner(ask);

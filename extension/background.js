@@ -2147,9 +2147,9 @@ function freshDesktopInputMarker(tab, projectEntry) {
  * entirely of retired app-opening markers. A copied marker in a personal/mixed window is inert and
  * left alone. Failed proof, pinning, navigation or a draft also leaves the page alone.
  */
-async function retireTerminalInputMarkers(activeIds, retiredIds) {
+async function retireTerminalInputMarkers(activeIds, retiredIds, closingIds = []) {
   if (!Array.isArray(activeIds)) return;
-  const active = new Set(activeIds);
+  const active = new Set([...activeIds, ...closingIds]);
   // A mixed-version app can publish the old complete active-id set without terminal marker ids.
   // Preserve the previous retirement contract in that case; the richer close handshake begins
   // only when both sides speak the new projection.
@@ -2409,6 +2409,22 @@ async function returnScheduledInputToBackground(source) {
   }
 }
 
+function temporaryChatRoute(address) {
+  try {
+    const url = new URL(address || '');
+    return url.searchParams.get('temporary-chat') === 'true' && /^\/c\/[0-9a-f-]{36}$/i.test(url.pathname) ? url.pathname : null;
+  } catch { return null; }
+}
+async function rememberPlannerRoute(tabId, address) {
+  const route = temporaryChatRoute(address);
+  if (!route) return;
+  await load();
+  const opening = Object.values(inputOpenings).find(row => row.tab === tabId && row.planner === true && !row.route);
+  if (!opening) return;
+  opening.route = route;
+  await persistLive();
+}
+
 async function deliverDesktopInputs(inputs, background, reusableConversations = [], activeIds) {
   if (!Array.isArray(inputs)) return false;
   if (!inputs.length) return false;
@@ -2419,7 +2435,9 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
     browserPrioritySpent = true;
     // A linked Project's id is part of the *same* opening custody across preparing/ready
     // transitions. The exact tab and Project must both match a later missing-Project verdict.
-    elections[id] = { ...record, ...(record.project ? {} : elections[id]?.project ? { project: elections[id].project } : {}) };
+    const planner = inputs.some(input => input?.id === id && input.lifetime === 'temporary-planner');
+    elections[id] = { ...record, ...(record.project ? {} : elections[id]?.project ? { project: elections[id].project } : {}),
+      ...(planner ? { planner: true } : {}) };
     await persistLive();
   };
   // A fresh chat of a linked Eve project opens inside that exact native ChatGPT Project. A cold
@@ -2439,7 +2457,8 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
       return url.searchParams.get('eve-input') === input.id || new URLSearchParams(url.hash.slice(1)).get('eve-input') === input.id;
     } catch { return false; }
   };
-  for (const input of inputs.slice(0, 50)) {
+  const closing = inputs.filter(input => input?.close === true && Object.prototype.hasOwnProperty.call(elections, input.id));
+  for (const input of [...inputs.filter(input => input?.close !== true).slice(0, 50), ...closing]) {
     if (!input || !/^[a-f0-9-]{36}$/i.test(input.id)) continue;
     const target = cleanConversationId(input.conversationId);
     const marker = `eve-input=${encodeURIComponent(input.id)}`;
@@ -2489,11 +2508,13 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
       }
     }
     if (input.close === true && input.lifetime === 'temporary-planner') {
-      // After Send, ChatGPT moves a temporary chat to /c/<id>?temporary-chat=true without the
-      // eve-input marker, so fall back to the tab this helper was elected to. Only the page's
-      // exact decision proof below can make it closable (Chat On Steroids 2.1.17).
-      if (!tab && elected?.tab != null) tab = tabs.find(candidate => candidate.id === elected.tab);
-      if (!tab || tab.pinned) continue;
+      tab = elected?.tab != null ? tabs.find(candidate => candidate.id === elected.tab) : null;
+      if (!tab) {
+        delete elections[input.id];
+        await persistLive();
+        continue;
+      }
+      if (tab.pinned) continue;
       // Preserve the warm planner until newer app work has an actual browser tab.
       // Terminal input metadata is the lifecycle authority, including after restart;
       // unrelated personal/catalog tabs are not a replacement for this handoff.
@@ -2504,14 +2525,22 @@ async function deliverDesktopInputs(inputs, background, reusableConversations = 
       const source = { tab: tab.id, documentId, navigationEpoch: tabEpochs[String(tab.id)] };
       try {
         browserPrioritySpent = true;
-        const proof = await tabReply(tab.id, { type: 'clf-close-temporary-planner', id: input.id, owner: input.owner }, { documentId });
+        const proof = await tabReply(tab.id, { type: 'clf-close-temporary-planner', id: input.id, owner: input.owner,
+          ...(elected.route ? { route: elected.route } : {}) }, { documentId });
         const current = await chrome.tabs.get(tab.id);
         const successor = replacement ? await chrome.tabs.get(replacement.id) : null;
         const currentUrl = new URL(current.url || 'about:blank');
         const helperUrl = String(current.url || '').includes(marker) ||
-          (currentUrl.searchParams.get('temporary-chat') === 'true' && /^\/c\/[0-9a-f-]{36}$/i.test(currentUrl.pathname));
+          temporaryChatRoute(current.url) !== null;
+        const neighbours = Number.isInteger(current.windowId)
+          ? (await chrome.tabs.query({ windowId: current.windowId })).filter(row => row.windowId === current.windowId && row.id !== current.id) : null;
+        if (neighbours?.length === 0) continue;
         if (proof?.safe === true && ownsDocument(source) && !current.pinned && !current.pendingUrl && helperUrl &&
-            (input.retire === true || (successor && replacements.some(next => matchesInput(next, successor))))) await closeTabLogged(tab.id, current, 'decision-helper', 'helper marker + page close check');
+            (input.retire === true || (successor && replacements.some(next => matchesInput(next, successor))))) {
+          await closeTabLogged(tab.id, current, 'decision-helper', 'own opening record + page close check');
+          delete elections[input.id];
+          await persistLive();
+        }
       } catch { /* only the exact still-owned temporary document may close */ }
       continue;
     }
@@ -3572,7 +3601,8 @@ async function maintainOnce(includeAuxiliary = true) {
   }
   const backgroundReady = await reconcileBackgroundWindow(reply.data);
   if (reply.data.placement) await placeSuccessorChat(reply.data.placement, null);
-  await retireTerminalInputMarkers(reply.data.inputOpeningIds, reply.data.retiredInputOpeningIds);
+  await retireTerminalInputMarkers(reply.data.inputOpeningIds, reply.data.retiredInputOpeningIds,
+    (Array.isArray(reply.data.inputs) ? reply.data.inputs : []).filter(input => input?.close === true).map(input => input.id));
   const repairConversations = new Set(repairs.map(entry => entry.conversationId));
   // Reloading the same document races its final input offer. Repair it now; the
   // still-durable app row is offered on the next status pass after the reload.
@@ -4417,6 +4447,10 @@ const HANDLERS = {
         ...(message.authorize === true ? { modelProof: message.modelProof } : {}), ...(message.fail === true ? { pickerDiagnostic: message.pickerDiagnostic, modelTrace: message.modelTrace } : {}),
         partial: typeof message.partial === 'string' ? message.partial.slice(-8000) : undefined, messageId: typeof message.messageId === 'string' ? message.messageId : undefined, error: message.error, detail: typeof message.detail === 'string' && INPUT_FAILURE_DETAIL.test(message.detail) ? message.detail : undefined, response: typeof message.response === 'string' ? message.response.slice(0, 16001) : undefined })
     });
+    if (message.lifetime === 'temporary-planner' && (typeof message.response === 'string' || message.fail === true) && result.ok) {
+      await rememberPlannerRoute(source.tab, tab.url);
+      setTimeout(() => void maintain(true).catch(() => undefined), 500);
+    }
     if (typeof message.response === 'string' && message.lifetime !== 'temporary-planner' && result.ok && result.data?.ok === true && ownsDocument(source)) {
       // Accepting the answer retires the helper's work, not the user's tab or draft.
       // Use the same live page proof as maintenance before the final physical close.
@@ -5210,6 +5244,7 @@ chrome.tabs.onUpdated.addListener((id, changeInfo) => {
   // be held back for many seconds; messages reach it at once, so tell the page to observe now.
   // Ported from Chat On Steroids #1514's route nudge.
   if (!fullNavigation && !completedNavigation && typeof changeInfo.url === 'string' && !leftChatGpt) {
+    void rememberPlannerRoute(id, changeInfo.url).catch(() => undefined);
     const documentId = tabDocuments[String(id)];
     void tabReply(id, { type: 'clf-route-changed' }, documentId ? { documentId } : undefined).catch(() => undefined);
     return;

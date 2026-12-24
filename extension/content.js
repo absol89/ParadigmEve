@@ -11826,6 +11826,7 @@
   });
   let desktopDecision = null;
   let desktopDecisionSession = null;
+  let plannerInput = null;
   let desktopInputBusy = false;
   // The durable claim, never a project path/title guess, fences first tool evidence.
   let desktopProjectInput = null;
@@ -12088,6 +12089,7 @@
         if (!onTarget()) return fail('The chat changed before direct delivery.');
       }
       const temporary = input.lifetime === 'temporary-planner';
+      if (temporary) plannerInput = { id: input.id, text: input.text, images: (input.images || []).length > 0 };
       if (temporary && temporaryPlannerPage() && !CLF_DOM.temporaryChatReady()) {
         CLF_DOM.confirmTemporaryChatIntroduction();
         await waitPageView(() => CLF_DOM.temporaryChatReady(), onTarget, 3000);
@@ -12969,12 +12971,17 @@
         const exact = desktopDecision?.id === message.id && desktopDecision?.owner === message.owner;
         // ChatGPT moves a sent temporary chat to /c/<id>?temporary-chat=true, dropping the
         // eve-input marker; the exact decision this page still holds proves the same helper.
-        const routedHelper = exact && desktopDecision.temporary === true && /^\/c\/[0-9a-f-]{36}$/i.test(location.pathname) &&
-          new URL(location.href).searchParams.get('temporary-chat') === 'true';
-        sendResponse({ safe: temporaryPlannerPage() && (location.href.includes(`eve-input=${message.id}`) || routedHelper) &&
-          !generating && !CLF_DOM.generating() && pendingTools === 0 && !CLF_DOM.hasComposerAttachments() &&
-          !(CLF_DOM.composer()?.textContent || '').trim() &&
-          (users.length === 0 || (exact && users.length === 1 && matchesSubmittedUser(users[0], desktopDecision.text))) });
+        const routedHelper = exact && desktopDecision.temporary === true && /^\/c\/[0-9a-f-]{36}$/i.test(location.pathname);
+        const recorded = typeof message.route === 'string' && message.route === location.pathname;
+        const squeezed = text => String(text || '').replace(/\s+/g, '');
+        const written = squeezed(CLF_DOM.composer()?.textContent);
+        const own = plannerInput?.id === message.id ? plannerInput : null;
+        const used = window.navigator.userActivation?.hasBeenActive === true || lastTrustedComposerInteractionAt > 0 || !!activeVoiceSession();
+        sendResponse({ safe: alive && new URL(location.href).searchParams.get('temporary-chat') === 'true' &&
+          (location.href.includes(`eve-input=${message.id}`) || routedHelper || recorded) && !used && !desktopInputBusy &&
+          !generating && !CLF_DOM.generating() && pendingTools === 0 && (!CLF_DOM.hasComposerAttachments() || own?.images === true) &&
+          (!written || (own !== null && squeezed(own.text) === written)) &&
+          (users.length === 0 || (users.length === 1 && (recorded || (exact && matchesSubmittedUser(users[0], desktopDecision.text))))) });
         return false;
       }
       if (message.type === 'clf-render-stream') {

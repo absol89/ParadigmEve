@@ -112,6 +112,12 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   message before she reads an answer. The log names what looked changed, with counts only. Ordinary chats keep the check.
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
+- Every request gets a new Temporary Chat, and Eve closes its tab once the request has ended: answered, failed, cancelled or
+  timed out. Reusing one chat would carry earlier steps along. The extension keeps the tab it opened for a request, and the
+  address ChatGPT gave that chat, until the tab is closed; only that record allows closing, never an address alone. The page
+  must agree: at most the one message, no answer still being written, no text or files that Eve did not put there, and no
+  click or key press from the user in that page. The record outlives an extension restart. A failure reaches the app's
+  log before its page may close. The last tab of a window stays, because closing it would close the window; it goes once another tab is open there.
 - Claude Sonnet 5.6 plans through Anthropic's API with the user's own key, and only when the user picks it. It gets
   screenshots. Anthropic does not let other apps route requests through a Claude plan, so Eve does not use the Claude
   Code sign-in here. The key lives in the OS credential storage and goes only to `api.anthropic.com`; an address or token
