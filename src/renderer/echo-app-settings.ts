@@ -1,5 +1,5 @@
 import type { EchoAppStatus, EchoStartup } from '../main/echo-app.js';
-import { ECHO_PLANNER_LABELS, type EchoPlannerProvider, type EchoPlannerView } from '../shared/echo-planner.js';
+import { ECHO_PLANNER_LABELS, ECHO_TEXT_PLANNERS, type EchoPlannerProvider, type EchoPlannerScreen, type EchoPlannerSettings, type EchoPlannerView } from '../shared/echo-planner.js';
 import { $, el } from './dom.js';
 import { announceEcho, onEchoChange, tickRow } from './echo-vision-settings.js';
 import { onLanguageChange, t, ui } from './i18n.js';
@@ -90,27 +90,31 @@ const PLANNER_NAMES: Record<EchoPlannerProvider, string> = {
   llamacpp: 'llama.cpp (on this computer)'
 };
 const TEXT_ONLY = 'It gets no screenshots: Echo Vision describes the screen in words on this computer, and that text goes to it with your request and the names of buttons and fields.';
+const SLOW_TEXT = 'On an older graphics card, describing the screen can take a minute or more per step.';
+const textOnly = (): string => `${t(TEXT_ONLY)} ${t(SLOW_TEXT)}`;
 const SHARES_GPU = 'A model on this computer shares the graphics card with Echo Vision. On an 8 GB card it runs on the processor and is slow.';
 
-export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper' | 'withoutScreenshots'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
+export function plannerNote(view: Pick<EchoPlannerView, 'provider' | 'helper' | 'withoutScreenshots' | 'screen' | 'chatGptFree'>, model: { vision?: boolean; cloud?: boolean } | undefined): string {
   const { provider, helper } = view;
+  const words = view.screen === 'text';
   if (provider === 'chatgpt') {
     const without = view.withoutScreenshots === 'free'
       ? t('ChatGPT works in a Temporary Chat without screenshots, because this looks like a Free account, which allows only a few picture uploads.')
       : view.withoutScreenshots === 'upload-failed' ? t('ChatGPT works in a Temporary Chat without screenshots for an hour, because the last picture upload failed.') : null;
-    return [without ? `${without} ${t(TEXT_ONLY)}` : t('ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat.'),
+    return [words ? textOnly() : without ? `${without} ${textOnly()}` : t('ChatGPT gets screenshots, your request and the names of buttons and fields, in a Temporary Chat.'),
+      ...(view.screen === 'screenshots' && view.chatGptFree && !without ? [t('This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.')] : []),
       !helper.model ? t('It uses your ChatGPT plan and its message limits, and the model currently selected in ChatGPT.')
         : helper.reasoningEffort ? t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0} with {1} reasoning.', [helper.model, helper.reasoningEffort])
           : t('It uses your ChatGPT plan and its message limits, and the Goal helper model {0}.', [helper.model]),
       t('Each step can take a minute or more; lower reasoning is faster.')].join(' ');
   }
-  if (provider === 'claude') return [t('Claude gets screenshots, your request and the names of buttons and fields.'),
+  if (provider === 'claude') return [words ? textOnly() : t('Claude gets screenshots, your request and the names of buttons and fields.'),
     t('Anthropic charges each step to your API key, usually a few cents or less.')].join(' ');
-  if (provider === 'antigravity') return [t('Antigravity uses the Google account or key you set up in Eve.'), t(TEXT_ONLY)].join(' ');
-  if (provider === 'copilot') return [t('Copilot uses the Microsoft account you connected in Eve.'), t(TEXT_ONLY)].join(' ');
-  if (provider === 'llamacpp') return [t(TEXT_ONLY), t(SHARES_GPU)].join(' ');
-  const sees = model?.vision ? t('This model can see: it gets screenshots, your request and the names of buttons and fields.')
-    : model?.vision === false ? t(TEXT_ONLY) : t('Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.');
+  if (provider === 'antigravity') return [t('Antigravity uses the Google account or key you set up in Eve.'), textOnly()].join(' ');
+  if (provider === 'copilot') return [t('Copilot uses the Microsoft account you connected in Eve.'), textOnly()].join(' ');
+  if (provider === 'llamacpp') return [textOnly(), t(SHARES_GPU)].join(' ');
+  const sees = words ? textOnly() : model?.vision ? t('This model can see: it gets screenshots, your request and the names of buttons and fields.')
+    : model?.vision === false ? textOnly() : t('Eve checks at each step whether this model can see. If it can, it gets screenshots; otherwise it gets a text description of the screen.');
   if (provider === 'openrouter') return [sees, t('OpenRouter charges each step to the key saved in Eve, unless the model is free.')].join(' ');
   return [sees, model?.cloud ? t('It runs on Ollama\'s servers.') : t(SHARES_GPU)].join(' ');
 }
@@ -148,6 +152,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   };
   const provider = field(`${prefix}Provider`, 'Who plans for Echo', 'Decides each next step. Echo Vision finds the spot on your screen, and Echo clicks and types.');
   const model = field(`${prefix}Model`, 'Model', 'The model that plans.');
+  const screen = field(`${prefix}Screen`, 'How Echo shows the screen', 'Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.');
   const note = el('p', 'muted');
   note.id = `${prefix}Note`;
   note.setAttribute('role', 'status');
@@ -165,7 +170,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
   keyText.append(el('b', '', () => t('Anthropic API key')),
     el('em', '', () => t('Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.')));
   keyRow.append(keyText, key);
-  box.append(provider.row, model.row, keyRow, keyRemove, note);
+  box.append(provider.row, model.row, keyRow, keyRemove, screen.row, note);
   let view: EchoPlannerView | null = null;
   let models: PlannerModel[] = [];
   let listed: EchoPlannerProvider | null = null;
@@ -186,7 +191,15 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
       const rows = current.model && !models.some(row => row.id === current.model) ? [{ id: current.model, label: current.model }, ...models] : models;
       model.select.replaceChildren(new Option(first, ''), ...rows.map(row => new Option(row.label, row.id, false, row.id === current.model)));
     };
-    const explain = (): void => { note.textContent = plannerNote(current, models.find(row => row.id === current.model)); };
+    const explain = (): void => {
+      const picked = models.find(row => row.id === current.model);
+      const wordsOnly = ECHO_TEXT_PLANNERS.includes(current.provider) || picked?.vision === false;
+      const pictures = new Option(wordsOnly ? t('Screenshots (not possible with this choice)') : t('Screenshots'), 'screenshots');
+      pictures.disabled = wordsOnly;
+      screen.select.replaceChildren(new Option(t('Automatic (recommended)'), ''), pictures, new Option(t('Text description'), 'text'));
+      screen.select.value = wordsOnly && current.screen === 'screenshots' ? '' : current.screen ?? '';
+      note.textContent = plannerNote(current, picked);
+    };
     explain();
     if (current.provider === 'chatgpt' || claude) return;
     const first = current.provider === 'antigravity' ? t('Default model') : t('Choose a model…');
@@ -205,7 +218,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
       note.textContent = t('{0} is not ready: {1}', [ECHO_PLANNER_LABELS[current.provider], t((error as Error).message)]);
     }
   };
-  const save = async (next: { provider: EchoPlannerProvider; model: string }): Promise<void> => {
+  const save = async (next: EchoPlannerSettings): Promise<void> => {
     const reply = await window.api.echoPlannerSet(next);
     if (reply.ok) view = reply.data;
     await show();
@@ -229,8 +242,11 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
     if (from !== box) { view = next; void show(); }
   });
   onLanguageChange(() => void show());
-  provider.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: '' }));
-  model.select.addEventListener('change', () => void save({ provider: provider.select.value as EchoPlannerProvider, model: model.select.value }));
+  const chosen = (modelId: string): EchoPlannerSettings => ({ provider: provider.select.value as EchoPlannerProvider, model: modelId,
+    ...(screen.select.value ? { screen: screen.select.value as EchoPlannerScreen } : {}) });
+  provider.select.addEventListener('change', () => void save(chosen('')));
+  model.select.addEventListener('change', () => void save(chosen(model.select.value)));
+  screen.select.addEventListener('change', () => void save(chosen(view?.model ?? '')));
   const load = async (): Promise<void> => {
     const reply = await window.api.echoPlannerGet();
     if (reply.ok) { view = reply.data; void show(); } else note.textContent = echoAppError(reply.error);

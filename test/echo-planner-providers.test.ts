@@ -156,6 +156,32 @@ describe('Echo planner providers', () => {
     expect(mocks.complete.mock.calls[1]![0].messages[0]).toEqual({ role: 'system', content: 'S' });
   });
 
+  it('follows the choice between screenshots and a text description, but never sends a picture to a model that cannot see', async () => {
+    const choose = (provider: string, model: string, screen?: string): void => { mocks.config = { agentRuntime: {}, echoPlanner: { provider, model, ...(screen ? { screen } : {}) } }; };
+    const images = async (): Promise<boolean> => (await echoPlannerRoute(signal)).images;
+    mocks.routerKey.mockResolvedValue('router-key');
+    mocks.routerInfo.mockResolvedValue({ vision: true });
+    choose('openrouter', 'a/b', 'text');
+    expect(await images()).toBe(false);
+    choose('openrouter', 'a/b', 'screenshots');
+    expect(await images()).toBe(true);
+    mocks.routerInfo.mockResolvedValue({ vision: false });
+    expect(await images()).toBe(false);
+    mocks.secret.mockResolvedValue('claude-key');
+    choose('claude', '');
+    expect(await images()).toBe(true);
+    choose('claude', '', 'text');
+    expect(await images()).toBe(false);
+    mocks.models.mockReturnValue([]);
+    choose('chatgpt', '');
+    expect(await images()).toBe(false);
+    choose('chatgpt', '', 'screenshots');
+    expect(await images()).toBe(true);
+    mocks.models.mockReturnValue([{ id: 'gpt' }]);
+    choose('chatgpt', '', 'text');
+    expect(await images()).toBe(false);
+  });
+
   it('sends screenshots to Ollama only for a model that can see', async () => {
     mocks.complete.mockResolvedValue({ type: 'final', content: '{}' });
     use('ollama', 'eyes');

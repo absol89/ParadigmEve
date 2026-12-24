@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Κλειδί API της Anthropic",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Δημιουργήστε ένα στο platform.claude.com. Η Eve το αποθηκεύει στον ασφαλή χώρο διαπιστευτηρίων του λειτουργικού συστήματος και το στέλνει μόνο στην Anthropic. Μια συνδρομή Claude δεν το αντικαθιστά.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude και άλλα, χρέωση ανά βήμα)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "Το OpenRouter χρεώνει κάθε βήμα στο κλειδί που είναι αποθηκευμένο στην Eve, εκτός αν το μοντέλο είναι δωρεάν."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "Το OpenRouter χρεώνει κάθε βήμα στο κλειδί που είναι αποθηκευμένο στην Eve, εκτός αν το μοντέλο είναι δωρεάν.",
+  "How Echo shows the screen": "Πώς δείχνει το Echo την οθόνη",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Τα στιγμιότυπα οθόνης στέλνονται στο επιλεγμένο AI όπως είναι. Για περιγραφή κειμένου, το Echo Vision διαβάζει την οθόνη σε αυτόν τον υπολογιστή και στέλνονται μόνο οι λέξεις, κάτι που διαρκεί περισσότερο.",
+  "Automatic (recommended)": "Αυτόματα (συνιστάται)",
+  "Screenshots": "Στιγμιότυπα οθόνης",
+  "Screenshots (not possible with this choice)": "Στιγμιότυπα οθόνης (δεν γίνονται με αυτή την επιλογή)",
+  "Text description": "Περιγραφή κειμένου",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Αυτός μοιάζει με δωρεάν λογαριασμό, που επιτρέπει μόνο λίγες μεταφορτώσεις εικόνων. Αν μια μεταφόρτωση αποτύχει, το Echo χρησιμοποιεί περιγραφή κειμένου για μία ώρα.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Σε παλαιότερη κάρτα γραφικών, η περιγραφή της οθόνης μπορεί να διαρκέσει ένα λεπτό ή περισσότερο ανά βήμα."
 }

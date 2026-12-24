@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Ċavetta API ta' Anthropic",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Oħloq waħda fuq platform.claude.com. Eve taħżinha fil-ħażna sigura tal-kredenzjali tas-sistema operattiva u tibgħatha biss lil Anthropic. Abbonament ta' Claude ma jeħodx postha.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude u oħrajn, bi ħlas għal kull pass)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter iżomm il-ħlas għal kull pass fuq iċ-ċavetta ssejvjata f'Eve, sakemm il-mudell ma jkunx b'xejn."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter iżomm il-ħlas għal kull pass fuq iċ-ċavetta ssejvjata f'Eve, sakemm il-mudell ma jkunx b'xejn.",
+  "How Echo shows the screen": "Kif Echo juri l-iskrin",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "L-iscreenshots jintbagħtu lill-AI magħżula kif inhuma. Għal deskrizzjoni bit-test, Echo Vision jaqra l-iskrin fuq dan il-kompjuter u jintbagħat biss il-kliem, u dan jieħu aktar ħin.",
+  "Automatic (recommended)": "Awtomatiku (rakkomandat)",
+  "Screenshots": "Stampi tal-iskrin",
+  "Screenshots (not possible with this choice)": "Stampi tal-iskrin (mhux possibbli b'din l-għażla)",
+  "Text description": "Deskrizzjoni bit-test",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Dan jidher li hu kont b'xejn, li jippermetti biss ftit uploads ta' stampi. Jekk upload ifalli, Echo juża deskrizzjoni bit-test għal siegħa.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Fuq kard tal-grafika eqdem, id-deskrizzjoni tal-iskrin tista' tieħu minuta jew aktar għal kull pass."
 }

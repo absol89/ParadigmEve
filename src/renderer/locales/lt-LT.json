@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Anthropic API raktas",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Sukurkite jį svetainėje platform.claude.com. Eve jį laiko saugioje operacinės sistemos prisijungimo duomenų saugykloje ir siunčia tik Anthropic. Claude prenumerata jo nepakeičia.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude ir kiti, mokama už žingsnį)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter už kiekvieną žingsnį apmokestina Eve išsaugotą raktą, nebent modelis nemokamas."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter už kiekvieną žingsnį apmokestina Eve išsaugotą raktą, nebent modelis nemokamas.",
+  "How Echo shows the screen": "Kaip Echo parodo ekraną",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Ekrano nuotraukos siunčiamos pasirinktam DI tokios, kokios yra. Tekstiniam aprašymui Echo Vision skaito ekraną šiame kompiuteryje ir siunčiami tik žodžiai, todėl tai trunka ilgiau.",
+  "Automatic (recommended)": "Automatiškai (rekomenduojama)",
+  "Screenshots": "Ekrano nuotraukos",
+  "Screenshots (not possible with this choice)": "Ekrano nuotraukos (su šiuo pasirinkimu negalimos)",
+  "Text description": "Tekstinis aprašymas",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Panašu, kad tai nemokama paskyra, leidžianti įkelti tik kelis paveikslėlius. Jei įkelti nepavyksta, Echo valandą naudoja tekstinį aprašymą.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Su senesne vaizdo plokšte ekrano aprašymas gali trukti minutę ar ilgiau kiekvienam žingsniui."
 }

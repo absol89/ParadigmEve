@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Ключ API Anthropic",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Створіть його на platform.claude.com. Eve зберігає його в захищеному сховищі облікових даних ОС і надсилає лише до Anthropic. Підписка Claude його не замінює.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude та інші, оплата за кожен крок)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter стягує плату за кожен крок через ключ, збережений в Eve, якщо модель не безкоштовна."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter стягує плату за кожен крок через ключ, збережений в Eve, якщо модель не безкоштовна.",
+  "How Echo shows the screen": "Як Echo показує екран",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Знімки екрана надсилаються вибраному ШІ без змін. Для текстового опису Echo Vision читає екран на цьому комп'ютері, і надсилаються лише слова, що триває довше.",
+  "Automatic (recommended)": "Автоматично (рекомендовано)",
+  "Screenshots": "Знімки екрана",
+  "Screenshots (not possible with this choice)": "Знімки екрана (недоступні за цього вибору)",
+  "Text description": "Текстовий опис",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Схоже, це безкоштовний обліковий запис, який дозволяє завантажити лише кілька зображень. Якщо завантаження не вдасться, Echo протягом години використовує текстовий опис.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "На старішій відеокарті опис екрана може тривати хвилину або довше на кожен крок."
 }

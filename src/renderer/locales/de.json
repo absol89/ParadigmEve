@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Anthropic-API-Schlüssel",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Erstelle einen auf platform.claude.com. Eve speichert ihn im sicheren Anmeldedatenspeicher des Betriebssystems und sendet ihn nur an Anthropic. Ein Claude-Abo ersetzt ihn nicht.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude und andere, Bezahlung pro Schritt)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter berechnet jeden Schritt über den in Eve gespeicherten Schlüssel, außer das Modell ist kostenlos."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter berechnet jeden Schritt über den in Eve gespeicherten Schlüssel, außer das Modell ist kostenlos.",
+  "How Echo shows the screen": "Wie Echo den Bildschirm zeigt",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Screenshots gehen unverändert an die gewählte KI. Für eine Textbeschreibung liest Echo Vision den Bildschirm auf diesem Computer, und nur die Wörter werden gesendet. Das dauert länger.",
+  "Automatic (recommended)": "Automatisch (empfohlen)",
+  "Screenshots": "Bildschirmfotos",
+  "Screenshots (not possible with this choice)": "Bildschirmfotos (mit dieser Auswahl nicht möglich)",
+  "Text description": "Textbeschreibung",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Das sieht nach einem kostenlosen Konto aus, das nur wenige Bild-Uploads erlaubt. Schlägt ein Upload fehl, verwendet Echo eine Stunde lang eine Textbeschreibung.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Auf einer älteren Grafikkarte kann die Beschreibung des Bildschirms pro Schritt eine Minute oder länger dauern."
 }

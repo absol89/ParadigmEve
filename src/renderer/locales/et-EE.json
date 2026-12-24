@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Anthropicu API-võti",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Loo võti aadressil platform.claude.com. Eve hoiab seda operatsioonisüsteemi turvalises mandaadihoidlas ja saadab selle ainult Anthropicule. Claude'i tellimus seda ei asenda.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude ja teised, tasu sammu eest)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter võtab iga sammu eest tasu Eves salvestatud võtme kaudu, kui mudel pole tasuta."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter võtab iga sammu eest tasu Eves salvestatud võtme kaudu, kui mudel pole tasuta.",
+  "How Echo shows the screen": "Kuidas Echo ekraani näitab",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Ekraanipildid saadetakse valitud tehisintellektile muutmata kujul. Tekstikirjelduse jaoks loeb Echo Vision ekraani selles arvutis ja saadetakse ainult sõnad, mis võtab kauem aega.",
+  "Automatic (recommended)": "Automaatne (soovitatav)",
+  "Screenshots": "Ekraanipildid",
+  "Screenshots (not possible with this choice)": "Ekraanipildid (selle valikuga pole võimalik)",
+  "Text description": "Tekstikirjeldus",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "See paistab olevat tasuta konto, mis lubab üles laadida vaid mõne pildi. Kui üleslaadimine ebaõnnestub, kasutab Echo tund aega tekstikirjeldust.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Vanema graafikakaardiga võib ekraani kirjeldamine võtta minuti või rohkem sammu kohta."
 }

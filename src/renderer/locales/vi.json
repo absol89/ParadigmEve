@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Khóa API Anthropic",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "Tạo khóa tại platform.claude.com. Eve lưu khóa trong kho thông tin xác thực an toàn của hệ điều hành và chỉ gửi đến Anthropic. Gói đăng ký Claude không thay thế được khóa này.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude và các mô hình khác, trả phí theo từng bước)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter tính phí từng bước vào khóa đã lưu trong Eve, trừ khi mô hình miễn phí."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "OpenRouter tính phí từng bước vào khóa đã lưu trong Eve, trừ khi mô hình miễn phí.",
+  "How Echo shows the screen": "Cách Echo cho thấy màn hình",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Ảnh chụp màn hình được gửi nguyên vẹn đến AI đã chọn. Với mô tả bằng văn bản, Echo Vision đọc màn hình trên máy tính này và chỉ gửi các từ, nên mất nhiều thời gian hơn.",
+  "Automatic (recommended)": "Tự động (khuyên dùng)",
+  "Screenshots": "Ảnh chụp màn hình",
+  "Screenshots (not possible with this choice)": "Ảnh chụp màn hình (không dùng được với lựa chọn này)",
+  "Text description": "Mô tả bằng văn bản",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Đây có vẻ là tài khoản miễn phí, chỉ cho phép tải lên vài hình ảnh. Nếu tải lên thất bại, Echo dùng mô tả bằng văn bản trong một giờ.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Trên card đồ họa cũ, việc mô tả màn hình có thể mất một phút trở lên cho mỗi bước."
 }

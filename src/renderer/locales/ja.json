@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Anthropic API キー",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "platform.claude.com で作成してください。Eve は OS の安全な資格情報ストレージに保存し、Anthropic にのみ送信します。Claude のサブスクリプションでは代用できません。",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter（Claude など、ステップごとに課金）",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "モデルが無料でない限り、OpenRouter は各ステップの料金を Eve に保存されたキーに請求します。"
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "モデルが無料でない限り、OpenRouter は各ステップの料金を Eve に保存されたキーに請求します。",
+  "How Echo shows the screen": "Echo が画面を伝える方法",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "スクリーンショットは、選択した AI にそのまま送信されます。テキストでの説明では、Echo Vision がこのコンピューター上で画面を読み取り、言葉だけを送信するため、時間が長くかかります。",
+  "Automatic (recommended)": "自動（推奨）",
+  "Screenshots": "スクリーンショット",
+  "Screenshots (not possible with this choice)": "スクリーンショット（この選択では使用できません）",
+  "Text description": "テキストでの説明",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。"
 }

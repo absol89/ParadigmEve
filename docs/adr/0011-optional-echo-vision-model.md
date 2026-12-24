@@ -123,6 +123,10 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   Claude plans include API credit, and OpenRouter needs no second account for people who already use it.
 - ChatGPT, Claude, and Ollama or OpenRouter models that report `vision` get screenshots. Antigravity, Copilot, llama.cpp and other Ollama models
   get a text description that Echo Vision writes on the computer, because Eve's paths to them carry text only.
+- The user can choose how Echo shows the screen: automatically (the rules above), as screenshots, or as a text description
+  that keeps pictures on the computer. The choice is stored with the planner and absent means automatic. Screenshots on a
+  Free account are tried despite the few uploads; a failed one still means an hour of text, and picking screenshots again
+  ends that hour. A provider or model that takes no pictures never gets one, whatever is chosen.
 - Eve accepts only the command names Echo 1.0.4 knows, in their exact form. Anything else counts as a malformed answer.
   Eve does not decide what is risky: Echo asks the user before every line that makes, copies, moves or renames a file, runs
   a script in Blender, Photoshop or After Effects, or writes a video timeline. Listing a folder and reading do not ask. A

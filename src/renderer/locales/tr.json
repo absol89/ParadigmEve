@@ -2591,5 +2591,13 @@
   "Anthropic API key": "Anthropic API anahtarı",
   "Create one at platform.claude.com. Eve stores it with secure OS credential storage and sends it only to Anthropic. A Claude subscription does not replace it.": "platform.claude.com adresinde bir tane oluşturun. Eve bunu işletim sisteminin güvenli kimlik bilgisi deposunda saklar ve yalnızca Anthropic'e gönderir. Claude aboneliği bunun yerini tutmaz.",
   "OpenRouter (Claude and others, paid per step)": "OpenRouter (Claude ve diğerleri, adım başına ücretli)",
-  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "Model ücretsiz değilse OpenRouter her adımı Eve'de kayıtlı anahtara ücretlendirir."
+  "OpenRouter charges each step to the key saved in Eve, unless the model is free.": "Model ücretsiz değilse OpenRouter her adımı Eve'de kayıtlı anahtara ücretlendirir.",
+  "How Echo shows the screen": "Echo ekranı nasıl gösterir",
+  "Screenshots go to the chosen AI as they are. For a text description, Echo Vision reads the screen on this computer and only its words are sent, which takes longer.": "Ekran görüntüleri seçilen yapay zekâya olduğu gibi gönderilir. Metin açıklamasında Echo Vision ekranı bu bilgisayarda okur ve yalnızca sözcükler gönderilir; bu daha uzun sürer.",
+  "Automatic (recommended)": "Otomatik (önerilen)",
+  "Screenshots": "Ekran görüntüleri",
+  "Screenshots (not possible with this choice)": "Ekran görüntüleri (bu seçimle kullanılamaz)",
+  "Text description": "Metin açıklaması",
+  "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "Bu, yalnızca birkaç görsel yüklemeye izin veren ücretsiz bir hesaba benziyor. Bir yükleme başarısız olursa Echo bir saat boyunca metin açıklaması kullanır.",
+  "On an older graphics card, describing the screen can take a minute or more per step.": "Eski bir ekran kartında ekranı açıklamak adım başına bir dakika veya daha uzun sürebilir."
 }

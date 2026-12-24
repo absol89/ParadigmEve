@@ -1,6 +1,6 @@
 import { REASONING_EFFORTS } from '../shared/session.js';
 import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
-import { ECHO_PLANNER_PROVIDERS } from '../shared/echo-planner.js';
+import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS } from '../shared/echo-planner.js';
 import { BUILD_FLAVOR, type BuildFlavor } from '../shared/build-flavor.js';
 import {
   DEFAULT_TRANSCRIPTION_SETTINGS,
@@ -394,7 +394,8 @@ const configSchema = z.object({
     })),
   echoPlanner: z.object({
     provider: z.enum(ECHO_PLANNER_PROVIDERS),
-    model: z.string().trim().max(160)
+    model: z.string().trim().max(160),
+    screen: z.enum(ECHO_PLANNER_SCREENS).optional()
   }).strict().optional().catch(undefined),
   // Deliberately no schema default: undefined means a legacy config written before this marker.
   // Fresh installs write false explicitly; completed onboarding is promoted to true by IPC only

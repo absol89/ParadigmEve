@@ -34,8 +34,10 @@ export const UPLOAD_RETRY_MS = 3_600_000;
 const UPLOAD_FAILED = 'Attachment upload was not confirmed';
 
 let uploadsPausedUntil = 0;
+export const chatGptLooksFree = (): boolean => !getChatModels().models.length;
+export const retryChatGptScreenshots = (): void => { uploadsPausedUntil = 0; };
 export function chatGptWithoutScreenshots(): 'free' | 'upload-failed' | null {
-  if (!getChatModels().models.length) return 'free';
+  if (chatGptLooksFree() && echoPlannerSettings().screen !== 'screenshots') return 'free';
   return Date.now() < uploadsPausedUntil ? 'upload-failed' : null;
 }
 
@@ -102,14 +104,15 @@ async function completion(runtime: LocalAgentModelRuntime, endpoint: string, mod
 }
 
 export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlannerRoute> {
-  const { provider, model } = echoPlannerSettings();
+  const { provider, model, screen } = echoPlannerSettings();
+  const pictures = screen !== 'text';
   const label = ECHO_PLANNER_LABELS[provider];
   if (!model && provider !== 'chatgpt' && provider !== 'claude' && provider !== 'antigravity') throw notReady(`Choose ${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label} model for Echo in Eve's settings.`);
   const base = { provider, label: model ? `${label} ${model}` : label, images: false, timeoutMs: TIMEOUT_MS };
 
   if (provider === 'chatgpt') {
     const helper = getChatModels().models.length ? goalHelperSelection() : { model: null, reasoningEffort: null };
-    return { ...base, label, images: chatGptWithoutScreenshots() === null, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
+    return { ...base, label, images: pictures && chatGptWithoutScreenshots() === null, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
       ask: async (prompt, active) => {
         const images = await Promise.all(prompt.images.map(async (image, index) => ({ name: `screen-${index + 1}.webp`, dataUrl: await echoPlannerImage(image, 'webp') })));
         return askChatGpt(plain(prompt), active, { lifetime: 'temporary-planner', images, ...helper })
@@ -128,14 +131,14 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
   if (provider === 'claude') {
     const key = (await getSecret('anthropicApiKey'))?.trim();
     if (!key) throw notReady('Claude needs an Anthropic API key. Add it in Eve\'s Echo settings.');
-    return { ...base, label, images: true, ask: (prompt, active) => askClaude(key, prompt, active, logInfo) };
+    return { ...base, label, images: pictures, ask: (prompt, active) => askClaude(key, prompt, active, logInfo) };
   }
 
   if (provider === 'openrouter') {
     const key = (await openRouterKey())?.trim();
     if (!key) throw notReady('OpenRouter needs its API key. Add it in Eve under Settings → Agents & automation → API provider.');
     const runtime = createOpenRouterAgentModelRuntime(key);
-    return { ...base, images: (await openRouterModelInfo(model))?.vision === true, ask: (prompt, active) => guarded(label, active, () =>
+    return { ...base, images: pictures && (await openRouterModelInfo(model))?.vision === true, ask: (prompt, active) => guarded(label, active, () =>
       completion(runtime, OPENROUTER_API_BASE, model, prompt, active, model.startsWith('anthropic/'))) };
   }
 
@@ -185,6 +188,6 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
   await guarded(label, signal, () => ensureOllamaModel(model));
   const capabilities = await ollamaModelCapabilities(model);
   const native = providerRoute({ id: 'ollama', model }, endpoint) !== 'ollama-cloud';
-  return { ...base, images: capabilities?.includes('vision') === true, ask: (prompt, active) => guarded(label, active, () =>
+  return { ...base, images: pictures && capabilities?.includes('vision') === true, ask: (prompt, active) => guarded(label, active, () =>
     completion(createOllamaAgentModelRuntime(localModelFetch, { native }), endpoint, model, prompt, active)) };
 }
