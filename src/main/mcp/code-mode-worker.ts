@@ -70,7 +70,7 @@ function finish(error) { if (closed) return; send({ type: 'done', error }); clos
       'sky.target = "windows"; Object.defineProperties(globalThis, {sky:{value:Object.freeze(sky)}, nodeRepl:{value:Object.freeze({write:text})}}); '
       : '') +
     '})()'));
-  if (setup.error) { setup.error.dispose(); finish('RUNTIME_ERROR'); return; }
+  if (setup.error) { setup.error.dispose(); finish(usedCpu > workerData.limits.cpuMs ? 'CPU_LIMIT' : 'RUNTIME_ERROR'); return; }
   setup.value.dispose();
   let execution;
   const check = () => {

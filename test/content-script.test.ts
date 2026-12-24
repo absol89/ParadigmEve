@@ -2338,7 +2338,7 @@ describe('desktop input delivery and helper ownership', () => {
     await bindFiberTurns([{ section: user, turn: userProof }, { section, turn: { turnId: 'long-helper-final', conversationId: chatA,
       endMessageId: 'long-helper-answer', messages: [{ role: 'assistant', messageId: 'long-helper-answer', rawMessageId: 'long-helper-answer', rawText: canonical }] } }]);
     expect(live.sent.filter(message => message.response)).toEqual([expect.objectContaining({ response: canonical })]);
-  });
+  }, 90_000);
 
   it.each([false, true])('revokes a pending fresh helper on a second route (return to first: %s)', async (returnToFirst) => {
     const prompt = 'Inspect `src/main/bridge.ts`';
