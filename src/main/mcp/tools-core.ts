@@ -1893,11 +1893,11 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .max(80)
                 .optional()
                 .describe(
-                  'Account model ID/alias; omit for default.'
+                  'Account model ID/alias; omit for app settings.'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)
-                .optional(),
+                .optional().describe('Omit for app settings.'),
               kind: z
                 .enum(['worker', 'manager'])
                 .optional(),
