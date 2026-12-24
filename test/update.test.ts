@@ -663,7 +663,7 @@ describe('the GitHub Latest release of absol89/ParadigmEve', () => {
   });
 
   it('offers the release page when the Latest release has no artifact of this build flavor', async () => {
-    latest = { tag: `v${NEXT}`, omit: [WINDOWS_ASSET] };
+    latest = { tag: `v${NEXT}`, sums: `${sha256('other flavor')}  ParadigmEve-Windows-${process.arch}.exe\n` };
     await asPlatform('win32', undefined, () => checkForUpdates());
     expect(updateStatus()).toMatchObject({
       latest: NEXT,
@@ -676,10 +676,35 @@ describe('the GitHub Latest release of absol89/ParadigmEve', () => {
   });
 
   it('reports a newer release to macOS with its page and downloads nothing', async () => {
-    latest = { tag: `v${NEXT}` };
+    latest = { tag: `v${NEXT}`, sums: `${sha256('mac build')}  ParadigmEve-macOS-${process.arch}-debug.dmg\n` };
     await asPlatform('darwin', undefined, () => checkForUpdates());
     expect(updateStatus()).toMatchObject({ latest: NEXT, stage: 'idle', releaseUrl: expect.stringContaining('/releases/tag/v') });
-    expect(assetFetches()).toEqual([]);
+    expect(assetFetches()).toEqual([`${DOWNLOADS}v${NEXT}/SHA256SUMS.txt`]);
+  });
+
+  it.each([
+    ['darwin', [WINDOWS_ASSET, APPIMAGE_ASSET]],
+    ['win32', [APPIMAGE_ASSET, `ParadigmEve-macOS-${process.arch}-debug.dmg`]],
+    ['linux', [WINDOWS_ASSET, `ParadigmEve-macOS-${process.arch}-debug.dmg`]]
+  ])('says nothing on %s about a release without files for it, and offers it once they are added', async (platform, names) => {
+    const sums = (files: string[]) => files.map((name) => `${sha256('build')}  ${name}\n`).join('');
+    latest = { tag: `v${NEXT}`, sums: sums(names) };
+    await asPlatform(platform, undefined, () => checkForUpdates());
+    expect(updateStatus()).toMatchObject({ latest: null, stage: 'idle', error: null, releaseUrl: null });
+    expect(markInstallOnQuit()).toBe(false);
+
+    const added = { darwin: `ParadigmEve-macOS-${process.arch}-debug.dmg`, win32: WINDOWS_ASSET, linux: `ParadigmEve-Linux-${process.arch}-debug.deb` }[platform]!;
+    latest = { tag: `v${NEXT}`, body: 'build', sums: sums([...names, added]) };
+    resetUpdateForTests();
+    await asPlatform(platform, undefined, () => checkForUpdates());
+    expect(updateStatus()).toMatchObject({ latest: NEXT, error: null });
+  });
+
+  it('still offers a local build when the newer GitHub release has no files for this computer', async () => {
+    privateBuild();
+    latest = { tag: `v${REPLACEMENT}`, omit: [WINDOWS_ASSET] };
+    await asPlatform('win32', undefined, () => checkForUpdates());
+    expect(updateStatus()).toMatchObject({ latest: NEXT, stage: 'ready', releaseUrl: null });
   });
 
   it('ignores a Latest release that is not newer than this app', async () => {
