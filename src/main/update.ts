@@ -100,6 +100,12 @@ function stagedArtifacts(
   return [primary, { ...primary, name: `ParadigmEve-Setup-${arch}${suffix}.exe` }];
 }
 
+function publishedForThisComputer(names: Iterable<string>): boolean {
+  const system = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? '(?:Windows|Setup)' : 'Linux';
+  const file = new RegExp(`^ParadigmEve-${system}-${process.arch}(?:-[a-z]+)?\\.(?:exe|dmg|AppImage|deb)$`);
+  return [...names].some((name) => file.test(name));
+}
+
 /** `v2.0.3` -> `2.0.3`, and anything that is not a stable release version -> null. */
 export function releaseVersion(tag: unknown): string | null {
   if (typeof tag !== 'string') return null;
@@ -269,7 +275,11 @@ async function runPass(): Promise<void> {
 
   const candidates: Candidate[] = [];
   if (local && isNewer(local.version, APP_VERSION)) candidates.push(privateCandidate(local));
-  if (remote.release && isNewer(remote.release.version, APP_VERSION)) candidates.push(githubCandidate(remote.release));
+  if (remote.release && isNewer(remote.release.version, candidates[0]?.version ?? APP_VERSION)) {
+    const release = githubCandidate(remote.release);
+    const names = await release.digests().then((digests) => [...digests.keys()], () => null);
+    if (!names || publishedForThisComputer(names)) candidates.push(release);
+  }
   // Highest version wins; the local feed is first, so it keeps a tie.
   const chosen = candidates.reduce<Candidate | null>(
     (best, next) => (!best || isNewer(next.version, best.version) ? next : best),
