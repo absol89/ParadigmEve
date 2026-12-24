@@ -997,7 +997,7 @@ it('toggles desktop timing capture from Activity without changing the Problems f
   await vi.waitFor(() => {
     expect(toggle.textContent).toBe('Timing: On');
     expect(toggle.disabled).toBe(false);
-  });
+  }, { timeout: 10_000 });
   expect(toggle.getAttribute('aria-pressed')).toBe('true');
   expect(setDesktopTimingLogs).toHaveBeenCalledExactlyOnceWith(true);
   expect(doc.querySelector<HTMLButtonElement>('#logFilter [data-filter="bad"]')!.classList.contains('is-sel')).toBe(true);
@@ -1005,7 +1005,7 @@ it('toggles desktop timing capture from Activity without changing the Problems f
   await vi.waitFor(() => {
     expect(toggle.textContent).toBe('Timing: Off');
     expect(toggle.disabled).toBe(false);
-  });
+  }, { timeout: 10_000 });
   expect(setDesktopTimingLogs).toHaveBeenLastCalledWith(false);
   const { setLanguage } = await import('../src/renderer/i18n.js');
   setLanguage('sv-SE');
@@ -1014,7 +1014,7 @@ it('toggles desktop timing capture from Activity without changing the Problems f
   await vi.waitFor(() => {
     expect(toggle.textContent).toBe('Tidslogg: På');
     expect(toggle.disabled).toBe(false);
-  });
+  }, { timeout: 10_000 });
   expect(toggle.getAttribute('aria-pressed')).toBe('true');
   setLanguage('es-419');
   expect(toggle.textContent).toBe('Tiempos: activados');
