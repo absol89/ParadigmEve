@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -9,6 +10,8 @@ import { pluginCatalog, reviewedPluginLicense } from './catalog.js';
 import { getDefaultEnvironment } from '@modelcontextprotocol/client/stdio';
 import { terminateProcessTree } from '../exec.js';
 import { envValue, pathEntries, setEnvValue } from '../env.js';
+import { logWarn } from '../logger.js';
+import { redactCredentialText } from '../redaction.js';
 
 /** One minimal environment for runtime discovery, installation and plugin startup. */
 export function pluginEnvironment(inherited = getDefaultEnvironment(), platform = process.platform): Record<string, string> {
@@ -178,22 +181,49 @@ export async function extractBundle(input: string, directory: string): Promise<u
   return manifest;
 }
 
-/** No shell expansion, lifecycle scripts or captured output: installers cannot leak credentials into app logs. */
+const OUTPUT_TAIL_CHARS = 16_384;
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function installerOutput(raw: string, privatePaths: Array<[string | undefined, string]>): string {
+  let text = raw.length > OUTPUT_TAIL_CHARS ? raw.slice(-OUTPUT_TAIL_CHARS).replace(/^[^\n]*(\n|$)/, '') : raw;
+  text = text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r\n?/g, '\n');
+  for (const [value, label] of privatePaths) {
+    if (value && value.length > 2) text = text.replace(new RegExp(value.split(/[\\/]+/).map(escaped).join('[\\\\/]+'), 'gi'), label);
+  }
+  text = redactCredentialText(text)
+    .replace(/((?:\/|\b[A-Z]:\\+)(?:Users|home)[\\/]+)[^\\/\n]+/gi, '$1***')
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/]*@/gi, '$1***@')
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#][^\s]*/gi, '$1?***')
+    .replace(/((?:token|password|passwd|secret|api[_-]?key|authorization)["']?\s*[:=]\s*).+/gi, '$1***');
+  return text.split('\n').map(line => line.trim()).filter(Boolean).slice(-12).join(' | ').slice(-1500);
+}
+
 const installing = new Set<number>();
 export async function stopInstallers(): Promise<void> {
   await Promise.all([...installing].map((pid) => terminateProcessTree(pid, true)));
 }
 export async function runInstaller(command: string, args: string[], cwd: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
+    const env = pluginEnvironment();
     const child = spawn(command, args, {
       cwd,
-      env: pluginEnvironment(),
+      env,
       shell: false,
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     if (child.pid) installing.add(child.pid);
+    let output = '';
+    let timedOut = false;
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (chunk: string) => { output = (output + chunk).slice(-2 * OUTPUT_TAIL_CHARS); }).on('error', () => undefined);
+    }
+    const report = (reason: string): void => {
+      const tail = installerOutput(output, [[cwd, '<plugin folder>'], [os.tmpdir(), '<temp>'], [os.homedir(), '~'], [envValue(env, 'HOME'), '~'], [envValue(env, 'USERPROFILE'), '~']]);
+      logWarn(`plugin install: ${path.basename(command)} ${reason}. Last output: ${tail || 'none'}`);
+    };
     const timer = setTimeout(() => {
+      timedOut = true;
+      report('timed out after three minutes');
       if (child.pid) void terminateProcessTree(child.pid, true);
       reject(new Error('Installation timed out after three minutes'));
     }, 180000);
@@ -204,13 +234,19 @@ export async function runInstaller(command: string, args: string[], cwd: string)
     child.once('exit', (code) => {
       clearTimeout(timer);
       if (child.pid) installing.delete(child.pid);
-      code === 0
-        ? resolve()
-        : reject(
-            new Error(
-              `Installation failed (exit ${code ?? 'terminated'}). Check the package, version and network connection.`,
-            ),
-          );
+      let settled = false;
+      const settle = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(drain);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        if (code === 0) return resolve();
+        if (!timedOut) report(`failed (exit ${code ?? 'terminated'})`);
+        reject(new Error(`Installation failed (exit ${code ?? 'terminated'}). Check the package, version and network connection.`));
+      };
+      const drain = setTimeout(settle, code === 0 ? 0 : 1000);
+      if (code !== 0) child.once('close', settle);
     });
   });
 }
@@ -225,6 +261,10 @@ export function resolveGithub(source: PluginSource): PluginSource {
       'This GitHub repository has no reviewed recipe. Import its MCPB release or supply the executable/package and arguments from its MCP instructions.',
     );
   return { ...recipe.source };
+}
+
+export function pythonWheelOnly(platform: NodeJS.Platform = process.platform, arch: string = process.arch): string[] {
+  return platform === 'darwin' && arch === 'x64' ? ['--only-binary', 'cryptography'] : [];
 }
 
 export async function installSource(source: PluginSource, dir: string): Promise<InstalledLaunch> {
@@ -322,6 +362,7 @@ export async function installSource(source: PluginSource, dir: string): Promise<
         'install',
         '--python',
         path.join(scripts, process.platform === 'win32' ? 'python.exe' : 'python'),
+        ...pythonWheelOnly(),
         `${source.package}==${source.version}`,
         ...dependencies,
       ],
