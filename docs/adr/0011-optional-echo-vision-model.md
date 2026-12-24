@@ -112,6 +112,9 @@ instead of a paid API. An API key of the user's own stays possible in Echo's men
   message before she reads an answer. The log names what looked changed, with counts only. Ordinary chats keep the check.
 - ChatGPT moves a sent Temporary Chat to its own address, before or after the message appears. The plan follows the first
   address and is given up at a second one.
+- Echo itself adds the last five requests to each request, for at most 30 minutes and only from its memory, so "write this"
+  works with every planner and Eve stores no history. Eve passes the text on whole, up to 60,000 characters plus 40,000 of
+  instructions, refuses more instead of cutting it, and never logs it.
 - Every request gets a new Temporary Chat, and Eve closes its tab once the request has ended: answered, failed, cancelled or
   timed out. Reusing one chat would carry earlier steps along. The extension keeps the tab it opened for a request, and the
   address ChatGPT gave that chat, until the tab is closed; only that record allows closing, never an address alone. The page
