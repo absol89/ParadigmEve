@@ -2622,5 +2622,13 @@
   "Enable Eve Teamwork in Worker settings.": "Activez le travail d’équipe avec Eve dans les paramètres des agents.",
   "Only the current Prime chat can use Teamwork.": "Le travail d’équipe est réservé à la discussion Prime en cours.",
   "Waiting for a worker run": "En attente du démarrage d’un agent",
-  "Select Eve Teamwork beside the microphone.": "Cochez « Travail d’équipe avec Eve » à côté du micro."
+  "Select Eve Teamwork beside the microphone.": "Cochez « Travail d’équipe avec Eve » à côté du micro.",
+  "Give Echo a voice (optional)": "Donner une voix à Echo (facultatif)",
+  "I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.": "J’accepte la licence et ses règles d’utilisation. Rien n’est téléchargé tant que vous n’avez pas coché cette case et appuyé sur Télécharger la voix.",
+  "Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.": "Echo n’a pas de voix pour la langue choisie dans Eve. Il affiche les réponses dans cette langue sous forme de texte uniquement.",
+  "Download the voice": "Télécharger la voix",
+  "Licence and rules for use": "Licence et règles d’utilisation",
+  "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo peut lire ses réponses à voix haute dans 31 langues. Cet ordinateur crée la voix ; ce n’est pas l’enregistrement d’une personne. Toute personne proche des haut-parleurs l’entend. « Speak answers » dans le menu d’Echo la désactive.",
+  "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "La voix est le modèle Supertonic 3 de Supertone, environ 400 Mo depuis GitHub, et chaque fichier est vérifié avec un SHA-256 fixe. Sa licence, BigScience Open RAIL-M, fixe des règles d’utilisation. Par exemple, ne l’utilisez pas pour enfreindre la loi, nuire à quelqu’un ou le tromper, imiter une personne sans son accord ou donner des conseils médicaux, et ne partagez jamais l’audio sans dire qu’une machine l’a créé.",
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo a maintenant sa voix. Si Echo est ouvert, quittez-le depuis son propre menu, puis relancez-le ici."
 }

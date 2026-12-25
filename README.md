@@ -14,6 +14,8 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
   &nbsp;·&nbsp;
   <a href="docs/release-notes/v2.5.2.md">2.5.2 release notes</a>
   &nbsp;·&nbsp;
+  <a href="docs/release-notes/v2.5.3.md">2.5.3 release notes</a>
+  &nbsp;·&nbsp;
   <a href="docs/release-notes/v2.5.4.md">2.5.4 candidate notes</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
@@ -33,7 +35,11 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 - **An opt-in terminal:** `exec_command` and `write_stdin` for approved local work when **Run unsandboxed** is explicitly enabled. Commands run with your operating-system account's permissions and may access resources outside their starting folder. Windows 11 x64 also offers a separately approved, offline `sandbox_project` review-and-apply path when unsandboxed execution is off.
 - **Codex CLI and Claude Code integration:** choose an explicit CLI model under **Settings → Agents & automation**, see whether the signed executable is logged in, and use **Sign in** when needed. Sign-in is user-initiated through the CLI's own browser flow, not an Eve password prompt; delegated CLI runs are read-only and follow your **Run programs** approval setting.
 - **33 interface languages:** English plus 32 catalogs. The new CLI sign-in states and buttons are translated across all catalogs, alongside Echo and FreeFall setup. Automated audits check source keys and placeholders; fluency still needs native-speaker review.
-- **Optional local features:** separated Eve Companion ports, FreeFall/Parakeet setup guidance and experimental Echo controls. The reported C26 Windows x64 desktop trial found windows on a second screen, used push-to-talk with Live off, and created a file directly. Newer Echo changes still need live checks. See the [2.5.3 evidence and privacy notes](docs/release-notes/v2.5.3.md).
+- **Optional local features:** separated Eve Companion ports and FreeFall/Parakeet setup guidance.
+- **Echo, an optional desktop helper (Windows x64, experimental):** ask Echo to do something and it uses your mouse and keyboard. Simple tasks in Calculator, Notepad and files work on a PC with an 8 GB GTX 1070, on either screen, at about 20 seconds a step. Hold AltGr+Space to talk, or tap it to type. Echo shows its answers as text. An optional voice, a separate download with its own licence, can read them aloud.
+- **GPT-6:** it takes over from GPT-5.6, at the same reasoning level.
+- **Plugins on Intel Macs:** Web Fetch and Blender install again.
+- Earlier Windows desktop trials covered some Echo controls, including English and Swedish speech with the optional C28 voice. Newer document/form operations and other provider routes still need live checks. See the [2.5.3 evidence and privacy notes](docs/release-notes/v2.5.3.md).
 
 **What Echo sends:** the planning provider receives a screenshot or local text description and a list of up to 12 open windows before each plan. The front window title is included; other titles are disclosed only when the request names the program or a title word. Password managers are excluded and private browser windows not in front are listed without a title. See the [2.5.3 notes](docs/release-notes/v2.5.3.md) and [Changelog](CHANGELOG.md) for the earlier line’s scope and verification record.
 
@@ -176,9 +182,7 @@ The **ChatGPT Companion workflow** requires an eligible ChatGPT account and supp
 
 ## Release status
 
-**2.5.2 is released.** Read the [2.5.2 release notes](docs/release-notes/v2.5.2.md)
-for the FreeFall and Windows contained-program correction. The 2.5.2 tag,
-installers and release history are not changed by subsequent source work.
+**2.5.3 historical source line:** the app and Chromium Companion were both **2.5.3**, with **bridge protocol 15** unchanged. Eve's loopback bridge moves to **18765–18769**, leaving 8765–8769 to Chat-on-Steroids. If you load the Companion by hand, reload it once and accept its new permissions, but do not reload the ChatGPT page Eve is working in. Windows x64 has been tried in installed test builds; macOS and Linux have automated tests only. The program sandbox and Echo are Windows x64 only. See the [2.5.3 release notes](docs/release-notes/v2.5.3.md).
 
 **2.5.4 is a candidate, not a published release.** The app and Chromium
 Companion source versions are **2.5.4**, and **bridge protocol 15** remains
@@ -192,7 +196,7 @@ FreeFall setup guidance. These are source changes pending local candidate and
 installed acceptance; macOS/Linux do not yet have a qualified contained runner.
 
 The 2.5.3 source also restores the 2.5.0 terminal behind the **Run unsandboxed** opt-in, with Run once approval outside approved folders.
-It also adds the optional, experimental Echo Vision 1 model and, on Windows x64, the Echo app for voice control of the mouse and keyboard, reached through **Echo / FreeFall** in the top bar; both are off by default. Some Windows ChatGPT-assisted tasks have been tried in earlier candidates; the newer pin, other provider routes and complete installed acceptance require their own checks.
+It also adds the optional, experimental Echo Vision 1 model and, on Windows x64, the Echo app for voice control of the mouse and keyboard, reached through **Echo / FreeFall** in the top bar; both are off by default. Some Windows ChatGPT-assisted tasks, including the longer approval interval and optional local voice, have been reported as tried on the preceding 2.5.3 line. Other provider routes and complete installed acceptance require their own checks.
 
 The optional **Windows x64 CopilotEve gateway is separately versioned C28**,
 pinned to source commit `7e5509054d90ec1260325cb262605cd20c51be84`.
@@ -202,6 +206,8 @@ must still verify that exact gateway bundle and installed behavior, including
 the gateway's separate Edge authorization. See
 [2.5.4 candidate and release gates](docs/release-notes/v2.5.4.md).
 A Git tag, CI pass, installer artifact and installed acceptance are distinct.
+
+The [2.5.2 release notes](docs/release-notes/v2.5.2.md) describe the earlier version.
 
 **2.5.0 release source (`release/2.5.0`, December 14, 2026, not tagged):** app and Companion 2.5.0. Gemini (Antigravity) workers read project files through Eve's checked ACP reader instead of PowerShell, remote and VPN Ollama tool chats work, Plans and checklists get Find on page with optional source-chat search, Ctrl/Cmd+K searches chats, and the Chat On Steroids C1–C6 fixes are in. The Companion changed, so reload the matching 2.5.0 Companion after a manual update. The product website moved EVE-Al to `/agent-arena/`, and the macOS icon follows Apple's grid. See [the 2.5.0 notes](docs/release-notes/v2.5.0.md).
 

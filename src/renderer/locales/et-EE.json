@@ -2622,5 +2622,13 @@
   "Enable Eve Teamwork in Worker settings.": "Lülita tööagentide seadetes sisse meeskonnatöö Eve’iga.",
   "Only the current Prime chat can use Teamwork.": "Meeskonnatööd saab kasutada ainult praeguses Prime’i vestluses.",
   "Waiting for a worker run": "Ootan tööagendi käivitumist",
-  "Select Eve Teamwork beside the microphone.": "Märgi mikrofoni kõrval ruut „Meeskonnatöö Eve’iga“."
+  "Select Eve Teamwork beside the microphone.": "Märgi mikrofoni kõrval ruut „Meeskonnatöö Eve’iga“.",
+  "Give Echo a voice (optional)": "Anna Echole hääl (valikuline)",
+  "I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.": "Nõustun litsentsi ja selle kasutusreeglitega. Midagi ei laadita alla enne, kui märgid selle ruudu ja vajutad Laadi hääl alla.",
+  "Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.": "Echol pole häält keele jaoks, mille valisid Eves. Selles keeles vastuseid näitab ta ainult tekstina.",
+  "Download the voice": "Laadi hääl alla",
+  "Licence and rules for use": "Litsents ja kasutusreeglid",
+  "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo saab oma vastuseid ette lugeda 31 keeles. Hääle loob see arvuti; see pole inimese salvestis. Seda kuulevad kõik, kes on kõlarite lähedal. Selle lülitab välja „Speak answers“ Echo menüüs.",
+  "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "Hääl on Supertone'i mudel Supertonic 3, umbes 400 MB GitHubist, ja iga faili kontrollitakse kindla SHA-256 vastu. Selle litsents BigScience Open RAIL-M seab kasutusreeglid. Näiteks ära kasuta seda seaduse rikkumiseks, kellegi kahjustamiseks või petmiseks, inimese jäljendamiseks ilma nõusolekuta ega meditsiiniliste nõuannete andmiseks ning ära kunagi jaga kõnet ilma ütlemata, et selle lõi masin.",
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echol on nüüd hääl. Kui Echo töötab, sulge see tema enda menüüst ja käivita siin uuesti."
 }

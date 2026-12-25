@@ -2622,5 +2622,13 @@
   "Enable Eve Teamwork in Worker settings.": "Включите совместную работу с Eve в настройках рабочих агентов.",
   "Only the current Prime chat can use Teamwork.": "Совместная работа доступна только в текущем чате Prime.",
   "Waiting for a worker run": "Ожидание запуска рабочего агента",
-  "Select Eve Teamwork beside the microphone.": "Установите флажок «Совместная работа с Eve» рядом с микрофоном."
+  "Select Eve Teamwork beside the microphone.": "Установите флажок «Совместная работа с Eve» рядом с микрофоном.",
+  "Give Echo a voice (optional)": "Дать Echo голос (необязательно)",
+  "I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.": "Я принимаю лицензию и её правила использования. Ничего не загрузится, пока вы не поставите эту отметку и не нажмёте «Скачать голос».",
+  "Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.": "У Echo нет голоса для языка, выбранного в Eve. Ответы на этом языке показываются только текстом.",
+  "Download the voice": "Скачать голос",
+  "Licence and rules for use": "Лицензия и правила использования",
+  "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo может читать свои ответы вслух на 31 языке. Голос создаёт этот компьютер; это не запись человека. Его слышат все, кто находится рядом с динамиками. Отключить его можно пунктом «Speak answers» в меню Echo.",
+  "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "Голос — это модель Supertonic 3 от Supertone, около 400 МБ с GitHub; каждый файл сверяется с фиксированным SHA-256. Её лицензия, BigScience Open RAIL-M, задаёт правила использования. Например, нельзя с её помощью нарушать закон, вредить кому-либо или обманывать, подражать человеку без его согласия и давать медицинские советы. Никогда не делитесь речью, не сообщив, что её создала машина.",
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Теперь у Echo есть голос. Если Echo запущен, закройте его через его собственное меню и снова запустите здесь."
 }

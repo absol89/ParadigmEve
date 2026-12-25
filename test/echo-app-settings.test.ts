@@ -231,3 +231,21 @@ it('says for each planner what it receives and saves the choice', async () => {
   choose('echoPlannerProvider', 'copilot');
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('Copilot gateway is not running'));
 });
+
+it('offers the voice only when it is missing, and downloads it only after the licence is accepted', async () => {
+  const status = { supported: true, installed: true, speech: true, vision: true, voice: false, voiceRevision: 'r1', archive: 'echo.zip', bytes: 74_000_000 };
+  const { node } = await open(status);
+  const echoVoiceDownload = vi.fn(async () => ({ ok: true as const, data: { ...status, voice: true } }));
+  Object.assign((window as unknown as { api: object }).api, { echoVoiceDownload });
+  await vi.waitFor(() => expect(node('echoAppVoice').hidden).toBe(false));
+  const download = node<HTMLButtonElement>('echoAppVoiceDownload');
+  expect(download.disabled).toBe(true);
+  expect(node('echoAppVoice').textContent).toContain('Open RAIL-M');
+  expect(node('echoAppVoice').querySelector<HTMLElement>('[data-link]')!.dataset.link).toContain('Supertonic-3-NOTICE.txt');
+  node<HTMLInputElement>('echoAppVoiceAccept').click();
+  expect(download.disabled).toBe(false);
+  download.click();
+  await vi.waitFor(() => expect(node('echoAppVoiceNote').textContent).toContain('Echo has its voice'));
+  expect(echoVoiceDownload).toHaveBeenCalledWith(true, 'r1');
+  expect(node('echoAppVoice').firstElementChild!.hasAttribute('hidden')).toBe(true);
+});

@@ -51,6 +51,15 @@ notices.push('='.repeat(80), 'Freefall — independent optional voice and comput
   'The optional ZIP is acquired separately through user-initiated download or offline import.',
   'Its license attribution accompanies the archive and verified Freefall cache files.',
   'ParadigmEve has made no changes to the upstream ONNX model files.',
+  '', '='.repeat(80), 'Supertonic 3 - optional voice of the separate Echo app',
+  'Original model: https://huggingface.co/Supertone/supertonic-3 by Supertone Inc.',
+  'Pinned revision: 724fb5abbf5502583fb520898d45929e62f02c0b',
+  'License: BigScience Open RAIL-M License, dated August 18, 2022.',
+  'The model may not be used for the purposes listed in Attachment A of that license. This applies to every user.',
+  'License text and rules for use: https://github.com/absol89/echo/blob/eve/licenses/Supertonic-3-NOTICE.txt',
+  'Model weights are not part of any ParadigmEve application installer.',
+  'They are downloaded separately, unchanged, after the user accepts the license. The license and notice come with them.',
+  'Supertone Inc. does not endorse ParadigmEve or Echo.',
   '');
 let count = 0;
 for (const [relative, entry] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {

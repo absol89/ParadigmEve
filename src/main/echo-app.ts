@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { childEnv } from './exec.js';
 import { downloadPinnedFile, RUNTIME_HOSTS, type EchoCard, type PinnedFile } from './echo-vision.js';
 import type { EchoPlannerSession } from './echo-planner.js';
+import { ECHO_VOICE } from './echo-voice.js';
 import manifest from './echo-vision-manifest.json';
 
 const execFileAsync = promisify(execFile);
@@ -27,6 +28,8 @@ export interface EchoAppStatus {
   installed: boolean;
   speech: boolean;
   vision: boolean;
+  voice: boolean;
+  voiceRevision: string;
   running?: boolean;
   folder: string;
 }
@@ -35,6 +38,8 @@ export interface EchoAppParts {
   visionFiles: () => Promise<string[] | null>;
   runtimeFolder: () => Promise<string | null>;
   speechReady: () => Promise<boolean>;
+  voiceFolder?: () => Promise<string | null>;
+  language?: () => string;
   releaseCard?: () => Promise<void>;
   card?: () => Promise<EchoCard>;
 }
@@ -125,6 +130,8 @@ export function createEchoApp(options: {
     installed: supported && await isFile(executable),
     speech: supported && await parts.speechReady(),
     vision: supported && await parts.visionFiles() !== null,
+    voice: supported && Boolean(await parts.voiceFolder?.()),
+    voiceRevision: ECHO_VOICE.revision,
     running: connected > 0
   });
 
@@ -216,6 +223,7 @@ export function createEchoApp(options: {
     await connectModel();
     await parts.releaseCard?.();
     const card = await parts.card?.();
+    const voice = await parts.voiceFolder?.();
     const session = await planner?.();
     let exited = false;
     let counted = false;
@@ -231,6 +239,7 @@ export function createEchoApp(options: {
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
         ...(card?.visible ? { GGML_VK_VISIBLE_DEVICES: card.visible } : {}),
         ...(card?.totalMiB && card.totalMiB < LIVE_STREAM_MIN_MIB ? { ECHO_LIVE_STREAM: '0', GGML_VK_ENABLE_MEMORY_PRIORITY: '1' } : {}),
+        ...(voice ? { ECHO_VOICE_DIR: voice, ECHO_VOICE_LANG: parts.language?.() ?? 'en' } : {}),
         ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, onExit);
     } catch (error) { onExit(); throw error; }
     if (!exited) { counted = true; connected += 1; changed?.(); }

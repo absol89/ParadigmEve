@@ -18,7 +18,7 @@ const temp = async (): Promise<string> => {
 const body = Buffer.from('echo build');
 const build = { name: 'echo.zip', release: 'eve-test', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
 
-async function fixture(options: { vision?: boolean; speech?: boolean; platform?: string } = {}) {
+async function fixture(options: { vision?: boolean; speech?: boolean; voice?: string; platform?: string } = {}) {
   const base = await temp();
   const root = path.join(base, 'echo-app');
   const app = path.join(root, build.sha256.slice(0, 16));
@@ -31,7 +31,9 @@ async function fixture(options: { vision?: boolean; speech?: boolean; platform?:
   const echo = createEchoApp({ root, build, launch, platform: options.platform ?? 'win32', arch: 'x64', processes: async () => [], parts: {
     visionFiles: async () => options.vision === false ? null : [path.join(base, 'model.gguf')],
     runtimeFolder: async () => path.join(base, 'runtime'),
-    speechReady: async () => options.speech !== false
+    speechReady: async () => options.speech !== false,
+    voiceFolder: async () => options.voice ?? null,
+    language: () => 'sv-SE'
   } });
   return { root, app, launch, echo };
 }
@@ -91,6 +93,17 @@ describe('Echo app start', () => {
     expect(await readdir(path.join(app, 'local-ai/llama-vk2'))).toEqual(['llama-server.exe']);
     expect(launch).toHaveBeenCalledTimes(2);
     expect(launch.mock.calls[0]![0]).toBe(path.join(app, 'app', 'Echo.exe'));
+  });
+
+  it('gives Echo its voice and the language of Eve, and starts without a voice too', async () => {
+    const mute = await fixture();
+    await mute.echo.start({ controlAccepted: true });
+    expect(await mute.echo.status()).toMatchObject({ voice: false });
+    expect(mute.launch.mock.calls[0]![1]).not.toHaveProperty('ECHO_VOICE_DIR');
+    const { echo, launch } = await fixture({ voice: '/voices/x' });
+    await echo.start({ controlAccepted: true });
+    expect(await echo.status()).toMatchObject({ voice: true });
+    expect(launch.mock.calls[0]![1]).toMatchObject({ ECHO_VOICE_DIR: '/voices/x', ECHO_VOICE_LANG: 'sv-SE' });
   });
 
   it('does not start without the vision or speech model', async () => {
