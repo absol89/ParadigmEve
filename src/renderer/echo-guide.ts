@@ -29,7 +29,7 @@ const megabytes = (bytes: number): string => (bytes / 1e6).toFixed(0);
 export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; open: () => void } {
   const section = el('section', 'echo-guide');
   section.setAttribute('aria-labelledby', 'echoGuideTitle');
-  const title = el('h3', '', () => t('On Windows, use Echo'));
+  const title = el('h3', '', () => t('On Windows, use Echo (beta)'));
   title.id = 'echoGuideTitle';
   const intro = el('p', '', () => t('Talk to your computer, and Echo uses your mouse and keyboard for you. FreeFall on Windows has no voice or approval prompts yet.'));
 

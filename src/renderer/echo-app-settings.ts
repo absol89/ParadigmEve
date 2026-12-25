@@ -329,7 +329,7 @@ export function plannerSettings(prefix = 'echoPlanner'): HTMLElement {
 }
 
 export function initEchoAppSettings(openGuide: () => void = () => {}): void {
-  const heading = el('h2', 'settings-section-title', () => t('Echo: talk to your computer (optional, experimental)'));
+  const heading = el('h2', 'settings-section-title', () => t('Echo: talk to your computer (optional, beta)'));
   const pane = el('div', 'pane');
   pane.id = 'echoAppPane';
   const about = el('p', 'muted');
