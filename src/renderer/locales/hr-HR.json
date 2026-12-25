@@ -2616,5 +2616,11 @@
   "Imported review": "Uvezena recenzija",
   "Enable workers and start one in this Prime chat to use teamwork.": "Da biste koristili timski rad, omogućite radne agente i pokrenite jednog u ovom razgovoru s Primeom.",
   "The previous workflow is closed. Start a new workflow for this run.": "Prethodni tijek rada je zatvoren. Pokrenite novi tijek za ovo izvršavanje.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ako su potrebne izmjene, kopirajte nalaze u razgovor izrađivača prije bilježenja pregleda. Sprema se samo SHA-256 sažetak pregleda."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ako su potrebne izmjene, kopirajte nalaze u razgovor izrađivača prije bilježenja pregleda. Sprema se samo SHA-256 sažetak pregleda.",
+  "Eve Teamwork": "Timski rad s Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Prema zadanim postavkama ova je opcija isključena. Uključite je da biste koristili timski rad u razgovorima s Primeom.",
+  "Enable Eve Teamwork in Worker settings.": "Uključite timski rad s Eve u postavkama radnih agenata.",
+  "Only the current Prime chat can use Teamwork.": "Timski rad dostupan je samo u trenutačnom razgovoru s Primeom.",
+  "Waiting for a worker run": "Čeka se pokretanje radnog agenta",
+  "Select Eve Teamwork beside the microphone.": "Označite „Timski rad s Eve” pokraj mikrofona."
 }

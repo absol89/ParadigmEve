@@ -1612,6 +1612,7 @@ function apply(next: AppState): void {
     config.multiAgent.enabled,
     previousState?.config.multiAgent.enabled
   );
+  applyChecked($<HTMLInputElement>('teamworkEnabled'), config.multiAgent.teamworkEnabled === true, previousState?.config.multiAgent.teamworkEnabled === true);
   applyValue($<HTMLSelectElement>('heartbeatExecutionMode'),
     config.multiAgent.heartbeatMode ?? 'off', previousState?.config.multiAgent.heartbeatMode ?? 'off');
   applyValue($<HTMLSelectElement>('workerAccess'),
@@ -3042,6 +3043,7 @@ for (const id of [
   'agentWorkerBackend',
   'workerExecutionMode',
   'workerAccess',
+  'teamworkEnabled',
   'heartbeatExecutionMode',
   'experimentalApiWorkerModel',
   'antigravityCliPath',

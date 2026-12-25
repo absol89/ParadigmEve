@@ -7,7 +7,7 @@ const stubs = vi.hoisted(() => ({
 vi.mock('../src/main/agents.js', () => ({ currentRunId: stubs.run, primeForOwnedConversation: stubs.prime }));
 vi.mock('../src/main/mcp/call-context.js', () => ({ currentCall: stubs.call }));
 vi.mock('../src/main/teamwork-service.js', () => ({
-  getTeamworkState: stubs.get, admitTeamworkTest: stubs.admit,
+  captureTeamworkConsent: async () => () => true, getTeamworkState: stubs.get, admitTeamworkTest: stubs.admit,
   recordTeamworkTest: stubs.settle, blockTeamworkTest: stubs.block
 }));
 import { openTeamworkProgramGate } from '../src/main/mcp/teamwork-program.js';
@@ -37,7 +37,7 @@ describe('Teamwork exact Prime test handoff', () => {
     expect(stubs.settle).toHaveBeenCalledWith('run-1', admitted, {
       id: receipt, digest: packet.digest, exitCode: 0, scope: packet.scope,
       approval: approval === 'native-allow-once' ? 'run-once' : 'auto-approved', at: expect.any(Number)
-    });
+    }, expect.any(Function));
   });
   it.each(['missing-request', 'worker', 'derived', 'different-root', 'different-cwd', 'extra-file', 'script', 'revision', 'phase', 'session'] as const)(
     'refuses a mismatched %s before the durable admission', async which => {
@@ -65,7 +65,7 @@ describe('Teamwork exact Prime test handoff', () => {
   it('never promotes a denied run to successful evidence', async () => {
     const gate = await openTeamworkProgramGate(selection, actual);
     await gate!.block('denied');
-    expect(stubs.block).toHaveBeenCalledWith('run-1', admitted, 'denied');
+    expect(stubs.block).toHaveBeenCalledWith('run-1', admitted, 'denied', expect.any(Function));
     expect(stubs.settle).not.toHaveBeenCalled();
   });
 });

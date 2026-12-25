@@ -452,14 +452,14 @@ export function getTeamworkState(runId: string): TeamworkState | null {
   return run && !unpublishedRuns.has(run) && run.teamwork ? structuredClone(run.teamwork) : null;
 }
 
-export async function settleTeamworkState(runId: string, expected: TeamworkState | null, next: TeamworkState): Promise<void> {
+export async function settleTeamworkState(runId: string, expected: TeamworkState | null, next: TeamworkState, allowed: () => boolean = () => true): Promise<void> {
   const run = runs.get(runId);
   if (!run || unpublishedRuns.has(run) || run.transfer) throw new AgentError('TEAMWORK_OWNER_CHANGED');
   const prime = run.primeConversationId;
   const prior = expected && { id: expected.id, runId: expected.runId, revision: expected.revision };
   const proposed = structuredClone(next);
   const owned = () => runs.get(runId) === run && run.primeConversationId === prime && !run.transfer &&
-    !unpublishedRuns.has(run) && getConfig().multiAgent.enabled;
+    !unpublishedRuns.has(run) && getConfig().multiAgent.enabled && allowed();
   const write = async (): Promise<void> => {
     if (!owned()) throw new AgentError('TEAMWORK_OWNER_CHANGED');
     const current = run.teamwork;

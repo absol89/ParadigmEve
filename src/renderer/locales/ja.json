@@ -2616,5 +2616,11 @@
   "Imported review": "取り込んだレビュー",
   "Enable workers and start one in this Prime chat to use teamwork.": "チーム作業を利用するには、ワーカーを有効にして、この Prime チャットで 1 つ起動してください。",
   "The previous workflow is closed. Start a new workflow for this run.": "前のワークフローは終了しました。この実行用に新しいワークフローを開始してください。",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "修正が必要な場合は、レビューを記録する前に指摘事項を実装担当のチャットにコピーしてください。保存されるのはレビューの SHA-256 ハッシュのみです。"
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "修正が必要な場合は、レビューを記録する前に指摘事項を実装担当のチャットにコピーしてください。保存されるのはレビューの SHA-256 ハッシュのみです。",
+  "Eve Teamwork": "Eve のチーム作業",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "初期設定ではオフです。オンにすると、Prime チャットでチーム作業を利用できます。",
+  "Enable Eve Teamwork in Worker settings.": "ワーカーの設定で Eve のチーム作業を有効にしてください。",
+  "Only the current Prime chat can use Teamwork.": "チーム作業を利用できるのは、現在の Prime チャットだけです。",
+  "Waiting for a worker run": "ワーカーの起動を待っています",
+  "Select Eve Teamwork beside the microphone.": "マイクの横にある「Eve のチーム作業」にチェックを入れてください。"
 }

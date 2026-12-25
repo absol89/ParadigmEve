@@ -2616,5 +2616,11 @@
   "Imported review": "Tuotu arvio",
   "Enable workers and start one in this Prime chat to use teamwork.": "Ota työntekijät käyttöön ja käynnistä yksi tässä Prime-keskustelussa, jotta voit käyttää tiimityötä.",
   "The previous workflow is closed. Start a new workflow for this run.": "Edellinen työnkulku on suljettu. Aloita tätä ajoa varten uusi työnkulku.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jos muutoksia tarvitaan, kopioi havainnot toteuttajan keskusteluun ennen katselmoinnin kirjaamista. Vain katselmoinnin SHA-256-tiiviste tallennetaan."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jos muutoksia tarvitaan, kopioi havainnot toteuttajan keskusteluun ennen katselmoinnin kirjaamista. Vain katselmoinnin SHA-256-tiiviste tallennetaan.",
+  "Eve Teamwork": "Tiimityö Even kanssa",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Oletuksena pois käytöstä. Ota tämä käyttöön, jotta tiimityö on käytettävissä Prime-keskusteluissa.",
+  "Enable Eve Teamwork in Worker settings.": "Ota tiimityö Even kanssa käyttöön työntekijöiden asetuksissa.",
+  "Only the current Prime chat can use Teamwork.": "Tiimityötä voi käyttää vain nykyisessä Prime-keskustelussa.",
+  "Waiting for a worker run": "Odotetaan työntekijän käynnistymistä",
+  "Select Eve Teamwork beside the microphone.": "Valitse mikrofonin vierestä ”Tiimityö Even kanssa”."
 }

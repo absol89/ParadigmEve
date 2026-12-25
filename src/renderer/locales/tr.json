@@ -2616,5 +2616,11 @@
   "Imported review": "İçe aktarılan inceleme",
   "Enable workers and start one in this Prime chat to use teamwork.": "Ekip çalışmasını kullanmak için çalışan aracıları etkinleştirip bu Prime sohbetinde birini başlatın.",
   "The previous workflow is closed. Start a new workflow for this run.": "Önceki iş akışı kapatıldı. Bu çalışma için yeni bir iş akışı başlatın.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Değişiklik gerekiyorsa incelemeyi kaydetmeden önce bulguları geliştiricinin sohbetine kopyalayın. Yalnızca incelemenin SHA-256 özeti kaydedilir."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Değişiklik gerekiyorsa incelemeyi kaydetmeden önce bulguları geliştiricinin sohbetine kopyalayın. Yalnızca incelemenin SHA-256 özeti kaydedilir.",
+  "Eve Teamwork": "Eve ile ekip çalışması",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Varsayılan olarak kapalıdır. Prime sohbetlerinde ekip çalışmasını kullanmak için bu seçeneği açın.",
+  "Enable Eve Teamwork in Worker settings.": "Çalışan aracı ayarlarında Eve ile ekip çalışmasını etkinleştirin.",
+  "Only the current Prime chat can use Teamwork.": "Ekip çalışması yalnızca geçerli Prime sohbetinde kullanılabilir.",
+  "Waiting for a worker run": "Bir çalışan aracının başlatılması bekleniyor",
+  "Select Eve Teamwork beside the microphone.": "Mikrofonun yanındaki “Eve ile ekip çalışması” kutusunu işaretleyin."
 }

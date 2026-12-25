@@ -2616,5 +2616,11 @@
   "Imported review": "Geïmporteerde beoordeling",
   "Enable workers and start one in this Prime chat to use teamwork.": "Schakel werkers in en start er één in deze Prime-chat om in teamverband te werken.",
   "The previous workflow is closed. Start a new workflow for this run.": "De vorige workflow is gesloten. Start een nieuwe workflow voor deze uitvoering.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Als er wijzigingen nodig zijn, kopieer je de bevindingen naar de chat van de ontwikkelaar voordat je de beoordeling vastlegt. Alleen de SHA-256-hash van de beoordeling wordt opgeslagen."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Als er wijzigingen nodig zijn, kopieer je de bevindingen naar de chat van de ontwikkelaar voordat je de beoordeling vastlegt. Alleen de SHA-256-hash van de beoordeling wordt opgeslagen.",
+  "Eve Teamwork": "Teamwerk met Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Standaard uitgeschakeld. Schakel dit in om teamwerk in Prime-chats te gebruiken.",
+  "Enable Eve Teamwork in Worker settings.": "Schakel teamwerk met Eve in bij de instellingen voor werkers.",
+  "Only the current Prime chat can use Teamwork.": "Teamwerk is alleen beschikbaar in de huidige Prime-chat.",
+  "Waiting for a worker run": "Wachten tot een werker start",
+  "Select Eve Teamwork beside the microphone.": "Vink ‘Teamwerk met Eve’ naast de microfoon aan."
 }

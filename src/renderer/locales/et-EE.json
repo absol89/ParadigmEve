@@ -2616,5 +2616,11 @@
   "Imported review": "Imporditud hinnang",
   "Enable workers and start one in this Prime chat to use teamwork.": "Meeskonnatöö kasutamiseks luba tööagendid ja käivita üks selles Prime’i vestluses.",
   "The previous workflow is closed. Start a new workflow for this run.": "Eelmine töövoog on suletud. Alusta selle käituse jaoks uut töövoogu.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Kui on vaja muudatusi, kopeeri tähelepanekud enne ülevaatuse salvestamist arendaja vestlusse. Salvestatakse ainult ülevaatuse SHA-256 räsi."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Kui on vaja muudatusi, kopeeri tähelepanekud enne ülevaatuse salvestamist arendaja vestlusse. Salvestatakse ainult ülevaatuse SHA-256 räsi.",
+  "Eve Teamwork": "Meeskonnatöö Eve’iga",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Vaikimisi välja lülitatud. Lülita see sisse, et kasutada meeskonnatööd Prime’i vestlustes.",
+  "Enable Eve Teamwork in Worker settings.": "Lülita tööagentide seadetes sisse meeskonnatöö Eve’iga.",
+  "Only the current Prime chat can use Teamwork.": "Meeskonnatööd saab kasutada ainult praeguses Prime’i vestluses.",
+  "Waiting for a worker run": "Ootan tööagendi käivitumist",
+  "Select Eve Teamwork beside the microphone.": "Märgi mikrofoni kõrval ruut „Meeskonnatöö Eve’iga“."
 }

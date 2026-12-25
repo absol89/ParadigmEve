@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { currentRunId, primeForOwnedConversation } from '../agents.js';
-import { getTeamworkState, admitTeamworkTest, recordTeamworkTest, blockTeamworkTest } from '../teamwork-service.js';
+import { captureTeamworkConsent, getTeamworkState, admitTeamworkTest, recordTeamworkTest, blockTeamworkTest } from '../teamwork-service.js';
 import type { ProgramApprovalDecision } from '../codex/command-approval-coordinator.js';
 import { currentCall } from './call-context.js';
 
@@ -23,10 +23,11 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
   if (!state || state.id !== selection.id || state.revision !== selection.revision || state.phase !== 'integration' ||
       !packet || packet.scope !== scope || packet.workdir !== actual.workdir || packet.script !== actual.script ||
       packet.inputs.length !== actual.inputs.length || !packet.inputs.every((file, i) => file === actual.inputs[i])) return null;
-  const admitted = await admitTeamworkTest(runId, state);
+  const isAllowed = await captureTeamworkConsent(runId, actual.sessionId);
+  const admitted = await admitTeamworkTest(runId, state, isAllowed);
   const current = () => {
     const now = getTeamworkState(runId);
-    return primeForOwnedConversation(chat) === chat && currentRunId(chat) === runId &&
+    return isAllowed() && primeForOwnedConversation(chat) === chat && currentRunId(chat) === runId &&
       now?.id === admitted.id && now.revision === admitted.revision;
   };
   return {
@@ -35,8 +36,8 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
       if (!current() || !Number.isSafeInteger(exitCode) ||
           (decision !== 'native-allow-once' && decision !== 'auto-approved')) throw new Error('TEAMWORK_TEST_STALE');
       await recordTeamworkTest(runId, admitted, { id, scope, digest: packet.digest, exitCode,
-        approval: decision === 'native-allow-once' ? 'run-once' : 'auto-approved', at: Date.now() });
+        approval: decision === 'native-allow-once' ? 'run-once' : 'auto-approved', at: Date.now() }, isAllowed);
     },
-    block: (reason: 'denied' | 'unknown') => blockTeamworkTest(runId, admitted, reason)
+    block: (reason: 'denied' | 'unknown') => blockTeamworkTest(runId, admitted, reason, isAllowed)
   };
 }

@@ -26,6 +26,7 @@ import {
  * must not be able to widen permissions or smuggle in a root that was never approved.
  */
 
+import { randomUUID } from 'node:crypto';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -226,8 +227,9 @@ function freshGoalDefaults(): GoalSettings {
 }
 // Two workers, not three: three concurrent workers reproducibly trips ChatGPT's rate limit
 // ("too many requests"), which strands the run rather than making it faster.
-const DEFAULT_MULTI_AGENT: MultiAgentSettings & { heartbeatMode: 'off'; workerAccess: 'read-only' } = {
+const DEFAULT_MULTI_AGENT: MultiAgentSettings & { teamworkEnabled: false; heartbeatMode: 'off'; workerAccess: 'read-only' } = {
   enabled: false,
+  teamworkEnabled: false,
   heartbeatMode: 'off',
   workerAccess: 'read-only',
   maxWorkers: 2,
@@ -518,6 +520,8 @@ const configSchema = z.object({
   multiAgent: z
     .object({
       enabled: z.boolean().optional().default(DEFAULT_MULTI_AGENT.enabled),
+      teamworkEnabled: z.boolean().optional().default(false).catch(false),
+      teamworkGeneration: z.string().uuid().optional().catch(undefined),
       heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional().default('off'),
       workerAccess: z.enum(['read-only', 'read-write']).optional().default('read-only').catch('read-only'),
       workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'llamacpp', 'api']).optional(),
@@ -923,6 +927,7 @@ export async function loadConfig(): Promise<Config> {
       current = defaultConfig();
     }
   }
+  if (current.multiAgent.teamworkEnabled && !current.multiAgent.teamworkGeneration) current.multiAgent.teamworkGeneration = randomUUID();
   return current;
 }
 
@@ -1052,6 +1057,10 @@ export function effectiveCapabilities(
 
 async function persistConfig(next: Config): Promise<Config> {
   const parsed = enforceFeatureDependencies(configSchema.parse(next));
+  const before = current.multiAgent, after = parsed.multiAgent;
+  after.teamworkGeneration = before.enabled !== after.enabled || !!before.teamworkEnabled !== !!after.teamworkEnabled
+    ? randomUUID() : before.teamworkGeneration;
+  if (after.teamworkEnabled && !after.teamworkGeneration) after.teamworkGeneration = randomUUID();
   const tmp = `${configPath}.tmp`;
   await fs.mkdir(path.dirname(configPath), { recursive: true });
   await fs.writeFile(tmp, JSON.stringify(parsed, null, 2), 'utf8');

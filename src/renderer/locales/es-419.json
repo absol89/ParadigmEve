@@ -2616,5 +2616,11 @@
   "Imported review": "Revisión importada",
   "Enable workers and start one in this Prime chat to use teamwork.": "Activa los agentes e inicia uno en este chat de Prime para trabajar en equipo.",
   "The previous workflow is closed. Start a new workflow for this run.": "El flujo de trabajo anterior se cerró. Inicia uno nuevo para esta ejecución.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Si hacen falta cambios, copia los hallazgos al chat del desarrollador antes de registrar la revisión. Solo se guarda el resumen criptográfico SHA-256 de la revisión."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Si hacen falta cambios, copia los hallazgos al chat del desarrollador antes de registrar la revisión. Solo se guarda el resumen criptográfico SHA-256 de la revisión.",
+  "Eve Teamwork": "Trabajo en equipo con Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Desactivado de forma predeterminada. Activa esta opción para usar el trabajo en equipo en los chats de Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Activa el trabajo en equipo con Eve en la configuración de los agentes.",
+  "Only the current Prime chat can use Teamwork.": "El trabajo en equipo solo está disponible en el chat actual de Prime.",
+  "Waiting for a worker run": "Esperando a que se inicie un agente",
+  "Select Eve Teamwork beside the microphone.": "Marca «Trabajo en equipo con Eve» junto al micrófono."
 }

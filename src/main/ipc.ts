@@ -212,7 +212,7 @@ import {
   readEvents,
   readRecentEvents,
   readHandoff,
-  setSessionComposerPreference
+  setSessionComposerPreference, setSessionTeamworkPreference
 } from './session/store.js';
 import { activeSessionId, forgetSession, onSessionChange } from './session/recorder.js';
 import { blockedChatIds, setChatBlocked } from './session/blocked-chats.js';
@@ -225,7 +225,7 @@ import {
   resetSwarm,
   swarmState
 } from './agents.js';
-import { teamworkReviewRequest } from '../shared/teamwork.js';
+import { teamworkConsentEpoch, teamworkReviewRequest } from '../shared/teamwork.js';
 import { startTeamwork, cancelTeamwork, importTeamworkReview } from './teamwork-service.js';
 import { tokenPressure } from '../shared/session.js';
 import { forgetWorkspaceRoot, renameWorkspaceRoot } from './workspace.js';
@@ -361,6 +361,8 @@ const settingsPatch = z.object({
   }),
   multiAgent: z.object({
     enabled: z.boolean(),
+    teamworkEnabled: z.boolean().optional(),
+    teamworkGeneration: z.string().uuid().optional(),
     heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional(),
     workerAccess: z.enum(['read-only', 'read-write']).optional(),
     workerRuntime: z.enum(['chatgpt', 'native', 'openrouter', 'ollama', 'antigravity', 'llamacpp', 'api']).optional(),
@@ -626,6 +628,7 @@ function mergeSettings(
       autoTokens: pick(current.compaction.autoTokens, base.compaction.autoTokens, wanted.compaction.autoTokens)
     },
     multiAgent: {
+      teamworkEnabled: pick(current.multiAgent.teamworkEnabled ?? false, base.multiAgent.teamworkEnabled ?? false, wanted.multiAgent.teamworkEnabled ?? base.multiAgent.teamworkEnabled ?? false),
       heartbeatMode: pick(current.multiAgent.heartbeatMode ?? 'off', base.multiAgent.heartbeatMode ?? 'off', wanted.multiAgent.heartbeatMode ?? 'off'),
       workerAccess: pick(current.multiAgent.workerAccess ?? 'read-only', base.multiAgent.workerAccess ?? 'read-only', wanted.multiAgent.workerAccess ?? 'read-only'),
       workerRuntime: pick(current.multiAgent.workerRuntime, base.multiAgent.workerRuntime, wanted.multiAgent.workerRuntime),
@@ -1139,6 +1142,9 @@ export function registerIpc(
     const request = settingsSave.parse(payload);
     const before = getConfig();
     const next = await updateConfig(async config => {
+      const base = request.base.multiAgent, wanted = request.patch.multiAgent;
+      if ((wanted.teamworkEnabled ?? base.teamworkEnabled ?? false) !== (base.teamworkEnabled ?? false) &&
+          (base.teamworkGeneration ?? null) !== (config.multiAgent.teamworkGeneration ?? null)) throw new Error('TEAMWORK_CONSENT_CHANGED');
       const proposed = { ...config, ...mergeSettings(config, request.base, request.patch) };
       // If an earlier Off retirement failed, On must retry it before admission.
       if (!config.ui.finishTool && proposed.ui.finishTool) await cancelFinishInputs(false);
@@ -2407,25 +2413,46 @@ export function registerIpc(
   const requireTwOwner = (owner: z.infer<typeof twOwner>) => {
     const s = swarmState();
     const matches = s.agents.filter(agent => agent.role === 'prime' && agent.conversationId === owner.conversationId);
-    if (!s.enabled || owner.conversationId !== currentAgentConversationId() || matches.length !== 1 || matches[0]?.runId !== owner.runId) {
+    if (owner.conversationId === currentAgentConversationId() && !s.enabled) throw new Error('TEAMWORK_WORKERS_DISABLED');
+    if (owner.conversationId !== currentAgentConversationId() || matches.length !== 1 || matches[0]?.runId !== owner.runId) {
       throw new Error('TEAMWORK_OWNER_CHANGED');
     }
   };
+  handle('teamwork:preference', async raw => {
+    const req = z.object({ sessionId: z.string().regex(/^[0-9a-z-]{8,64}$/i), conversationId: twOwner.shape.conversationId,
+      enabled: z.boolean(), expected:teamworkConsentEpoch }).strict().parse(raw);
+    const stillOwner = () => {
+      if (currentAgentConversationId() !== req.conversationId) return false;
+      const cfg = getConfig().multiAgent;
+      if (req.enabled) {
+        if (!cfg.enabled) throw new Error('TEAMWORK_WORKERS_DISABLED');
+        if (cfg.teamworkEnabled !== true) throw new Error('TEAMWORK_DISABLED');
+        return true;
+      }
+      const run = swarmState().agents.find(a => a.role === 'prime' && a.conversationId === req.conversationId)?.runId;
+      const held = run ? swarmState(run).teamwork : undefined;
+      if (held?.runId === run && held && ['builder','integration','system'].includes(held.phase)) {
+        throw new Error('TEAMWORK_CANCEL_ACTIVE_FIRST');
+      }
+      return true;
+    };
+    return setSessionTeamworkPreference(req.sessionId, req.conversationId, req.enabled, req.expected, stillOwner);
+  }, true);
   handle('teamwork:start', async raw => {
-    const owner = twOwner.extend({ previous: twMutation.pick({ id:true, revision:true }).strict().nullable() }).strict().parse(raw);
+    const owner = twOwner.extend({ previous: twMutation.pick({ id:true, revision:true }).strict().nullable(), expected:teamworkConsentEpoch }).strict().parse(raw);
     requireTwOwner(owner);
     const previous = swarmState(owner.runId).teamwork;
     if (previous?.id !== owner.previous?.id || previous?.revision !== owner.previous?.revision) throw new Error('TEAMWORK_STATE_CHANGED');
-    return startTeamwork(owner.runId);
+    return startTeamwork(owner.runId,owner.expected);
   }, true);
   handle('teamwork:cancel', async raw => {
     const req = twMutation.parse(raw); requireTwOwner(req);
     return cancelTeamwork(req.runId, req.id, req.revision);
   }, true);
   handle('teamwork:review', async raw => {
-    const req = twMutation.extend({ input: teamworkReviewRequest }).strict().parse(raw);
+    const req = twMutation.extend({ input: teamworkReviewRequest, expected:teamworkConsentEpoch }).strict().parse(raw);
     requireTwOwner(req);
-    return importTeamworkReview(req.runId, req.id, req.revision, req.input);
+    return importTeamworkReview(req.runId, req.id, req.revision, req.input, req.expected);
   }, true);
   handle('swarm:get', async () => publicSwarmState());
   handle('swarm:reset', async () => {

@@ -2616,5 +2616,11 @@
   "Imported review": "가져온 검토",
   "Enable workers and start one in this Prime chat to use teamwork.": "팀 작업을 사용하려면 작업자를 활성화하고 이 Prime 채팅에서 하나를 시작하세요.",
   "The previous workflow is closed. Start a new workflow for this run.": "이전 워크플로가 종료되었습니다. 이번 실행을 위한 새 워크플로를 시작하세요.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "변경이 필요하면 리뷰를 기록하기 전에 검토 결과를 구현 담당자의 채팅에 복사하세요. 리뷰의 SHA-256 해시만 저장됩니다."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "변경이 필요하면 리뷰를 기록하기 전에 검토 결과를 구현 담당자의 채팅에 복사하세요. 리뷰의 SHA-256 해시만 저장됩니다.",
+  "Eve Teamwork": "Eve 팀 작업",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "기본값은 꺼짐입니다. 이 옵션을 켜면 Prime 채팅에서 팀 작업을 사용할 수 있습니다.",
+  "Enable Eve Teamwork in Worker settings.": "작업자 설정에서 Eve 팀 작업을 켜세요.",
+  "Only the current Prime chat can use Teamwork.": "현재 Prime 채팅에서만 팀 작업을 사용할 수 있습니다.",
+  "Waiting for a worker run": "작업자 실행 대기 중",
+  "Select Eve Teamwork beside the microphone.": "마이크 옆의 ‘Eve 팀 작업’ 확인란을 선택하세요."
 }

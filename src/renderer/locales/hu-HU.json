@@ -2616,5 +2616,11 @@
   "Imported review": "Importált értékelés",
   "Enable workers and start one in this Prime chat to use teamwork.": "A csapatmunkához engedélyezze a munkavégző ügynököket, és indítson el egyet ebben a Prime-beszélgetésben.",
   "The previous workflow is closed. Start a new workflow for this run.": "Az előző munkafolyamat lezárult. Indítson új munkafolyamatot ehhez a futáshoz.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ha módosításokra van szükség, a felülvizsgálat rögzítése előtt másolja a megállapításokat a fejlesztő csevegésébe. Csak a felülvizsgálat SHA-256 lenyomata kerül mentésre."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Ha módosításokra van szükség, a felülvizsgálat rögzítése előtt másolja a megállapításokat a fejlesztő csevegésébe. Csak a felülvizsgálat SHA-256 lenyomata kerül mentésre.",
+  "Eve Teamwork": "Csapatmunka Eve-vel",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Alapértelmezés szerint ki van kapcsolva. A Prime-beszélgetésekben a bekapcsolásával válik elérhetővé a csapatmunka.",
+  "Enable Eve Teamwork in Worker settings.": "Kapcsolja be az Eve-vel végzett csapatmunkát a munkavégző ügynökök beállításaiban.",
+  "Only the current Prime chat can use Teamwork.": "A csapatmunka csak az aktuális Prime-beszélgetésben használható.",
+  "Waiting for a worker run": "Várakozás egy munkavégző ügynök indítására",
+  "Select Eve Teamwork beside the microphone.": "Jelölje be a mikrofon melletti „Csapatmunka Eve-vel” négyzetet."
 }

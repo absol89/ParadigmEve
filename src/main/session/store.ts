@@ -22,6 +22,7 @@ import { conversationIdFromChatUrl } from '../../shared/chat-url.js';
  *   sessions/<id>/handoffs/<id>.json
  */
 
+import { teamworkConsentEpoch, type TeamworkConsentEpoch } from '../../shared/teamwork.js';
 import { markProviderSwitch } from '../provider-switch-trace.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isProModel } from '../../shared/chat-models.js';
@@ -1926,6 +1927,13 @@ function normalizeSummary(id: string, raw: string): MetaCheckpoint | null {
         !/^[a-zA-Z0-9 ._-]{1,80}$/.test(selected.model) || !Number.isFinite(selected.observedAt))) {
       delete publicSummary.selectedModel;
     }
+    const tw = publicSummary.teamworkPreference;
+    if (tw !== undefined && (!tw || tw.conversationId !== publicSummary.conversationId ||
+        typeof tw.enabled !== 'boolean' ||
+        !teamworkConsentEpoch.safeParse({globalGeneration:tw.globalGeneration,chatGeneration:tw.generation}).success ||
+        !tw.generation)) {
+      delete publicSummary.teamworkPreference;
+    }
     const composerPreference = publicSummary.composerPreference;
     if (composerPreference !== undefined && (!composerPreference || typeof composerPreference !== 'object' ||
         !((composerPreference.model === null && composerPreference.reasoningEffort === null) ||
@@ -2753,6 +2761,51 @@ export async function observeSessionModel(
     publishAttachmentSummary(staged);
     publishSessionProjectionCommit(id);
   });
+}
+
+const changingTeamworkPreference = new Set<string>();
+
+export async function setSessionTeamworkPreference(id: string, conversationId: string, enabled: boolean,
+  expected: TeamworkConsentEpoch, stillOwner: () => boolean): Promise<TeamworkConsentEpoch> {
+  const match = await findSessionByConversation(conversationId, { requireUnique: true });
+  if (!match || match.id !== id || !stillOwner()) throw new Error('TEAMWORK_OWNER_CHANGED');
+  const entry = await ensureOpen(id);
+  return enqueueSessionOperation(entry, 'teamwork-preference', async () => {
+    if (entry.summary.conversationId !== conversationId || !stillOwner()) throw new Error('TEAMWORK_OWNER_CHANGED');
+    const before = entry.summary.teamworkPreference;
+    const globalGeneration = getConfig().multiAgent.teamworkGeneration ?? null;
+    if (expected.globalGeneration !== globalGeneration ||
+        expected.chatGeneration !== (before?.conversationId === conversationId ? before.generation : null)) {
+      throw new Error('TEAMWORK_CONSENT_CHANGED');
+    }
+    const generation = randomUUID();
+    const staged = { ...entry.summary, teamworkPreference: { conversationId, enabled, generation, globalGeneration } };
+    changingTeamworkPreference.add(id);
+    try {
+      await writeSummary(staged, entry.historySeq);
+      entry.summary = staged;
+      publishAttachmentSummary(staged);
+      publishSessionProjectionCommit(id);
+      if (!stillOwner() || (getConfig().multiAgent.teamworkGeneration ?? null) !== globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
+      return {globalGeneration,chatGeneration:generation};
+    } finally { changingTeamworkPreference.delete(id); }
+  });
+}
+
+export async function captureSessionTeamworkConsent(conversationId: string, globalGeneration: string | null,
+  sessionId?: string, expectedChatGeneration?: string | null): Promise<() => boolean> {
+  const match = await findSessionByConversation(conversationId, { requireUnique: true });
+  const pref = match?.teamworkPreference;
+  if (!match || (sessionId !== undefined && match.id !== sessionId) || !pref?.enabled ||
+      pref.conversationId !== conversationId || pref.globalGeneration !== globalGeneration) throw new Error('TEAMWORK_CHAT_OPT_IN_REQUIRED');
+  if (expectedChatGeneration !== undefined && pref.generation !== expectedChatGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
+  return () => {
+    const row = open.get(match.id)?.summary ?? attachmentCatalog?.summaries.get(match.id);
+    return !changingTeamworkPreference.has(match.id) && row?.conversationId === conversationId &&
+      row.teamworkPreference?.enabled === true && row.teamworkPreference.globalGeneration === globalGeneration &&
+      row.teamworkPreference.conversationId === conversationId && row.teamworkPreference.generation === pref.generation &&
+      attachmentCatalog?.current.get(conversationId)?.size === 1;
+  };
 }
 
 /** Persist explicit Eve-composer model intent for one established durable session. */

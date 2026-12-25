@@ -2616,5 +2616,11 @@
   "Imported review": "Importovaný posudek",
   "Enable workers and start one in this Prime chat to use teamwork.": "Chcete-li využít týmovou práci, povolte pracovní agenty a jednoho spusťte v tomto chatu Prime.",
   "The previous workflow is closed. Start a new workflow for this run.": "Předchozí pracovní postup je uzavřen. Pro tento běh zahajte nový postup.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Pokud jsou potřeba změny, před zaznamenáním kontroly zkopírujte její zjištění do chatu tvůrce. Ukládá se pouze otisk SHA-256 kontroly."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Pokud jsou potřeba změny, před zaznamenáním kontroly zkopírujte její zjištění do chatu tvůrce. Ukládá se pouze otisk SHA-256 kontroly.",
+  "Eve Teamwork": "Týmová práce s Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Ve výchozím nastavení je vypnutá. Zapnutím zpřístupníte týmovou práci v chatech Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Zapněte týmovou práci s Eve v nastavení pracovních agentů.",
+  "Only the current Prime chat can use Teamwork.": "Týmovou práci lze používat pouze v aktuálním chatu Prime.",
+  "Waiting for a worker run": "Čeká se na spuštění pracovního agenta",
+  "Select Eve Teamwork beside the microphone.": "Zaškrtněte políčko „Týmová práce s Eve“ vedle mikrofonu."
 }

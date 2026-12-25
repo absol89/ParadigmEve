@@ -2616,5 +2616,11 @@
   "Imported review": "Importuotas vertinimas",
   "Enable workers and start one in this Prime chat to use teamwork.": "Norėdami naudotis komandiniu darbu, įjunkite darbo agentus ir paleiskite vieną šiame „Prime“ pokalbyje.",
   "The previous workflow is closed. Start a new workflow for this run.": "Ankstesnė darbo eiga užbaigta. Pradėkite naują darbo eigą šiam vykdymui.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jei reikia pakeitimų, prieš registruodami peržiūrą nukopijuokite išvadas į kūrėjo pokalbį. Išsaugoma tik peržiūros SHA-256 maišos reikšmė."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jei reikia pakeitimų, prieš registruodami peržiūrą nukopijuokite išvadas į kūrėjo pokalbį. Išsaugoma tik peržiūros SHA-256 maišos reikšmė.",
+  "Eve Teamwork": "Komandinis darbas su Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Pagal numatytąsias nuostatas išjungta. Įjunkite šią parinktį, kad „Prime“ pokalbiuose galėtumėte dirbti komandoje.",
+  "Enable Eve Teamwork in Worker settings.": "Darbo agentų nuostatose įjunkite komandinį darbą su Eve.",
+  "Only the current Prime chat can use Teamwork.": "Komandinis darbas galimas tik dabartiniame „Prime“ pokalbyje.",
+  "Waiting for a worker run": "Laukiama, kol bus paleistas darbo agentas",
+  "Select Eve Teamwork beside the microphone.": "Šalia mikrofono pažymėkite langelį „Komandinis darbas su Eve“."
 }

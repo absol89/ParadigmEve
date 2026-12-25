@@ -38,7 +38,8 @@ export function createAgentPanel(options: {
   const teamwork = options.teamwork ? createTeamworkControls(options.teamwork) : null;
   const teamworkHost = el('div', 'agent-panel-teamwork');
   if (teamwork) teamworkHost.append(teamwork.node);
-  head.append(back, title, close); pane.append(head, teamworkHost, body); options.host.append(pane);
+  const content = el('div', 'agent-panel-content');
+  content.append(teamworkHost, body); head.append(back, title, close); pane.append(head, content); options.host.append(pane);
   let parent: string | null = null, workers: SessionSummary[] = [], selected: string | null = null;
   let generation = 0;
   function hide(): void {
@@ -49,7 +50,7 @@ export function createAgentPanel(options: {
     pane.hidden = false; options.host.classList.add('has-agent-panel'); options.toggle.setAttribute('aria-expanded', 'true');
   }
   function list(): void {
-    teamworkHost.hidden = false;
+    content.classList.remove('is-worker'); teamworkHost.hidden = false;
     generation++; selected = null; back.hidden = true; ui(title, 'textContent', () => t("Sub-agents")); body.replaceChildren();
     for (const lifecycle of LIFECYCLE_GROUPS) {
       const group = workers.filter(worker => options.lifecycle(worker) === lifecycle.state);
@@ -71,7 +72,7 @@ export function createAgentPanel(options: {
     const worker = workers.find(row => row.id === id);
     if (!worker) return;
     const preserve = refresh && selected === id && !pane.hidden;
-    teamworkHost.hidden = true;
+    content.classList.add('is-worker'); teamworkHost.hidden = true;
     show(); selected = id; const request = ++generation;
     back.hidden = false; title.textContent = worker.title;
     if (!preserve) body.replaceChildren(el('p', 'meta', () => t("Loading conversation…")));

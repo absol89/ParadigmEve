@@ -2126,13 +2126,28 @@ input[readonly] {
 .composer-toolbar { display: contents; }
 .composer #attachmentMenu { grid-column: 1; grid-row: 2; }
 .composer #chatMic { grid-column: 2; grid-row: 2; }
-.composer #chatVoiceStatus { grid-column: 3; grid-row: 2; }
+.composer { container: chat-composer / inline-size; }
+@container chat-composer (max-width: 520px) {
+  #composer #modelMenu { width: clamp(72px, 20cqw, 108px); }
+}
+@container chat-composer (max-width: 355px) {
+  #composer #modelMenu { grid-column: 1 / -1; grid-row: 3; width: min(164px,100%); }
+  #composer:has(#composerImages:not([hidden])) #modelMenu { grid-row: 4; }
+}
+.composer-middle { grid-column: 3; grid-row: 2; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+#composerTeamworkLabel { display: inline-flex; align-items: center; min-width: 0; gap: 5px; font-size: 12px; line-height: 1.2; cursor: pointer; color: var(--ink); }
+#composerTeamworkLabel span { min-width: 0; overflow-wrap: anywhere; }
+#composerTeamworkLabel input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
+#composerTeamworkLabel:has(input:disabled) { color: var(--soft); cursor: default; }
+#composerTeamworkReason:not(.sr-only) { min-width: 0; color: var(--soft); font-size: 11px; overflow-wrap: anywhere; }
+#composerTeamworkLabel:focus-within, #composerTeamworkLabel:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
+.composer-middle #chatVoiceStatus:not([hidden]) { flex: 1 1 12em; white-space: normal; }
 .composer .composer-options { grid-column: 4; grid-row: 2; }
 .composer #modelMenu { grid-column: 5; grid-row: 2; }
 .composer .send-control { grid-column: 6; grid-row: 2; }
 .composer #composerImages, .composer #composerStatus { grid-column: 1 / -1; }
 .composer:has(#composerImages:not([hidden])) textarea { grid-row: 2; }
-.composer:has(#composerImages:not([hidden])) #attachmentMenu, .composer:has(#composerImages:not([hidden])) #chatMic, .composer:has(#composerImages:not([hidden])) #chatVoiceStatus, .composer:has(#composerImages:not([hidden])) .composer-options, .composer:has(#composerImages:not([hidden])) #modelMenu, .composer:has(#composerImages:not([hidden])) .send-control { grid-row: 3; }
+.composer:has(#composerImages:not([hidden])) #attachmentMenu, .composer:has(#composerImages:not([hidden])) #chatMic, .composer:has(#composerImages:not([hidden])) .composer-middle, .composer:has(#composerImages:not([hidden])) .composer-options, .composer:has(#composerImages:not([hidden])) #modelMenu, .composer:has(#composerImages:not([hidden])) .send-control { grid-row: 3; }
 .send-button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; width: 36px; height: 36px; background: var(--ink); color: var(--page); cursor: pointer; }
 .send-button svg { width: 22px; height: 22px; }
 .send-button:disabled { opacity: .4; cursor: default; }
@@ -3450,7 +3465,15 @@ select option { background: var(--card); color: var(--ink); }
 .agent-panel-header { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .agent-panel-header strong { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
 .agent-panel-header .btn { padding: 6px 10px; }
-.agent-panel-teamwork { min-height: 0; max-height: 55%; overflow: auto; }
+.agent-panel-header { flex: none; }
+.agent-panel-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.agent-panel-content.is-worker { display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.agent-panel-content:not(.is-worker) .agent-panel-body { overflow: visible; }
+.agent-panel-teamwork { min-width: 0; }
+.teamwork-summary-state { color: var(--soft); font-size: .9em; margin-inline-start: .5em; }
+.teamwork-review summary, .teamwork-body :is(p,label,summary) { overflow-wrap: anywhere; white-space: normal; }
+.teamwork-body .teamwork-history { flex-basis: 100%; }
+.teamwork-history > details { margin-block: .35em; }
 .teamwork-review { padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .teamwork-review summary { cursor: pointer; }
 .teamwork-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const token = z.string().uuid();
+export const teamworkConsentEpoch = z.object({ globalGeneration: token.nullable(), chatGeneration: token.nullable() }).strict();
+export type TeamworkConsentEpoch = z.infer<typeof teamworkConsentEpoch>;
 const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const segment = /^[a-z0-9_][a-z0-9_. -]{0,119}$/i;
 function validSegments(value: string) {

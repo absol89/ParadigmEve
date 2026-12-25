@@ -952,7 +952,7 @@ describe('bounded IPC identities and OS launch results', () => {
   it('starts and cancels Teamwork through the selected Prime window and refuses stale restart clicks', async () => {
     const identity = await import('../src/main/agent-identity.js');
     const before = identity.snapshotAgentIdentity();
-    const conversationId = 'c0d3bd71-759e-4311-b999-b684c5333811';
+    const conversationId = crypto.randomUUID();
     const sender = trustedEvent().sender as { mainFrame?: unknown };
     const previous = sender.mainFrame;
     const frame = {}; sender.mainFrame = frame;
@@ -960,11 +960,46 @@ describe('bounded IPC identities and OS launch results', () => {
       await handlers.get('teamwork:' + action)!({ sender, senderFrame:frame }, payload) as any;
     try {
       identity.restoreAgentIdentity({version:1, conversationId},null);
-      spawn({workers:[{task:'Teamwork IPC fixture'}], caller:{conversationId}});
+      const session = await createSession({conversationId});
+      const selected={sessionId:session.id,conversationId,enabled:true,expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null}};
+      expect(defaultConfig().multiAgent.teamworkEnabled).toBe(false);
+      expect(getConfig().multiAgent.teamworkEnabled).toBe(false);
+      expect((await invoke('preference',selected)).ok).toBe(false);
+      const run = spawn({workers:[{task:'Teamwork IPC fixture'}], caller:{conversationId}});
+      expect(run.runId).toBeTruthy();
       const runId = swarmStateForCaller({conversationId}).agents.find(a=>a.role==='prime')!.runId!;
-      const owner={runId,conversationId,previous:null};
+      const owner={runId,conversationId,previous:null,expected:selected.expected};
+      expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_DISABLED'});
+      expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled:true}})).ok).toBe(true);
+      const beforeToggle=selected.expected;
+      selected.expected={globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null};
+      owner.expected=selected.expected;
+      expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_CHAT_OPT_IN_REQUIRED'});
+      expect((await invoke('preference',{...selected,expected:beforeToggle}))).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      expect((await invoke('preference',{...selected,conversationId:'different-owner'})).ok).toBe(false);
+      const first=await invoke('preference',selected);
+      expect(first.ok).toBe(true);
+      expect(await invoke('preference',selected)).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      const off=await invoke('preference',{...selected,enabled:false,expected:first.data});
+      expect(off.ok).toBe(true);
+      expect(await invoke('preference',{...selected,expected:first.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      const on=await invoke('preference',{...selected,expected:off.data});
+      expect(on.ok).toBe(true);
+      expect(await invoke('start',{...owner,expected:first.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      const oldSettings=getConfig();
+      for (const teamworkEnabled of [false,true]) expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled}})).ok).toBe(true);
+      expect(await save({...oldSettings,multiAgent:{...oldSettings.multiAgent,teamworkEnabled:false}},oldSettings)).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      expect(await invoke('preference',{...selected,expected:on.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      const again=await invoke('preference',{...selected,expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration,chatGeneration:on.data.chatGeneration}});
+      expect(again.ok).toBe(true);
+      expect(await invoke('start',{...owner,expected:on.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      selected.expected=again.data; owner.expected=again.data;
+      const stored=JSON.parse(await fs.readFile(path.join(dir,'sessions',session.id,'meta.json'),'utf8'));
+      expect(stored.teamworkPreference).toMatchObject({conversationId,enabled:true,generation:again.data.chatGeneration,globalGeneration:again.data.globalGeneration});
+      expect(swarmStateForCaller({conversationId}).teamwork).toBeUndefined();
       const start = await invoke('start',owner);
       expect(start.ok,start.error).toBe(true);
+      expect((await invoke('preference',{...selected,enabled:false}))).toMatchObject({ok:false,error:'TEAMWORK_CANCEL_ACTIVE_FIRST'});
       const state = start.data;
       expect(state).toMatchObject({runId,phase:'builder',pending:false,test:null});
       expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
@@ -978,7 +1013,7 @@ describe('bounded IPC identities and OS launch results', () => {
   it('allows a new Teamwork workflow on the revived generation but never credits stale custody', async () => {
     const identity = await import('../src/main/agent-identity.js');
     const before = identity.snapshotAgentIdentity();
-    const conversationId = 'c0d3bd71-759e-4311-b999-b684c5333811';
+    const conversationId = crypto.randomUUID();
     const sender = trustedEvent().sender as { mainFrame?: unknown };
     const previous = sender.mainFrame;
     const frame = {}; sender.mainFrame = frame;
@@ -986,8 +1021,14 @@ describe('bounded IPC identities and OS launch results', () => {
       await handlers.get('teamwork:' + action)!({ sender, senderFrame:frame }, payload) as any;
     try {
       identity.restoreAgentIdentity({version:1, conversationId},null);
+      const session = await createSession({conversationId});
+      expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled:true}})).ok).toBe(true);
+      const choice=await invoke('preference',{sessionId:session.id,conversationId,enabled:true,
+        expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null}});
+      expect(choice.ok).toBe(true);
+      expect(()=>swarmStateForCaller({conversationId})).toThrow(/No sub-agent history/);
       const oldRun = spawn({workers:[{task:'Teamwork park fixture'}], caller:{conversationId}}).runId;
-      const owner={runId:oldRun,conversationId,previous:null};
+      const owner={runId:oldRun,conversationId,previous:null,expected:choice.data};
       const started = await invoke('start',owner);
       expect(started.ok,started.error).toBe(true);
       const original=started.data;
@@ -1001,12 +1042,12 @@ describe('bounded IPC identities and OS launch results', () => {
       const prior={id:held.id,revision:held.revision};
       const stale={...nextOwner,...prior};
       expect(await invoke('cancel',stale)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
-      expect(await invoke('start',{...nextOwner,previous:null})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
-      expect(await invoke('start',{...nextOwner,previous:{id:original.id,revision:original.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
-      const fresh=await invoke('start',{...nextOwner,previous:prior});
+      expect(await invoke('start',{...nextOwner,expected:choice.data,previous:null})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('start',{...nextOwner,expected:choice.data,previous:{id:original.id,revision:original.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      const fresh=await invoke('start',{...nextOwner,expected:choice.data,previous:prior});
       expect(fresh).toMatchObject({ok:true,data:{runId:newRun,revision:held.revision+1,phase:'builder',attempt:1,packet:null,test:null,repairs:[]}});
       expect(fresh.data.id).not.toBe(held.id);
-      expect(await invoke('start',{...nextOwner,previous:prior})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('start',{...nextOwner,expected:choice.data,previous:prior})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
       expect(await invoke('cancel',stale)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
     } finally { identity.restoreAgentIdentity(before,null); sender.mainFrame = previous; }
   });
@@ -1017,7 +1058,7 @@ describe('bounded IPC identities and OS launch results', () => {
     const frame = {};
     active.mainFrame = frame;
     try {
-      const badOwner = { conversationId:'not-the-active-owner', runId:'5abac1c1-c600-4438-a990-c8739c366888', previous:null };
+      const badOwner = { conversationId:'not-the-active-owner', runId:'5abac1c1-c600-4438-a990-c8739c366888', previous:null, expected:{globalGeneration:null,chatGeneration:null} };
       for (const action of ['start', 'review', 'cancel']) {
         const invoke = handlers.get('teamwork:' + action)!;
         expect(await invoke({sender:active, senderFrame:{}}, badOwner)).toMatchObject({ok:false, error:expect.stringMatching(/active ParadigmEve window/)});

@@ -2616,5 +2616,11 @@
   "Imported review": "Reviżjoni importata",
   "Enable workers and start one in this Prime chat to use teamwork.": "Biex taħdem f’tim, attiva l-aġenti tax-xogħol u ħaddem wieħed f’din it-taħdita ta’ Prime.",
   "The previous workflow is closed. Start a new workflow for this run.": "Il-fluss tax-xogħol preċedenti ngħalaq. Ibda fluss tax-xogħol ġdid għal din l-eżekuzzjoni.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jekk hemm bżonn ta’ bidliet, ikkopja s-sejbiet fiċ-chat tal-iżviluppatur qabel tirreġistra r-reviżjoni. Jinżamm biss il-valur hash SHA-256 tar-reviżjoni."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Jekk hemm bżonn ta’ bidliet, ikkopja s-sejbiet fiċ-chat tal-iżviluppatur qabel tirreġistra r-reviżjoni. Jinżamm biss il-valur hash SHA-256 tar-reviżjoni.",
+  "Eve Teamwork": "Ħidma f’tim ma’ Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Mitfija b’mod awtomatiku. Ixgħel din l-għażla biex tkun tista’ taħdem f’tim fiċ-chats ta’ Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Attiva l-ħidma f’tim ma’ Eve fis-settings tal-aġenti tax-xogħol.",
+  "Only the current Prime chat can use Teamwork.": "Il-ħidma f’tim hija disponibbli biss fiċ-chat attwali ta’ Prime.",
+  "Waiting for a worker run": "Qed nistennew li jibda aġent tax-xogħol",
+  "Select Eve Teamwork beside the microphone.": "Agħżel “Ħidma f’tim ma’ Eve” ħdejn il-mikrofonu."
 }

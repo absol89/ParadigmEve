@@ -2616,5 +2616,11 @@
   "Imported review": "Εισαγόμενη αξιολόγηση",
   "Enable workers and start one in this Prime chat to use teamwork.": "Για να εργαστείτε ομαδικά, ενεργοποιήστε τους πράκτορες εργασίας και εκκινήστε έναν σε αυτή τη συνομιλία του Prime.",
   "The previous workflow is closed. Start a new workflow for this run.": "Η προηγούμενη ροή εργασίας έχει κλείσει. Ξεκινήστε νέα ροή για αυτή την εκτέλεση.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Αν χρειάζονται αλλαγές, αντιγράψτε τα ευρήματα στη συνομιλία του δημιουργού πριν καταχωρίσετε την αξιολόγηση. Αποθηκεύεται μόνο το αποτύπωμα SHA-256 της αξιολόγησης."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Αν χρειάζονται αλλαγές, αντιγράψτε τα ευρήματα στη συνομιλία του δημιουργού πριν καταχωρίσετε την αξιολόγηση. Αποθηκεύεται μόνο το αποτύπωμα SHA-256 της αξιολόγησης.",
+  "Eve Teamwork": "Ομαδική εργασία με την Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Απενεργοποιημένη από προεπιλογή. Ενεργοποιήστε την για να χρησιμοποιήσετε την ομαδική εργασία στις συνομιλίες του Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Ενεργοποιήστε την ομαδική εργασία με την Eve στις ρυθμίσεις των πρακτόρων εργασίας.",
+  "Only the current Prime chat can use Teamwork.": "Η ομαδική εργασία είναι διαθέσιμη μόνο στην τρέχουσα συνομιλία του Prime.",
+  "Waiting for a worker run": "Αναμονή για την εκκίνηση πράκτορα εργασίας",
+  "Select Eve Teamwork beside the microphone.": "Επιλέξτε «Ομαδική εργασία με την Eve» δίπλα στο μικρόφωνο."
 }

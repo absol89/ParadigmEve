@@ -5,7 +5,7 @@ import { applyComposerProvider, applyOllamaModelPreferences, applyNewChatProvide
 import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
-import { teamworkForChat } from './teamwork-controls.js';
+import { projectTeamwork, createComposerTeamwork } from './teamwork-controls.js';
 import { renderAgentPlan } from './agent-plan.js';
 import { userPromptText } from '../shared/user-prompt.js';
 import { isUnresolvedContentReference } from '../shared/content-reference.js';
@@ -180,6 +180,10 @@ function sessionUsesNativeModel(summary: SessionSummary | null | undefined): boo
 }
 let selectionGeneration = 0;
 let pendingNewInput: { id: string; generation: number } | null = null;
+let teamworkComposer: ReturnType<typeof createComposerTeamwork> | null = null;
+function currentTeamwork() {
+  return projectTeamwork(sessions.find(entry => entry.id === selectedId), swarm, deps.state()?.config.multiAgent);
+}
 let agentPanel: ReturnType<typeof createAgentPanel> | null = null;
 const expandedWorkers = new Set<string>();
 const inputDrafts = new Map<string, string>();
@@ -953,7 +957,8 @@ function paintSessions(): void {
   // Projects must remain discoverable without scrolling through the entire ungrouped history.
   list.replaceChildren(...projectSections, ...rows);
   agentPanel?.update(selectedId, sessions.filter(entry => entry.origin?.kind === 'worker' && entry.origin.fromSessionId === selectedId && selectedId !== null),
-    teamworkForChat(sessions.find(entry => entry.id === selectedId)?.conversationId ?? null, swarm));
+    currentTeamwork().panel);
+  teamworkComposer?.paint();
   badgeKey = badgeSignature();
   $('sessionsEmpty').hidden = sessions.length > 0 || projects.some(project => !project.ungrouped);
 
@@ -3137,6 +3142,8 @@ export function chatSettingsPatch(current: Config): {
       autoTokens: threshold
     },
     multiAgent: {
+      teamworkEnabled: $<HTMLInputElement>('teamworkEnabled').checked,
+      teamworkGeneration: current.multiAgent.teamworkGeneration,
       heartbeatMode: $<HTMLSelectElement>('heartbeatExecutionMode').value as NonNullable<Config['multiAgent']['heartbeatMode']>,
       workerAccess: $<HTMLSelectElement>('workerAccess').value as NonNullable<Config['multiAgent']['workerAccess']>,
       workerRuntime: current.multiAgent.workerRuntime === undefined && workerMode === 'chatgpt' &&
@@ -4578,13 +4585,20 @@ export function initChat(next: Deps): void {
   ui(agentToggle, 'aria-label', () => t("Toggle sub-agent side panel")); agentToggle.setAttribute('aria-expanded', 'false');
   $('installUpdate').before(agentToggle);
   const agentToolGroups = new Map<string, HTMLDetailsElement>();
-  agentPanel = createAgentPanel({
-    teamwork: {
-      start: (owner, previous) => run(api.startTeamwork(owner, previous)),
+  const teamworkAPI = {
+      start: (owner, previous, epoch) => run(api.startTeamwork(owner, previous, epoch)),
       cancel: (owner, state) => run(api.cancelTeamwork(owner, state.id, state.revision)),
-      review: (owner, state, input) => run(api.importTeamworkReview(owner, state.id, state.revision, input)),
+      review: (owner, state, input, epoch) => run(api.importTeamworkReview(owner, state.id, state.revision, input, epoch)),
       copy: text => run(api.writeClipboard(text))
-    },
+  } satisfies import('./teamwork-controls.js').TeamworkControls;
+  teamworkComposer = createComposerTeamwork($<HTMLInputElement>('composerTeamwork'), $('composerTeamworkLabel'), $('composerTeamworkReason'), {
+    ...teamworkAPI, current: currentTeamwork,
+    save: (owner, enabled, expected) => run(api.setTeamworkPreference(owner, enabled, expected)),
+    refresh: refreshAll, stale: () => toast(t("Refresh needed"))
+  });
+  teamworkComposer.paint();
+  agentPanel = createAgentPanel({
+    teamwork: teamworkAPI,
     host: document.querySelector<HTMLElement>('[data-panel="chat"]')!, toggle: agentToggle,
     load: id => run(api.getSession(id, { limit: 160 })), openMain: selectSession, lifecycle: workerLifecycle,
     render: (source, id, current) => {

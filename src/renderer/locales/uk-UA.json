@@ -2616,5 +2616,11 @@
   "Imported review": "Імпортована оцінка",
   "Enable workers and start one in this Prime chat to use teamwork.": "Для командної роботи увімкніть робочих агентів і запустіть одного з них у цьому чаті Prime.",
   "The previous workflow is closed. Start a new workflow for this run.": "Попередній робочий процес закрито. Розпочніть новий процес для цього запуску.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Якщо потрібні зміни, скопіюйте зауваження в чат розробника, перш ніж реєструвати перевірку. Зберігається лише хеш SHA-256 тексту перевірки."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Якщо потрібні зміни, скопіюйте зауваження в чат розробника, перш ніж реєструвати перевірку. Зберігається лише хеш SHA-256 тексту перевірки.",
+  "Eve Teamwork": "Командна робота з Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Типово вимкнено. Увімкніть цю опцію, щоб користуватися командною роботою в чатах Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Увімкніть командну роботу з Eve в налаштуваннях робочих агентів.",
+  "Only the current Prime chat can use Teamwork.": "Командна робота доступна лише в поточному чаті Prime.",
+  "Waiting for a worker run": "Очікування запуску робочого агента",
+  "Select Eve Teamwork beside the microphone.": "Позначте «Командна робота з Eve» поруч із мікрофоном."
 }

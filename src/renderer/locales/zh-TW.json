@@ -2616,5 +2616,11 @@
   "Imported review": "已匯入的審查",
   "Enable workers and start one in this Prime chat to use teamwork.": "如要使用團隊協作，請啟用工作代理，並在此 Prime 對話中啟動一個。",
   "The previous workflow is closed. Start a new workflow for this run.": "上一個工作流程已關閉。請為這次執行啟動新工作流程。",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "如需修改，請在記錄審查之前將審查意見複製至開發者的聊天。系統只會儲存審查文字的 SHA-256 雜湊值。"
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "如需修改，請在記錄審查之前將審查意見複製至開發者的聊天。系統只會儲存審查文字的 SHA-256 雜湊值。",
+  "Eve Teamwork": "Eve 團隊協作",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "預設為關閉。開啟後即可在 Prime 對話中使用團隊協作。",
+  "Enable Eve Teamwork in Worker settings.": "請在工作代理設定中啟用 Eve 團隊協作。",
+  "Only the current Prime chat can use Teamwork.": "只有目前的 Prime 對話可以使用團隊協作。",
+  "Waiting for a worker run": "正在等待工作代理啟動",
+  "Select Eve Teamwork beside the microphone.": "請勾選麥克風旁的「Eve 團隊協作」。"
 }

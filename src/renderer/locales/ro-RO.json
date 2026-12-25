@@ -2616,5 +2616,11 @@
   "Imported review": "Evaluare importată",
   "Enable workers and start one in this Prime chat to use teamwork.": "Pentru lucrul în echipă, activează agenții și pornește unul în această conversație Prime.",
   "The previous workflow is closed. Start a new workflow for this run.": "Fluxul de lucru anterior este închis. Începeți unul nou pentru această execuție.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Dacă sunt necesare modificări, copiați constatările în conversația dezvoltatorului înainte de a înregistra revizuirea. Se salvează doar amprenta SHA-256 a revizuirii."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Dacă sunt necesare modificări, copiați constatările în conversația dezvoltatorului înainte de a înregistra revizuirea. Se salvează doar amprenta SHA-256 a revizuirii.",
+  "Eve Teamwork": "Lucru în echipă cu Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Dezactivat implicit. Activează această opțiune pentru a folosi lucrul în echipă în conversațiile Prime.",
+  "Enable Eve Teamwork in Worker settings.": "Activează lucrul în echipă cu Eve în setările agenților.",
+  "Only the current Prime chat can use Teamwork.": "Lucrul în echipă este disponibil doar în conversația Prime curentă.",
+  "Waiting for a worker run": "Se așteaptă pornirea unui agent",
+  "Select Eve Teamwork beside the microphone.": "Bifează „Lucru în echipă cu Eve” lângă microfon."
 }

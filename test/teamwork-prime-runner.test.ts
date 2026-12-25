@@ -18,21 +18,25 @@ const { runInCallContext, emptyEvidence } = await import('../src/main/mcp/call-c
 const { createWindowsSnapshotNode } = await import('../src/main/codex/windows-program-snapshot.mjs');
 import type { QualifiedSnapshotBackend } from '../src/main/codex/contained-program-runtime.js';
 
+const {initSessionStore,resetSessionStoreForTests,createSession,setSessionTeamworkPreference} = await import('../src/main/session/store.js');
+const {restoreAgentIdentity} = await import('../src/main/agent-identity.js');
 let base: string, root: string, child: string;
 beforeEach(async () => {
   base = await makeTempDir('eve-teamwork-prime-'); root = path.join(base, 'approved'); child = path.join(root, 'demo');
   await mkdir(child, { recursive: true }); await mkdir(path.join(base, 'stage'));
-  initConfigPath(base); const cfg = defaultConfig();
+  initSessionStore(base); initConfigPath(base); const cfg = defaultConfig();
   await saveConfig({ ...cfg, roots: [{ name: 'project', path: root }], containedProgramsEnabled: true,
-    capabilities: { ...cfg.capabilities, read: true }, multiAgent: { ...cfg.multiAgent, enabled: true } });
+    capabilities: { ...cfg.capabilities, read: true }, multiAgent: { ...cfg.multiAgent, enabled: true, teamworkEnabled:true } });
   resetAgentsForTests(); onSwarmPersistNow(async () => {});
   await writeFile(path.join(child, 'proof.mjs'), 'console.log("TEAMWORK_FIXTURE_OK")');
 });
-afterEach(async () => { setDeferredWaitForTests(null); resetAgentsForTests(); await removeTempDir(base); });
+afterEach(async () => { setDeferredWaitForTests(null); resetAgentsForTests(); resetSessionStoreForTests(); restoreAgentIdentity(null,null); await removeTempDir(base); });
 async function setup(real = false) {
-  const who = 'prime-review-1', session = 'native-test-prime-1';
+  const who = 'prime-review-1', session = (await createSession({conversationId:who})).id;
+  restoreAgentIdentity({version:1,conversationId:who},null);
+  const consent=await setSessionTeamworkPreference(session,who,true,{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null},()=>true);
   const run = spawn({ workers: [{ task: 'ordinary independent worker' }], caller: { conversationId: who } }).runId;
-  const start = await startTeamwork(run);
+  const start = await startTeamwork(run,consent);
   const input = { workdir: '/project/demo', script: 'proof.mjs', inputs: ['proof.mjs'], args: [] };
   const expected = await registerTeamworkPacket(run, start.id, start.revision,
     { workdir: input.workdir, script: input.script, inputs: input.inputs }, () => true);
@@ -69,7 +73,7 @@ async function setup(real = false) {
     startedAt:Date.now(), transportKey:null, agent:'prime', outcome:null, evidence:emptyEvidence(),
     caller:{ requestId:'fixture-'+(++calls), transportKey:null, conversationId:who, sessionId:session }
   },()=>joinContainedProgramTool(runtime,request));
-  return { run, call, approval, launches:()=>launches };
+  return { run, session, who, call, approval, launches:()=>launches };
 }
 describe('Teamwork verified Prime test through the program entry point', () => {
   it('settles a delayed native approval exactly once even after polling and duplicate delivery', async () => {
@@ -85,6 +89,23 @@ describe('Teamwork verified Prime test through the program entry point', () => {
     expect(getTeamworkState(f.run)).toMatchObject({phase:'integration', pending:false,
       integration:null, final:null, test:{exitCode:0,approval:'run-once'}});
     expect((await f.call()).isError).toBe(true); expect(f.launches()).toBe(1); expect(f.approval).toHaveBeenCalledOnce();
+  });
+  it('refuses a previously approved packet after Teamwork was disabled and re-enabled while the native prompt was pending', async () => {
+    const f = await setup(), wait = faultGate();
+    f.approval.mockImplementation(async () => { await wait.hold(); return 'allow_once'; });
+    setDeferredWaitForTests(10);
+    expect((await f.call()).content[0]).toMatchObject({text:expect.stringContaining('"pending"')});
+    await wait.entered;
+    try {
+      for (const teamworkEnabled of [false,true]) {
+        const cfg=getConfig();
+        await saveConfig({...cfg,multiAgent:{...cfg.multiAgent,teamworkEnabled}});
+      }
+    } finally { wait.release(); }
+    setDeferredWaitForTests(5000);
+    expect((await f.call()).isError).toBe(true);
+    expect(f.launches()).toBe(0);
+    expect(getTeamworkState(f.run)?.test).toBeNull();
   });
   it.each(['denied','changed-bytes'] as const)('does not execute or record success after %s', async which => {
     const f = await setup();

@@ -5,17 +5,33 @@ import path from 'node:path';
 import {
   beginTest, cancelTeamworkState, failTest, finishTest, importReview, newTeamwork, registerPacket,
   repairTeamwork, teamworkPacketRequest, teamworkReviewRequest,
-  type TeamworkPacket, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
+  type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
 } from '../shared/teamwork.js';
 import { getTeamworkState, settleTeamworkState, currentPrimeRecoveryCandidate, currentRunId } from './agents.js';
 import { effectiveCapabilities, getConfig } from './config.js';
 import { resolvePath, resolveRoot, isContained, RESERVED_ROOT_NAMES } from './sandbox.js';
+import { captureSessionTeamworkConsent } from './session/store.js';
+import { currentAgentConversationId } from './agent-identity.js';
 import { selfMaintenanceRoots } from './self-maintenance.js';
 export { getTeamworkState };
 
 function assertSelected(runId:string) {
+  if (getConfig().multiAgent.enabled!==true) throw new Error('TEAMWORK_WORKERS_DISABLED');
   const who=currentPrimeRecoveryCandidate();
-  if(!who || currentRunId(who)!==runId || getConfig().multiAgent.enabled!==true) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
+  if(!who || currentRunId(who)!==runId) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
+}
+export async function captureTeamworkConsent(runId:string,sessionId?:string,expected?:TeamworkConsentEpoch) {
+  assertSelected(runId);
+  const config=getConfig(), chat=currentPrimeRecoveryCandidate();
+  if (!config.multiAgent.teamworkEnabled) throw new Error('TEAMWORK_DISABLED');
+  if (!chat || currentAgentConversationId()!==chat) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
+  const globalGeneration=config.multiAgent.teamworkGeneration ?? null;
+  if (expected && expected.globalGeneration!==globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
+  const currentPreference=await captureSessionTeamworkConsent(chat,globalGeneration,sessionId,expected?.chatGeneration);
+  const current=()=>getConfig()===config && getConfig().multiAgent.teamworkEnabled===true &&
+    currentAgentConversationId()===chat && currentPrimeRecoveryCandidate()===chat && currentRunId(chat)===runId && currentPreference();
+  if (!current()) throw new Error('TEAMWORK_CONSENT_CHANGED');
+  return current;
 }
 function selected(runId:string,id:string,revision:number) {
   assertSelected(runId);
@@ -35,10 +51,10 @@ export function teamworkPacketReadFlags(
   return flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK;
 }
 
-export async function inspectTeamworkPacket(raw:PacketRequest):Promise<TeamworkPacket> {
+export async function inspectTeamworkPacket(raw:PacketRequest, allowed:()=>boolean=()=>true):Promise<TeamworkPacket> {
   const {workdir,inputs,script}=teamworkPacketRequest.parse(raw);
   const config=getConfig(), roots=config.roots;
-  const live=()=>getConfig()===config && config.multiAgent.enabled && effectiveCapabilities(config).read;
+  const live=()=>allowed() && getConfig()===config && config.multiAgent.enabled && effectiveCapabilities(config).read;
   if(!live())throw refused();
   const cwd=await resolvePath(roots,workdir);
   if(cwd.virtual!==workdir || RESERVED_ROOT_NAMES.has(cwd.root.name.toLowerCase()))throw refused();
@@ -88,51 +104,57 @@ export async function inspectTeamworkPacket(raw:PacketRequest):Promise<TeamworkP
   if(!live() || scope!==await scopeIdentity())throw refused();
   return {workdir,inputs,script,scope,digest:sha(JSON.stringify(pairs))};
 }
-async function publish(runId:string,prior:TeamworkState|null,next:TeamworkState) {
+async function publish(runId:string,prior:TeamworkState|null,next:TeamworkState,allowed:()=>boolean) {
   assertSelected(runId);
-  await settleTeamworkState(runId,prior,next);
+  if (!allowed()) throw new Error('TEAMWORK_CONSENT_CHANGED');
+  await settleTeamworkState(runId,prior,next,allowed);
   return next;
 }
-export async function startTeamwork(runId:string):Promise<TeamworkState> {
+export async function startTeamwork(runId:string,expected:TeamworkConsentEpoch):Promise<TeamworkState> {
   assertSelected(runId);
   const held=getTeamworkState(runId);
   if(held && !['blocked','cancelled','reviewed'].includes(held.phase)) throw new Error('TEAMWORK_ALREADY_ACTIVE');
-  return publish(runId,held,newTeamwork(runId,randomUUID(),(held?.revision??0)+1));
+  const allowed=await captureTeamworkConsent(runId,undefined,expected);
+  return publish(runId,held,newTeamwork(runId,randomUUID(),(held?.revision??0)+1),allowed);
 }
 export async function cancelTeamwork(runId:string,id:string,revision:number):Promise<TeamworkState> {
   const held=selected(runId,id,revision);
-  return publish(runId,held,cancelTeamworkState(held));
+  const owner=currentPrimeRecoveryCandidate();
+  return publish(runId,held,cancelTeamworkState(held),()=>!!owner && currentAgentConversationId()===owner &&
+    currentPrimeRecoveryCandidate()===owner && currentRunId(owner)===runId);
 }
 export async function registerTeamworkPacket(runId:string,id:string,revision:number,raw:PacketRequest,stillOwner:()=>boolean) {
   const held=selected(runId,id,revision);
   if(!stillOwner() || held.phase!=='builder')throw new Error('TEAMWORK_BUILDER_STAGE_REQUIRED');
-  const packet=await inspectTeamworkPacket(raw);
+  const allowed=await captureTeamworkConsent(runId);
+  const packet=await inspectTeamworkPacket(raw,()=>allowed() && stillOwner());
   if(!stillOwner())throw new Error('TEAMWORK_EXACT_PRIME_REQUIRED');
   selected(runId,id,revision);
-  return publish(runId,held,registerPacket(held,packet));
+  return publish(runId,held,registerPacket(held,packet),()=>allowed() && stillOwner());
 }
-export async function admitTeamworkTest(runId:string,held:TeamworkState){
+export async function admitTeamworkTest(runId:string,held:TeamworkState,allowed?:()=>boolean){
   selected(runId,held.id,held.revision);
-  return publish(runId,held,beginTest(held));
+  return publish(runId,held,beginTest(held),allowed ?? await captureTeamworkConsent(runId));
 }
-export async function recordTeamworkTest(runId:string,held:TeamworkState,receipt:TeamworkTestReceipt){
+export async function recordTeamworkTest(runId:string,held:TeamworkState,receipt:TeamworkTestReceipt,allowed?:()=>boolean){
   selected(runId,held.id,held.revision);
-  await publish(runId,held,finishTest(held,receipt));
+  await publish(runId,held,finishTest(held,receipt),allowed ?? await captureTeamworkConsent(runId));
 }
-export async function blockTeamworkTest(runId:string,held:TeamworkState,reason:'denied'|'unknown'){
+export async function blockTeamworkTest(runId:string,held:TeamworkState,reason:'denied'|'unknown',allowed?:()=>boolean){
   selected(runId,held.id,held.revision);
-  await publish(runId,held,failTest(held,reason));
+  await publish(runId,held,failTest(held,reason),allowed ?? await captureTeamworkConsent(runId));
 }
-export async function importTeamworkReview(runId:string,id:string,revision:number,input:TeamworkReviewInput) {
+export async function importTeamworkReview(runId:string,id:string,revision:number,input:TeamworkReviewInput,expected:TeamworkConsentEpoch) {
   const v=teamworkReviewRequest.parse(input);
   const held=selected(runId,id,revision),p=held.packet;
   if(!p || held.phase!==v.role || v.candidateDigest!==p.digest || held.pending || held.test?.exitCode!==0) throw new Error('TEAMWORK_REVIEW_NOT_CURRENT');
-  const current=await inspectTeamworkPacket({workdir:p.workdir,inputs:p.inputs,script:p.script}).catch(()=>null);
+  const allowed=await captureTeamworkConsent(runId,undefined,expected);
+  const current=await inspectTeamworkPacket({workdir:p.workdir,inputs:p.inputs,script:p.script},allowed).catch(()=>null);
   selected(runId,id,revision);
   if(!current||p.scope!==current.scope||p.digest!==current.digest){
-    await publish(runId,held,repairTeamwork(held));
+    await publish(runId,held,repairTeamwork(held),allowed);
     throw new Error('TEAMWORK_PACKET_CHANGED: prior reviews do not apply. Register the revised packet before testing again.');
   }
   return publish(runId,held,importReview(held,{role:v.role,verdict:v.verdict,candidateDigest:v.candidateDigest,
-    reviewDigest:sha(v.review),source:'user-imported'}));
+    reviewDigest:sha(v.review),source:'user-imported'}),allowed);
 }

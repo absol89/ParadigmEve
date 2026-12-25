@@ -5,8 +5,10 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { beginTest,finishTest,newTeamwork,restoreTeamwork,teamworkPacketRequest,type TeamworkState } from '../src/shared/teamwork.js';
-const env=vi.hoisted(()=>({run:'',state:null as TeamworkState|null,owner:'prime-chat',config:{roots:[] as {name:string;path:string}[],multiAgent:{enabled:true},read:true}}));
+const env=vi.hoisted(()=>({run:'',state:null as TeamworkState|null,owner:'prime-chat',config:{roots:[] as {name:string;path:string}[],multiAgent:{enabled:true,teamworkEnabled:true,teamworkGeneration:null as string|null},read:true}}));
 vi.mock('../src/main/config.js',()=>({getConfig:()=>env.config,effectiveCapabilities:()=>({read:env.config.read})}));
+vi.mock('../src/main/agent-identity.js',()=>({currentAgentConversationId:()=>env.owner}));
+vi.mock('../src/main/session/store.js',()=>({captureSessionTeamworkConsent:async()=>()=>true}));
 vi.mock('../src/main/self-maintenance.js',()=>({selfMaintenanceRoots:()=>[]}));
 vi.mock('../src/main/agents.js',()=>({
   getTeamworkState:(run:string)=>run===env.run?structuredClone(env.state):null,
@@ -17,19 +19,20 @@ vi.mock('../src/main/agents.js',()=>({
   }
 }));
 import {startTeamwork,cancelTeamwork,registerTeamworkPacket,admitTeamworkTest,recordTeamworkTest,importTeamworkReview,blockTeamworkTest,teamworkPacketReadFlags,inspectTeamworkPacket} from '../src/main/teamwork-service.js';
+const epoch=()=>({globalGeneration:env.config.multiAgent.teamworkGeneration,chatGeneration:null});
 const h=(s:string)=>createHash('sha256').update(s).digest('hex');
 let dir:string;
 const files={workdir:'/test/fixture',inputs:['calc.js','check.cjs'],script:'check.cjs'};
 beforeEach(async()=>{
   dir=await mkdtemp(path.join(os.tmpdir(),'eve-teamwork-'));
-  env.config.roots=[{name:'test',path:dir}];env.config.read=true;env.run=randomUUID();env.state=null;
+  env.config.roots=[{name:'test',path:dir}];env.config.read=true;env.config.multiAgent.teamworkGeneration=null;env.run=randomUUID();env.state=null;
   await mkdir(path.join(dir,'fixture'));
   await writeFile(path.join(dir,'fixture','calc.js'),'module.exports = 42;');
   await writeFile(path.join(dir,'fixture','check.cjs'),"require('node:assert').equal(require('./calc'),42)");
 });
 afterEach(async()=>{await rm(dir,{recursive:true,force:true});});
 async function startPacket(){
-  const s=await startTeamwork(env.run);
+  const s=await startTeamwork(env.run,epoch());
   return registerTeamworkPacket(env.run,s.id,s.revision,files,()=>true);
 }
 async function receipt(s:TeamworkState,exitCode=0){
@@ -38,9 +41,17 @@ async function receipt(s:TeamworkState,exitCode=0){
   return env.state!;
 }
 function review(s:TeamworkState,role:'system'|'integration',body:string,verdict:'pass'|'repair'='pass'){
-  return importTeamworkReview(env.run,s.id,s.revision,{role,candidateDigest:s.packet!.digest,verdict,review:body});
+  return importTeamworkReview(env.run,s.id,s.revision,{role,candidateDigest:s.packet!.digest,verdict,review:body},epoch());
 }
 describe('assisted Teamwork stages',()=>{
+  it('refuses a stale native review even when the workflow phase, candidate and revision remain current',async()=>{
+    const s=await receipt(await startPacket()), prior=epoch();
+    const input={role:'integration' as const,candidateDigest:s.packet!.digest,verdict:'pass' as const,review:'Review complete'};
+    env.config.multiAgent.teamworkGeneration=randomUUID();
+    await expect(importTeamworkReview(env.run,s.id,s.revision,input,prior)).rejects.toThrow('TEAMWORK_CONSENT_CHANGED');
+    expect(env.state).toEqual(s);
+    expect((await importTeamworkReview(env.run,s.id,s.revision,input,epoch())).phase).toBe('system');
+  });
   it('requires nonblocking and no-follow flags on POSIX while preserving Windows read-only opens',()=>{
     const fixture={O_RDONLY:0,O_NOFOLLOW:0x20000,O_NONBLOCK:0x800};
     for(const platform of ['darwin','linux'] as const){
@@ -54,7 +65,7 @@ describe('assisted Teamwork stages',()=>{
   });
   it('refuses nonregular packet inputs without advancing the selected stage',async()=>{
     await mkdir(path.join(dir,'fixture','not-file.js'));
-    const s=await startTeamwork(env.run), nonregular={...files,inputs:['not-file.js','check.cjs']};
+    const s=await startTeamwork(env.run,epoch()), nonregular={...files,inputs:['not-file.js','check.cjs']};
     await expect(inspectTeamworkPacket(nonregular)).rejects.toThrow();
     await expect(registerTeamworkPacket(env.run,s.id,s.revision,nonregular,()=>true)).rejects.toThrow();
     expect(env.state).toEqual(s);
@@ -90,7 +101,7 @@ describe('assisted Teamwork stages',()=>{
     await expect(review(s,'integration','model prose')).rejects.toThrow();
   });
   it('rejects closed authority and refuses worker-manufactured result digests',async()=>{
-    const s=await startTeamwork(env.run);
+    const s=await startTeamwork(env.run,epoch());
     await expect(registerTeamworkPacket(env.run,s.id,s.revision,files,()=>false)).rejects.toThrow();
     const p=await registerTeamworkPacket(env.run,s.id,s.revision,files,()=>true);
     const pend=beginTest(p);
@@ -107,7 +118,7 @@ describe('assisted Teamwork stages',()=>{
     expect(s).toMatchObject({phase:'blocked',blocker:'repair-limit',attempt:3});
     expect(s.repairs.map(r=>r.test?.exitCode)).toEqual([1,1,1]);
     expect(restoreTeamwork(s,env.run)).toEqual(s);
-    const newRun=await startTeamwork(env.run),p=await registerTeamworkPacket(env.run,newRun.id,newRun.revision,files,()=>true);
+    const newRun=await startTeamwork(env.run,epoch()),p=await registerTeamworkPacket(env.run,newRun.id,newRun.revision,files,()=>true);
     const pending=await admitTeamworkTest(env.run,p);
     await cancelTeamwork(env.run,pending.id,pending.revision);
     await expect(recordTeamworkTest(env.run,pending,{id:randomUUID(),scope:p.packet!.scope,digest:p.packet!.digest,exitCode:0,approval:'run-once',at:Date.now()})).rejects.toThrow();

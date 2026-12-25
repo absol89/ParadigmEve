@@ -15,7 +15,7 @@ operation.
 
 ## [2.5.4] - In preparation
 
-- **Assisted Eve Teamwork:** Start from the selected Prime family in Agents. Register a candidate and run its exact isolated test through qualified Prime approval; import separate integration and final system reviews tied to that candidate digest. Two repair attempts are allowed. External review provenance is user-supplied, not independently model-attested; there is no automatic external dispatch or promotion. No model ranking or measured speedup is claimed.
+- **Assisted Eve Teamwork:** Off by default. Enable it in Worker settings and select Eve Teamwork beside the microphone in the current Prime chat. The Agents panel shows the active stage and separate review history. Register a candidate and run its exact isolated test through qualified Prime approval; import separate integration and final system reviews tied to that candidate digest. Two repair attempts are allowed. External review provenance is user-supplied, not independently model-attested; there is no automatic external dispatch or promotion. No model ranking or measured speedup is claimed.
 - The app and Chromium Companion move to **2.5.4** together. The bridge protocol remains **15** and the Windows x64 Copilot gateway stays pinned to **C28**. See the [candidate notes](docs/release-notes/v2.5.4.md) for what still needs testing.
 
 ## [2.5.3] - In preparation (not tagged or released)

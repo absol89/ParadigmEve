@@ -634,6 +634,7 @@ export interface SessionSummary {
    * Explicit model/reasoning pair the human chose in Eve's composer for this durable session.
    * This is session-local UI intent, not provider proof. New Chat alone owns the global default.
    */
+  teamworkPreference?: { conversationId: string; enabled: boolean; generation: string; globalGeneration: string | null };
   composerPreference?: { model: string | null; reasoningEffort: ReasoningEffort | null; selectedAt: number };
   /**
    * Latest proven ordinary app-authored browser send model intent for this frontend.

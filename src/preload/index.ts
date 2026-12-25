@@ -1,4 +1,4 @@
-import type { TeamworkReviewInput, TeamworkState } from '../shared/teamwork.js';
+import type { TeamworkConsentEpoch, TeamworkReviewInput, TeamworkState } from '../shared/teamwork.js';
 import type { ChatModelCatalog } from '../shared/chat-models.js';
 import type { TranscriptionJob, TranscriptionSettings } from '../shared/transcription.js';
 import type { TaskProgress } from '../shared/task-progress.js';
@@ -426,12 +426,14 @@ const api = {
     return () => ipcRenderer.removeListener('setup:changed', wrapped);
   },
 
-  startTeamwork: (owner: { conversationId:string; runId:string }, previous:Pick<TeamworkState,'id'|'revision'> | null) =>
-    call<TeamworkState>('teamwork:start', { conversationId:owner.conversationId, runId:owner.runId, previous }),
+  setTeamworkPreference: (owner: {sessionId:string; conversationId:string}, enabled:boolean, expected:TeamworkConsentEpoch) =>
+    call<TeamworkConsentEpoch>('teamwork:preference', {sessionId:owner.sessionId, conversationId:owner.conversationId, enabled, expected}),
+  startTeamwork: (owner: { conversationId:string; runId:string }, previous:Pick<TeamworkState,'id'|'revision'> | null, expected:TeamworkConsentEpoch) =>
+    call<TeamworkState>('teamwork:start', { conversationId:owner.conversationId, runId:owner.runId, previous, expected }),
   cancelTeamwork: (owner: { conversationId:string; runId:string }, id:string, revision:number) =>
     call<TeamworkState>('teamwork:cancel', { conversationId:owner.conversationId, runId:owner.runId, id, revision }),
-  importTeamworkReview: (owner: { conversationId:string; runId:string }, id:string, revision:number, input:TeamworkReviewInput) =>
-    call<TeamworkState>('teamwork:review', { conversationId:owner.conversationId, runId:owner.runId, id, revision, input }),
+  importTeamworkReview: (owner: { conversationId:string; runId:string }, id:string, revision:number, input:TeamworkReviewInput, expected:TeamworkConsentEpoch) =>
+    call<TeamworkState>('teamwork:review', { conversationId:owner.conversationId, runId:owner.runId, id, revision, input, expected }),
   getSwarm: () => call<SwarmState>('swarm:get'),
   resetSwarm: () => call<SwarmState>('swarm:reset'),
   // Clearing the prime ends the run; clearing a worker frees that slot. Which of the two

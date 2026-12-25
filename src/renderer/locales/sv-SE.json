@@ -2616,5 +2616,11 @@
   "Imported review": "Importerad granskning",
   "Enable workers and start one in this Prime chat to use teamwork.": "Aktivera arbetare och starta en i den här Prime-chatten för att använda teamarbete.",
   "The previous workflow is closed. Start a new workflow for this run.": "Det tidigare arbetsflödet är stängt. Starta ett nytt arbetsflöde för den här körningen.",
-  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Om ändringar behövs, kopiera iakttagelserna till utvecklarens chatt innan du registrerar granskningen. Endast granskningens SHA-256-hash sparas."
+  "If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.": "Om ändringar behövs, kopiera iakttagelserna till utvecklarens chatt innan du registrerar granskningen. Endast granskningens SHA-256-hash sparas.",
+  "Eve Teamwork": "Teamarbete med Eve",
+  "Off by default. Turn this on to make Teamwork available in Prime chats.": "Av som standard. Slå på för att kunna använda teamarbete i Prime-chattar.",
+  "Enable Eve Teamwork in Worker settings.": "Slå på teamarbete med Eve i inställningarna för arbetare.",
+  "Only the current Prime chat can use Teamwork.": "Teamarbete kan bara användas i den aktuella Prime-chatten.",
+  "Waiting for a worker run": "Väntar på att en arbetare ska starta",
+  "Select Eve Teamwork beside the microphone.": "Kryssa i ”Teamarbete med Eve” bredvid mikrofonen."
 }

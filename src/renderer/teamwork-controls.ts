@@ -1,26 +1,110 @@
-import type { SwarmState } from '../shared/session.js';
-import type { TeamworkReviewInput, TeamworkState } from '../shared/teamwork.js';
+import type { SessionSummary, SwarmState } from '../shared/session.js';
+import type { MultiAgentSettings } from '../shared/types.js';
+import type { TeamworkConsentEpoch, TeamworkReviewInput, TeamworkState } from '../shared/teamwork.js';
 import { el } from './dom.js';
-import { t } from './i18n.js';
+import { t, ui } from './i18n.js';
 
 export interface TeamworkOwner { runId: string; conversationId: string }
 export interface TeamworkControls {
-  start(owner: TeamworkOwner, previous: Pick<TeamworkState,'id'|'revision'> | null): Promise<TeamworkState | null>;
+  start(owner: TeamworkOwner, previous: Pick<TeamworkState,'id'|'revision'> | null, expected:TeamworkConsentEpoch): Promise<TeamworkState | null>;
   cancel(owner: TeamworkOwner, state: TeamworkState): Promise<TeamworkState | null>;
-  review(owner: TeamworkOwner, state: TeamworkState, input: TeamworkReviewInput): Promise<TeamworkState | null>;
+  review(owner: TeamworkOwner, state: TeamworkState, input: TeamworkReviewInput, expected:TeamworkConsentEpoch): Promise<TeamworkState | null>;
   copy(text: string): Promise<boolean | null>;
 }
-export type TeamworkView = { owner: TeamworkOwner; state: TeamworkState | null };
-export type TeamworkPanelView = TeamworkView | { unavailable: true; conversationId: string };
+type Reason = 'settings' | 'workers' | 'unchecked' | 'waiting' | 'other';
+export type TeamworkView = { owner: TeamworkOwner; state: TeamworkState | null; epoch:TeamworkConsentEpoch; locked?: Reason };
+export type TeamworkPanelView = TeamworkView | { unavailable: true; conversationId: string; reason?: Reason };
 const terminal = (state: TeamworkState) => ['cancelled','reviewed','blocked'].includes(state.phase);
-export function teamworkForChat(conversationId: string | null, swarm: SwarmState | null): TeamworkPanelView | null {
+export function teamworkForChat(conversationId: string | null, swarm: SwarmState | null, epoch:TeamworkConsentEpoch): TeamworkPanelView | null {
   if (!conversationId || conversationId !== swarm?.currentAgentConversationId) return null;
   if (!swarm.enabled) return { unavailable:true, conversationId };
   const owners = swarm.agents.filter(agent => agent.role === 'prime' && agent.conversationId === conversationId);
   if (!owners.length) return { unavailable:true, conversationId };
   const runId = owners.length === 1 && owners[0]?.runId;
   if (!runId || (swarm.teamwork && swarm.teamwork.runId !== runId && !terminal(swarm.teamwork))) return null;
-  return { owner: { conversationId, runId }, state: swarm.teamwork ?? null };
+  return { owner: { conversationId, runId }, state: swarm.teamwork ?? null, epoch };
+}
+
+function reasonText(reason: Reason): string {
+  switch (reason) {
+    case 'settings': return t("Enable Eve Teamwork in Worker settings.");
+    case 'workers': return t("Enable workers and start one in this Prime chat to use teamwork.");
+    case 'unchecked': return t("Select Eve Teamwork beside the microphone.");
+    case 'waiting': return t("Waiting for a worker run");
+    case 'other': return t("Only the current Prime chat can use Teamwork.");
+  }
+}
+
+export function projectTeamwork(session: Pick<SessionSummary, 'id' | 'conversationId' | 'origin' | 'teamworkPreference'> | undefined, swarm: SwarmState | null, config: Pick<MultiAgentSettings, 'enabled' | 'teamworkEnabled' | 'teamworkGeneration'> | undefined) {
+  const id = session?.conversationId;
+  const exact = !!id && id === swarm?.currentAgentConversationId && session?.origin?.kind !== 'worker';
+  const chat = exact ? { sessionId:session.id, conversationId:id } : null;
+  const preference = exact && session.teamworkPreference?.conversationId === id ? session.teamworkPreference : null;
+  const epoch:TeamworkConsentEpoch = { globalGeneration:config?.teamworkGeneration ?? null, chatGeneration:preference?.generation ?? null };
+  const enabled = config?.teamworkEnabled === true && config.enabled === true && swarm?.enabled === true;
+  const scope = exact ? teamworkForChat(id, swarm, epoch) : null;
+  const checked = !!(enabled && preference?.enabled && preference.globalGeneration === epoch.globalGeneration);
+  const live = scope && !('unavailable' in scope) ? scope : null;
+  const active = live?.state && live.state.runId === live.owner.runId && !terminal(live.state) ? live.state : null;
+  const reason: Reason | null = config?.teamworkEnabled !== true ? 'settings' : !enabled ? 'workers' : !chat ? 'other' : !checked ? 'unchecked' : !live ? 'waiting' : null;
+  const panel: TeamworkPanelView | null = !chat ? null : live && (!reason || live.state?.runId === live.owner.runId) ? {...live, ...(reason ? {locked:reason} : {})} : {unavailable:true, conversationId:chat.conversationId, reason:reason ?? 'waiting'};
+  return { chat, checked, enabled, live, active, panel, reason, epoch };
+}
+const sameEpoch = (a:TeamworkConsentEpoch,b:TeamworkConsentEpoch) =>
+  a.globalGeneration === b.globalGeneration && a.chatGeneration === b.chatGeneration;
+type Projection = ReturnType<typeof projectTeamwork>;
+interface ComposerAPI {
+  current(): Projection;
+  save(owner: NonNullable<Projection['chat']>, enabled: boolean, expected:TeamworkConsentEpoch): Promise<TeamworkConsentEpoch | null>;
+  cancel(owner: TeamworkOwner, state: TeamworkState): Promise<TeamworkState | null>;
+  start(owner: TeamworkOwner, previous: Pick<TeamworkState, 'id' | 'revision'> | null, expected:TeamworkConsentEpoch): Promise<TeamworkState | null>;
+  refresh(): Promise<void>;
+  stale(): void;
+}
+export function createComposerTeamwork(input: HTMLInputElement, label: HTMLElement, description: HTMLElement, api: ComposerAPI) {
+  let pending = false;
+  let painted: Projection | null = null;
+  function paint() {
+    const view = api.current(); painted = view;
+    input.checked = view.checked;
+    input.disabled = pending || !view.chat || !view.enabled;
+    const hint = () => view.reason ? reasonText(view.reason) : view.active ? phaseText(view.active.phase) : t("Ready");
+    ui(label,'title',hint); ui(description,'textContent',hint);
+    label.tabIndex = input.disabled ? 0 : -1;
+    description.classList.toggle('sr-only', !(view.checked && (view.reason === 'waiting' || !!view.active)));
+    label.dataset.state = view.active && !view.reason ? 'active' : view.reason ?? 'ready';
+  }
+  input.onchange = async () => {
+    const view = api.current(), owner = view.chat, desired = input.checked;
+    if (pending || !owner || !view.enabled || desired === view.checked) { paint(); return; }
+    if (painted?.chat?.sessionId !== owner.sessionId || painted.chat.conversationId !== owner.conversationId ||
+        painted.live?.owner.runId !== view.live?.owner.runId || !sameEpoch(painted.epoch,view.epoch) ||
+        painted.live?.state?.id !== view.live?.state?.id || painted.live?.state?.revision !== view.live?.state?.revision) {
+      api.stale(); paint(); return;
+    }
+    const expected = painted.epoch;
+    pending = true; paint();
+    const stillHere = (accepted?:TeamworkConsentEpoch) => {
+      const current = api.current();
+      return current.enabled && current.chat?.sessionId === owner.sessionId && current.chat.conversationId === owner.conversationId &&
+        current.live?.owner.runId === view.live?.owner.runId &&
+        (sameEpoch(current.epoch,expected) || (!!accepted && sameEpoch(current.epoch,accepted)));
+    };
+    try {
+      if (!desired && view.live && view.active) {
+        const stopped = await api.cancel(view.live.owner, view.active);
+        if (!stopped || stopped.phase !== 'cancelled' || !stillHere()) { api.stale(); return; }
+      }
+      const accepted = await api.save(owner, desired, expected);
+      if (!accepted || !stillHere(accepted)) { api.stale(); return; }
+      if (desired && view.live && (!view.live.state || terminal(view.live.state))) {
+        const previous = view.live.state;
+        if (!await api.start(view.live.owner, previous ? {id:previous.id, revision:previous.revision} : null, accepted)) api.stale();
+      }
+    } catch { api.stale(); }
+    finally { try { await api.refresh(); } catch { api.stale(); } finally { pending = false; paint(); } }
+  };
+  return { paint };
 }
 
 function phaseText(phase: TeamworkState['phase']): string {
@@ -37,31 +121,37 @@ function phaseText(phase: TeamworkState['phase']): string {
 export function createTeamworkControls(api: TeamworkControls) {
   const box = document.createElement('details');
   box.className = 'teamwork-review';
-  const heading = el('summary', '', () => t("Assisted teamwork"));
+  const heading = el('summary', '');
   const body = el('div', 'teamwork-body');
+  const stamp = el('span', 'teamwork-summary-state');
+  const name = el('span', '', () => t("Eve Teamwork")); heading.replaceChildren(name, stamp);
   box.append(heading, body); box.hidden = true;
   let current: TeamworkView | null = null, serial = 0;
   let signature = '', pending = false;
   function show(incoming: TeamworkPanelView | null): void {
     if (incoming && 'unavailable' in incoming) {
-      const key = 'unavailable:' + incoming.conversationId;
+      const key = 'unavailable:' + incoming.conversationId + ':' + incoming.reason;
       if (key === signature) return;
       current = null; signature = key; serial++; pending = false;
       box.open = false; box.hidden = false;
-      body.replaceChildren(el('p', 'hint', () => t("Enable workers and start one in this Prime chat to use teamwork.")));
+      ui(stamp, 'textContent', () => incoming.reason === 'waiting' ? reasonText('waiting') : t("Off"));
+      body.replaceChildren(el('p', 'hint', () => !incoming.reason || incoming.reason === 'waiting' ? t("Enable workers and start one in this Prime chat to use teamwork.") : reasonText(incoming.reason)));
       return;
     }
     const view = incoming;
-    const key = JSON.stringify(view && [view.owner.conversationId, view.owner.runId, view.state?.id, view.state?.revision]);
-    if (current?.state && view?.owner.runId === current.owner.runId && view.owner.conversationId === current.owner.conversationId && view.state && view.state.revision < current.state.revision) return;
+    const key = JSON.stringify(view && [view.owner.conversationId, view.owner.runId, view.state?.id, view.state?.revision, view.locked, view.epoch.globalGeneration, view.epoch.chatGeneration]);
+    if (current?.state && current.locked === view?.locked && view && sameEpoch(current.epoch,view.epoch) && view.owner.runId === current.owner.runId && view.owner.conversationId === current.owner.conversationId && view.state && view.state.revision < current.state.revision) return;
     if (signature === key) return;
     const previous = current;
     if (previous?.owner.conversationId !== view?.owner.conversationId || previous?.owner.runId !== view?.owner.runId) box.open = false;
     current = view; signature = key; const generation = ++serial; pending = false;
     body.replaceChildren(); box.hidden = !view;
     if (!view) return;
-    const { owner, state } = view;
-    body.append(el('p', 'hint', () => t("Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.", ['Dot / Astra 6.2 Ultra','Neon High','Claude Opus 5.6'])));
+    const { owner, state, epoch } = view;
+    ui(stamp, 'textContent', () => view.locked ? t("Off") + (state && state.runId === owner.runId ? ' · ' + phaseText(state.phase) : '') : state && state.runId === owner.runId ? phaseText(state.phase) : t("Ready"));
+    const history = document.createElement('details'); history.className = 'teamwork-history';
+    history.append(el('summary', '', () => t("History")));
+    history.append(el('p', 'hint', () => t("Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.", ['Dot / Astra 6.2 Ultra','Neon High','Claude Opus 5.6'])));
     const action = (label: () => string, invoke: () => Promise<TeamworkState | null>, ready = () => true) => {
       const button = el('button', 'btn btn-quiet', label) as HTMLButtonElement;
       button.type = 'button'; button.disabled = !ready();
@@ -72,30 +162,36 @@ export function createTeamworkControls(api: TeamworkControls) {
         for (const [b] of buttons) b.disabled = true;
         try {
           const next = await invoke();
-          if (serial === generation && next?.runId === owner.runId) show({ owner, state: next });
+          if (serial === generation) {
+            if (next?.runId === owner.runId) show({ owner, state:next, epoch, locked:view.locked });
+            else body.append(el('p', 'hint is-warn', () => t("Refresh needed")));
+          }
         } catch { if (serial === generation) body.append(el('p', 'hint is-warn', () => t("Refresh needed"))); }
         finally { if (serial === generation) { pending = false; for (const [b, disabled] of buttons) b.disabled = disabled; } }
       };
       return button;
     };
-    body.append(el('p', 'meta', () => t("Observed models") + ': ' + t("Not reported")));
-    if (!state) { body.append(action(() => t("Start"), () => api.start(owner, null))); return; }
+    history.append(el('p', 'meta', () => t("Observed models") + ': ' + t("Not reported")));
+    if (view.locked) body.append(el('p', 'hint', () => reasonText(view.locked!)));
+    if (!state) {
+      if (!view.locked) body.append(action(() => t("Start"), () => api.start(owner, null, epoch)));
+      body.append(history); return;
+    }
     if (state.runId !== owner.runId) {
-      if (terminal(state)) {
+      if (terminal(state) && !view.locked) {
         body.append(el('p', 'hint', () => t("The previous workflow is closed. Start a new workflow for this run.")),
-          action(() => t("Start"), () => api.start(owner, {id:state.id, revision:state.revision})));
+          action(() => t("Start"), () => api.start(owner, {id:state.id, revision:state.revision}, epoch)));
       }
       return;
     }
-    body.append(el('strong', '', () => phaseText(state.phase)),
-      el('p', 'meta', () => t("Attempt {0} of {1} · revision {2}", [state.attempt, 3, state.revision])));
-    if (state.phase === 'builder' || (state.phase === 'integration' && !state.test && !state.pending)) {
+    body.append(el('p', 'meta', () => t("Attempt {0} of {1} · revision {2}", [state.attempt, 3, state.revision])));
+    if (!view.locked && (state.phase === 'builder' || (state.phase === 'integration' && !state.test && !state.pending))) {
       body.append(el('p', 'hint', () => t("Ask Prime to register the candidate files and run the test.")));
     }
     const detail = (label: () => string, content: unknown) => {
       const row = document.createElement('details');
       row.append(el('summary', '', label), el('code', '', typeof content === 'string' ? content : JSON.stringify(content)));
-      body.append(row);
+      history.append(row);
     };
     detail(() => t("See result"), {id:state.id, runId:state.runId, revision:state.revision, phase:state.phase});
     if (state.packet) detail(() => t("Build candidate") + ' · SHA-256', state.packet.digest);
@@ -111,6 +207,10 @@ export function createTeamworkControls(api: TeamworkControls) {
       if (vote) detail(() => t("Imported review") + ' · ' + phaseText(vote.role), vote);
     }
     if (state.blocker) body.append(el('p', 'hint is-warn', state.blocker));
+    if (view.locked) {
+      if (view.locked !== 'workers' && !terminal(state)) body.append(action(() => t("Cancel"), () => api.cancel(owner, state)));
+      body.append(history); return;
+    }
     const role = state.phase;
     if ((role === 'integration' || role === 'system') && state.packet && state.test?.exitCode === 0 && !state.pending) {
       const candidateDigest = state.packet.digest;
@@ -119,7 +219,7 @@ export function createTeamworkControls(api: TeamworkControls) {
       input.maxLength = 8000; input.rows = 3;
       label.append(el('span','', () => t("Paste the independent review for this candidate.")), input);
       const ready = () => !!input.value.trim() && input.value.length <= input.maxLength;
-      const vote = (verdict: TeamworkReviewInput['verdict']) => api.review(owner, state, {role, candidateDigest, review:input.value, verdict});
+      const vote = (verdict: TeamworkReviewInput['verdict']) => api.review(owner, state, {role, candidateDigest, review:input.value, verdict}, epoch);
       const pass = action(() => t("Record a pass"), () => vote('pass'), ready);
       const repair = action(() => t("Request changes"), () => vote('repair'), ready);
       const copy = el('button', 'btn btn-quiet', () => t("Copy")) as HTMLButtonElement;
@@ -137,10 +237,11 @@ export function createTeamworkControls(api: TeamworkControls) {
       body.append(label, el('p', 'hint', () => t("If changes are needed, copy the findings into the builder chat before recording the review. Only the review's SHA-256 digest is saved.")), copy, pass, repair);
     }
     if (terminal(state)) {
-      body.append(action(() => t("Start"), () => api.start(owner, {id:state.id, revision:state.revision})));
+      body.append(action(() => t("Start"), () => api.start(owner, {id:state.id, revision:state.revision}, epoch)));
     } else {
       body.append(action(() => t("Cancel"), () => api.cancel(owner, state)));
     }
+    body.append(history);
   }
   return { node:box, show };
 }
