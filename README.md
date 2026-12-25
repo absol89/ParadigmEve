@@ -61,7 +61,7 @@ Use **ChatGPT**, **Gemini**, **Microsoft Copilot** or **OpenRouter**, or run a m
 
 ### Which plan do I need?
 
-Eve is free. Your AI service sets its own prices and limits. One of the first four is enough to start:
+Eve is free. Your AI service sets its own prices and limits. One of the first five is enough to start:
 
 | Service | We recommend | Good for |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ Eve is free. Your AI service sets its own prices and limits. One of the first fo
 | **Google** | Google AI Pro or better | Chatting with Gemini through Google's Antigravity, signed in with your Google account. |
 | **OpenRouter** | Pay as you go | The quickest start, with many models behind one key. |
 | **Ollama** | Ollama Cloud, or free on your own computer or custom endpoint | Open models. Your own computer needs enough memory for them. |
+| **Microsoft Copilot** | A personal Microsoft account | Copilot chat inside Eve, with Auto, Quick and Think. Windows only. |
 | **Claude** | Pro or better, as an extra | A second opinion from Claude Code, based on settings. |
 
 Pick a recent model that can use tools. If you're unsure, start with the one your service suggests. Letting Claude steer Echo needs a separate Anthropic API key, which is billed by use.
