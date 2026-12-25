@@ -6,6 +6,7 @@ import { candidateStepFailure } from './candidate-build-phases.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const tests = [
   'test/candidate-build-phases.test.ts',
+  'test/fresh-install-acceptance.test.ts',
   'test/local-candidate-preflight.test.ts',
   'test/parakeet-ui-locales.test.ts',
   'test/parakeet-package-contract.test.ts',

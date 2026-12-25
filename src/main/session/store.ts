@@ -43,7 +43,7 @@ import { continuationMarkerOf, REASONING_EFFORTS, eventTokens, normalizedToolOut
 import { chronological } from '../../shared/chronology.js';
 import { automaticTitle, firstTitleMessage, legacyContextTitle, providerTitleIgnored, refreshUserTitle } from './title.js';
 import { agentPlanSchema, agentPlanUpdateSchema, MAX_AGENT_PLAN_BYTES, type AgentPlan, type AgentPlanUpdate } from '../../shared/agent-plan.js';
-import { getConfig } from '../config.js';
+import { getConfig, persistFreshTeamworkGeneration } from '../config.js';
 import { logError, logInfo, logWarn } from '../logger.js';
 
 /**
@@ -2769,6 +2769,12 @@ export async function setSessionTeamworkPreference(id: string, conversationId: s
   expected: TeamworkConsentEpoch, stillOwner: () => boolean, committed?:()=>void): Promise<TeamworkConsentEpoch> {
   const match = await findSessionByConversation(conversationId, { requireUnique: true });
   if (!match || match.id !== id || !stillOwner()) throw new Error('TEAMWORK_OWNER_CHANGED');
+  if (enabled) {
+    if (!expected.globalGeneration || expected.globalGeneration!==getConfig().multiAgent.teamworkGeneration ||
+        expected.chatGeneration!==(match.teamworkPreference?.conversationId===conversationId ? match.teamworkPreference.generation : null))
+      throw new Error('TEAMWORK_CONSENT_CHANGED');
+    await persistFreshTeamworkGeneration(expected.globalGeneration,stillOwner);
+  }
   const entry = await ensureOpen(id);
   return enqueueSessionOperation(entry, 'teamwork-preference', async () => {
     if (entry.summary.conversationId !== conversationId || !stillOwner()) throw new Error('TEAMWORK_OWNER_CHANGED');

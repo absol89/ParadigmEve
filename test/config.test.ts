@@ -28,6 +28,21 @@ afterAll(async () => {
 });
 
 describe('settings migration', () => {
+  it('leaves a pristine profile unwritten, then preserves the in-memory Workers epoch on the first real save', async()=>{
+    const pristine=await makeTempDir('eve-pristine-teamwork-');
+    try {
+      initConfigPath(pristine);
+      const first=await loadConfig();
+      expect(first.multiAgent).toMatchObject({enabled:true,teamworkGeneration:expect.any(String)});
+      await expect(fs.access(path.join(pristine,'config.json'))).rejects.toBeDefined();
+      const reload=await loadConfig();
+      expect(reload.multiAgent.teamworkGeneration).not.toBe(first.multiAgent.teamworkGeneration);
+      await expect(fs.access(path.join(pristine,'config.json'))).rejects.toBeDefined();
+      const saved=await saveConfig(reload);
+      expect(saved.multiAgent.teamworkGeneration).toBe(reload.multiAgent.teamworkGeneration);
+      expect((await loadConfig()).multiAgent.teamworkGeneration).toBe(saved.multiAgent.teamworkGeneration);
+    } finally { initConfigPath(dir); await removeTempDir(pristine); }
+  });
   it.each([true,false,'invalid',undefined])('migrates the retired Teamwork master %s without granting a chat or losing worker settings', async old => {
     const generation = '6b89effd-4608-47d1-92e2-459987fea209';
     const cfg = defaultConfig();

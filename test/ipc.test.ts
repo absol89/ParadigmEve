@@ -949,6 +949,48 @@ describe('bounded IPC identities and OS launch results', () => {
     expect(handlers.has('bridge:downloadExtension')).toBe(false);
   });
 
+  it('persists fresh-profile Teamwork opt-in only after an exact native checkbox click',async()=>{
+    const {loadConfig}=await import('../src/main/config.js');
+    const identity=await import('../src/main/agent-identity.js');
+    const before=identity.snapshotAgentIdentity(), conversationId=crypto.randomUUID();
+    const pristine=await makeTempDir('eve-ipc-pristine-teamwork-');
+    const sender=trustedEvent().sender as {mainFrame?:unknown};
+    const previous=sender.mainFrame, frame={}; sender.mainFrame=frame;
+    try {
+      initConfigPath(pristine);
+      const fresh=await loadConfig();
+      await expect(fs.access(path.join(pristine,'config.json'))).rejects.toBeDefined();
+      identity.restoreAgentIdentity({version:1,conversationId},null);
+      const session=await createSession({conversationId});
+      const selected={sessionId:session.id,conversationId,enabled:true,
+        expected:{globalGeneration:fresh.multiAgent.teamworkGeneration ?? null,chatGeneration:null}};
+      const set=(payload:unknown)=>handlers.get('teamwork:preference')!({sender,senderFrame:frame},payload) as Promise<any>;
+      expect(selected.expected.globalGeneration).toBeTruthy();
+      expect((await set({...selected,conversationId:'foreign'})).ok).toBe(false);
+      expect((await set({...selected,expected:{...selected.expected,globalGeneration:crypto.randomUUID()}})).ok).toBe(false);
+      expect((await set({...selected,expected:{...selected.expected,chatGeneration:crypto.randomUUID()}})).ok).toBe(false);
+      await expect(fs.access(path.join(pristine,'config.json'))).rejects.toBeDefined();
+      await fs.mkdir(path.join(pristine,'config.json'));
+      expect((await set(selected)).ok).toBe(false);
+      const unsaved=JSON.parse(await fs.readFile(path.join(dir,'sessions',session.id,'meta.json'),'utf8'));
+      expect(unsaved).not.toHaveProperty('teamworkPreference');
+      await fs.rmdir(path.join(pristine,'config.json'));
+      const accepted=await set(selected);
+      expect(accepted).toMatchObject({ok:true,data:{globalGeneration:selected.expected.globalGeneration,chatGeneration:expect.any(String)}});
+      const disk=JSON.parse(await fs.readFile(path.join(pristine,'config.json'),'utf8'));
+      expect(disk.multiAgent.teamworkGeneration).toBe(selected.expected.globalGeneration);
+      expect(disk.multiAgent).not.toHaveProperty('teamworkEnabled');
+      const metadata=JSON.parse(await fs.readFile(path.join(dir,'sessions',session.id,'meta.json'),'utf8'));
+      expect(metadata.teamworkPreference).toMatchObject({conversationId,enabled:true,globalGeneration:selected.expected.globalGeneration});
+      expect((await loadConfig()).multiAgent.teamworkGeneration).toBe(selected.expected.globalGeneration);
+      expect(()=>swarmStateForCaller({conversationId})).toThrow(/No sub-agent history/);
+      expect((await set({...selected,enabled:false,expected:accepted.data})).ok).toBe(true);
+    } finally {
+      identity.restoreAgentIdentity(before,null); sender.mainFrame=previous;
+      initConfigPath(dir); await loadConfig(); await removeTempDir(pristine);
+    }
+  });
+
   it('starts and cancels Teamwork through the selected Prime window and refuses stale restart clicks', async () => {
     const identity = await import('../src/main/agent-identity.js');
     const before = identity.snapshotAgentIdentity();

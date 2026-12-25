@@ -879,6 +879,7 @@ function adoptCurrentGoalPrompt(config: Config): Config {
 
 let configPath = '';
 let current: Config = defaultConfig();
+let freshTeamworkGenerationUncommitted = false;
 // Every UI mutation ultimately lands in the same tiny JSON file. Keep those
 // read-modify-write transactions strictly ordered so two fast checkbox/root changes
 // cannot race on config.json.tmp or overwrite each other's newer state.
@@ -896,6 +897,7 @@ export function wantsHardwareAcceleration(userDataDir: string): boolean {
 }
 
 export async function loadConfig(): Promise<Config> {
+  freshTeamworkGenerationUncommitted = false;
   let disk: Record<string, unknown> | undefined;
   try {
     const raw = await fs.readFile(configPath, 'utf8');
@@ -929,15 +931,18 @@ export async function loadConfig(): Promise<Config> {
       current = conservativeRecoveryConfig();
     } else {
       current = defaultConfig();
+      if (current.multiAgent.enabled) {
+        current.multiAgent.teamworkGeneration = randomUUID();
+        freshTeamworkGenerationUncommitted = true;
+      }
     }
   }
-  if (current.multiAgent.enabled && !current.multiAgent.teamworkGeneration) {
+  if (disk && current.multiAgent.enabled && !current.multiAgent.teamworkGeneration) {
     try {
       const generation = randomUUID();
-      const workerSettings: Record<string, unknown> = { ...(disk?.multiAgent as Record<string, unknown> | undefined), teamworkGeneration:generation };
+      const workerSettings: Record<string, unknown> = { ...(disk.multiAgent as Record<string, unknown> | undefined), teamworkGeneration:generation };
       delete workerSettings.teamworkEnabled;
-      await writeConfigFile(disk ? { ...disk, multiAgent:workerSettings } :
-        { ...current, multiAgent:{ ...current.multiAgent, teamworkGeneration:generation } });
+      await writeConfigFile({ ...disk, multiAgent:workerSettings });
       current.multiAgent.teamworkGeneration = generation;
     }
     catch { logError('Could not persist the Workers generation. Teamwork opt-in is unavailable until settings can be saved.'); }
@@ -1085,6 +1090,7 @@ async function persistConfig(next: Config): Promise<Config> {
   // Only publish the new in-memory state after the durable write succeeded. A disk
   // error must not leave the UI believing settings were saved when they were not.
   current = parsed;
+  freshTeamworkGenerationUncommitted = false;
   return current;
 }
 
@@ -1118,4 +1124,13 @@ export function updateConfig(
 /** Replaces the complete config. Prefer updateConfig for read-modify-write changes. */
 export function saveConfig(next: Config): Promise<Config> {
   return updateConfig(() => next);
+}
+
+export async function persistFreshTeamworkGeneration(expected:string,stillOwner:()=>boolean):Promise<void> {
+  if (!freshTeamworkGenerationUncommitted) return;
+  await updateConfig(config=>{
+    if (!stillOwner() || config.multiAgent.enabled!==true || config.multiAgent.teamworkGeneration!==expected)
+      throw new Error('TEAMWORK_CONSENT_CHANGED');
+    return config;
+  });
 }
