@@ -69,9 +69,9 @@ operation.
 - **Copilot compatibility:** Continue pinning Windows x64 CopilotEve gateway **C28** at source `7e5509054d90ec1260325cb262605cd20c51be84`. This gateway's independent build number does **not** change to 2.5.3.
 - **What was tried:** Windows x64 was tried in installed test builds; macOS and Linux have automated tests only. The [2.5.3 release notes](docs/release-notes/v2.5.3.md) list what worked with Echo and what is still open.
 
-### Echo Vision 1 (optional, experimental)
+### Echo Vision 1 (optional, beta)
 
-- **Where to find it (Windows x64):** the top bar button now reads **Echo / FreeFall** and opens on **On Windows, use Echo**. One button takes you through the download, setup, permission and start. FreeFall's steps are below it, marked as a preview. On Linux and macOS the **FreeFall** button stays as it was.
+- **Where to find it (Windows x64):** the top bar button now reads **Echo / FreeFall** and opens on **On Windows, use Echo (beta)**. One button takes you through the download, setup, permission and start. FreeFall's steps are below it, marked as a preview. On Linux and macOS the **FreeFall** button stays as it was.
 - **In your language:** Echo's setup, provider choice, warnings, errors and download progress in Eve are translated into all 32 other languages and follow a language change at once. The translations are machine-made and not yet reviewed by native speakers. Echo's own menu is in English.
 - **Startup warning (Windows):** Eve warns you if Windows is set to start Echo by itself, because Echo then cannot plan through Eve, and an older Echo may turn on the microphone. Eve does not change the setting.
 - **Local vision model:** **Settings → Echo Vision 1** can download a vision model that describes an image or finds something in it, on your own computer. It is off by default.
