@@ -24,7 +24,7 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 ## What's new in 2.5.3
 
 - **An opt-in terminal:** with **Run unsandboxed** on, Eve and her workers can run shell commands, builds and Git on Windows, macOS and Linux. Commands run with your account's permissions and can reach files outside the folder they start in. With it off, Windows 11 x64 offers an offline sandbox whose changes you review first.
-- **Echo, an optional desktop helper (Windows x64, experimental):** ask Echo to do something and it uses your mouse and keyboard. Simple tasks in Calculator, Notepad and files work on a PC with an 8 GB GTX 1070, on either screen, at about 20 seconds a step. Hold AltGr+Space to talk, or tap it to type. Echo shows its answers as text. An optional voice, a separate download with its own licence, can read them aloud; it has not been tried on a real desktop yet.
+- **Echo, an optional desktop helper (Windows x64, experimental):** ask Echo to do something and it uses your mouse and keyboard. Simple tasks in Calculator, Notepad and files work on a PC with an 8 GB GTX 1070, on either screen, at about 20 seconds a step. Hold AltGr+Space to talk, or tap it to type. Echo shows its answers as text. An optional voice, a separate download with its own licence, can read them aloud.
 - **GPT-6:** it takes over from GPT-5.6, at the same reasoning level.
 - **Steadier chats:** Eve recognises finished answers in new ChatGPT chats, wakes sleeping chat pages, and saves a copy of leftover drafts before she clears them on restart.
 - **Codex CLI and Claude Code:** choose a model for each under **Settings → Agents & automation**, see whether you are signed in, and start the CLI's own sign-in from there. These runs are read-only.
