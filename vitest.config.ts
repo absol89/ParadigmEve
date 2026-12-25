@@ -18,7 +18,10 @@ export default defineConfig(({ mode }) => ({
       ...(process.env.CI ? ['test/transcription-*.test.ts'] : []),
       ...(mode === 'verify' ? fullVerifySkips.files.map((entry) => entry.file) : [])
     ],
-    setupFiles: mode === 'verify' ? ['test/skip-in-full-verify.ts'] : [],
+    setupFiles: [
+      ...(mode === 'verify' ? ['test/skip-in-full-verify.ts'] : []),
+      ...(slowIntelMac ? ['test/patient-waits.ts'] : [])
+    ],
     environment: 'node',
     // This suite mixes real filesystem work, child processes, HTTP servers, Electron/native
     // helpers and worker threads. On an 8-way Windows host Vitest's full file parallelism can
