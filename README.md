@@ -31,7 +31,7 @@ Eve gives your AI work a home on the computer you already use: visible Plans, sa
 - **Plugins on Intel Macs:** Web Fetch and Blender install again.
 - **33 interface languages:** the new texts are translated by machine. Corrections from native speakers are welcome.
 
-**What Echo sends:** before each plan, Echo tells the AI provider you chose which programs are open, together with a screenshot or a text description of the screen. The title of the window in front always goes along. The title of any other window goes along only when your request names that program or a word in the title. Password managers are left out of the list.
+**What Echo sends:** a plain question goes to the AI provider you chose without your screen or the names of your windows, unless the provider says that Echo has to look. When Echo does something for you, it tells that provider before each plan which programs are open, together with a screenshot or a text description of the screen. The title of the window in front always goes along. The title of any other window goes along only when your request names that program or a word in the title. Password managers are left out of the list.
 
 See the [2.5.3 release notes](docs/release-notes/v2.5.3.md) and the [Changelog](CHANGELOG.md) for the details and for what has been tried. The newest published version is always the one on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases).
 
