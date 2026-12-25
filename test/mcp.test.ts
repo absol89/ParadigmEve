@@ -4323,6 +4323,7 @@ describe('exec_command and write_stdin', () => {
       'tty',
       'yield_time_ms',
       'max_output_tokens',
+      'teamwork',
       'shell',
       'login'
     ]);

@@ -21,7 +21,7 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
   ])).digest('hex');
   const packet = state?.packet;
   if (!state || state.id !== selection.id || state.revision !== selection.revision || state.phase !== 'integration' ||
-      !packet || packet.scope !== scope || packet.workdir !== actual.workdir || packet.script !== actual.script ||
+      !packet || packet.hostCommandDigest || packet.scope !== scope || packet.workdir !== actual.workdir || packet.script !== actual.script ||
       packet.inputs.length !== actual.inputs.length || !packet.inputs.every((file, i) => file === actual.inputs[i])) return null;
   const isAllowed = await captureTeamworkConsent(runId, actual.sessionId);
   const admitted = await admitTeamworkTest(runId, state, isAllowed);
@@ -35,7 +35,7 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
     record: async (id: string, exitCode: number, decision: ProgramApprovalDecision) => {
       if (!current() || !Number.isSafeInteger(exitCode) ||
           (decision !== 'native-allow-once' && decision !== 'auto-approved')) throw new Error('TEAMWORK_TEST_STALE');
-      await recordTeamworkTest(runId, admitted, { id, scope, digest: packet.digest, exitCode,
+      await recordTeamworkTest(runId, admitted, { id, scope, digest: packet.digest, mode: 'contained', exitCode,
         approval: decision === 'native-allow-once' ? 'run-once' : 'auto-approved', at: Date.now() }, isAllowed);
     },
     block: (reason: 'denied' | 'unknown') => blockTeamworkTest(runId, admitted, reason, isAllowed)

@@ -35,7 +35,7 @@ describe('Teamwork exact Prime test handoff', () => {
     expect(gate?.current()).toBe(true);
     await gate!.record(receipt, 0, approval);
     expect(stubs.settle).toHaveBeenCalledWith('run-1', admitted, {
-      id: receipt, digest: packet.digest, exitCode: 0, scope: packet.scope,
+      id: receipt, digest: packet.digest, mode: 'contained', exitCode: 0, scope: packet.scope,
       approval: approval === 'native-allow-once' ? 'run-once' : 'auto-approved', at: expect.any(Number)
     }, expect.any(Function));
   });

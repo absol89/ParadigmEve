@@ -5,7 +5,7 @@ import path from 'node:path';
 import {
   beginTest, cancelTeamworkState, failTest, finishTest, importReview, newTeamwork, registerPacket,
   repairTeamwork, teamworkPacketRequest, teamworkReviewRequest,
-  type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
+  type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkPacketRequest, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
 } from '../shared/teamwork.js';
 import { getTeamworkState, settleTeamworkState, currentPrimeRecoveryCandidate, currentRunId } from './agents.js';
 import { effectiveCapabilities, getConfig } from './config.js';
@@ -41,7 +41,8 @@ function selected(runId:string,id:string,revision:number) {
 }
 const sha=(s:string|Buffer)=>createHash('sha256').update(s).digest('hex');
 const refused=()=>new Error('TEAMWORK_APPROVED_TEST_PACKET_REQUIRED');
-type PacketRequest=Pick<TeamworkPacket,'workdir'|'inputs'|'script'>;
+type PacketIdentity = Omit<TeamworkPacket,'scope'|'digest'>;
+export const hostCommandDigest=(cmd:string)=>sha(JSON.stringify(['host-command-v1',cmd]));
 export function teamworkPacketReadFlags(
   platform:NodeJS.Platform=process.platform,
   flags:Pick<typeof constants,'O_RDONLY'|'O_NOFOLLOW'|'O_NONBLOCK'>=constants,
@@ -51,8 +52,12 @@ export function teamworkPacketReadFlags(
   return flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK;
 }
 
-export async function inspectTeamworkPacket(raw:PacketRequest, allowed:()=>boolean=()=>true):Promise<TeamworkPacket> {
-  const {workdir,inputs,script}=teamworkPacketRequest.parse(raw);
+export async function inspectTeamworkPacket(raw:TeamworkPacketRequest, allowed:()=>boolean=()=>true):Promise<TeamworkPacket> {
+  const {workdir,inputs,script,cmd}=teamworkPacketRequest.parse(raw);
+  return inspectPinnedTeamworkFiles({workdir,inputs,...(cmd===undefined?{script}:{hostCommandDigest:hostCommandDigest(cmd)})},allowed);
+}
+export async function inspectPinnedTeamworkFiles(identity:PacketIdentity, allowed:()=>boolean):Promise<TeamworkPacket> {
+  const {workdir,inputs}=identity;
   const config=getConfig(), roots=config.roots;
   const live=()=>allowed() && getConfig()===config && config.multiAgent.enabled && effectiveCapabilities(config).read;
   if(!live())throw refused();
@@ -102,7 +107,8 @@ export async function inspectTeamworkPacket(raw:PacketRequest, allowed:()=>boole
     }finally{await handle.close();}
   }
   if(!live() || scope!==await scopeIdentity())throw refused();
-  return {workdir,inputs,script,scope,digest:sha(JSON.stringify(pairs))};
+  return {workdir,inputs,...(identity.hostCommandDigest?{hostCommandDigest:identity.hostCommandDigest}:{script:identity.script}),scope,
+    digest:sha(JSON.stringify(identity.hostCommandDigest?['host-observed-v1',identity.hostCommandDigest,pairs]:pairs))};
 }
 async function publish(runId:string,prior:TeamworkState|null,next:TeamworkState,allowed:()=>boolean) {
   assertSelected(runId);
@@ -123,10 +129,12 @@ export async function cancelTeamwork(runId:string,id:string,revision:number):Pro
   return publish(runId,held,cancelTeamworkState(held),()=>!!owner && currentAgentConversationId()===owner &&
     currentPrimeRecoveryCandidate()===owner && currentRunId(owner)===runId);
 }
-export async function registerTeamworkPacket(runId:string,id:string,revision:number,raw:PacketRequest,stillOwner:()=>boolean) {
+export async function registerTeamworkPacket(runId:string,id:string,revision:number,raw:TeamworkPacketRequest,stillOwner:()=>boolean) {
   const held=selected(runId,id,revision);
   if(!stillOwner() || held.phase!=='builder')throw new Error('TEAMWORK_BUILDER_STAGE_REQUIRED');
   const allowed=await captureTeamworkConsent(runId);
+  if ((raw.cmd!==undefined)!==(getConfig().unsandboxedProgramsEnabled===true))
+    throw new Error('TEAMWORK_ROUTE_MISMATCH: register cmd for opted-in host execution, or script for contained execution.');
   const packet=await inspectTeamworkPacket(raw,()=>allowed() && stillOwner());
   if(!stillOwner())throw new Error('TEAMWORK_EXACT_PRIME_REQUIRED');
   selected(runId,id,revision);
@@ -149,7 +157,7 @@ export async function importTeamworkReview(runId:string,id:string,revision:numbe
   const held=selected(runId,id,revision),p=held.packet;
   if(!p || held.phase!==v.role || v.candidateDigest!==p.digest || held.pending || held.test?.exitCode!==0) throw new Error('TEAMWORK_REVIEW_NOT_CURRENT');
   const allowed=await captureTeamworkConsent(runId,undefined,expected);
-  const current=await inspectTeamworkPacket({workdir:p.workdir,inputs:p.inputs,script:p.script},allowed).catch(()=>null);
+  const current=await inspectPinnedTeamworkFiles(p,allowed).catch(()=>null);
   selected(runId,id,revision);
   if(!current||p.scope!==current.scope||p.digest!==current.digest){
     await publish(runId,held,repairTeamwork(held),allowed);

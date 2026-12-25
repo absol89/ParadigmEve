@@ -56,15 +56,15 @@ export const EXEC_COMMAND_CMD_DESCRIPTION = LAUNCHES_WINDOWS_POWERSHELL_5
   : 'Shell command to execute. To read a file, use the read tool instead.';
 
 export const EXEC_COMMAND_CMDS_DESCRIPTION =
-  'Sequential shell commands to run in one shell session. Use this for related checks instead of separate exec_command calls. Each command gets a labeled output section and exit code; all commands run after ordinary non-zero exits, and the overall exit code is the first non-zero code.';
+  'Run related commands in one shell session. Each has labeled output and exit code. All run; first non-zero exit wins.';
 
-export const EXEC_COMMAND_WORKDIR_DESCRIPTION = 'Working directory for the command. Defaults to the turn cwd. An approved virtual or native folder runs under the user\'s approval setting; an exact native folder outside approved folders always asks the user to Run once.';
+export const EXEC_COMMAND_WORKDIR_DESCRIPTION = 'Defaults to turn cwd. Approved virtual/native folders follow user settings; an outside native folder always prompts.';
 
 export const EXEC_COMMAND_TTY_DESCRIPTION =
-  'True allocates a PTY for the command; false or omitted uses plain pipes.';
+  'True: PTY; false/omitted: pipes.';
 
 export const EXEC_COMMAND_YIELD_TIME_DESCRIPTION = IS_WINDOWS
-  ? 'Maximum time to wait before returning a session ID for a still-running command. Commands that finish sooner return immediately. For ordinary commands, omit this parameter to use the 10000 ms default. Effective range on Windows is 250-30000 ms.'
+  ? 'Wait up to this many ms for exit, otherwise return a session ID. Default 10000; range 250-30000 ms.'
   : 'Wait before yielding output. Defaults to 10000 ms; effective range is 250-30000 ms.';
 
 /**
@@ -86,8 +86,8 @@ export const EXEC_COMMAND_SHELL_DESCRIPTION = "Shell binary to launch. Defaults 
 
 export const EXEC_COMMAND_LOGIN_DESCRIPTION =
   IS_WINDOWS
-    ? 'True loads the shell profile; false disables it. Defaults to false on Windows for deterministic, faster commands.'
-    : 'True runs the shell with -l/-i semantics; false disables them. Defaults to true.';
+    ? 'Load the shell profile (Windows default: false).'
+    : 'Use -l/-i shell semantics (default: true).';
 
 export const WRITE_STDIN_DESCRIPTION =
   'Writes characters to an existing unified exec session and returns recent output. The session ID identifies the original running process. Completed background output may also appear on later tool responses. A transient wait error does not establish that the original process has exited.';

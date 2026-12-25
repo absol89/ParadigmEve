@@ -951,6 +951,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             yield_time_ms: unsignedIntegerNumber.optional().describe(EXEC_COMMAND_YIELD_TIME_DESCRIPTION),
             // Accepted and ignored on purpose; see MAX_OUTPUT_TOKENS_DESCRIPTION.
             max_output_tokens: unsignedIntegerNumber.optional().describe(MAX_OUTPUT_TOKENS_DESCRIPTION),
+            teamwork: z.object({id:z.string().uuid(),revision:z.number().int().positive()}).strict().optional(),
             shell: z.string().optional().describe(EXEC_COMMAND_SHELL_DESCRIPTION),
             login: z.boolean().optional().describe(EXEC_COMMAND_LOGIN_DESCRIPTION)
           })
@@ -968,6 +969,8 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
       })),
       async (input) =>
         reg.guarded('command', 'exec_command', async () => {
+          if (input.teamwork && (!input.cmd || !input.workdir || input.tty || input.login || input.shell!==undefined))
+            return fail('TEAMWORK_HOST_COMMAND_REQUIRED: use the registered cmd and approved virtual workdir, with the default non-interactive shell.');
           const workspace = currentWorkspace();
           const probes = [input.workdir, workspace?.virtual].filter((value): value is string => Boolean(value));
           const roots = await rootsForSelfMaintenance('exec_command', ctx.roots, probes);
@@ -998,7 +1001,8 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             root: dir.virtual.replace(/^[/\\]+/, '').split(/[/\\]/, 1)[0] || undefined,
             allowedRoots
           });
-          const rawCommands = (input.cmd === undefined ? input.cmds! : [input.cmd]).map((command) => translateEvealRunPaths(command, roots, evealSuiteDirectory()));
+          if (input.teamwork && (outside || input.workdir!==dir.virtual)) return fail('TEAMWORK_APPROVED_TEST_PACKET_REQUIRED');
+          const rawCommands = input.teamwork ? [input.cmd!] : (input.cmd === undefined ? input.cmds! : [input.cmd]).map((command) => translateEvealRunPaths(command, roots, evealSuiteDirectory()));
           const isBatch = input.cmd === undefined;
           for (const [index, rawCommand] of rawCommands.entries()) {
             const virtualCommandPath = strayVirtualPath(rawCommand, roots);
@@ -1035,7 +1039,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           // line PowerShell can actually parse, and a line it cannot repair is left exactly
           // as written for the shell to refuse and the hint to explain.
           const commandNotes: string[] = [];
-          const boundCommands = rawCommands.map((rawCommand, index) => {
+          const boundCommands = input.teamwork ? rawCommands : rawCommands.map((rawCommand, index) => {
             const repaired = repairPowerShellQuoting(rawCommand, shell.shellType);
             const normalized = normalizeShellCommand(repaired.cmd, shell.shellType, (relativeDirectory = '.') =>
               nodeFs.readdirSync(nodePath.resolve(dir.real, relativeDirectory))
@@ -1068,8 +1072,10 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
           // connector command adds arbitrary output/aliases and can spend seconds on network
           // profile work before the requested command even begins. Keep explicit login=true,
           // but make the deterministic/no-profile path the Windows default.
-          const useLoginShell = input.login ?? process.platform !== 'win32';
+          const useLoginShell = input.teamwork ? false : input.login ?? process.platform !== 'win32';
           const command = deriveExecArgs(shell, boundCommand, useLoginShell);
+          type HostCheck = Awaited<ReturnType<typeof import('./teamwork-host-test.js')['prepareTeamworkHostTest']>>;
+          let admitted: Awaited<ReturnType<HostCheck['admit']>> | null = null;
           try {
             // Current Codex intercepts an explicit `apply_patch` shell invocation before spawning
             // the shell process. The parser is the port of apply-patch/src/invocation.rs and uses
@@ -1080,6 +1086,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
                 return fail(`apply_patch verification failed: ${interceptedPatch.error.message}`);
               }
               if (interceptedPatch.kind === 'body') {
+                if(input.teamwork) return fail('TEAMWORK_HOST_COMMAND_REQUIRED: a patch is not a host test.');
                 const patchRun = await runParsedPatch(interceptedPatch.args, roots, dir);
                 if (patchRun.result.isError || patchRun.content === null) return patchRun.result;
 
@@ -1128,32 +1135,53 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             }
 
             const launchConfig = getConfig();
+            const check = input.teamwork ? await (await import('./teamwork-host-test.js')).prepareTeamworkHostTest(input.teamwork,{
+              cmd:input.cmd!,workdir:dir.virtual,realCwd:dir.real,sessionId:owner,roots:ctx.roots,
+              endpointAllows:()=>reg.agentToolsLive && reg.caps.read && reg.caps.command && !ctx.readOnly
+            }) : null;
             const joined = await joinDeferred(
-              hostApprovalKey(owner, 'exec_command', shell.shellPath, command, dir.real, outside, input.tty ?? DEFAULT_TTY),
-              () => approveHostExecLaunch({
+              hostApprovalKey(owner, 'exec_command', shell.shellPath, command, dir.real, outside, input.teamwork ? false : input.tty ?? DEFAULT_TTY,
+                ...(input.teamwork ? [input.teamwork.id,input.teamwork.revision] : [])),
+              async () => ({originalConsent:check?.current,decision:await approveHostExecLaunch({
               requester: hostExecRequester(),
               shell: shell.shellPath,
-              commands: rawCommands,
+              commands: input.teamwork ? [input.cmd!] : rawCommands,
               workdir: dir.virtual,
               nativeWorkdir: dir.real,
               outside,
-              tty: input.tty ?? DEFAULT_TTY
-            }, launchConfig));
+              tty: input.teamwork ? false : input.tty ?? DEFAULT_TTY
+            }, launchConfig)}));
             if (joined.state === 'pending') {
               return fail('EXEC_APPROVAL_PENDING: the approval popup is still open on the user\'s screen. Nothing has run yet. ' +
                 'Call exec_command again with exactly the same arguments to keep waiting; it joins the same popup and runs the command once.');
             }
-            const approval = joined.value;
-            if (!approval.ok) return fail(hostExecRefusal(approval.reason, outside));
+            const approval = joined.value.decision;
+            if (check) {
+              if (!joined.value.originalConsent?.() || !check.current()) return fail('TEAMWORK_HOST_APPROVAL_STALE: nothing ran.');
+              if (approval.ok && approval.approval==='capability-grant') return fail('TEAMWORK_HOST_APPROVAL_REQUIRED');
+              admitted=await check.admit();
+            }
+            if (!approval.ok) {
+              await admitted?.block(approval.reason==='denied'?'denied':'unknown');
+              return fail(hostExecRefusal(approval.reason, outside));
+            }
             if (launchConfig.unsandboxedProgramsEnabled === true && !hostShellLive(getConfig())) {
+              await admitted?.block('unknown');
               return fail('EXEC_APPROVAL_CHANGED: unsandboxed execution was turned off while the approval was open. Nothing was run.');
             }
             if (approval.approval === 'native-allow-once' &&
                 (outside ? await outsideHostWorkdir(dir.real, roots) : await resolveCwd({ ...ctx, roots }, dir.virtual).catch(() => null))?.real !== dir.real) {
+              await admitted?.block('unknown');
               return fail('EXEC_APPROVAL_CHANGED: the working folder changed while the approval was open. Nothing was run.');
             }
             commandNotes.push(...hostExecApprovalNotes(approval.approval, outside));
 
+            if (admitted) await admitted.beforeLaunch();
+            const hostTest=admitted;
+            let evidence:Promise<boolean>|undefined;
+            const decision = approval.approval;
+            const onExit = hostTest && decision!=='capability-grant'
+              ? (exit:number|null,argv:readonly string[])=>{evidence=hostTest.completed(exit,decision,argv).then(()=>true,()=>false);} : undefined;
             const processId = unifiedExecManager.allocateProcessId();
             // Process ids are deliberately small/reusable, while chat ownership lives in a
             // separate registry. Clear any stale row at the allocation boundary so a recycled
@@ -1161,6 +1189,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
             forgetExecOwner(processId);
 
             const output = await unifiedExecManager.execCommand({
+              onExit,
               batchMarker: batch?.marker,
               command,
               shellType: shell.shellType,
@@ -1172,8 +1201,16 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               cwd: dir.real,
               displayCwd: dir.virtual,
               env: execChildEnvironment(),
-              tty: input.tty ?? DEFAULT_TTY
+              tty: input.teamwork ? false : input.tty ?? DEFAULT_TTY
             });
+            if (hostTest) {
+              if (output.processId===null && !await evidence) {
+                await hostTest.block('unknown').catch(()=>undefined);
+                return fail('TEAMWORK_HOST_RECEIPT_WITHHELD: the host command may have run; do not repeat it.');
+              }
+              commandNotes.push(output.processId===null ? 'Teamwork: unsandboxed host exit recorded for the declared files.'
+                : 'Teamwork: host process running. Poll its existing session; real exit is recorded separately.');
+            }
             // Which durable local session may later write to this process id. The frontend
             // conversation is replaceable during Compact & Resume; the local session is not.
             if (output.processId === null) {
@@ -1275,6 +1312,7 @@ export function registerCoreTools(reg: SurfaceRegistrar): void {
               }
             };
           } catch (error) {
+            await admitted?.block('unknown').catch(()=>undefined);
             const detail = error instanceof UnifiedExecError ? error.debug() : friendlyError(error);
             return fail(`exec_command failed for \`${shlexJoin(command)}\`: ${detail}`);
           }
@@ -1868,7 +1906,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .describe('Opt-in: exact Prime registers approved test inputs; does not execute.'),
         seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
-          'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
+          'Exact continuity key from the current Heartbeat review prompt.'
         ),
         context: z
           .string()
@@ -1997,7 +2035,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           const {id,revision,packet}=input.teamwork;
           const state=await registerTeamworkPacket(run,id,revision,packet,()=>endpointAllows() && exactPrimeSession()===session);
           return ok(JSON.stringify({id:state.id,revision:state.revision,phase:state.phase,candidate:state.packet?.digest,
-            next:'Run the pinned script with run_program, the same workdir and ordered inputs, empty args and teamwork:{id,revision}. Review only after the actual test receipt.'}));
+            next:state.packet?.hostCommandDigest ? 'Run the same cmd and workdir with exec_command and teamwork:{id,revision}; omit shell, tty and login. Check agents status after exit.' :
+              'Run the pinned script with run_program, the same workdir and ordered inputs, empty args and teamwork:{id,revision}. Review only after the actual test receipt.'}));
         }
 
         if (input.action === 'spawn') {

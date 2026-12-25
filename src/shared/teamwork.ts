@@ -10,16 +10,24 @@ function validSegments(value: string) {
   return value.split('/').every(part => segment.test(part) && !/[. ]$/.test(part) &&
     !/^(?:aux|prn|con|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
 }
-export const teamworkPacketRequest = z.object({
-  workdir: z.string().max(500).refine(v => v.startsWith('/') && v.slice(1).includes('/') && validSegments(v.slice(1))),
-  inputs: z.array(z.string().max(179).refine(v => validSegments(v) && /\.(?:[cm]?js|json|ts|txt|md)$/i.test(v) &&
+const fileFields = {
+  workdir: z.string().max(500).refine(v => v.startsWith('/') && validSegments(v.slice(1))),
+  inputs: z.array(z.string().max(179).refine(v => validSegments(v) &&
     !/(?:^|\/)(?:credentials|secrets?|tokens?|node_modules)(?:\/|\.|$)/i.test(v))).min(1).max(48),
-  script: z.string().max(179).regex(/\.(?:[cm]?js)$/i)
-}).strict().refine(v => v.inputs.includes(v.script) &&
-  new Set(v.inputs.map(p => p.toLowerCase())).size === v.inputs.length);
-const packetSchema = z.object({ workdir:z.string(),inputs:z.array(z.string()),script:z.string(),scope:digest,digest }).strict()
-  .refine(({ workdir,inputs,script }) => teamworkPacketRequest.safeParse({workdir, inputs, script}).success);
-const receiptSchema = z.object({ id:token, scope:digest, digest, exitCode:z.number().int(), approval:z.enum(['run-once','auto-approved']), at:positive }).strict();
+  script: z.string().max(179).regex(/\.(?:[cm]?js)$/i).optional()
+};
+function validPacket(v:{workdir:string;inputs:string[];script?:string}, host:boolean) {
+  return host === (v.script === undefined) && new Set(v.inputs.map(p=>p.toLowerCase())).size===v.inputs.length &&
+    (host || (v.workdir.slice(1).includes('/') && v.inputs.includes(v.script!) && v.inputs.every(p=>/\.(?:[cm]?js|json|ts|txt|md)$/i.test(p))));
+}
+export const teamworkPacketRequest = z.object({...fileFields,
+  cmd:z.string().min(1).max(6000).refine(v=>!!v.trim() && !v.includes('\0')).optional()
+}).strict().refine(v=>validPacket(v,v.cmd!==undefined));
+const packetSchema = z.object({...fileFields,hostCommandDigest:digest.optional(),scope:digest,digest}).strict()
+  .refine(v=>validPacket(v,v.hostCommandDigest!==undefined));
+const receiptSchema = z.object({ id:token, scope:digest, digest, exitCode:z.number().int(), approval:z.enum(['run-once','auto-approved']), at:positive,
+  mode:z.enum(['contained','unsandboxed']).optional(), commandDigest:digest.optional(), launchDigest:digest.optional()
+}).strict().refine(v=>v.mode==='unsandboxed' ? !!v.commandDigest && !!v.launchDigest : !v.commandDigest && !v.launchDigest);
 export const teamworkReviewRequest = z.object({
   role:z.enum(['integration','system']), candidateDigest:digest, verdict:z.enum(['pass','repair']), review:z.string().trim().min(1).max(8000)
 }).strict();
@@ -33,6 +41,7 @@ const state = z.object({
   roster, repairs:z.array(repair).max(3), packet:packetSchema.nullable(), pending:z.boolean(), test:receiptSchema.nullable(), integration:vote.nullable(), final:vote.nullable(),
   blocker:z.enum(['denied','unknown','repair-limit','generation-changed','invalid-evidence']).nullable()
 }).strict();
+export type TeamworkPacketRequest = z.infer<typeof teamworkPacketRequest>;
 export type TeamworkState = z.infer<typeof state>;
 export type TeamworkPacket = z.infer<typeof packetSchema>;
 export type TeamworkTestReceipt = z.infer<typeof receiptSchema>;
@@ -51,11 +60,15 @@ export function stopForChangedGeneration(s:TeamworkState, _newRunId:string): Tea
   if(s.phase==='reviewed'||s.phase==='cancelled'||(s.phase==='blocked'&&s.blocker==='generation-changed'))return s;
   return change(s,{phase:'blocked',pending:false,blocker:'generation-changed'});
 }
+function matchingReceipt(p:TeamworkPacket|null,r:TeamworkTestReceipt) {
+  return !!p && r.digest===p.digest && r.scope===p.scope && (p.hostCommandDigest!==undefined ?
+    r.mode==='unsandboxed' && p.hostCommandDigest===r.commandDigest : r.mode!=='unsandboxed');
+}
 function verifiedVotes(s:TeamworkState): boolean {
   const match=(v:TeamworkReview|null,role:'integration'|'system')=>!v ||
     (v.role===role && v.candidateDigest===s.packet?.digest);
   return match(s.integration,'integration') && match(s.final,'system') &&
-    (!s.test || (s.test.digest===s.packet?.digest && s.test.scope===s.packet.scope)) &&
+    (!s.test || matchingReceipt(s.packet,s.test)) &&
     (!s.integration || s.test?.exitCode===0) &&
     (!s.final || (s.integration?.verdict==='pass' && s.integration.reviewDigest!==s.final.reviewDigest));
 }
@@ -99,7 +112,7 @@ export function repairTeamwork(s:TeamworkState,review:TeamworkReview|null=null):
 }
 export function finishTest(s:TeamworkState,receipt:TeamworkTestReceipt):TeamworkState {
   if(!receiptSchema.safeParse(receipt).success || !s.pending || s.phase!=='integration' ||
-    !s.packet || s.packet.scope!==receipt.scope || s.packet.digest!==receipt.digest || s.test) return refuse();
+    !matchingReceipt(s.packet,receipt) || s.test) return refuse();
   const next=change(s,{pending:false,test:receipt});
   if(receipt.exitCode===0)return next;
   return {...repairTeamwork(next),revision:next.revision};

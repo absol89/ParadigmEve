@@ -272,6 +272,8 @@ class UnifiedExecProcess {
   cancelled = false;
   private exited = false;
   private exit: number | null = null;
+  private observer: ((exitCode:number|null)=>void) | null = null;
+  private interrupted = false;
   private failure: string | null = null;
   private openStreams = 0;
   private child: ChildProcess | null = null;
@@ -441,6 +443,8 @@ class UnifiedExecProcess {
     if (!this.exited) {
       this.exited = true;
       this.exit = exitCode;
+      this.observer?.(this.interrupted ? null : exitCode);
+      this.observer = null;
     }
     if (!this.cancelled) {
       this.cancelled = true;
@@ -460,6 +464,11 @@ class UnifiedExecProcess {
   completedOutput(): Buffer | null {
     return this.hasExited() && this.outputClosed
       ? (this.displayBuffer ?? this.buffer).toBytesWithOmissionMarker() : null;
+  }
+
+  observeExit(observer:(exitCode:number|null)=>void):void {
+    if(this.exited) observer(this.interrupted ? null : this.exit);
+    else this.observer=observer;
   }
 
   hasExited(): boolean {
@@ -489,6 +498,7 @@ class UnifiedExecProcess {
   }
 
   async interrupt(): Promise<void> {
+    this.interrupted=true;
     if (this.pty) {
       try {
         this.pty.write(INTERRUPT);
@@ -515,6 +525,7 @@ class UnifiedExecProcess {
   }
 
   async terminate(): Promise<void> {
+    this.interrupted=true;
     if (this.pty) {
       try {
         this.pty.kill();
@@ -612,6 +623,7 @@ export function execCommandStructuredOutput(output: ExecCommandToolOutput): Reco
 // --------------------------------------------------------------------------- manager
 
 export interface ExecCommandRequest {
+  onExit?: (exitCode:number|null,argv:readonly string[])=>void;
   batchMarker?: string;
   command: string[];
   shellType: ShellType;
@@ -711,10 +723,11 @@ export class UnifiedExecProcessManager {
       this.releaseProcessId(request.processId);
       throw error;
     }
+    let command: string[];
     try {
       // `UnifiedExecRuntime::run` prefixes every PowerShell script before it reaches the
       // process launcher so pipe-mode output is UTF-8 just like PTY output.
-      const command =
+      command =
         request.shellType === 'powershell' ? prefixPowershellScriptWithUtf8(request.command) : request.command;
       process = await UnifiedExecProcess.spawn({
         batchMarker: request.batchMarker,
@@ -733,6 +746,7 @@ export class UnifiedExecProcessManager {
 
     const start = Date.now();
     const wallStart = performance.now();
+    if (request.onExit) { const observe=request.onExit; process.observeExit(exit=>observe(exit,command)); }
     // Stored before the yield wait, so interrupting the call cannot drop the session.
     const processStartedAlive = !process.hasExited() && process.exitCode() === null;
     if (processStartedAlive) {

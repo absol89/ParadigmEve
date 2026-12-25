@@ -15,7 +15,7 @@ operation.
 
 ## [2.5.4] - In preparation
 
-- **Assisted Eve Teamwork:** Off by default. Enable it in Worker settings and select Eve Teamwork beside the microphone in the current Prime chat. The Agents panel shows the active stage and separate review history. Register a candidate and run its exact isolated test through qualified Prime approval; import separate integration and final system reviews tied to that candidate digest. Two repair attempts are allowed. External review provenance is user-supplied, not independently model-attested; there is no automatic external dispatch or promotion. No model ranking or measured speedup is claimed.
+- **Assisted Eve Teamwork:** Off by default. Enable it in Worker settings and select Eve Teamwork beside the microphone in the current Prime chat. The Agents panel shows the active stage and separate review history. Register a candidate, test it from the owning Prime chat and import separate integration and final system reviews tied to that candidate digest. C3 adds the opted-in host terminal alongside the existing contained runner. Host tests use the same Run once / Deny or approved-folder auto-approval as other host commands. Their receipts report host execution, not sandbox isolation. Two repair attempts are allowed. External review provenance is user-supplied, not independently model-attested; there is no automatic external dispatch or promotion. No model ranking or measured speedup is claimed.
 - The app and Chromium Companion move to **2.5.4** together. The bridge protocol remains **15** and the Windows x64 Copilot gateway stays pinned to **C28**. See the [candidate notes](docs/release-notes/v2.5.4.md) for what still needs testing.
 
 ## [2.5.3] - Opt-in terminal, Echo for Windows and GPT-6
