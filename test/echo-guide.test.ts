@@ -74,7 +74,7 @@ describe('the FreeFall button on Windows', () => {
     expect(opener.title).toContain('Talk to your computer');
     opener.click();
     await vi.waitFor(() => expect(node('echoGuideNext').textContent).toContain('Download Echo Vision 1 (6.1 GB)'));
-    expect(node('echoGuideTitle').textContent).toBe('On Windows, use Echo');
+    expect(node('echoGuideTitle').textContent).toBe('On Windows, use Echo (beta)');
     expect(body().firstElementChild!.className).toBe('echo-guide');
     const preview = body().querySelector<HTMLDetailsElement>('.freefall-preview')!;
     expect(preview.open).toBe(false);

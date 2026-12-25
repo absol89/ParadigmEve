@@ -74,7 +74,7 @@ phonemizer package and stays left out.
 - **Handed over at start.** Eve passes the folder and her own language to Echo (`ECHO_VOICE_DIR`, `ECHO_VOICE_LANG`). The
   language decides only where the words of an answer do not. An Echo that is already running gets its voice at the next start.
 - **On the computer.** The model runs on the processor inside Echo's speech service, about 0.5 GB of memory. Text never leaves the
-  computer for it. "Speak answers" in Echo's menu turns it off.
+  computer for it. "Speak answers" in Echo's menu turns it off and on, also during Live.
 - **Platforms.** The Echo app is Windows x64 only, so the voice is offered only there. The model, ONNX Runtime and the
   `supertonic` package also run on macOS and Linux.
 

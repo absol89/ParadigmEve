@@ -87,7 +87,7 @@ and provider service limits still apply.
 | Route | Human entry point | Evidence and boundary |
 | --- | --- | --- |
 | Personal Microsoft account | [Copilot chat](https://copilot.com/chat) | User confirmed real personal-account Eve Core tool use and a later follow-up in one Microsoft conversation. This does not prove all personal models, actions or account states. |
-| Work/school Microsoft Entra account | [Microsoft Copilot app](https://copilot.cloud.microsoft/) | Organizational response/first-message routing was previously uncertain or rejected; no completed Eve-tool acceptance is established for this account route. A named model is refused unless its route matches the license and scenario observed at sign-in. Licensing, admin policy, available data and tools may differ. |
+| Work/school Microsoft Entra account | [Microsoft Copilot app](https://copilot.cloud.microsoft/) | The maintainer has tested Eve with a business account. Eve starts only workers that run on this computer for it, see below. A named model is refused unless its route matches the license and scenario observed at sign-in. Licensing, admin policy, available data and tools may differ. |
 
 These links are examples, **not a security boundary inferred from the URL**:
 Microsoft may redirect or consolidate web routes, and the Copilot app can offer

@@ -50,7 +50,7 @@ export function tickRow(id: string, title: string, detail: string): { row: HTMLE
 }
 
 export function initEchoVisionSettings(): void {
-  const heading = el('h2', 'settings-section-title', () => t('Echo Vision 1 (optional, experimental)'));
+  const heading = el('h2', 'settings-section-title', () => t('Echo Vision 1 (optional, beta)'));
   const pane = el('div', 'pane');
   pane.id = 'echoVisionPane';
   const button = (id: string, label: string): HTMLButtonElement => {
