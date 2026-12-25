@@ -7,6 +7,8 @@ export function selectedPlatforms(env?: Record<string, string | undefined>): Rel
 export function packageMatrix(platforms: ReleasePlatform[]): { include: PackageEntry[] };
 export function packageAssets(platforms: ReleasePlatform[]): string[];
 export function candidateFiles(platforms: ReleasePlatform[]): string[];
+export interface CandidateRun { id: number; path?: string; status: string; conclusion: string | null; head_sha: string; repository?: { full_name: string }; head_repository?: { full_name: string } | null }
+export function assertCandidateRun(run: CandidateRun, commit: string, repository: string): void;
 export function parseChecksums(text: string): Map<string, string>;
 export function assertCanAdd(platforms: ReleasePlatform[], releasedNames: string[]): void;
 export function publicChecksums(platforms: ReleasePlatform[], candidateText: string, releasedText?: string | null): string;

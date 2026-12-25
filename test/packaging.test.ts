@@ -11,7 +11,7 @@ import * as packagingVersions from '../scripts/packaging-versions.mjs';
 import * as packagingTargets from '../scripts/packaging-targets.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
 import { assertReleaseAbsent } from '../scripts/check-release-absent.mjs';
-import { type ReleasePlatform, PLATFORMS, assertCanAdd, candidateFiles, packageAssets, packageMatrix, publicChecksums, releaseNotes, selectedPlatforms } from '../scripts/release-platforms.mjs';
+import { type ReleasePlatform, PLATFORMS, assertCanAdd, assertCandidateRun, candidateFiles, packageAssets, packageMatrix, publicChecksums, releaseNotes, selectedPlatforms } from '../scripts/release-platforms.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
 import { assertCurrentTunnelRelease } from '../scripts/verify-current-tunnel.mjs';
 // @ts-ignore Build scripts are intentionally plain ESM JavaScript.
@@ -931,7 +931,7 @@ Load command 11
     expect(release.jobs.package).not.toHaveProperty('continue-on-error');
     expect(release.jobs.assemble.needs).toContain('package');
     expect(publish.jobs.candidate.uses).toBe('./.github/workflows/release.yml');
-    expect(publish.jobs.publish.needs).toBe('candidate');
+    expect(publish.jobs.publish.needs).toEqual(['preflight', 'candidate']);
   });
 
   it('rejects invalid publishes before allocating the reusable six-runner build', () => {
@@ -950,7 +950,7 @@ Load command 11
     expect(workflow.slice(candidate, publish)).toContain('needs: preflight');
     expect(workflow.slice(publish)).toContain('node scripts/check-release-absent.mjs');
     expect(workflow.slice(publish).match(/npm run verify:tunnel-current/g)).toHaveLength(1);
-    expect(workflow).toContain('name: paradigmeve-candidate-${{ github.run_id }}');
+    expect(workflow).toContain('name: paradigmeve-candidate-${{ inputs.candidate_run || github.run_id }}');
   });
 
   it('keeps the current changelog and reviewed release notes aligned with every published artifact', () => {
@@ -1037,5 +1037,32 @@ Load command 11
     expect(releaseNotes(notes, names(both))).toBe(notes);
     expect(() => publicChecksums(['macos'], sums(['macos'], 'c'), both)).toThrow(/refusing to replace/);
     expect(() => assertCanAdd(['linux'], names(first))).toThrow(/refusing to replace/);
+  });
+
+  it('publishes the files of a tested candidate only when it was built from the tagged commit', () => {
+    const publish = yamlFile('.github/workflows/publish.yml');
+    expect(publish.on.workflow_dispatch.inputs.candidate_run).toMatchObject({ type: 'string', default: '' });
+    expect(publish.jobs.candidate.if).toBe("${{ inputs.candidate_run == '' }}");
+    expect(publish.jobs.publish.if).toContain("needs.preflight.result == 'success'");
+    for (const job of [publish.jobs.preflight, publish.jobs.publish]) {
+      const step = job.steps.find((entry: any) => entry.name === 'Require a finished candidate of this exact commit');
+      expect(step.if).toBe("${{ inputs.candidate_run != '' }}");
+      expect(step.run).toContain('check-run candidate-run.json "$(git rev-parse HEAD)"');
+      expect(step.run).not.toContain('${{');
+    }
+    const steps = publish.jobs.publish.steps.map((entry: any) => entry.name);
+    expect(steps.indexOf('Download the candidate')).toBeGreaterThan(steps.indexOf('Require a finished candidate of this exact commit'));
+    expect(steps.indexOf('Re-verify the checksums')).toBeGreaterThan(steps.indexOf('Download the candidate'));
+
+    const commit = 'a'.repeat(40);
+    const repository = { full_name: 'owner/eve' };
+    const run = { id: 1, path: '.github/workflows/release.yml', status: 'completed', conclusion: 'success', head_sha: commit, repository, head_repository: repository };
+    const check = (change: object) => () => assertCandidateRun({ ...run, ...change }, commit, 'owner/eve');
+    expect(check({})).not.toThrow();
+    expect(check({ head_sha: 'b'.repeat(40) })).toThrow(/not the tagged commit/);
+    expect(check({ conclusion: 'failure' })).toThrow(/did not succeed/);
+    expect(check({ status: 'in_progress', conclusion: null })).toThrow(/did not succeed/);
+    expect(check({ path: '.github/workflows/ci.yml' })).toThrow(/not a Release candidate/);
+    expect(check({ head_repository: { full_name: 'other/eve' } })).toThrow(/does not belong/);
   });
 });

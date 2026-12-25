@@ -544,8 +544,11 @@ Native `release.yml` builds/smokes all six targets, then
 assembles installers, extension ZIP, native-sources archive and `SHA256SUMS.txt`. `publish.yml`
 is dispatched **at the reviewed version tag**, calls that reusable build in the same run,
 requires `docs/release-notes/vX.Y.Z.md`, rechecks versions/privacy/hashes and refuses an existing
-release. A tag alone does not build/publish. An unpublished candidate can be built separately,
-but do not mix artifacts from another ref/run into a release.
+release. A tag alone does not build/publish. To publish the exact files that were tested, build a
+candidate first (`gh workflow run release.yml --ref <branch with the version in its name>`), tag the commit it
+was built from, and dispatch `publish.yml` at the tag with `-f candidate_run=<run number>`. It then builds nothing:
+it refuses a run that failed or built another commit, and checks every hash. GitHub keeps a candidate for 30 days. Do not
+mix in artifacts from anywhere else.
 `publish.yml` and `release.yml` build Windows, macOS and Linux unless one is switched off at dispatch
 (`gh workflow run publish.yml --ref vX.Y.Z -f macos=false`). The release then opens with a line that says which
 platform is missing, and its checksums list only the attached files. To add the missing files, dispatch again at

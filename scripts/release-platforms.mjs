@@ -44,6 +44,16 @@ export const candidateFiles = (platforms) => [
   ...SHARED_ASSETS
 ];
 
+export function assertCandidateRun(run, commit, repository) {
+  const problems = [
+    [run.path?.split('@')[0] === '.github/workflows/release.yml', 'it is not a Release candidate run'],
+    [run.status === 'completed' && run.conclusion === 'success', `it did not succeed (${run.conclusion ?? run.status})`],
+    [run.head_sha === commit, `it built ${run.head_sha}, not the tagged commit ${commit}`],
+    [run.repository?.full_name === repository && run.head_repository?.full_name === repository, `it does not belong to ${repository}`]
+  ].filter(([ok]) => !ok).map(([, problem]) => problem);
+  if (problems.length) throw new Error(`Refusing candidate run ${run.id}: ${problems.join('; ')}`);
+}
+
 export function parseChecksums(text) {
   const sums = new Map();
   for (const line of text.split(/\r?\n/).filter(Boolean)) {
@@ -97,6 +107,10 @@ function main([command, ...args]) {
   } else if (command === 'check-add') {
     assertCanAdd(platforms, readFileSync(args[0], 'utf8').split(/\r?\n/).filter(Boolean));
     lines(['The chosen platforms are not in the release yet.']);
+  } else if (command === 'check-run') {
+    const [run, commit, repository] = args;
+    assertCandidateRun(JSON.parse(readFileSync(run, 'utf8')), commit, repository);
+    lines([`The candidate was built from ${commit}.`]);
   } else if (command === 'checksums') {
     const [candidate, output, released] = args;
     writeFileSync(output, publicChecksums(platforms, readFileSync(candidate, 'utf8'), released ? readFileSync(released, 'utf8') : null));
