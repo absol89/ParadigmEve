@@ -92,6 +92,7 @@ Copilot and Echo need a regular (x64) Windows PC. Echo's screen model is for non
 - **Your permission:** mouse and keyboard control and the terminal are off until you turn them on. Terminal commands can reach beyond your folders.
 - **Your history:** chats, Plans and Pins are saved on your computer. You can turn chat recording off.
 - **What leaves your computer:** your messages and the files Eve needs go to the AI service you chose. Echo can also send a picture or description of your screen. A model on your own computer keeps your chats there.
+- **Optional extras:** Echo / FreeFall and speech models install separately, and do not activate unless you complete a setup.
 
 [Privacy and security](SECURITY.md)
 
