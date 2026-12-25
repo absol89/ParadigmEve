@@ -69,7 +69,7 @@ Eve is free. Your AI service sets its own prices and limits. One of the first fi
 | **Google** | Google AI Pro or better | Chatting with Gemini through Google's Antigravity, signed in with your Google account. |
 | **OpenRouter** | Pay as you go | The quickest start, with many models behind one key. |
 | **Ollama** | Ollama Cloud, or free on your own computer or custom endpoint | Open models. Your own computer needs enough memory for them. |
-| **Microsoft Copilot** | A personal or business Microsoft account | Copilot chat inside Eve on Windows, with Auto, Quick and Think. With a business account, AI helpers run only on your own computer. |
+| **Microsoft Copilot** | A personal or business account (restrictions may apply) | Copilot chat inside Eve on Windows, with Auto, Quick and Think. |
 | **Claude** | Pro or better, as an extra | A second opinion from Claude Code, based on settings. |
 
 Pick a recent model that can use tools. If you're unsure, start with the one your service suggests. Letting Claude steer Echo needs a separate Anthropic API key, which is billed by use.
