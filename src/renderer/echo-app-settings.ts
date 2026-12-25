@@ -1,8 +1,8 @@
 import type { EchoAppStatus, EchoStartup } from '../main/echo-app.js';
 import { ECHO_PLANNER_LABELS, ECHO_TEXT_PLANNERS, type EchoPlannerProvider, type EchoPlannerScreen, type EchoPlannerSettings, type EchoPlannerView } from '../shared/echo-planner.js';
 import { $, el } from './dom.js';
-import { announceEcho, onEchoChange, tickRow } from './echo-vision-settings.js';
-import { onLanguageChange, t, ui } from './i18n.js';
+import { announceEcho, echoVisionError, onEchoChange, tickRow } from './echo-vision-settings.js';
+import { currentLanguage, onLanguageChange, t, ui } from './i18n.js';
 
 const ERRORS: Record<string, string> = {
   ECHO_APP_ARCHIVE_MISMATCH: 'That file is not the Echo build this version of Eve was made for. Nothing was set up.',
@@ -24,6 +24,71 @@ export const ECHO_CONTROL = { title: 'Let Echo use my mouse and keyboard', detai
 export const echoReads = (): string => t('What Echo reads goes to the provider that plans. Without asking, it reads web pages, the window in front including parts you have not scrolled to, the file names in your folders and information about this computer. It also sends which programs are open, and the title of any other window only if your request mentions that program or a word in the title. When it starts, it asks once whether it may read files in your folders and close programs until you close Echo. If you choose "Ask each time" or do not answer within 2 minutes, it asks every time.')
   + ' ' + t('With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. "Forget my recent requests" in Echo\'s menu clears them.');
 export const echoSetupSize = (status: EchoAppStatus): string => t('Setup downloads {0} ({1} MB) from GitHub, checks it against a fixed SHA-256, and downloads the speech model (about 670 MB) if it is missing.', [status.archive, Math.round(status.bytes / 1e6)]);
+
+export const ECHO_VOICE_NOTICE = 'https://github.com/absol89/echo/blob/eve/licenses/Supertonic-3-NOTICE.txt';
+const NO_VOICE = new Set(['mt-MT', 'zh-CN', 'zh-TW']);
+
+export function voiceOffer(prefix: string, done: (status: EchoAppStatus) => void): { node: HTMLElement; paint: (status: EchoAppStatus | null, busy?: boolean) => void } {
+  const node = el('div');
+  node.id = `${prefix}Voice`;
+  const { row, input: accept } = tickRow(`${prefix}VoiceAccept`, 'Give Echo a voice (optional)',
+    'I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.');
+  const missing = el('p', 'muted', () => t('Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.'));
+  const download = el('button', 'btn', () => t('Download the voice')) as HTMLButtonElement;
+  const licence = el('button', 'btn btn-quiet', () => t('Licence and rules for use')) as HTMLButtonElement;
+  download.type = licence.type = 'button';
+  download.id = `${prefix}VoiceDownload`;
+  licence.dataset.link = ECHO_VOICE_NOTICE;
+  const actions = el('div', 'step-actions');
+  actions.append(download, licence);
+  const about = el('div');
+  about.append(
+    el('p', 'muted', () => t('Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. "Speak answers" in Echo\'s menu turns it off.')),
+    el('p', 'muted', () => t('The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.')),
+    missing, row, actions);
+  const note = el('p', 'muted');
+  note.id = `${prefix}VoiceNote`;
+  note.setAttribute('role', 'status');
+  node.append(about, note);
+  let status: EchoAppStatus | null = null;
+  let busy = false;
+  let loading = false;
+  let message: (() => string) | null = null;
+  const paint = (next: EchoAppStatus | null = status, working = busy): void => {
+    status = next;
+    busy = working;
+    const offered = status?.supported === true && status.installed && !status.voice;
+    about.hidden = !offered;
+    node.hidden = !offered && !message;
+    missing.hidden = !NO_VOICE.has(currentLanguage());
+    accept.disabled = loading;
+    download.disabled = busy || loading || !accept.checked;
+    note.textContent = message?.() ?? '';
+  };
+  accept.addEventListener('change', () => paint());
+  download.addEventListener('click', () => void (async () => {
+    if (!status || loading || !accept.checked) return;
+    loading = true;
+    message = () => t('Downloading. You can close this window; the download continues while Eve is open.');
+    paint();
+    const timer = window.setInterval(() => void (async () => {
+      const reply = await window.api.echoAppProgress();
+      if (!loading || !reply.ok || !reply.data) return;
+      const { received, total } = reply.data;
+      message = () => t('Downloading: {0} of {1} MB', [(received / 1e6).toFixed(0), (total / 1e6).toFixed(0)]);
+      paint();
+    })(), 1000);
+    const reply = await window.api.echoVoiceDownload(accept.checked, status.voiceRevision);
+    window.clearInterval(timer);
+    loading = false;
+    message = reply.ok ? () => t('Echo has its voice. If Echo is running, quit it from its own menu and start it again here.') : () => echoVisionError(reply.error);
+    if (reply.ok) { status = reply.data; done(reply.data); }
+    paint();
+  })());
+  onLanguageChange(() => paint());
+  paint();
+  return { node, paint };
+}
 
 export function watchEcho(update: () => void): void {
   window.api.onEchoAppChanged(update);
@@ -287,7 +352,8 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
   note.setAttribute('role', 'status');
   const planner = plannerSettings();
   const startup = startupWarning('echoAppStartup');
-  pane.append(about, startup.node, planner, row, actions, note);
+  const voice = voiceOffer('echoApp', next => { status = next; paint(); announceEcho({ from: pane, app: next }); });
+  pane.append(about, startup.node, planner, voice.node, row, actions, note);
   $('echoVisionPane').after(heading, pane);
 
   let status: EchoAppStatus | null = null;
@@ -304,6 +370,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
         t('If you pick a planner with your own API key in Echo\'s menu instead, screenshots go to that provider.'),
         t('Echo never updates itself.')].join(' ');
     note.textContent = message?.() ?? '';
+    voice.paint(status, busy);
     row.hidden = !supported || !status?.installed;
     planner.hidden = guide.hidden = !supported;
     setup.hidden = !supported || (status?.installed === true && status.speech);

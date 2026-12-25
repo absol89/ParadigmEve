@@ -235,6 +235,8 @@ const api = {
   echoAppStart: (controlAccepted: boolean) => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:start', { controlAccepted }),
   echoAppUnconnected: () => call<boolean>('echoApp:unconnected'),
   echoAppRestart: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:restart'),
+  echoVoiceDownload: (licenseAccepted: boolean, revision: string) =>
+    call<import('../main/echo-app.js').EchoAppStatus>('echoVoice:download', { licenseAccepted, revision }),
   echoAppRemove: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:remove'),
   echoPlannerGet: () => call<EchoPlannerView>('echoPlanner:get'),
   echoPlannerSet: (settings: EchoPlannerSettings) => call<EchoPlannerView>('echoPlanner:set', settings),
