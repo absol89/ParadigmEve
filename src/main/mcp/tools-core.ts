@@ -1906,8 +1906,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
         `ChatGPT worker coordination for ${agentName()}. Use app defaults unless user selects otherwise. Existing sleeping workers can be revived with message. message routes ${agentName()}↔worker; replies on later tools. finish reports, then sleeps.`,
       inputSchema: z.object({
         action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']),
-        teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest }).strict().optional()
-          .describe('Register packet only; no execution.'),
+        teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest.optional(),collect_review:z.literal(true).optional() }).strict().optional()
+          .describe('Packet: test registration. Text: dispatch role. collect_review=true: collect verified CLI review.'),
         handoff: z.record(z.string(), z.string().max(1200)).optional()
           .describe('Prime message: report ref from status or cite /knowledge/path#L1-L2 + quote; optional artifact SHA256.'),
         seconds: z.number().int().min(1).max(30).optional(),
@@ -2001,7 +2001,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
         if (input.action !== 'message') {
           reject('messages', 'messages is only valid with action=message');
           reject('to', 'to is only valid with action=message');
-          reject('text', 'text is only valid with action=message');
+          if(input.action!=='teamwork') reject('text', 'text requires message or teamwork');
         }
         if (input.action !== 'finish') {
           reject('result', 'result is only valid with action=finish');
@@ -2028,13 +2028,27 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           const caller=await callerNow(startedAt,{exact:true});
           const session=exactPrimeSession();
           if(!session || !caller.conversationId || !input.teamwork || currentCaller().sessionId!==session) return fail('TEAMWORK_EXACT_PRIME_REQUIRED');
-          const fileRoot=input.teamwork.packet.workdir.split('/')[1];
-          const endpointAllows=()=>reg.caps.read && reg.ctx.roots.some(r=>r.name===fileRoot &&
+          const routeAllowed=(dir:string,write=false)=>reg.caps.read && (!write || (!reg.ctx.readOnly && reg.caps.edit)) && reg.ctx.roots.some(r=>r.name===dir.split('/')[1] &&
             getConfig().roots.some(configured=>configured.name===r.name && configured.path===r.path));
+          const roleRequest=input.teamwork;
+          if(roleRequest.collect_review){
+            if(roleRequest.packet || input.text)return fail('TEAMWORK_PACKET_OR_TASK_OR_REVIEW');
+            const {collectTeamworkReview}=await import('../teamwork-review-receipt.js');
+            return ok(JSON.stringify(await collectTeamworkReview(caller,session,roleRequest.id,roleRequest.revision,routeAllowed,
+              ()=>exactPrimeSession()===session && currentCaller().sessionId===session)));
+          }
+          if (!roleRequest.packet) {
+            if(!input.text)return fail('TEAMWORK_TASK_REQUIRED');
+            const {dispatchTeamworkRole}=await import('../teamwork-role-dispatch.js');
+            return ok(JSON.stringify(await dispatchTeamworkRole(caller,session,roleRequest.id,roleRequest.revision,input.text,
+              routeAllowed,()=>exactPrimeSession()===session && currentCaller().sessionId===session)));
+          }
+          if(input.text)return fail('TEAMWORK_PACKET_OR_TASK_NOT_BOTH');
+          const packet=roleRequest.packet, endpointAllows=()=>routeAllowed(packet.workdir);
           if(!endpointAllows())return fail('TEAMWORK_APPROVED_TEST_PACKET_REQUIRED');
           const run=currentRunId(caller.conversationId);
           if(!run) return fail('TEAMWORK_ACTIVE_OWNER_REQUIRED');
-          const {id,revision,packet}=input.teamwork;
+          const {id,revision}=input.teamwork;
           const state=await registerTeamworkPacket(run,id,revision,packet,()=>endpointAllows() && exactPrimeSession()===session);
           return ok(JSON.stringify({id:state.id,revision:state.revision,phase:state.phase,candidate:state.packet?.digest,
             next:state.packet?.hostCommandDigest ? 'Run the same cmd and workdir with exec_command and teamwork:{id,revision}; omit shell, tty and login. Check agents status after exit.' :
@@ -2425,7 +2439,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             free_worker_slots: slots,
             ...(native ? {native_teamwork:native} : {}),
             ...(!sharedOwner && me.id===PRIME_ID ? {handoffs:primeHandoffHistory(caller)} : {}),
-            ...(!sharedOwner && me.id===PRIME_ID && state.teamwork ? {teamwork:state.teamwork} : {}),
+            ...(!sharedOwner && me.id===PRIME_ID && state.teamwork ? {teamwork:{...state.teamwork,
+              repairs:state.teamwork.repairs.map(({findings:_,...evidence})=>evidence)}} : {}),
             agents: state.agents.map((info) => ({
               id: info.id,
               role: info.role,

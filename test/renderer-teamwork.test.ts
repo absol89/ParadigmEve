@@ -22,7 +22,7 @@ let dom:JSDOM;
 beforeEach(()=>{dom=new JSDOM('<main></main><button></button>');Object.assign(globalThis,{document:dom.window.document});});
 afterEach(()=>dom.window.close());
 function setup() {
-  const api={start:vi.fn(async()=>empty()),cancel:vi.fn(async()=>null),review:vi.fn(async()=>null),copy:vi.fn(async(_text:string)=>true)};
+  const api={start:vi.fn(async()=>empty()),retry:vi.fn(async():Promise<TeamworkState|null>=>null),cancel:vi.fn(async()=>null),review:vi.fn(async()=>null),copy:vi.fn(async(_text:string)=>true)};
   const controls=createTeamworkControls(api); document.body.append(controls.node);
   const show=(state:TeamworkState|null)=>controls.show({owner,state,epoch});
   const button=(name:string)=>[...controls.node.querySelectorAll('button')].find(e=>e.textContent===name)!;
@@ -41,7 +41,7 @@ it('offers teamwork only in the selected, uniquely matched active Prime run',()=
   expect(teamworkForChat(owner.conversationId,{...swarm,teamwork:parked},epoch)).toEqual({owner,state:parked,epoch});
 });
 it('keeps classic chats unchanged and requires an explicit start in the existing worker panel',async()=>{
-  const api={start:vi.fn(async()=>empty()),cancel:vi.fn(),review:vi.fn(),copy:vi.fn()};
+  const api={start:vi.fn(async()=>empty()),retry:vi.fn(),cancel:vi.fn(),review:vi.fn(),copy:vi.fn()};
   const toggle=document.querySelector('button')!,host=document.querySelector('main')!;
   const panel=createAgentPanel({host,toggle,teamwork:api,load:async()=>null,render:()=>[],openMain:vi.fn(),lifecycle:()=>'working'});
   panel.update('unrelated',[],null);toggle.click();
@@ -50,7 +50,7 @@ it('keeps classic chats unchanged and requires an explicit start in the existing
   expect(details.open).toBe(false);details.open=true;
   expect(details.querySelector('.teamwork-summary-state')?.textContent).toBe('No workflow has started for this run.');
   expect(details.querySelector('.teamwork-workflow-id')).toBeNull();
-  expect(details.textContent).toContain('imported by hand');expect(details.textContent).toContain('Not reported');
+  expect(details.textContent).not.toContain('imported by hand');expect(details.textContent).toContain('Not reported');
   const unavailable={unavailable:true as const,conversationId:owner.conversationId};
   panel.update('parent',[],unavailable);expect(details.textContent).toContain('start one in this Prime chat');
   expect(details.querySelector('button')).toBeNull();
@@ -72,7 +72,7 @@ it('only enables imported verdicts after real passing receipt and uses the exact
   const input=c.node.querySelector('textarea')!;expect(c.button('Record a pass').disabled).toBe(true);
   input.value='<iframe>independent review</iframe>';input.dispatchEvent(new dom.window.Event('input'));
   c.showState({...s});expect(c.node.querySelector('textarea')).toBe(input);expect(c.node.querySelector('iframe')).toBeNull();
-  expect(c.node.textContent).toContain("Only the review's SHA-256 digest is saved.");
+  expect(c.node.textContent).not.toContain("Only the review's SHA-256 digest is saved.");
   expect(c.api.copy).not.toHaveBeenCalled();
   c.button('Copy').click();expect(c.api.copy).toHaveBeenCalledExactlyOnceWith(input.value);
   await Promise.resolve();expect(c.button('Copied ✓')).toBeTruthy();
@@ -115,7 +115,7 @@ it('offers only a fresh start after a parked run revives and refuses its old con
 });
 
 function toggleFixture(withRun = true) {
-  const config = { enabled:true, teamworkEnabled:true, teamworkGeneration:'fixture-gate-one' };
+  const config = { enabled:true, teamworkGeneration:'fixture-gate-one' };
   const session = { id:'session', conversationId:owner.conversationId, origin:null, teamworkPreference:undefined as {conversationId:string;enabled:boolean;generation:string;globalGeneration:string|null} | undefined };
   const swarm = { enabled:true, currentAgentConversationId:owner.conversationId, agents:withRun?[{role:'prime',...owner}]:[] } as SwarmState;
   const current = () => projectTeamwork(session, swarm, config);
@@ -129,10 +129,10 @@ function toggleFixture(withRun = true) {
     }), refresh:vi.fn(async()=>{}), stale:vi.fn()
   };
   const input=document.createElement('input'); input.type='checkbox';
-  const label=document.createElement('label'), desc=document.createElement('span');
-  label.append(input);document.body.append(label,desc);
-  const c=createComposerTeamwork(input,label,desc,api);c.paint();
-  return {api,input,label,desc,paint:c.paint,swarm,session,current,config,gate:(v:boolean)=>{config.teamworkEnabled=v;config.teamworkGeneration+='+';c.paint();}};
+  const label=document.createElement('label'), desc=document.createElement('span'), help=document.createElement('span');
+  label.append(input);document.body.append(label,help,desc);
+  const c=createComposerTeamwork(input,label,desc,help,api);c.paint();
+  return {api,input,label,desc,help,paint:c.paint,swarm,session,current,config,gate:(v:boolean)=>{config.enabled=v;swarm.enabled=v;config.teamworkGeneration+='+';c.paint();}};
 }
 it('defaults off, refuses wrong chats and has one native checkbox in the real mic-to-gear gap',()=>{
   const shell=new JSDOM(readFileSync(join(process.cwd(),'src/renderer/index.html'),'utf8'));
@@ -142,16 +142,23 @@ it('defaults off, refuses wrong chats and has one native checkbox in the real mi
     expect(label.closest('.composer-middle')?.nextElementSibling?.querySelector('#composerSettings')).toBeTruthy();
     expect(label.querySelector('input[type=checkbox]:not([checked])')).toBeTruthy();
     expect(label.textContent).toBe('Eve Teamwork');
-    expect(doc.querySelector('#teamworkEnabled')?.closest('.pane')?.previousElementSibling?.textContent).toBe('Workers and ChatGPT models');
+    expect(doc.querySelector('#teamworkEnabled')).toBeNull();
+    expect(label.querySelector('input')?.getAttribute('aria-describedby')?.split(' ')).toContain('composerTeamworkHelp');
+    expect(doc.querySelector('#composerTeamworkHelp')?.getAttribute('role')).toBe('tooltip');
   } finally {shell.window.close();}
   const f=toggleFixture();
-  f.gate(false);expect(f.input.disabled).toBe(true);expect(f.input.checked).toBe(false);expect(f.desc.textContent).toBe('Settings → Agents & automation → Workers and ChatGPT models → Eve Teamwork');
+  expect(f.input.checked).toBe(false);expect(f.input.disabled).toBe(false);expect(f.label.hidden).toBe(false);
+  expect(f.help.textContent).toBe('Use the best available provider for each role to tackle tasks as a team.');
+  f.gate(false);expect(f.input.disabled).toBe(true);expect(f.input.checked).toBe(false);expect(f.help.textContent).toContain('Enable workers');
   f.gate(true);expect(f.input.disabled).toBe(false);expect(f.input.checked).toBe(false);
   f.config.enabled=false;f.swarm.enabled=false;f.paint();f.input.click();
   expect(f.input.disabled).toBe(true);expect(f.desc.textContent).toContain('Enable workers');expect(f.api.save).not.toHaveBeenCalled();
   f.config.enabled=true;f.swarm.enabled=true;f.paint();
+  f.config.teamworkGeneration='';f.paint();f.input.click();
+  expect(f.input.disabled).toBe(true);expect(f.help.textContent).toBe('Refresh needed');expect(f.api.save).not.toHaveBeenCalled();
+  f.config.teamworkGeneration='fresh-workers-epoch';
   f.session.conversationId='not-prime';f.paint();f.input.click();
-  expect(f.input.disabled).toBe(true);expect(f.api.save).not.toHaveBeenCalled();expect(f.current().panel).toBeNull();
+  expect(f.input.disabled).toBe(true);expect(f.api.save).not.toHaveBeenCalled();expect(f.current().panel).toBeNull();expect(f.label.hidden).toBe(true);
 });
 it('arms without a run, carries no opt-in to a different Prime and never launches on render',async()=>{
   const f=toggleFixture(false),expected=f.current().epoch;f.input.click();await vi.waitFor(()=>expect(f.input.checked).toBe(true));
@@ -181,7 +188,7 @@ it('does not start a later owner after a delayed preference save; a failed cance
   expect(f.api.save).toHaveBeenCalledTimes(1);expect(f.input.checked).toBe(true);
 });
 it('allows only exact cancel on a live C1 workflow while Teamwork is off',()=>{
-  const f=toggleFixture(), c=setup();f.swarm.teamwork=settled();f.gate(false);c.show(f.current().panel);
+  const f=toggleFixture(), c=setup();f.swarm.teamwork=settled();c.show(f.current().panel);
   expect(c.node.querySelector('textarea')).toBeNull();expect([...c.node.querySelectorAll('button')].map(b=>b.textContent)).toEqual(['Cancel']);
   expect(c.node.textContent).toContain('Integration review');expect(c.node.textContent).toContain('Test receipt');expect(c.node.textContent).toContain('run-once');
   c.button('Cancel').click();expect(c.api.cancel).toHaveBeenCalledWith(owner,f.swarm.teamwork);
@@ -221,6 +228,82 @@ it('retires captured review/start controls on new consent epoch without replayin
   const oldStart=c.button('Start');c.show({owner,state:null,epoch:next});
   oldStart.click();expect(c.api.start).not.toHaveBeenCalled();
   c.button('Start').click();expect(c.api.start).toHaveBeenCalledExactlyOnceWith(owner,null,next);
+});
+
+it('distinguishes recommended roles, dispatched references, external handoff and a legacy run',()=>{
+  const c=setup(),legacy=empty();
+  c.showState(legacy);expect(c.node.textContent).toContain('imported by hand');
+  const routed:TeamworkState={...legacy,revision:legacy.revision+1,roleRoutes:{
+    builder:{provider:'unavailable',model:null},integration:{provider:'antigravity',model:'gemini-4-neon-high'},system:{provider:'claude',model:'claude-opus-5-6'}}};
+  c.showState(routed);
+  expect(c.node.querySelector('.teamwork-body > .teamwork-route')?.textContent).toContain('Bring the result to Prime');
+  expect(c.node.textContent).toContain('Recommended: Antigravity / gemini-4-neon-high');
+  expect(c.node.textContent).not.toContain('imported by hand');
+  expect(c.node.textContent).toContain('Observed models: Not reported');
+  expect(c.node.textContent).not.toContain('Started ');
+  c.showState({...routed,revision:routed.revision+1,roleDispatch:{role:'integration',attempt:1,state:'launched',reference:'worker-42'}});
+  expect(c.node.textContent).toContain('Started worker-42');
+  expect(c.node.textContent).toContain('Observed models: Not reported');
+});
+
+const routes: NonNullable<TeamworkState['roleRoutes']> = {
+  builder:{provider:'codex',model:'gpt-6.3-astra'},integration:{provider:'antigravity',model:'gemini-4-neon-high'},system:{provider:'claude',model:'claude-opus-5-6'}
+};
+const routedBuilder=()=>newTeamwork(runId,id,1,routes);
+const noLaunch=(reason:'busy'|'denied'):TeamworkState=>({...routedBuilder(),roleDispatch:{role:'builder',attempt:1,state:'blocked',noLaunch:reason}});
+it('offers one human re-arm only for proven no-launch on a current role and carries exact owner, revision and epoch',async()=>{
+  for (const reason of ['busy','denied'] as const) {
+    const c=setup(), state=noLaunch(reason);
+    c.showState(state);
+    expect(c.node.querySelector('.teamwork-body > .is-warn')?.textContent).toContain(reason==='busy'?'Provider is busy. Nothing was launched.':'Another approval will be required.');
+    const ready=c.button('Allow Prime to retry');
+    expect(ready.disabled).toBe(false);expect(c.api.retry).not.toHaveBeenCalled();
+    const {roleDispatch:_,...cleared}=state;
+    c.api.retry.mockResolvedValueOnce({...cleared,revision:state.revision+1});
+    ready.click();ready.click();expect(c.api.retry).toHaveBeenCalledExactlyOnceWith(owner,state,epoch);
+    expect(c.api.start).not.toHaveBeenCalled();expect(c.api.review).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(c.button('Allow Prime to retry')).toBeUndefined();
+  }
+});
+it('does not re-arm ambiguous, started, pending, stale or locked roles',()=>{
+  const c=setup(), state=noLaunch('busy'), other={...owner,conversationId:'different'};
+  const rejected:TeamworkState[]=[
+    {...state,roleDispatch:{role:'builder',attempt:1,state:'blocked'}},
+    {...state,roleDispatch:{role:'builder',attempt:1,state:'launched',reference:'started-run'}},
+    {...state,roleDispatch:{role:'builder',attempt:1,state:'reserved'}},
+    {...state,attempt:2}, {...state,pending:true},
+    {...state,roleDispatch:{role:'integration',attempt:1,state:'blocked',noLaunch:'denied'}}
+  ];
+  for (const [i,reject] of rejected.entries()) {
+    c.showState({...reject,revision:i+1});
+    expect(c.button('Allow Prime to retry')).toBeUndefined();
+    if (i===0) expect(c.node.textContent).toContain('Provider outcome is unconfirmed. Do not retry.');
+  }
+  const live={...state,revision:99};
+  c.show({owner,state:live,epoch,locked:'unchecked'});expect(c.button('Allow Prime to retry')).toBeUndefined();
+  c.showState(live);const old=c.button('Allow Prime to retry');
+  c.show({owner:other,state:null,epoch});old.click();expect(c.api.retry).not.toHaveBeenCalled();
+  c.showState(live);const oldEpoch=c.button('Allow Prime to retry');
+  c.show({owner,state:live,epoch:{...epoch,chatGeneration:'chat-changed'}});oldEpoch.click();
+  expect(c.api.retry).not.toHaveBeenCalled();
+});
+it('presents CLI-confirmed review provenance separately from user imports and never assumes a launched review was accepted',()=>{
+  const c=setup(), test=settled(), s={...test,roleRoutes:routes,roster:undefined};
+  c.showState({...s,roleDispatch:{role:'integration',attempt:1,state:'launched',reference:'review-started',reviewReceiptUnavailable:true}});
+  expect(c.node.textContent).toContain('No verified review receipt. Import an independent review.');
+  expect(c.node.textContent).toContain('Observed models: Not reported');
+  const review = {role:'integration',candidateDigest:test.packet!.digest,verdict:'pass',reviewDigest:'c'.repeat(64)} as const;
+  const manual:TeamworkState = {...s,revision:s.revision+1,phase:'system',integration:{...review,source:'user-imported'}};
+  c.showState(manual);
+  expect(c.node.textContent).toContain('Imported review · Integration review');expect(c.node.textContent).not.toContain('Provider CLI review receipt');
+  expect(c.node.textContent).toContain('Observed models: Not reported');
+  const observed:TeamworkState = {...manual,revision:manual.revision+1,integration:{...review,source:'provider-cli',receipt:{model:'claude-opus-5-6',provider:'claude',
+    attempt:1,workflowId:id,runReference:id,sessionId:'provider-session',scope:test.packet!.scope,testReceiptId:test.test!.id}}};
+  c.showState(observed);
+  expect(c.node.textContent).toContain('Provider CLI review receipt · Integration review');
+  expect(c.node.textContent).toContain('CLI-reported models: claude-opus-5-6');
+  expect(c.node.textContent).not.toContain('Imported review · Integration review');
 });
 
 it('translates all literal Teamwork copy with the same placeholders in every non-English locale',()=>{

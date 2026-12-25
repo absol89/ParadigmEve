@@ -5,10 +5,11 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { beginTest,finishTest,newTeamwork,restoreTeamwork,teamworkPacketRequest,type TeamworkState } from '../src/shared/teamwork.js';
-const env=vi.hoisted(()=>({run:'',state:null as TeamworkState|null,owner:'prime-chat',config:{roots:[] as {name:string;path:string}[],multiAgent:{enabled:true,teamworkEnabled:true,teamworkGeneration:null as string|null},read:true}}));
+const env=vi.hoisted(()=>({run:'',state:null as TeamworkState|null,owner:'prime-chat',config:{roots:[] as {name:string;path:string}[],multiAgent:{enabled:true,teamworkGeneration:''},read:true}}));
 vi.mock('../src/main/config.js',()=>({getConfig:()=>env.config,effectiveCapabilities:()=>({read:env.config.read})}));
 vi.mock('../src/main/agent-identity.js',()=>({currentAgentConversationId:()=>env.owner}));
 vi.mock('../src/main/session/store.js',()=>({captureSessionTeamworkConsent:async()=>()=>true}));
+vi.mock('../src/main/provider-cli-app.js',()=>({cancelTeamworkCli:vi.fn()}));
 vi.mock('../src/main/self-maintenance.js',()=>({selfMaintenanceRoots:()=>[]}));
 vi.mock('../src/main/agents.js',()=>({
   getTeamworkState:(run:string)=>run===env.run?structuredClone(env.state):null,
@@ -18,14 +19,14 @@ vi.mock('../src/main/agents.js',()=>({
     env.state=structuredClone(next);
   }
 }));
-import {startTeamwork,cancelTeamwork,registerTeamworkPacket,admitTeamworkTest,recordTeamworkTest,importTeamworkReview,blockTeamworkTest,teamworkPacketReadFlags,inspectTeamworkPacket} from '../src/main/teamwork-service.js';
+import {captureTeamworkConsent,startTeamwork,cancelTeamwork,registerTeamworkPacket,admitTeamworkTest,recordTeamworkTest,importTeamworkReview,blockTeamworkTest,teamworkPacketReadFlags,inspectTeamworkPacket} from '../src/main/teamwork-service.js';
 const epoch=()=>({globalGeneration:env.config.multiAgent.teamworkGeneration,chatGeneration:null});
 const h=(s:string)=>createHash('sha256').update(s).digest('hex');
 let dir:string;
 const files={workdir:'/test/fixture',inputs:['calc.js','check.cjs'],script:'check.cjs'};
 beforeEach(async()=>{
   dir=await mkdtemp(path.join(os.tmpdir(),'eve-teamwork-'));
-  env.config.roots=[{name:'test',path:dir}];env.config.read=true;env.config.multiAgent.teamworkGeneration=null;env.run=randomUUID();env.state=null;
+  env.config.roots=[{name:'test',path:dir}];env.config.read=true;env.config.multiAgent.teamworkGeneration=randomUUID();env.run=randomUUID();env.state=null;
   await mkdir(path.join(dir,'fixture'));
   await writeFile(path.join(dir,'fixture','calc.js'),'module.exports = 42;');
   await writeFile(path.join(dir,'fixture','check.cjs'),"require('node:assert').equal(require('./calc'),42)");
@@ -44,6 +45,23 @@ function review(s:TeamworkState,role:'system'|'integration',body:string,verdict:
   return importTeamworkReview(env.run,s.id,s.revision,{role,candidateDigest:s.packet!.digest,verdict,review:body},epoch());
 }
 describe('assisted Teamwork stages',()=>{
+  it('keeps a running worker through an unrelated settings save but revokes it when its authority changes',async()=>{
+    const held=env.config;
+    try{
+      const admission=await captureTeamworkConsent(env.run),worker=await captureTeamworkConsent(env.run,undefined,undefined,'worker');
+      env.config={...structuredClone(held),ui:{chatModel:'another'}} as typeof held;
+      expect(admission()).toBe(false);expect(worker()).toBe(true);
+      const changes:Record<string,unknown>[]=[{roots:[]},{readOnly:true},{capabilities:{edit:false}},{unsandboxedProgramsEnabled:true},
+        {agentRuntime:{antigravity:{authMode:'oauth-personal'}}},{multiAgent:{...held.multiAgent,workerAccess:'read-only'}},
+        {multiAgent:{...held.multiAgent,enabled:false}},{multiAgent:{...held.multiAgent,teamworkGeneration:randomUUID()}}];
+      for(const change of changes){
+        env.config={...structuredClone(held),...change} as typeof held;
+        expect(worker(),JSON.stringify(change)).toBe(false);
+      }
+      env.config=structuredClone(held);env.owner='another-chat';
+      expect(worker()).toBe(false);
+    }finally{env.config=held;env.owner='prime-chat';}
+  });
   it('refuses a stale native review even when the workflow phase, candidate and revision remain current',async()=>{
     const s=await receipt(await startPacket()), prior=epoch();
     const input={role:'integration' as const,candidateDigest:s.packet!.digest,verdict:'pass' as const,review:'Review complete'};
@@ -84,6 +102,17 @@ describe('assisted Teamwork stages',()=>{
     expect(final.final?.source).toBe('user-imported');
     expect(JSON.stringify(final)).not.toContain('System contract and tests inspected');
     expect(restoreTeamwork(final,env.run)).toEqual(final);
+  });
+  it('persists actual imported review gaps before re-registration and leaves test evidence native',async()=>{
+    const s=await receipt(await startPacket()), findings='A concurrent duplicate update loses state; add an overlapping-call test.';
+    const repaired=await review(s,'integration',findings,'repair');
+    expect(repaired).toMatchObject({phase:'builder',attempt:2,packet:null,test:null,repairs:[{findings,review:{
+      reviewDigest:h(findings),source:'user-imported',verdict:'repair'}}]});
+    expect(restoreTeamwork(JSON.parse(JSON.stringify(repaired)),env.run)).toEqual(repaired);
+    const invalid=structuredClone(repaired);
+    invalid.repairs[0]!.reason='test-failed';
+    invalid.repairs[0]!.review=null;
+    expect(restoreTeamwork(invalid,env.run)).toBeUndefined();
   });
   it('changed bytes invalidate both old stage and test before a vote; re-registration needs new proof',async()=>{
     const s=await receipt(await startPacket());

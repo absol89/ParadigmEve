@@ -3142,7 +3142,6 @@ export function chatSettingsPatch(current: Config): {
       autoTokens: threshold
     },
     multiAgent: {
-      teamworkEnabled: $<HTMLInputElement>('teamworkEnabled').checked,
       teamworkGeneration: current.multiAgent.teamworkGeneration,
       heartbeatMode: $<HTMLSelectElement>('heartbeatExecutionMode').value as NonNullable<Config['multiAgent']['heartbeatMode']>,
       workerAccess: $<HTMLSelectElement>('workerAccess').value as NonNullable<Config['multiAgent']['workerAccess']>,
@@ -4587,11 +4586,12 @@ export function initChat(next: Deps): void {
   const agentToolGroups = new Map<string, HTMLDetailsElement>();
   const teamworkAPI = {
       start: (owner, previous, epoch) => run(api.startTeamwork(owner, previous, epoch)),
+      retry: (owner, state, epoch) => run(api.retryTeamworkRole(owner, state.id, state.revision, epoch)),
       cancel: (owner, state) => run(api.cancelTeamwork(owner, state.id, state.revision)),
       review: (owner, state, input, epoch) => run(api.importTeamworkReview(owner, state.id, state.revision, input, epoch)),
       copy: text => run(api.writeClipboard(text))
   } satisfies import('./teamwork-controls.js').TeamworkControls;
-  teamworkComposer = createComposerTeamwork($<HTMLInputElement>('composerTeamwork'), $('composerTeamworkLabel'), $('composerTeamworkReason'), {
+  teamworkComposer = createComposerTeamwork($<HTMLInputElement>('composerTeamwork'), $('composerTeamworkLabel'), $('composerTeamworkReason'), $('composerTeamworkHelp'), {
     ...teamworkAPI, current: currentTeamwork,
     save: (owner, enabled, expected) => run(api.setTeamworkPreference(owner, enabled, expected)),
     refresh: refreshAll, stale: () => toast(t("Refresh needed"))

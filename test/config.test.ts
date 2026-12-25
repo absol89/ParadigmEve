@@ -28,6 +28,23 @@ afterAll(async () => {
 });
 
 describe('settings migration', () => {
+  it.each([true,false,'invalid',undefined])('migrates the retired Teamwork master %s without granting a chat or losing worker settings', async old => {
+    const generation = '6b89effd-4608-47d1-92e2-459987fea209';
+    const cfg = defaultConfig();
+    await fs.writeFile(path.join(dir,'config.json'),JSON.stringify({...cfg,futureSetting:'unchanged',multiAgent:{...cfg.multiAgent,futureWorkerSetting:'kept',
+      enabled:true,workerAccess:'read-only',maxWorkers:4,teamworkEnabled:old,teamworkGeneration:generation}}));
+    const migrated=(await loadConfig()).multiAgent;
+    expect(migrated).not.toHaveProperty('teamworkEnabled');
+    expect(migrated).toMatchObject({enabled:true,workerAccess:'read-only',maxWorkers:4});
+    if (old===false || old==='invalid') expect(migrated.teamworkGeneration).not.toBe(generation);
+    else expect(migrated.teamworkGeneration).toBe(generation);
+    expect(migrated.teamworkGeneration).toBeTruthy();
+    expect(JSON.parse(await fs.readFile(path.join(dir,'config.json'),'utf8'))).toMatchObject({
+      futureSetting:'unchanged',multiAgent:{futureWorkerSetting:'kept'}
+    });
+    expect((await loadConfig()).multiAgent.teamworkGeneration).toBe(migrated.teamworkGeneration);
+  });
+
   it('requires explicit opt-in for local usage statistics and persists either choice', async () => {
     const config = defaultConfig();
     expect(config.usageStatsEnabled).toBe(false);

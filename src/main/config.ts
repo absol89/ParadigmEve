@@ -227,9 +227,8 @@ function freshGoalDefaults(): GoalSettings {
 }
 // Two workers, not three: three concurrent workers reproducibly trips ChatGPT's rate limit
 // ("too many requests"), which strands the run rather than making it faster.
-const DEFAULT_MULTI_AGENT: MultiAgentSettings & { teamworkEnabled: false; heartbeatMode: 'off'; workerAccess: 'read-only' } = {
+const DEFAULT_MULTI_AGENT: MultiAgentSettings & { heartbeatMode: 'off'; workerAccess: 'read-only' } = {
   enabled: false,
-  teamworkEnabled: false,
   heartbeatMode: 'off',
   workerAccess: 'read-only',
   maxWorkers: 2,
@@ -520,7 +519,6 @@ const configSchema = z.object({
   multiAgent: z
     .object({
       enabled: z.boolean().optional().default(DEFAULT_MULTI_AGENT.enabled),
-      teamworkEnabled: z.boolean().optional().default(false).catch(false),
       teamworkGeneration: z.string().uuid().optional().catch(undefined),
       heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional().default('off'),
       workerAccess: z.enum(['read-only', 'read-write']).optional().default('read-only').catch('read-only'),
@@ -898,9 +896,11 @@ export function wantsHardwareAcceleration(userDataDir: string): boolean {
 }
 
 export async function loadConfig(): Promise<Config> {
+  let disk: Record<string, unknown> | undefined;
   try {
     const raw = await fs.readFile(configPath, 'utf8');
-    const parsed = configSchema.safeParse(JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    const parsed = configSchema.safeParse(saved);
     if (!parsed.success) {
       logError('Settings file was invalid and has been reset to defaults');
       current = conservativeRecoveryConfig();
@@ -910,6 +910,10 @@ export async function loadConfig(): Promise<Config> {
           adoptWiderWindow(adoptAutoCompaction(recalibrateTokens(adoptCurrentContextWindow(parsed.data))))
         )
       );
+      disk = saved;
+      if (saved.multiAgent && Object.hasOwn(saved.multiAgent, 'teamworkEnabled') && saved.multiAgent.teamworkEnabled !== true) {
+        delete current.multiAgent.teamworkGeneration;
+      }
       // Duplicate root names would make a virtual path ambiguous.
       const seen = new Set<string>();
       current.roots = current.roots.filter((r) => {
@@ -927,7 +931,17 @@ export async function loadConfig(): Promise<Config> {
       current = defaultConfig();
     }
   }
-  if (current.multiAgent.teamworkEnabled && !current.multiAgent.teamworkGeneration) current.multiAgent.teamworkGeneration = randomUUID();
+  if (current.multiAgent.enabled && !current.multiAgent.teamworkGeneration) {
+    try {
+      const generation = randomUUID();
+      const workerSettings: Record<string, unknown> = { ...(disk?.multiAgent as Record<string, unknown> | undefined), teamworkGeneration:generation };
+      delete workerSettings.teamworkEnabled;
+      await writeConfigFile(disk ? { ...disk, multiAgent:workerSettings } :
+        { ...current, multiAgent:{ ...current.multiAgent, teamworkGeneration:generation } });
+      current.multiAgent.teamworkGeneration = generation;
+    }
+    catch { logError('Could not persist the Workers generation. Teamwork opt-in is unavailable until settings can be saved.'); }
+  }
   return current;
 }
 
@@ -1055,16 +1069,19 @@ export function effectiveCapabilities(
   return capped;
 }
 
+async function writeConfigFile(settings: unknown): Promise<void> {
+  const tmp = `${configPath}.tmp`;
+  await fs.mkdir(path.dirname(configPath), { recursive: true });
+  await fs.writeFile(tmp, JSON.stringify(settings, null, 2), 'utf8');
+  await fs.rename(tmp, configPath);
+}
+
 async function persistConfig(next: Config): Promise<Config> {
   const parsed = enforceFeatureDependencies(configSchema.parse(next));
   const before = current.multiAgent, after = parsed.multiAgent;
-  after.teamworkGeneration = before.enabled !== after.enabled || !!before.teamworkEnabled !== !!after.teamworkEnabled
+  after.teamworkGeneration = before.enabled !== after.enabled || (after.enabled && !before.teamworkGeneration)
     ? randomUUID() : before.teamworkGeneration;
-  if (after.teamworkEnabled && !after.teamworkGeneration) after.teamworkGeneration = randomUUID();
-  const tmp = `${configPath}.tmp`;
-  await fs.mkdir(path.dirname(configPath), { recursive: true });
-  await fs.writeFile(tmp, JSON.stringify(parsed, null, 2), 'utf8');
-  await fs.rename(tmp, configPath);
+  await writeConfigFile(parsed);
   // Only publish the new in-memory state after the durable write succeeded. A disk
   // error must not leave the UI believing settings were saved when they were not.
   current = parsed;

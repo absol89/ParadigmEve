@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,8 +15,32 @@ vi.mock('electron', () => ({
   shell: { openExternal: async () => undefined }
 }));
 
+const race = vi.hoisted(() => ({
+  afterAdmit: null as (() => Promise<void>) | null, failSettle: false, consent: true
+}));
+vi.mock('../src/main/session/recorder.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/main/session/recorder.js')>();
+  return {
+    ...actual,
+    admitWorkerExecution: async (...args: Parameters<typeof actual.admitWorkerExecution>) => {
+      const admitted = await actual.admitWorkerExecution(...args);
+      await race.afterAdmit?.();
+      return admitted;
+    },
+    settleWorkerExecution: async (...args: Parameters<typeof actual.settleWorkerExecution>) => {
+      if (race.failSettle) throw new Error('WORKER_RECEIPT_STORAGE_UNAVAILABLE');
+      return actual.settleWorkerExecution(...args);
+    }
+  };
+});
+vi.mock('../src/main/teamwork-service.js', () => ({ captureTeamworkConsent: async () => () => race.consent }));
+
 const { defaultConfig, getConfig, initConfigPath, saveConfig } = await import('../src/main/config.js');
-const { acpGrantForWorker, clearAgent, offerMessages, pendingWorkerSpawns, resetAgentsForTests, resetSwarm, snapshotSwarm, spawn, workerInfo } = await import('../src/main/agents.js');
+const {
+  acpGrantForWorker, clearAgent, getTeamworkState, offerMessages, onSwarmPersistNow, pendingWorkerSpawns, resetAgentsForTests, resetSwarm,
+  settleTeamworkState, snapshotSwarm, spawn, stageSpawn, workerInfo
+} = await import('../src/main/agents.js');
+const { newTeamwork, recordTeamworkRole, reserveTeamworkRole } = await import('../src/shared/teamwork.js');
 const { executeAntigravityWorkerForTests } = await import('../src/main/antigravity-worker-executor.js');
 const {
   classifyProjectCommand, decideAcpPermission, readAcpProjectTextFile, redactCommand, resolveGrantPath, setAcpReadRaceHookForTests
@@ -23,7 +48,7 @@ const {
 const { compareInventories, takeInventory, unapprovedChanges } = await import('../src/main/antigravity-change-inventory.js');
 const { bubblewrapArgs, prepareContainment, sandboxExecProfile } = await import('../src/main/antigravity-containment.js');
 const { antigravityExecutableName, assertLinuxFileTrust, assertOfficialMacSignature } = await import('../src/main/antigravity-cli-integrity.js');
-const { initDurableStore } = await import('../src/main/durable.js');
+const { initDurableStore, readDurableStrict } = await import('../src/main/durable.js');
 const { initSessionStore, resetSessionStoreForTests } = await import('../src/main/session/store.js');
 const { resetRecorderForTests } = await import('../src/main/session/recorder.js');
 const { resetWorkspaces, setWorkspaceFor } = await import('../src/main/workspace.js');
@@ -441,6 +466,7 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
   let cli = '';
 
   beforeEach(async () => {
+    Object.assign(race, { afterAdmit: null, failSettle: false, consent: true });
     resetAgentsForTests();
     resetWorkspaces();
     cli = path.join(dir, antigravityExecutableName());
@@ -825,5 +851,190 @@ describe('Gemini coding worker through the real broker (T-02, T-05, T-09, T-10, 
     })));
     expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'finished', revivable: false });
     expect(acpGrantForWorker(runId, 'worker-1')).toBeNull();
+  });
+
+  async function spawnTeamworkBuilder(prime: string): Promise<WorkerSpawn> {
+    const { runId } = spawnWorker(prime);
+    clearAgent('worker-1', runId);
+    onSwarmPersistNow(async () => undefined);
+    const model = 'gemini-helium-high';
+    const unavailable = { provider: 'unavailable' as const, model: null };
+    const started = newTeamwork(runId, randomUUID(), 1, {
+      builder: { provider: 'antigravity', model, projectWrite: true }, integration: unavailable, system: unavailable
+    }, 'ready');
+    await settleTeamworkState(runId, null, started);
+    const reserved = reserveTeamworkRole(started);
+    await settleTeamworkState(runId, started, reserved);
+    const staged = stageSpawn({ caller: { conversationId: prime }, workers: [{ task: 'Change a to 2.', label: 'Teamwork builder', model }] },
+      { runId, id: reserved.id, revision: reserved.revision, role: 'builder', model });
+    staged.commit();
+    const id = staged.created[0]!.id;
+    await settleTeamworkState(runId, reserved, recordTeamworkRole(reserved, id));
+    return pendingWorkerSpawns().find(worker => worker.runId === runId && worker.id === id)!;
+  }
+
+  async function receiptsFor(runId: string) {
+    const rows = await readDurableStrict<Array<{ runId: string; tool: string; state: string; outcome?: string }>>('worker-execution-receipts');
+    return (rows ?? []).filter(row => row.runId === runId).map(({ tool, state, outcome }) => ({ tool, state, outcome }));
+  }
+
+  it.each(['edit', 'execute'] as const)('cancels a Teamwork %s whose consent ends while its receipt is being admitted', async kind => {
+    await saveConfig({ ...getConfig(), containedProgramsEnabled: true, containedProgramsAutoApprove: true });
+    const worker = await spawnTeamworkBuilder(`prime-acp-teamwork-race-${kind}`);
+    const tool = `antigravity_native_${kind}`;
+    const seen: { input?: AntigravityAcpRunInput; outcomes: string[] } = { outcomes: [] };
+    let atRevocation: unknown;
+    race.afterAdmit = async () => {
+      race.consent = false;
+      atRevocation = { receipts: await receiptsFor(worker.runId), aborted: seen.input?.signal?.aborted };
+    };
+    await executeAntigravityWorkerForTests(worker, {
+      ...deps(fakeProvider([
+        { kind, target: path.join(project, 'src', 'a.ts'), command: 'npm test', content: 'export const a = 2;\n' }
+      ], seen)),
+      containment: async () => ({ kind: 'bubblewrap', proofId: 'bubblewrap:test', wrap: launch => launch })
+    });
+    expect(atRevocation).toEqual({ receipts: [{ tool, state: 'admitted', outcome: undefined }], aborted: false });
+    expect(seen.outcomes).toEqual(['cancelled']);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
+    expect(await receiptsFor(worker.runId)).toEqual([{ tool, state: 'refused', outcome: 'tool_rejected' }]);
+    const report = workerInfo(worker.id, worker.runId)?.result ?? '';
+    expect(report).toContain('Refused and not run (1)');
+    expect(report).toContain('→ denied: ANTIGRAVITY_AUTHORITY_REVOKED');
+    expect(report).not.toContain('Approved native file operations covered');
+    expect(report).not.toContain('Approved project commands');
+  });
+
+  it.each([
+    [false, { state: 'refused', outcome: 'tool_rejected' }],
+    [true, { state: 'admitted', outcome: undefined }]
+  ] as const)('cancels an ordinary worker cleared during receipt admission (settlement fails: %s)', async (failSettle, settled) => {
+    const { spawnInfo, runId } = spawnWorker(`prime-acp-admission-abort-${failSettle}`);
+    race.failSettle = failSettle;
+    race.afterAdmit = async () => { clearAgent('worker-1', runId); };
+    const seen: { outcomes: string[] } = { outcomes: [] };
+    await executeAntigravityWorkerForTests(spawnInfo, deps(fakeProvider([
+      { kind: 'edit', target: path.join(project, 'src', 'a.ts'), content: 'export const a = 2;\n' }
+    ], seen)));
+    expect(seen.outcomes).toEqual(['cancelled']);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
+    expect(await receiptsFor(runId)).toEqual([{ tool: 'antigravity_native_edit', ...settled }]);
+    expect(workerInfo('worker-1', runId)).toMatchObject({ state: 'failed', revivable: false });
+  });
+
+
+  it.each([
+    ['approved root removed', 'edit'],
+    ['approved root remapped', 'edit'],
+    ['global read-only enabled', 'edit'],
+    ['Edit capability disabled', 'edit'],
+    ['Run programs disabled', 'execute'],
+    ['host changed to contained-only', 'execute'],
+    ['auto-approve disabled', 'execute']
+  ] as const)('cancels ordinary %s during durable admission (%s)', async (change, kind) => {
+    await saveConfig({ ...getConfig(), containedProgramsEnabled: true, containedProgramsAutoApprove: true,
+      unsandboxedProgramsEnabled: true, unsandboxedProgramsAutoApprove: true });
+    const { spawnInfo, runId } = spawnWorker(`prime-acp-config-race-${change}`);
+    race.afterAdmit = async () => {
+      const current = getConfig();
+      if (change === 'approved root removed') await saveConfig({ ...current, roots: [] });
+      else if (change === 'approved root remapped') await saveConfig({ ...current, roots: [{ name: 'work', path: outside }] });
+      else if (change === 'global read-only enabled') await saveConfig({ ...current, readOnly: true });
+      else if (change === 'Edit capability disabled') await saveConfig({ ...current, capabilities: { ...current.capabilities, edit: false } });
+      else if (change === 'Run programs disabled') await saveConfig({ ...current, containedProgramsEnabled: false, unsandboxedProgramsEnabled: false });
+      else if (change === 'host changed to contained-only') await saveConfig({ ...current, unsandboxedProgramsEnabled: false });
+      else await saveConfig({ ...current, unsandboxedProgramsAutoApprove: false });
+    };
+    const seen: { outcomes: string[] } = { outcomes: [] };
+    const confirmCommand = vi.fn(async () => true);
+    await executeAntigravityWorkerForTests(spawnInfo, {
+      ...deps(fakeProvider([{ kind, target: path.join(project, 'src', 'a.ts'), command: 'npm test', content: 'export const a = 2;\n' }], seen)),
+      confirmCommand
+    });
+    expect(confirmCommand).not.toHaveBeenCalled();
+    expect(seen.outcomes).toEqual(['cancelled']);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
+    expect(await receiptsFor(runId)).toEqual([{ tool: `antigravity_native_${kind}`, state: 'refused', outcome: 'tool_rejected' }]);
+    const report = workerInfo('worker-1', runId)?.result ?? '';
+    expect(report).toContain('ANTIGRAVITY_AUTHORITY_REVOKED');
+    expect(report).not.toContain('Approved native file operations covered');
+    expect(report).not.toContain('Approved project commands');
+  });
+
+  it('cancels if the user approves a command after the root is removed while the confirmation is pending', async () => {
+    await saveConfig({ ...getConfig(), unsandboxedProgramsEnabled: true, unsandboxedProgramsAutoApprove: false });
+    const { spawnInfo, runId } = spawnWorker('prime-acp-revoke-during-confirmation');
+    const seen: { outcomes: string[] } = { outcomes: [] };
+    const confirmCommand = vi.fn(async () => {
+      await saveConfig({ ...getConfig(), roots: [] });
+      return true;
+    });
+    await executeAntigravityWorkerForTests(spawnInfo, { ...deps(fakeProvider([{ kind: 'execute', command: 'npm test' }], seen)), confirmCommand });
+    expect(confirmCommand).toHaveBeenCalledOnce();
+    expect(seen.outcomes).toEqual(['cancelled']);
+    expect(await receiptsFor(runId)).toEqual([]);
+  });
+
+  it.each(['removed', 'remapped'] as const)('denies later native read, search and edit when the approved root is %s', async revoke => {
+    const { spawnInfo, runId } = spawnWorker(`prime-acp-next-request-${revoke}`);
+    const seen: { outcomes: string[] } = { outcomes: [] };
+    await executeAntigravityWorkerForTests(spawnInfo, deps(async input => {
+      await saveConfig({ ...getConfig(), roots: revoke === 'removed' ? [] : [{ name: 'work', path: outside }] });
+      return fakeProvider([
+        { kind: 'read', target: path.join(project, 'src', 'a.ts') },
+        { kind: 'search', target: path.join(project, 'src', 'a.ts') },
+        { kind: 'edit', target: path.join(project, 'src', 'a.ts'), content: 'changed' }
+      ], seen)(input);
+    }));
+    expect(seen.outcomes).toEqual(['cancelled', 'cancelled', 'cancelled']);
+    expect(await receiptsFor(runId)).toEqual([]);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
+  });
+
+  it('does not cancel an ordinary edit after an unrelated theme save during durable admission', async () => {
+    const { spawnInfo, runId } = spawnWorker('prime-acp-unrelated-theme-save');
+    race.afterAdmit = async () => {
+      const config = getConfig();
+      await saveConfig({ ...config, ui: { ...config.ui, theme: config.ui.theme === 'dark' ? 'light' : 'dark' } });
+    };
+    const seen: { outcomes: string[] } = { outcomes: [] };
+    await executeAntigravityWorkerForTests(spawnInfo, deps(fakeProvider([
+      { kind: 'edit', target: path.join(project, 'src', 'a.ts'), content: 'export const a = 2;\n' }
+    ], seen)));
+    expect(seen.outcomes).toEqual(['once']);
+    expect(await fs.readFile(path.join(project, 'src', 'a.ts'), 'utf8')).toBe('export const a = 2;\n');
+    expect(await receiptsFor(runId)).toEqual([{ tool: 'antigravity_native_edit', state: 'completed', outcome: undefined }]);
+  });
+
+  it.each([
+    ['Teamwork consent ends', 'ANTIGRAVITY_TEAMWORK_REVOKED'],
+    ['the worker is cleared', 'ACP_FILE_ACCESS_REFUSED'],
+    ['the approved root is removed', 'ANTIGRAVITY_PROJECT_GRANT_REVOKED'],
+    ['Read capability is disabled', 'ACP_FILE_ACCESS_REFUSED']
+  ] as const)('returns no file text when %s during the read', async (change, reason) => {
+    const prime = `prime-acp-read-race-${reason}`;
+    const worker = change === 'Teamwork consent ends' ? await spawnTeamworkBuilder(prime) : spawnWorker(prime).spawnInfo;
+    const consentAtStart = getTeamworkState(worker.runId)?.roleDispatch?.state;
+    let revokedDuringRead = false;
+    setAcpReadRaceHookForTests(async () => {
+      revokedDuringRead = true;
+      if (change === 'Teamwork consent ends') race.consent = false;
+      else if (change === 'the worker is cleared') clearAgent(worker.id, worker.runId);
+      else if (change === 'Read capability is disabled') await saveConfig({ ...getConfig(), capabilities: { ...getConfig().capabilities, read: false } });
+      else await saveConfig({ ...getConfig(), roots: [] });
+    });
+    let read: { text: string } | { refused: string } | null = null;
+    try {
+      await executeAntigravityWorkerForTests(worker, deps(async input => {
+        read = await input.readTextFile!(path.join(project, 'src', 'a.ts'))
+          .then(text => ({ text }), (error: Error) => ({ refused: error.message }));
+        return { final: 'Done.', sessionId: 's', rejectedPermissions: 0, approvedPermissions: 0, toolCalls: [] };
+      }));
+    } finally {
+      setAcpReadRaceHookForTests(null);
+    }
+    expect(consentAtStart).toBe(change === 'Teamwork consent ends' ? 'launched' : undefined);
+    expect(revokedDuringRead).toBe(true);
+    expect(read).toEqual({ refused: reason });
   });
 });

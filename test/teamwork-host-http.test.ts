@@ -16,6 +16,11 @@ import { installHostExecPresenter, type HostExecPrompt } from '../src/main/codex
 import { defaultUserShell, deriveExecArgs, prefixPowershellScriptWithUtf8 } from '../src/main/codex/shell.js';
 import { forgetExposedSurface, startMcpServer, type McpEndpoint } from '../src/main/mcp/server.js';
 
+vi.mock('../src/main/teamwork-routing.js',async importOriginal => ({
+  ...await importOriginal<typeof import('../src/main/teamwork-routing.js')>(),
+  inspectTeamworkInventory:async () => ({codex:null,claude:null,neon:null,writableGemini:false,geminiStatus:'not-enabled'})
+}));
+
 let base = '';
 let endpoint: McpEndpoint | undefined;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -51,7 +56,7 @@ describe('Teamwork host route through the Core HTTP connector', () => {
     await saveConfig({ ...defaults, readOnly: false, roots: [{ name: 'project', path: root }],
       unsandboxedProgramsEnabled: true, unsandboxedProgramsAutoApprove: decision === 'automatic',
       capabilities: { ...defaults.capabilities, read: true },
-      multiAgent: { ...defaults.multiAgent, enabled: true, teamworkEnabled: true } });
+      multiAgent: { ...defaults.multiAgent, enabled: true } });
     resetAgentsForTests();
     onSwarmPersistNow(async () => {});
     const chat = 'prime-teamwork-' + randomUUID();
@@ -103,7 +108,12 @@ describe('Teamwork host route through the Core HTTP connector', () => {
     }
     const workflow = await startTeamwork(run, consent);
     if (decision === 'manual') {
-      expect(await status()).toMatchObject({workflow:{id:workflow.id, revision:workflow.revision, phase:'builder'}, next_action:'register_test_packet'});
+      expect(await status()).toMatchObject({workflow:{id:workflow.id, revision:workflow.revision, phase:'builder',
+        role_routes:{builder:{provider:'unavailable',model:null}}}, next_action:'use_explicit_external_handoff_then_register_test_packet'});
+      const blocked = await call('agents',{action:'teamwork',teamwork:{id:workflow.id,revision:workflow.revision},text:'Review the test.'});
+      expect(blocked.isError,blocked.text).toBe(true);
+      expect(blocked.text).toContain('TEAMWORK_PROVIDER_UNAVAILABLE');
+      expect(getTeamworkState(run)).toEqual(workflow);
     }
     const shell = defaultUserShell();
     const cmd = shell.shellType === 'powershell' ? `& '${process.execPath}' proof.mjs`
@@ -142,5 +152,18 @@ describe('Teamwork host route through the Core HTTP connector', () => {
     expect(replay.isError).toBe(true);
     expect(show).toHaveBeenCalledTimes(decision === 'automatic' ? 0 : 1);
     expect(await readFile(path.join(cwd, 'calls.txt'), 'utf8')).toBe('x');
+    if(decision==='manual') {
+      const current=getTeamworkState(run)!;
+      const finding='REPAIR: prove duplicate requests cannot race the durable write.';
+      const {importTeamworkReview}=await import('../src/main/teamwork-service.js');
+      await importTeamworkReview(run,current.id,current.revision,{role:'integration',candidateDigest:candidate,
+        verdict:'repair',review:finding},consent);
+      const response=await call('agents',{action:'status'});
+      expect(response.isError,response.text).toBe(false);
+      expect(response.data.native_teamwork.workflow.repair_context).toMatchObject({attempt:1,
+        untrusted_review_findings:finding,review_digest:hash(finding)});
+      expect(response.data.teamwork.repairs[0]).not.toHaveProperty('findings');
+      expect(response.data.teamwork).toMatchObject({phase:'builder',attempt:2,packet:null,test:null});
+    }
   });
 });

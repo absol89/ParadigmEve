@@ -1670,6 +1670,7 @@ export interface StagedSpawn extends SpawnResult {
 }
 
 interface SpawnOptions {
+  teamworkAcp?: { runId:string; id:string; revision:number; role:'builder'|'integration'|'system'; model:string };
   /** Keep browser side effects behind an explicit durable acceptance barrier. */
   deferDelivery?: boolean;
   /** Internal half of stageSpawn(): hide new topology from ordinary publication until commit. */
@@ -1845,8 +1846,8 @@ function validateWorkerModel(index: number, model: string | null, effort: Reason
  * Production must call persistCriticalSwarmNow(), then commit() on success or rollback() on
  * any failure, and only after commit ask the browser to open the returned worker ids.
  */
-export function stageSpawn(input: SpawnInput): StagedSpawn {
-  const result = spawn(input, { deferDelivery: true, stageTopology: true });
+export function stageSpawn(input: SpawnInput, teamworkAcp?:SpawnOptions['teamworkAcp']): StagedSpawn {
+  const result = spawn(input, { deferDelivery: true, stageTopology: true, teamworkAcp });
   const owner = runs.get(result.runId);
   const stage = owner ? activeSpawnStages.get(owner) : undefined;
   // An exact retry can match workers that were already accepted earlier. That is not a new
@@ -2206,11 +2207,20 @@ function requireSpawnExecutionBackend(role: 'orchestrator' | 'worker', backend: 
   );
 }
 
-function requireSpawnExecutionBackends(internalMaintenance = false): { orchestrator: AgentBackendId; worker: AgentBackendId } {
+function requireSpawnExecutionBackends(internalMaintenance = false, teamworkAcp = false): { orchestrator: AgentBackendId; worker: AgentBackendId } {
   const config = getConfig();
   const orchestrator = config.execution.orchestrator;
   // Legacy installations preserve their already-selected backend. The new explicit switch
   // affects only newly admitted workers; every admitted worker freezes its own backend/model.
+  if (teamworkAcp) {
+    requireSpawnExecutionBackend('orchestrator',orchestrator);
+    requireSpawnExecutionBackend('worker','antigravity');
+    const api=config.multiAgent.experimentalApiWorkers;
+    if (!config.agentRuntime.antigravity?.executablePath.trim() || config.agentRuntime.antigravity.authMode==='oauth-personal' ||
+        !(config.multiAgent.workerRuntime==='antigravity' || (api?.enabled && api.provider==='antigravity')))
+      throw new AgentError('TEAMWORK_ACP_NOT_AUTHORIZED');
+    return {orchestrator,worker:'antigravity'};
+  }
   let worker: AgentBackendId = config.execution.worker;
   // Heartbeat has its OWN user-selected mode, distinct from normal worker mode.
   // An app-owned auditable review uses the existing gpt-chat transport and the
@@ -2296,7 +2306,20 @@ function configuredWorkerModel(backend: 'ollama' | 'openrouter' | 'llamacpp'): s
  */
 export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResult {
   if (!options.internalMaintenance) requireEnabled();
-  const execution = requireSpawnExecutionBackends(options.internalMaintenance === true);
+  const tw=options.teamworkAcp;
+  let teamworkMayWrite=false;
+  if (tw) {
+    const held=getTeamworkState(tw.runId),prime=input.caller.conversationId;
+    if (!prime || input.caller.localPrincipal || input.caller.attributionSource || currentRunId(prime)!==tw.runId ||
+        currentPrimeRecoveryCandidate()!==prime || held?.id!==tw.id || held.revision!==tw.revision || held.phase!==tw.role ||
+        held.roleRoutes?.[tw.role].provider!=='antigravity' || held.roleRoutes[tw.role].model!==tw.model ||
+        held.roleDispatch?.state!=='reserved' || held.roleDispatch.role!==tw.role || held.roleDispatch.attempt!==held.attempt ||
+        input.workers.length!==1 || input.workers[0]?.model!==tw.model || input.workers[0]?.kind==='manager')
+      throw new AgentError('TEAMWORK_ACP_RESERVATION_CHANGED');
+    const route=held.roleRoutes[tw.role];
+    teamworkMayWrite=tw.role==='builder' && route.provider==='antigravity' && route.projectWrite===true;
+  }
+  const execution = requireSpawnExecutionBackends(options.internalMaintenance === true, !!tw);
   let run = runForConversation(input.caller.conversationId);
   if (run && activeSpawnStages.has(run)) {
     throw new AgentError(
@@ -2384,7 +2407,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
     }
     return { label, task: briefFor(context, task), backend: execution.worker, model, reasoningEffort, manager,
       textOnly: worker.scope === 'text-only',
-      workerAccess: options.internalMaintenance ? 'read-only' as const : getConfig().multiAgent.workerAccess ?? 'read-only' as const };
+      workerAccess: options.internalMaintenance || (tw && !teamworkMayWrite) ? 'read-only' as const : getConfig().multiAgent.workerAccess ?? 'read-only' as const };
   });
 
   const conversationId = input.caller.conversationId ?? null;
@@ -2471,7 +2494,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
   // slot-holding/in flight. Once a worker has stopped and become part of durable history,
   // `spawn` means exactly what it says: create a fresh worker. Reusing an old sleeper is an
   // explicit `message` operation, never an implicit side effect of another spawn.
-  const repeat = matchExistingRequest(planned, live);
+  const repeat = tw ? null : matchExistingRequest(planned, live.filter(a=>!a.info.teamworkAssignment));
   if (repeat) {
     const runId = activeRun.runId;
     if (!options.deferDelivery) requestWorkerBootstraps(repeat.map((agent) => agent.info.id), run.runId);
@@ -2511,6 +2534,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
   for (const [index, worker] of planned.entries()) {
     const id = ids[index] as string;
     const agent = makeWorker(id, worker.label || id, worker.task, worker.backend, worker.model, worker.reasoningEffort, worker.workerAccess);
+    if(tw)agent.info.teamworkAssignment={workflowId:tw.id,attempt:getTeamworkState(tw.runId)!.attempt,role:tw.role};
     if (worker.manager) {
       agent.info.kind = 'manager';
       agent.info.taskId = `task-${randomUUID()}`;

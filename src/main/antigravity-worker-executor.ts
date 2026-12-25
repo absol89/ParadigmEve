@@ -12,13 +12,14 @@ import {
   onExecutorSpawnRequest,
   onSwarmChange,
   onSwarmEnd,
+  getTeamworkState,
   revokeWorkerExecutionPrincipal,
   snapshotSwarm,
   workerInfo,
   type WorkerSpawn
 } from './agents.js';
 import { runAntigravityAcp, type AcpPermissionOutcome, type AntigravityAcpRunInput } from './antigravity-acp.js';
-import { decideAcpPermission, readAcpProjectTextFile, type AcpLiveLimits, type AcpProjectGrant } from './antigravity-acp-permissions.js';
+import { decideAcpPermission, readAcpProjectTextFile, type AcpEffectKind, type AcpLiveLimits, type AcpProjectGrant } from './antigravity-acp-permissions.js';
 import { compareInventories, takeInventory, unapprovedChanges, type InventoryChange } from './antigravity-change-inventory.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
 import { prepareContainment, type ContainmentPlan } from './antigravity-containment.js';
@@ -62,17 +63,22 @@ const defaultDeps: AntigravityExecutorDeps = {
   confirmCommand: confirmDelegateCommand
 };
 
-async function revalidateGrant(grant: AcpProjectGrant): Promise<AcpProjectGrant> {
-  const config = getConfig();
-  const root = config.roots.find(candidate => candidate.name === grant.rootName);
+function assertGrantRootApproved(grant: AcpProjectGrant): void {
+  const root = getConfig().roots.find(candidate => candidate.name === grant.rootName);
   if (!root || !isContained(root.path, grant.rootPath) || !isContained(grant.rootPath, root.path)) {
     throw new Error('ANTIGRAVITY_PROJECT_GRANT_REVOKED');
   }
+}
+
+async function revalidateGrant(grant: AcpProjectGrant): Promise<AcpProjectGrant> {
+  assertGrantRootApproved(grant);
   const current = await realpath(grant.projectReal).catch(() => null);
   if (!current || !isContained(current, grant.projectReal) || !isContained(grant.projectReal, current) ||
       !isContained(grant.rootPath, current)) {
     throw new Error('ANTIGRAVITY_PROJECT_GRANT_REVOKED');
   }
+  assertGrantRootApproved(grant);
+  const config = getConfig();
   const caps = effectiveCapabilities(config);
   const writable = grant.access === 'read-write' && !config.readOnly && caps.edit !== false;
   return writable ? grant : { ...grant, access: 'read-only' };
@@ -132,9 +138,19 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     failAgent(worker.id, reason, failureNote(worker, reason), { revivable: false }, worker.runId);
     return;
   }
+  const tw=workerInfo(worker.id,worker.runId)?.teamworkAssignment;
+  let consent=()=>true;
+  const permitted=()=>{
+    if(!tw)return true;
+    const s=getTeamworkState(worker.runId);
+    return consent() && s?.id===tw.workflowId && s.attempt===tw.attempt && s.phase===tw.role &&
+      s.roleRoutes?.[tw.role].provider==='antigravity' && s.roleRoutes[tw.role].model===worker.model &&
+      s.roleDispatch?.state==='launched' && s.roleDispatch.reference===worker.id;
+  };
+  const revoked = () => controller.signal.aborted || !getConfig().multiAgent.enabled || !permitted();
   const stopOnWorkerChange = onSwarmChange(() => {
     const state = workerInfo(worker.id, worker.runId)?.state;
-    if (!state || !['invited', 'active', 'waking', 'detached'].includes(state)) controller.abort();
+    if (!state || !['invited', 'active', 'waking', 'detached'].includes(state) || !permitted()) controller.abort();
   });
   const stopOnRunEnd = onSwarmEnd((_reason, _retired, endedRunId) => {
     if (endedRunId === worker.runId) controller.abort();
@@ -145,6 +161,11 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
   let changedSoFar: (() => Promise<string>) | null = null;
   const blocked: string[] = [];
   try {
+    if(tw) {
+      const {captureTeamworkConsent}=await import('./teamwork-service.js');
+      consent=await captureTeamworkConsent(worker.runId,undefined,undefined,'worker');
+      if(!permitted())throw new Error('ANTIGRAVITY_TEAMWORK_REVOKED');
+    }
     const config = getConfig();
     const issued = acpGrantForWorker(worker.runId, worker.id);
     if (!issued && !acpTextOnlyWorker(worker.runId, worker.id)) throw new Error('ANTIGRAVITY_PROJECT_GRANT_MISSING');
@@ -179,15 +200,43 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
     let commandsApproved = 0;
     const logDecision = (kind: string, outcome: string) =>
       logInfo(`multi-agent: ${worker.id} ACP permission kind=${kind} decision=${outcome} grant=${grant ? grant.access : 'none'} phase=prompt`);
+    const rootApproved = () => {
+      if (!grant) return false;
+      try { assertGrantRootApproved(grant); return true; } catch { return false; }
+    };
+    const commandAutoApproved = () => {
+      const current = getConfig();
+      return containment?.kind === 'windows-host'
+        ? !current.readOnly && current.unsandboxedProgramsEnabled === true && current.unsandboxedProgramsAutoApprove === true
+        : runProgramsAutoApprove(current);
+    };
+    const permissionCurrent = (kind: AcpEffectKind, automaticCommand = false): boolean => {
+      if (revoked() || !grant || !rootApproved()) return false;
+      const current = getConfig(), caps = effectiveCapabilities(current);
+      if (kind === 'read') return caps.read !== false;
+      if (kind === 'search') return caps.search !== false;
+      if (grant.access !== 'read-write' || current.readOnly || caps.edit === false) return false;
+      if (kind !== 'execute') return true;
+      return !!containment && runProgramsEnabled(current) &&
+        (containment.kind !== 'windows-host' || current.unsandboxedProgramsEnabled === true) &&
+        (!automaticCommand || commandAutoApproved());
+    };
+    const denyRevoked = (kind: string, summary?: string): AcpPermissionOutcome => {
+      logDecision(kind, 'denied code=ANTIGRAVITY_AUTHORITY_REVOKED');
+      blocked.push(`native ${kind} requested${summary ? ` (${summary})` : ''} → denied: ANTIGRAVITY_AUTHORITY_REVOKED`);
+      return { outcome: 'cancelled' };
+    };
     const decidePermission = async (request: { requestId: string | number; toolCall: unknown; options: unknown }): Promise<AcpPermissionOutcome> => {
-      if (controller.signal.aborted) return { outcome: 'cancelled' };
+      if (revoked() || (grant && !rootApproved())) return denyRevoked('permission');
       const decision = await decideAcpPermission(request.toolCall, request.options, grant, liveLimits(containment?.proofId ?? null));
       if (!decision.allow) {
         logDecision(decision.kind, `denied code=${decision.reason}`);
         blocked.push(`native ${decision.kind} requested${grant ? ` (${decision.summary})` : ''} → denied: ${decision.reason}`);
         return decision.outcome;
       }
-      if (decision.kind === 'execute' && !runProgramsAutoApprove(getConfig()) && !(await deps.confirmCommand({
+      const automaticCommand = decision.kind === 'execute' && commandAutoApproved();
+      if (!permissionCurrent(decision.kind, automaticCommand)) return denyRevoked(decision.kind, decision.summary);
+      if (decision.kind === 'execute' && !automaticCommand && !(await deps.confirmCommand({
         worker: 'Antigravity worker', command: decision.summary.replace(/^run: /, ''), project: grant!.projectVirtual,
         sandboxed: containment?.kind !== 'windows-host'
       }).catch(() => false))) {
@@ -195,6 +244,7 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
         blocked.push(`native execute requested (${decision.summary}) → denied: ACP_COMMAND_DENIED_BY_USER`);
         return { outcome: 'cancelled' };
       }
+      if (!permissionCurrent(decision.kind, automaticCommand)) return denyRevoked(decision.kind, decision.summary);
       if (decision.kind !== 'read' && decision.kind !== 'search') {
         const toolCallId = typeof (request.toolCall as { toolCallId?: unknown } | null)?.toolCallId === 'string'
           ? (request.toolCall as { toolCallId: string }).toolCallId : `request-${String(request.requestId)}`;
@@ -214,6 +264,12 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
           blocked.push(`native ${decision.kind} requested (${decision.summary}) → denied: ${admitted.reason}`);
           return { outcome: 'cancelled' };
         }
+        if (!permissionCurrent(decision.kind, automaticCommand)) {
+          const denied = denyRevoked(decision.kind, decision.summary);
+          await settleWorkerExecution(admitted.id, 'refused', 'tool_rejected')
+            .catch(() => logWarn(`multi-agent: ${worker.id} ACP receipt settle deferred`));
+          return denied;
+        }
         if (!receipts.has(toolCallId)) receipts.set(toolCallId, admitted.id);
         if (decision.kind === 'execute') commandsApproved++;
         else approvedPaths.push(...decision.approvedPaths);
@@ -228,6 +284,9 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       void settleWorkerExecution(receipt, state).catch(() => logWarn(`multi-agent: ${worker.id} ACP receipt settle deferred`));
     };
 
+    if (controller.signal.aborted) throw new Error('ANTIGRAVITY_ABORTED');
+    if (!permitted() || !getConfig().multiAgent.enabled) throw new Error('ANTIGRAVITY_AUTHORITY_REVOKED');
+    if (grant) assertGrantRootApproved(grant);
     const result = await deps.runAcp({
       launch,
       task: workerPrompt(worker.task, grant, shellNote),
@@ -239,10 +298,14 @@ async function execute(worker: WorkerSpawn, deps: AntigravityExecutorDeps = defa
       ...(grant ? {
         requireMode: 'default' as const,
         readTextFile: async (file: string, line?: number, limit?: number) => {
+          if(!permitted())throw new Error('ANTIGRAVITY_TEAMWORK_REVOKED');
           try {
-            if (controller.signal.aborted) throw new Error('ACP_FILE_ACCESS_REFUSED');
+            if (controller.signal.aborted || !getConfig().multiAgent.enabled || effectiveCapabilities(getConfig()).read === false) throw new Error('ACP_FILE_ACCESS_REFUSED');
             await revalidateGrant(grant);
             const content = await readAcpProjectTextFile(grant, file, line, limit);
+            if (controller.signal.aborted || !getConfig().multiAgent.enabled || effectiveCapabilities(getConfig()).read === false) throw new Error('ACP_FILE_ACCESS_REFUSED');
+            if (!permitted()) throw new Error('ANTIGRAVITY_TEAMWORK_REVOKED');
+            assertGrantRootApproved(grant);
             logDecision('read', 'allowed client-fs');
             return content;
           } catch (error) {

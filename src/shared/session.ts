@@ -876,6 +876,7 @@ export function isReasoningEffort(value: unknown): value is ReasoningEffort {
 }
 
 export interface AgentInfo {
+  teamworkAssignment?:{workflowId:string;attempt:number;role:'builder'|'integration'|'system'};
   /** Broker owner projection. IDs such as worker-1 are local to this incarnation. */
   runId?: string;
   primeConversationId?: string;

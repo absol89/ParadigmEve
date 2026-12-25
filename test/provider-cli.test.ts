@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -136,7 +138,7 @@ describe('provider CLI runs', () => {
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   const binary = { provider: 'claude' as const, executable: process.execPath, sha256: 'b'.repeat(64), trust: 'authenticode' as const };
-  function harness(options: { model?: string; decision?: 'allow_once' | 'deny'; output?: string; autoApprove?: boolean } = {}) {
+  function harness(options: { model?: string; decision?: 'allow_once' | 'deny'; output?: string; autoApprove?: boolean; child?:()=>ChildProcess } = {}) {
     const owner = { sessionId: 'prime', runId: null, workerId: null };
     const generation = {};
     const sessions: ProviderSessionRecord[] = [];
@@ -154,6 +156,7 @@ describe('provider CLI runs', () => {
       sessions: { has: record => sessions.some(entry => JSON.stringify(entry) === JSON.stringify(record)), add: record => { sessions.push(record); } },
       spawn: ((_command: string, args: readonly string[], spawnOptions: object) => {
         launched.push([...args]);
+        if(options.child)return options.child();
         return spawn(process.execPath, ['-e', `let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{process.stdout.write(${JSON.stringify(output)});process.stderr.write('got '+s.length)})`], spawnOptions);
       }) as unknown as typeof spawn
     });
@@ -209,8 +212,71 @@ describe('provider CLI runs', () => {
   it('launches nothing when the user denies the native approval', async () => {
     const { service, launched } = harness({ decision: 'deny' });
     expect(await service.start({ provider: 'claude', workdir: '/proj/repo', prompt: 'p', resumeSessionId: null, maxTurns: 3, timeoutMinutes: 1 }))
-      .toMatchObject({ ok: false, error: expect.stringContaining('PROVIDER_CLI_DENIED') });
+      .toMatchObject({ ok: false,notLaunched:'denied', error: expect.stringContaining('PROVIDER_CLI_DENIED') });
     expect(launched).toEqual([]);
+  });
+
+  const request = {provider:'claude' as const,workdir:'/proj/repo',prompt:'read the project',resumeSessionId:null,maxTurns:3,timeoutMinutes:1};
+  const tag = {runId:'owner-run',workflowId:'workflow',model:'claude-opus-5-5',current:()=>true};
+  it('keeps the provider slot while approval is pending, then cancels only the matching Teamwork claim',async()=>{
+    const {service,decide,launched}=harness();
+    let approve!: (result:'allow_once')=>void;
+    decide.mockImplementationOnce(async()=>new Promise(resolve=>{approve=resolve;}));
+    const pending=service.start({...request,teamwork:tag});
+    await vi.waitFor(()=>expect(approve).toBeTypeOf('function'));
+    expect(await service.start(request)).toMatchObject({ok:false,notLaunched:'busy'});
+    expect(service.cancelTeamwork({runId:'another',workflowId:tag.workflowId})).toEqual({pending:0,requested:[]});
+    expect(service.cancelTeamwork({runId:tag.runId,workflowId:tag.workflowId})).toEqual({pending:1,requested:[]});
+    expect(await pending).toMatchObject({ok:false});
+    approve('allow_once');
+    expect(launched).toHaveLength(0);
+    expect(service.isBusy('claude')).toBe(false);
+  });
+
+  it('requests cancellation only of tagged CLI runs and retains the slot until actual close',async()=>{
+    const children:Array<EventEmitter & {kill:ReturnType<typeof vi.fn>}>=[];
+    const {service}=harness({child:()=>{
+      const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill:vi.fn(()=>true)});
+      children.push(child);
+      return child as unknown as ChildProcess;
+    }});
+    const own=await service.start({...request,teamwork:tag});
+    expect(own.ok).toBe(true);
+    if(!own.ok)throw Error(own.error);
+    expect(service.cancelTeamwork({runId:tag.runId,workflowId:'wrong'})).toEqual({pending:0,requested:[]});
+    expect(children[0]!.kill).not.toHaveBeenCalled();
+    expect(service.cancelTeamwork({sessionId:'prime'}).requested).toEqual([{run_id:own.run.run_id,state:'cancelled',process_exited:false,signal_sent:true}]);
+    expect(children[0]!.kill).toHaveBeenCalledOnce();
+    children[0]!.emit('error',new Error('not a close receipt'));
+    expect(service.isBusy('claude')).toBe(true);
+    expect(await service.start(request)).toMatchObject({ok:false,notLaunched:'busy'});
+    children[0]!.emit('close',null);
+    expect(await service.wait(own.run.run_id,1)).toMatchObject({state:'cancelled',process_exited:true,ok:false});
+    const ordinary=await service.start(request);
+    if(!ordinary.ok)throw Error(ordinary.error);
+    expect(service.cancelTeamwork({all:true})).toEqual({pending:0,requested:[]});
+    expect(children[1]!.kill).not.toHaveBeenCalled();
+    children[1]!.emit('close',1);
+  });
+
+  it('signals a live run again only after a failed signal and can target one exact Teamwork reference',async()=>{
+    const kill=vi.fn(():boolean=>true).mockReturnValueOnce(false);
+    const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill});
+    const {service}=harness({child:()=>child as unknown as ChildProcess});
+    const own=await service.start({...request,teamwork:tag});
+    if(!own.ok)throw Error(own.error);
+    const exact={runId:tag.runId,workflowId:tag.workflowId,reference:own.run.run_id};
+    expect(service.cancelTeamwork({...exact,reference:'another-run'})).toEqual({pending:0,requested:[]});
+    expect(kill).not.toHaveBeenCalled();
+    expect(service.cancelTeamwork(exact).requested).toMatchObject([{state:'cancelled',signal_sent:false}]);
+    expect(service.isBusy('claude')).toBe(true);
+    expect(service.cancel(own.run.run_id)).toMatchObject({state:'cancelled',process_exited:false,cancellation_signal_sent:true});
+    service.cancel(own.run.run_id);
+    expect(kill).toHaveBeenCalledTimes(2);
+    child.emit('close',null);
+    service.cancel(own.run.run_id);
+    expect(kill).toHaveBeenCalledTimes(2);
+    expect(service.isBusy('claude')).toBe(false);
   });
 
   it('refuses folders outside the approved roots and unknown resume sessions', async () => {

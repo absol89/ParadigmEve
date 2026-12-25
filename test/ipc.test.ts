@@ -962,18 +962,17 @@ describe('bounded IPC identities and OS launch results', () => {
       identity.restoreAgentIdentity({version:1, conversationId},null);
       const session = await createSession({conversationId});
       const selected={sessionId:session.id,conversationId,enabled:true,expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null}};
-      expect(defaultConfig().multiAgent.teamworkEnabled).toBe(false);
-      expect(getConfig().multiAgent.teamworkEnabled).toBe(false);
-      expect((await invoke('preference',selected)).ok).toBe(false);
+      expect(defaultConfig().multiAgent).not.toHaveProperty('teamworkEnabled');
+      expect(getConfig().multiAgent).not.toHaveProperty('teamworkEnabled');
+      const beforeToggle=selected.expected;
+      await saveConfig({...getConfig(),multiAgent:{...getConfig().multiAgent,enabled:false}});
+      expect(await invoke('preference',selected)).toMatchObject({ok:false,error:'TEAMWORK_WORKERS_DISABLED'});
+      expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,enabled:true}})).ok).toBe(true);
+      selected.expected={globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null};
       const run = spawn({workers:[{task:'Teamwork IPC fixture'}], caller:{conversationId}});
       expect(run.runId).toBeTruthy();
       const runId = swarmStateForCaller({conversationId}).agents.find(a=>a.role==='prime')!.runId!;
       const owner={runId,conversationId,previous:null,expected:selected.expected};
-      expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_DISABLED'});
-      expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled:true}})).ok).toBe(true);
-      const beforeToggle=selected.expected;
-      selected.expected={globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null};
-      owner.expected=selected.expected;
       expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_CHAT_OPT_IN_REQUIRED'});
       expect((await invoke('preference',{...selected,expected:beforeToggle}))).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
       expect((await invoke('preference',{...selected,conversationId:'different-owner'})).ok).toBe(false);
@@ -987,8 +986,8 @@ describe('bounded IPC identities and OS launch results', () => {
       expect(on.ok).toBe(true);
       expect(await invoke('start',{...owner,expected:first.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
       const oldSettings=getConfig();
-      for (const teamworkEnabled of [false,true]) expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled}})).ok).toBe(true);
-      expect(await save({...oldSettings,multiAgent:{...oldSettings.multiAgent,teamworkEnabled:false}},oldSettings)).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      for (const enabled of [false,true]) await saveConfig({...getConfig(),multiAgent:{...getConfig().multiAgent,enabled}});
+      expect(await save({...oldSettings,multiAgent:{...oldSettings.multiAgent,enabled:false}},oldSettings)).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
       expect(await invoke('preference',{...selected,expected:on.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
       const again=await invoke('preference',{...selected,expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration,chatGeneration:on.data.chatGeneration}});
       expect(again.ok).toBe(true);
@@ -1003,10 +1002,55 @@ describe('bounded IPC identities and OS launch results', () => {
       const state = start.data;
       expect(state).toMatchObject({runId,phase:'builder',pending:false,test:null});
       expect(await invoke('start',owner)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
-      const cancelled = await invoke('cancel',{runId,conversationId,id:state.id,revision:state.revision});
-      expect(cancelled).toMatchObject({ok:true,data:{phase:'cancelled'}});
-      expect(await invoke('start',{...owner,previous:{id:state.id,revision:state.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
-      expect(await invoke('start',{...owner,previous:{id:state.id,revision:cancelled.data.revision}})).toMatchObject({ok:true,data:{phase:'builder',revision:cancelled.data.revision+1}});
+      const {settleTeamworkState}=await import('../src/main/agents.js');
+      const {reserveTeamworkRole,recordTeamworkRole}=await import('../src/shared/teamwork.js');
+      const routes={builder:{provider:'claude',model:'claude-opus-5-6'},integration:{provider:'unavailable',model:null},system:{provider:'unavailable',model:null}} as const;
+      const configured={...state,revision:state.revision+1,roleRoutes:routes};
+      await settleTeamworkState(runId,state,configured);
+      const reserved=reserveTeamworkRole(configured);
+      await settleTeamworkState(runId,configured,reserved);
+      const denied=recordTeamworkRole(reserved,null,'denied');
+      await settleTeamworkState(runId,reserved,denied);
+      const retry={runId,conversationId,id:state.id,revision:denied.revision,expected:selected.expected};
+      expect(await invoke('retry',{...retry,conversationId:'foreign'})).toMatchObject({ok:false,error:'TEAMWORK_OWNER_CHANGED'});
+      expect(await invoke('retry',{...retry,revision:reserved.revision})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      expect(await invoke('retry',{...retry,expected:on.data})).toMatchObject({ok:false,error:'TEAMWORK_CONSENT_CHANGED'});
+      const released=await invoke('retry',retry);
+      expect(released).toMatchObject({ok:true,data:{attempt:denied.attempt,revision:denied.revision+1,phase:'builder'}});
+      expect(released.data.roleDispatch).toBeUndefined();
+      expect(await invoke('retry',retry)).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+      const provider=await import('../src/main/provider-cli-app.js');
+      const retryReservation=reserveTeamworkRole(released.data);
+      await settleTeamworkState(runId,released.data,retryReservation);
+      const busy=recordTeamworkRole(retryReservation,null,'busy');
+      await settleTeamworkState(runId,retryReservation,busy);
+      const busyRetry={...retry,revision:busy.revision};
+      vi.spyOn(provider.appProviderCliService(),'isBusy').mockReturnValueOnce(true);
+      expect(await invoke('retry',busyRetry)).toMatchObject({ok:false,error:'PROVIDER_CLI_BUSY'});
+      expect(swarmStateForCaller({conversationId}).teamwork).toEqual(busy);
+      const rearmed=await invoke('retry',busyRetry);
+      expect(rearmed).toMatchObject({ok:true,data:{attempt:busy.attempt,revision:busy.revision+1}});
+      const ambiguousReservation=reserveTeamworkRole(rearmed.data);
+      await settleTeamworkState(runId,rearmed.data,ambiguousReservation);
+      const ambiguous=recordTeamworkRole(ambiguousReservation,null);
+      await settleTeamworkState(runId,ambiguousReservation,ambiguous);
+      expect((await invoke('retry',{...retry,revision:ambiguous.revision})).ok).toBe(false);
+      const monitor=vi.spyOn(provider,'cancelTeamworkCli');
+      try {
+        expect((await invoke('cancel',{runId,conversationId,id:state.id,revision:busy.revision})).ok).toBe(false);
+        expect(monitor).not.toHaveBeenCalled();
+        const cancelled=await invoke('cancel',{runId,conversationId,id:state.id,revision:ambiguous.revision});
+        expect(cancelled).toMatchObject({ok:true,data:{phase:'cancelled'}});
+        expect(monitor).toHaveBeenLastCalledWith({runId,workflowId:state.id});
+        expect(await invoke('start',{...owner,previous:{id:state.id,revision:state.revision}})).toMatchObject({ok:false,error:'TEAMWORK_STATE_CHANGED'});
+        const restarted=await invoke('start',{...owner,previous:{id:state.id,revision:cancelled.data.revision}});
+        expect(restarted).toMatchObject({ok:true,data:{phase:'builder',revision:cancelled.data.revision+1}});
+        expect((await invoke('cancel',{runId,conversationId,id:restarted.data.id,revision:restarted.data.revision})).ok).toBe(true);
+        expect((await invoke('preference',{...selected,enabled:false})).ok).toBe(true);
+        expect(monitor).toHaveBeenLastCalledWith({sessionId:session.id});
+        expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,enabled:false}})).ok).toBe(true);
+        expect(monitor).toHaveBeenLastCalledWith({all:true});
+      } finally { monitor.mockRestore(); vi.mocked(provider.appProviderCliService().isBusy).mockRestore(); }
     } finally { identity.restoreAgentIdentity(before,null); sender.mainFrame = previous; }
   });
 
@@ -1022,7 +1066,6 @@ describe('bounded IPC identities and OS launch results', () => {
     try {
       identity.restoreAgentIdentity({version:1, conversationId},null);
       const session = await createSession({conversationId});
-      expect((await save({...getConfig(),multiAgent:{...getConfig().multiAgent,teamworkEnabled:true}})).ok).toBe(true);
       const choice=await invoke('preference',{sessionId:session.id,conversationId,enabled:true,
         expected:{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null}});
       expect(choice.ok).toBe(true);

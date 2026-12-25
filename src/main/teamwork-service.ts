@@ -2,9 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { rawPromises as fs } from './rawfs.js';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
   beginTest, cancelTeamworkState, failTest, finishTest, importReview, newTeamwork, registerPacket,
-  repairTeamwork, teamworkPacketRequest, teamworkReviewRequest,
+  repairTeamwork, retryTeamworkRole, teamworkPacketRequest, teamworkReviewRequest,
   type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkPacketRequest, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
 } from '../shared/teamwork.js';
 import { getTeamworkState, settleTeamworkState, currentPrimeRecoveryCandidate, currentRunId } from './agents.js';
@@ -20,15 +21,20 @@ function assertSelected(runId:string) {
   const who=currentPrimeRecoveryCandidate();
   if(!who || currentRunId(who)!==runId) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
 }
-export async function captureTeamworkConsent(runId:string,sessionId?:string,expected?:TeamworkConsentEpoch) {
+const WORKER_AUTHORITY=['multiAgent','agentRuntime','execution','roots','capabilities','readOnly','eveAuthority','containedProgramsEnabled',
+  'containedProgramsAutoApprove','unsandboxedProgramsEnabled','unsandboxedProgramsAutoApprove'] as const;
+type HeldConfig=ReturnType<typeof getConfig>;
+const sameWorkerAuthority=(held:HeldConfig,now:HeldConfig)=>held===now || WORKER_AUTHORITY.every(k=>isDeepStrictEqual(held[k],now[k]));
+export async function captureTeamworkConsent(runId:string,sessionId?:string,expected?:TeamworkConsentEpoch,span:'admission'|'worker'='admission') {
   assertSelected(runId);
   const config=getConfig(), chat=currentPrimeRecoveryCandidate();
-  if (!config.multiAgent.teamworkEnabled) throw new Error('TEAMWORK_DISABLED');
   if (!chat || currentAgentConversationId()!==chat) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
-  const globalGeneration=config.multiAgent.teamworkGeneration ?? null;
+  const globalGeneration=config.multiAgent.teamworkGeneration;
+  if (!globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
   if (expected && expected.globalGeneration!==globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
   const currentPreference=await captureSessionTeamworkConsent(chat,globalGeneration,sessionId,expected?.chatGeneration);
-  const current=()=>getConfig()===config && getConfig().multiAgent.teamworkEnabled===true &&
+  const sameConfig=()=>span==='worker' ? sameWorkerAuthority(config,getConfig()) : getConfig()===config;
+  const current=()=>sameConfig() && getConfig().multiAgent.enabled===true &&
     currentAgentConversationId()===chat && currentPrimeRecoveryCandidate()===chat && currentRunId(chat)===runId && currentPreference();
   if (!current()) throw new Error('TEAMWORK_CONSENT_CHANGED');
   return current;
@@ -121,13 +127,30 @@ export async function startTeamwork(runId:string,expected:TeamworkConsentEpoch):
   const held=getTeamworkState(runId);
   if(held && !['blocked','cancelled','reviewed'].includes(held.phase)) throw new Error('TEAMWORK_ALREADY_ACTIVE');
   const allowed=await captureTeamworkConsent(runId,undefined,expected);
-  return publish(runId,held,newTeamwork(runId,randomUUID(),(held?.revision??0)+1),allowed);
+  const {inspectTeamworkInventory,rankTeamworkRoutes}=await import('./teamwork-routing.js');
+  const inventory=await inspectTeamworkInventory();
+  return publish(runId,held,newTeamwork(runId,randomUUID(),(held?.revision??0)+1,rankTeamworkRoutes(inventory),inventory.geminiStatus),allowed);
 }
 export async function cancelTeamwork(runId:string,id:string,revision:number):Promise<TeamworkState> {
   const held=selected(runId,id,revision);
   const owner=currentPrimeRecoveryCandidate();
-  return publish(runId,held,cancelTeamworkState(held),()=>!!owner && currentAgentConversationId()===owner &&
+  const cancelled=await publish(runId,held,cancelTeamworkState(held),()=>!!owner && currentAgentConversationId()===owner &&
     currentPrimeRecoveryCandidate()===owner && currentRunId(owner)===runId);
+  const {cancelTeamworkCli}=await import('./provider-cli-app.js');
+  cancelTeamworkCli({runId,workflowId:id});
+  return cancelled;
+}
+export async function retryTeamworkDispatch(runId:string,id:string,revision:number,expected:TeamworkConsentEpoch):Promise<TeamworkState> {
+  const held=selected(runId,id,revision);
+  const next=retryTeamworkRole(held);
+  const allowed=await captureTeamworkConsent(runId,undefined,expected);
+  const role=held.roleDispatch!.role, route=held.roleRoutes?.[role];
+  if (!route || (route.provider!=='codex' && route.provider!=='claude')) throw new Error('TEAMWORK_PROVIDER_UNAVAILABLE');
+  if (held.roleDispatch?.noLaunch==='busy') {
+    const {appProviderCliService}=await import('./provider-cli-app.js');
+    if(appProviderCliService().isBusy(route.provider)) throw new Error('PROVIDER_CLI_BUSY');
+  }
+  return publish(runId,held,next,allowed);
 }
 export async function registerTeamworkPacket(runId:string,id:string,revision:number,raw:TeamworkPacketRequest,stillOwner:()=>boolean) {
   const held=selected(runId,id,revision);
@@ -164,5 +187,5 @@ export async function importTeamworkReview(runId:string,id:string,revision:numbe
     throw new Error('TEAMWORK_PACKET_CHANGED: prior reviews do not apply. Register the revised packet before testing again.');
   }
   return publish(runId,held,importReview(held,{role:v.role,verdict:v.verdict,candidateDigest:v.candidateDigest,
-    reviewDigest:sha(v.review),source:'user-imported'}),allowed);
+    reviewDigest:sha(v.review),source:'user-imported'},v.review),allowed);
 }

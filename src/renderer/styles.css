@@ -2136,6 +2136,9 @@ input[readonly] {
 }
 .composer-middle { grid-column: 3; grid-row: 2; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 #composerTeamworkLabel { display: inline-flex; align-items: center; min-width: 0; gap: 5px; font-size: 12px; line-height: 1.2; cursor: pointer; color: var(--ink); }
+.composer-middle { position: relative; }
+#composerTeamworkHelp { display: none; position: absolute; z-index: 20; bottom: calc(100% + 6px); inset-inline-start: 0; width: max-content; max-width: min(320px, max(120px, calc(100cqw - 96px))); overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 12px; line-height: 1.4; box-shadow: 0 4px 16px #0003; pointer-events: none; }
+#composerTeamworkLabel:not([hidden]):is(:hover, :focus-within, :focus-visible) + #composerTeamworkHelp { display: block; }
 #composerTeamworkLabel span { min-width: 0; overflow-wrap: anywhere; }
 #composerTeamworkLabel input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
 #composerTeamworkLabel:has(input:disabled) { color: var(--soft); cursor: default; }

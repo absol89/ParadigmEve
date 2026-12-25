@@ -360,7 +360,6 @@ export interface GoalSettings {
  * by accident: several ChatGPT tabs driving the same filesystem is a real risk.
  */
 export interface MultiAgentSettings {
-  teamworkEnabled?: boolean;
   teamworkGeneration?: string;
   /** Independent 22-minute semantic review route. Off is the safe default after c20. */
   heartbeatMode?: 'off' | 'auditable-chat' | 'native-subagent';

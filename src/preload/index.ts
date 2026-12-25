@@ -432,6 +432,8 @@ const api = {
     call<TeamworkConsentEpoch>('teamwork:preference', {sessionId:owner.sessionId, conversationId:owner.conversationId, enabled, expected}),
   startTeamwork: (owner: { conversationId:string; runId:string }, previous:Pick<TeamworkState,'id'|'revision'> | null, expected:TeamworkConsentEpoch) =>
     call<TeamworkState>('teamwork:start', { conversationId:owner.conversationId, runId:owner.runId, previous, expected }),
+  retryTeamworkRole: (owner: { conversationId:string; runId:string }, id:string, revision:number, expected:TeamworkConsentEpoch) =>
+    call<TeamworkState>('teamwork:retry', { conversationId:owner.conversationId, runId:owner.runId, id, revision, expected }),
   cancelTeamwork: (owner: { conversationId:string; runId:string }, id:string, revision:number) =>
     call<TeamworkState>('teamwork:cancel', { conversationId:owner.conversationId, runId:owner.runId, id, revision }),
   importTeamworkReview: (owner: { conversationId:string; runId:string }, id:string, revision:number, input:TeamworkReviewInput, expected:TeamworkConsentEpoch) =>

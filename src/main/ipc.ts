@@ -22,7 +22,7 @@ import { listOllamaModels, resolveOllamaEndpoint, remoteOllamaEndpoint } from '.
 import { listLlamaCppModels } from './llamacpp-client.js';
 import { echoVision } from './echo-vision.js';
 import { PROVIDER_CLI_IDS } from './provider-cli.js';
-import { appProviderCliService } from './provider-cli-app.js';
+import { appProviderCliService, cancelTeamworkCli } from './provider-cli-app.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { createEchoVoice } from './echo-voice.js';
 import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
@@ -227,7 +227,7 @@ import {
   swarmState
 } from './agents.js';
 import { teamworkConsentEpoch, teamworkReviewRequest } from '../shared/teamwork.js';
-import { startTeamwork, cancelTeamwork, importTeamworkReview } from './teamwork-service.js';
+import { startTeamwork, cancelTeamwork, importTeamworkReview, retryTeamworkDispatch } from './teamwork-service.js';
 import { tokenPressure } from '../shared/session.js';
 import { forgetWorkspaceRoot, renameWorkspaceRoot } from './workspace.js';
 import { hostPlatformInfo } from './platform.js';
@@ -362,7 +362,6 @@ const settingsPatch = z.object({
   }),
   multiAgent: z.object({
     enabled: z.boolean(),
-    teamworkEnabled: z.boolean().optional(),
     teamworkGeneration: z.string().uuid().optional(),
     heartbeatMode: z.enum(['off', 'auditable-chat', 'native-subagent']).optional(),
     workerAccess: z.enum(['read-only', 'read-write']).optional(),
@@ -629,7 +628,6 @@ function mergeSettings(
       autoTokens: pick(current.compaction.autoTokens, base.compaction.autoTokens, wanted.compaction.autoTokens)
     },
     multiAgent: {
-      teamworkEnabled: pick(current.multiAgent.teamworkEnabled ?? false, base.multiAgent.teamworkEnabled ?? false, wanted.multiAgent.teamworkEnabled ?? base.multiAgent.teamworkEnabled ?? false),
       heartbeatMode: pick(current.multiAgent.heartbeatMode ?? 'off', base.multiAgent.heartbeatMode ?? 'off', wanted.multiAgent.heartbeatMode ?? 'off'),
       workerAccess: pick(current.multiAgent.workerAccess ?? 'read-only', base.multiAgent.workerAccess ?? 'read-only', wanted.multiAgent.workerAccess ?? 'read-only'),
       workerRuntime: pick(current.multiAgent.workerRuntime, base.multiAgent.workerRuntime, wanted.multiAgent.workerRuntime),
@@ -1155,7 +1153,7 @@ export function registerIpc(
     const before = getConfig();
     const next = await updateConfig(async config => {
       const base = request.base.multiAgent, wanted = request.patch.multiAgent;
-      if ((wanted.teamworkEnabled ?? base.teamworkEnabled ?? false) !== (base.teamworkEnabled ?? false) &&
+      if (wanted.enabled !== base.enabled &&
           (base.teamworkGeneration ?? null) !== (config.multiAgent.teamworkGeneration ?? null)) throw new Error('TEAMWORK_CONSENT_CHANGED');
       const proposed = { ...config, ...mergeSettings(config, request.base, request.patch) };
       // If an earlier Off retirement failed, On must retry it before admission.
@@ -1163,6 +1161,7 @@ export function registerIpc(
       else if (!config.goal.impulseMinutes && (proposed.goal.impulseMinutes ?? 0) > 0) await cancelFinishInputs(true);
       return proposed;
     }, async (published, previous) => {
+      if (previous.multiAgent.enabled && !published.multiAgent.enabled) cancelTeamworkCli({all:true});
       if (previous.ui.finishTool && !published.ui.finishTool) await cancelFinishInputs(false);
       else if ((previous.goal.impulseMinutes ?? 0) > 0 && !published.goal.impulseMinutes) await cancelFinishInputs(true);
       if (previous.compaction.auto !== published.compaction.auto) await reconcileAutomaticCompactionPolicy();
@@ -2435,7 +2434,7 @@ export function registerIpc(
       const cfg = getConfig().multiAgent;
       if (req.enabled) {
         if (!cfg.enabled) throw new Error('TEAMWORK_WORKERS_DISABLED');
-        if (cfg.teamworkEnabled !== true) throw new Error('TEAMWORK_DISABLED');
+        if (!cfg.teamworkGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
         return true;
       }
       const run = swarmState().agents.find(a => a.role === 'prime' && a.conversationId === req.conversationId)?.runId;
@@ -2445,7 +2444,8 @@ export function registerIpc(
       }
       return true;
     };
-    return setSessionTeamworkPreference(req.sessionId, req.conversationId, req.enabled, req.expected, stillOwner);
+    return setSessionTeamworkPreference(req.sessionId, req.conversationId, req.enabled, req.expected, stillOwner,
+      req.enabled ? undefined : ()=>{cancelTeamworkCli({sessionId:req.sessionId});});
   }, true);
   handle('teamwork:start', async raw => {
     const owner = twOwner.extend({ previous: twMutation.pick({ id:true, revision:true }).strict().nullable(), expected:teamworkConsentEpoch }).strict().parse(raw);
@@ -2457,6 +2457,11 @@ export function registerIpc(
   handle('teamwork:cancel', async raw => {
     const req = twMutation.parse(raw); requireTwOwner(req);
     return cancelTeamwork(req.runId, req.id, req.revision);
+  }, true);
+  handle('teamwork:retry', async raw => {
+    const req = twMutation.extend({ expected:teamworkConsentEpoch }).strict().parse(raw);
+    requireTwOwner(req);
+    return retryTeamworkDispatch(req.runId,req.id,req.revision,req.expected);
   }, true);
   handle('teamwork:review', async raw => {
     const req = twMutation.extend({ input: teamworkReviewRequest, expected:teamworkConsentEpoch }).strict().parse(raw);

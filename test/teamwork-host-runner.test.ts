@@ -22,7 +22,7 @@ beforeEach(async()=>{
   await mkdir(child,{recursive:true});await writeFile(path.join(child,inputs[0]!),"apply plugin: 'java'");await writeFile(path.join(child,inputs[1]!),"print('hello world')");
   initSessionStore(base);initConfigPath(base);resetAgentsForTests();onSwarmPersistNow(async()=>{});
   const conf=defaultConfig();await saveConfig({...conf,roots:[{name:'project',path:root}],capabilities:{...conf.capabilities,read:true},
-    readOnly:false,unsandboxedProgramsEnabled:true,multiAgent:{...conf.multiAgent,enabled:true,teamworkEnabled:true}});
+    readOnly:false,unsandboxedProgramsEnabled:true,multiAgent:{...conf.multiAgent,enabled:true}});
   session=(await createSession({conversationId:'prime-teamwork-host'})).id;identity.session=session;identity.chat='prime-teamwork-host';
   restoreAgentIdentity({version:1,conversationId:'prime-teamwork-host'},null);
   epoch=await setSessionTeamworkPreference(session,'prime-teamwork-host',true,{globalGeneration:getConfig().multiAgent.teamworkGeneration??null,chatGeneration:null},()=>true);

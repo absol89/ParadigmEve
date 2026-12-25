@@ -2766,7 +2766,7 @@ export async function observeSessionModel(
 const changingTeamworkPreference = new Set<string>();
 
 export async function setSessionTeamworkPreference(id: string, conversationId: string, enabled: boolean,
-  expected: TeamworkConsentEpoch, stillOwner: () => boolean): Promise<TeamworkConsentEpoch> {
+  expected: TeamworkConsentEpoch, stillOwner: () => boolean, committed?:()=>void): Promise<TeamworkConsentEpoch> {
   const match = await findSessionByConversation(conversationId, { requireUnique: true });
   if (!match || match.id !== id || !stillOwner()) throw new Error('TEAMWORK_OWNER_CHANGED');
   const entry = await ensureOpen(id);
@@ -2786,6 +2786,7 @@ export async function setSessionTeamworkPreference(id: string, conversationId: s
       entry.summary = staged;
       publishAttachmentSummary(staged);
       publishSessionProjectionCommit(id);
+      committed?.();
       if (!stillOwner() || (getConfig().multiAgent.teamworkGeneration ?? null) !== globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
       return {globalGeneration,chatGeneration:generation};
     } finally { changingTeamworkPreference.delete(id); }

@@ -149,7 +149,18 @@ marked **source** is in the branch after C7, covered by offline tests
   single-use `allow_once` option. Each approved write is admitted as a
   durable worker receipt (`antigravity_native_<kind>`) before approval
   and settled from the provider's tool status; an unreported outcome
-  becomes `unknown`, never retried.
+  becomes `unknown`, never retried. For ordinary and Teamwork workers,
+  before permission selection, after any command confirmation, and after
+  durable admission, Eve rechecks current worker authority, the exact approved
+  root mapping and applicable read/search/edit/command limits. A previously
+  selected unsandboxed host route still needs its host permission; a command
+  that skipped confirmation still needs the applicable auto-approval. These
+  checks do not invalidate requests because of unrelated settings changes
+  such as the theme. A request revoked meanwhile is cancelled as
+  `ANTIGRAVITY_AUTHORITY_REVOKED` and its receipt settled `refused`. If that
+  settlement cannot be saved, the request stays cancelled and the receipt stays
+  `admitted`, which a restart turns into `unknown`. An allow already sent
+  to the provider cannot be recalled by this policy check.
 - **Change check (source).** `src/main/antigravity-change-inventory.ts`
   hashes the project before and after the turn (dependency/build folders
   are listed as not inventoried; `.git` config and hooks are watched).
@@ -187,7 +198,8 @@ marked **source** is in the branch after C7, covered by offline tests
   reader"; every other refusal answers `-32003` with one generic message
   that leaks no path or content. Refusals other than not-found are listed
   by code in the worker's refused-actions report. Read decisions revalidate
-  the live project grant. A turn that ends while a read is outstanding fails
+  the live project grant; worker liveness, Teamwork authority and the approved
+  root are checked again before any text is returned. A turn that ends while a read is outstanding fails
   `ANTIGRAVITY_FILE_READ_STILL_PENDING` (permissions keep
   `ANTIGRAVITY_PERMISSION_STILL_PENDING`), and a JSON-RPC id may be used by
   only one client request of either method.

@@ -4,7 +4,7 @@ import { runProgramsAutoApprove } from './delegate-approval.js';
 import { exactPrimeSession } from './codex/contained-program-app.js';
 import { createElectronCommandApprovalPresenter } from './codex/command-approval-native.js';
 import { readDurable, writeDurableSoon } from './durable.js';
-import { createProviderCliService, type ProviderCliAuthority, type ProviderCliService, type ProviderSessionRecord } from './mcp/provider-cli-tool.js';
+import { createProviderCliService, type ProviderCliAuthority, type ProviderCliService, type ProviderSessionRecord, type TeamworkCliCancellationScope } from './mcp/provider-cli-tool.js';
 
 const SESSIONS = 'provider-cli-sessions';
 const MAX_SESSIONS = 200;
@@ -19,6 +19,10 @@ function authority(): ProviderCliAuthority | null {
   if (!config.roots.length) return null;
   const sessionId = exactPrimeSession();
   return sessionId ? { owner: { sessionId, runId: null, workerId: null }, roots: config.roots, generation: config } : null;
+}
+
+export function cancelTeamworkCli(scope: TeamworkCliCancellationScope) {
+  return service?.cancelTeamwork(scope) ?? {pending:0,requested:[]};
 }
 
 export function appProviderCliService(): ProviderCliService {

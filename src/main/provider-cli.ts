@@ -13,6 +13,7 @@ export const PROVIDER_CLI_IDS = ['codex', 'claude'] as const;
 export type ProviderCliId = (typeof PROVIDER_CLI_IDS)[number];
 export const PROVIDER_CLI_LABELS: Record<ProviderCliId, string> = { codex: 'Codex CLI', claude: 'Claude Code' };
 
+export const PROVIDER_CLI_MAX_PROMPT = 24_000;
 export const CLAUDE_READ_ONLY_TOOLS = 'Read,Grep,Glob';
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{7,79}$/;
 

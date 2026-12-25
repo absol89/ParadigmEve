@@ -26,7 +26,7 @@ beforeEach(async () => {
   await mkdir(child, { recursive: true }); await mkdir(path.join(base, 'stage'));
   initSessionStore(base); initConfigPath(base); const cfg = defaultConfig();
   await saveConfig({ ...cfg, roots: [{ name: 'project', path: root }], containedProgramsEnabled: true,
-    capabilities: { ...cfg.capabilities, read: true }, multiAgent: { ...cfg.multiAgent, enabled: true, teamworkEnabled:true } });
+    capabilities: { ...cfg.capabilities, read: true }, multiAgent: { ...cfg.multiAgent, enabled: true } });
   resetAgentsForTests(); onSwarmPersistNow(async () => {});
   await writeFile(path.join(child, 'proof.mjs'), 'console.log("TEAMWORK_FIXTURE_OK")');
 });
@@ -90,16 +90,16 @@ describe('Teamwork verified Prime test through the program entry point', () => {
       integration:null, final:null, test:{exitCode:0,approval:'run-once'}});
     expect((await f.call()).isError).toBe(true); expect(f.launches()).toBe(1); expect(f.approval).toHaveBeenCalledOnce();
   });
-  it('refuses a previously approved packet after Teamwork was disabled and re-enabled while the native prompt was pending', async () => {
+  it('refuses a previously approved packet after Workers were disabled and re-enabled while the native prompt was pending', async () => {
     const f = await setup(), wait = faultGate();
     f.approval.mockImplementation(async () => { await wait.hold(); return 'allow_once'; });
     setDeferredWaitForTests(10);
     expect((await f.call()).content[0]).toMatchObject({text:expect.stringContaining('"pending"')});
     await wait.entered;
     try {
-      for (const teamworkEnabled of [false,true]) {
+      for (const enabled of [false,true]) {
         const cfg=getConfig();
-        await saveConfig({...cfg,multiAgent:{...cfg.multiAgent,teamworkEnabled}});
+        await saveConfig({...cfg,multiAgent:{...cfg.multiAgent,enabled}});
       }
     } finally { wait.release(); }
     setDeferredWaitForTests(5000);
