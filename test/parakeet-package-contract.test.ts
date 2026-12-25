@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createPackage } from '@electron/asar';
-import { expect, it } from 'vitest';
+import { createPackage, getRawHeader } from '@electron/asar';
+import { expect, it, vi } from 'vitest';
 
 it('keeps the Parakeet release asset separate without removing the native transcription runtime', () => {
   const builder = readFileSync('electron-builder.yml', 'utf8');
@@ -41,10 +41,17 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     mkdirSync(contents);
     writeFileSync(path.join(contents, 'main.js'), '// fixture');
     const asar = path.join(resources, 'app.asar');
+    const pack = async () => {
+      rmSync(asar, { force: true });
+      await createPackage(contents, asar);
+      const files = readdirSync(contents, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile());
+      const size = files.reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
+      await vi.waitFor(() => expect(statSync(asar).size).toBe(8 + getRawHeader(asar).headerSize + size), { timeout: 10_000, interval: 5 });
+    };
     const smoke = (...flags: string[]) => spawnSync(process.execPath, [
       'scripts/smoke-packaged-runtime.mjs', '--platform', platform, '--arch', arch, '--root', root, ...flags
     ], { encoding: 'utf8', windowsHide: true });
-    await createPackage(contents, asar);
+    await pack();
     const slim = smoke();
     expect(slim.stdout).toContain('Verified no Parakeet model payload');
     expect(slim.status).not.toBe(0);
@@ -54,11 +61,11 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     mkdirSync(path.join(renderer, 'assets'), { recursive: true });
     writeFileSync(path.join(renderer, 'index.html'), '<script type="module" src="./assets/index.js"></script>');
     writeFileSync(path.join(renderer, 'assets', 'index.js'), 'freefallTitle freefallCheck parakeetDownload');
-    await createPackage(contents, asar);
+    await pack();
     expect(smoke().stderr).toContain('Packaged renderer is missing the FreeFall setup controls.');
     writeFileSync(path.join(renderer, 'assets', 'index.js'),
       'freefallTitle freefallCheck parakeetDownload parakeetImport freefallCancel freefallCopy');
-    await createPackage(contents, asar);
+    await pack();
     const completeRenderer = smoke('--require-contained-programs');
     expect(completeRenderer.stdout).toContain('Verified FreeFall setup controls');
     expect(completeRenderer.stderr).toContain(platform === 'win32' && arch === 'x64'
@@ -73,7 +80,7 @@ it.each(targets)('refuses loose and ASAR model payloads during $platform/$arch p
     rmdirSync(payload);
 
     writeFileSync(path.join(contents, 'encoder-model.int8.onnx'), 'fixture');
-    await createPackage(contents, asar);
+    await pack();
     const archived = smoke();
     expect(archived.status).toBe(1);
     expect(archived.stderr).toMatch(/must not contain the separate Parakeet release asset: .*encoder-model\.int8\.onnx/);

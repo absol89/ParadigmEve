@@ -2601,5 +2601,13 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "这似乎是免费账户，只允许上传少量图片。如果上传失败，Echo 会在一小时内使用文字描述。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "在较旧的显卡上，描述屏幕每一步可能需要一分钟或更长时间。",
   "Echo is running": "Echo 正在运行",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 还会向该提供商发送你过去 30 分钟内最近的五个请求、Echo 的回答，以及每个请求结束时所在的应用和窗口。Echo 菜单中的 \"Forget my recent requests\" 可清除它们。"
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "每一步 Echo 还会向该提供商发送你过去 30 分钟内最近的五个请求、Echo 的回答，以及每个请求结束时所在的应用和窗口。Echo 菜单中的 \"Forget my recent requests\" 可清除它们。",
+  "Give Echo a voice (optional)": "给 Echo 添加语音（可选）",
+  "I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.": "我接受许可证及其使用规则。在你勾选此项并按下“下载语音”之前，不会下载任何内容。",
+  "Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.": "Echo 没有你在 Eve 中所选语言的语音。该语言的回答只以文字显示。",
+  "Download the voice": "下载语音",
+  "Licence and rules for use": "许可证和使用规则",
+  "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo 可以用 31 种语言朗读回答。语音由这台电脑生成，不是真人录音。扬声器附近的人都能听到。可在 Echo 菜单中用“Speak answers”关闭。",
+  "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "语音使用 Supertone 的 Supertonic 3 模型，从 GitHub 下载约 400 MB，每个文件都会用固定的 SHA-256 核对。其许可证 BigScience Open RAIL-M 规定了使用规则。例如，不要用它违反法律、伤害或欺骗他人、未经同意模仿他人或提供医疗建议；分享语音时，务必说明它由机器生成。",
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo 已有语音。如果 Echo 正在运行，请从它自己的菜单退出，然后在这里重新启动。"
 }

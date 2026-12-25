@@ -24,6 +24,7 @@ import { echoVision } from './echo-vision.js';
 import { PROVIDER_CLI_IDS } from './provider-cli.js';
 import { appProviderCliService } from './provider-cli-app.js';
 import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
+import { createEchoVoice } from './echo-voice.js';
 import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
 import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
@@ -88,7 +89,7 @@ import {
  */
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron';
-import { writeUiLanguage } from './ui-language.js';
+import { readUiLanguage, writeUiLanguage } from './ui-language.js';
 import { UI_LANGUAGES } from '../shared/ui-language.js';
 import { deletePet, importPet, loadPetAsset, petLibraryState, setPetEnabled, setPetFavorite, setPetName } from './pet-library.js';
 import { petOverlayControlState, refreshPetOverlayActivities, refreshPetOverlayAppearance, setPetOverlayVisible } from './pet-overlay.js';
@@ -856,15 +857,17 @@ export function registerIpc(
     return image ? echo().ask(image, { mode, text: text || 'Describe this image.' }) : null;
   });
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
+  const echoVoice = createEchoVoice({ root: join(app.getPath('userData'), 'local-models', 'echo-voice') });
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
   const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
   const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, changed: () => push('echoApp:changed'), root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
+      voiceFolder: () => echoVoice.installed(), language: () => readUiLanguage(app.getPath('userData')),
       releaseCard: () => echo().stop(), card: () => echo().echoCard() } });
   handle('echoApp:status', async () => echoApp().status());
   handle('echoApp:supported', async () => echoApp().supported);
   handle('echoApp:startsWithWindows', async () => echoApp().startsWithWindows());
-  handle('echoApp:progress', async () => echoApp().progress() ?? freefallDownloadProgress());
+  handle('echoApp:progress', async () => echoApp().progress() ?? echoVoice.progress() ?? freefallDownloadProgress());
   handle('echoApp:setup', async payload => {
     const { source } = z.object({ source: z.enum(['download', 'file']) }).strict().parse(payload);
     const before = await echoApp().status();
@@ -884,7 +887,16 @@ export function registerIpc(
   handle('echoApp:start', async payload => echoApp().start(z.object({ controlAccepted: z.boolean() }).strict().parse(payload)));
   handle('echoApp:unconnected', async () => echoApp().unconnected());
   handle('echoApp:restart', async () => echoApp().restart());
-  handle('echoApp:remove', async () => echoApp().remove());
+  handle('echoApp:remove', async () => {
+    await echoApp().remove();
+    await echoVoice.remove();
+    return echoApp().status();
+  });
+  handle('echoVoice:download', async payload => {
+    if (!echoApp().supported) throw new Error('ECHO_APP_PLATFORM_UNSUPPORTED');
+    await echoVoice.download(z.object({ licenseAccepted: z.boolean(), revision: z.string().max(64) }).strict().parse(payload));
+    return echoApp().status();
+  });
   const plannerView = async () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots(), chatGptFree: chatGptLooksFree(), claudeKey: await hasSecret('anthropicApiKey') });
   handle('echoPlanner:get', async () => plannerView());
   handle('echoPlanner:set', async payload => {

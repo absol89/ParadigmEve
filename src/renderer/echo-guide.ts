@@ -1,7 +1,7 @@
 import type { EchoAppStatus } from '../main/echo-app.js';
 import type { EchoVisionStatus } from '../main/echo-vision.js';
 import { el } from './dom.js';
-import { checkEchoConnection, ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning, watchEcho } from './echo-app-settings.js';
+import { checkEchoConnection, ECHO_CONTROL, echoAppError, echoReads, echoSetupSize, plannerSettings, startupWarning, voiceOffer, watchEcho } from './echo-app-settings.js';
 import { announceEcho, ECHO_VISION_ACCEPT, ECHO_VISION_SLOW, echoVisionDownloadText, echoVisionError, echoVisionNotice, gigabytes, tickRow } from './echo-vision-settings.js';
 import { onLanguageChange, t, ui } from './i18n.js';
 
@@ -54,6 +54,8 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
   const slow = tickRow('echoGuideSlow', ECHO_VISION_SLOW.title, ECHO_VISION_SLOW.detail);
   const control = tickRow('echoGuideAllow', ECHO_CONTROL.title, ECHO_CONTROL.detail);
 
+  const voice = voiceOffer('echoGuide', next => { app = next; paint(); announceEcho({ from: section, app: next }); });
+
   const main = el('button', 'btn btn-solid') as HTMLButtonElement;
   main.type = 'button';
   main.id = 'echoGuideNext';
@@ -80,7 +82,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
     el('li', '', () => t('Leave "Start with Windows" off in Echo\'s menu, and start Echo from Eve. If Windows starts it, it cannot plan through Eve.')));
   after.append(el('h4', '', () => t('Echo is running. What to do now')), tips);
   const plannerSlot = el('div');
-  section.append(title, intro, startup.node, list, detail, requirement, warning, accept.row, slow.row, control.row, actions, bar, progress, note, after, plannerSlot);
+  section.append(title, intro, startup.node, list, detail, requirement, warning, accept.row, slow.row, control.row, actions, bar, progress, note, after, voice.node, plannerSlot);
 
   let vision: EchoVisionStatus | null = null;
   let app: EchoAppStatus | null = null;
@@ -134,6 +136,7 @@ export function createEchoGuide(isOpen: () => boolean): { section: HTMLElement; 
       : received ? t('Downloading: {0} of {1} MB', [megabytes(received.received), megabytes(received.total)]) : '';
     note.textContent = message?.() ?? '';
     after.hidden = !started;
+    voice.paint(now === 'allow' || now === 'start' ? app : null, active);
   };
 
   const readVision = async (): Promise<void> => {

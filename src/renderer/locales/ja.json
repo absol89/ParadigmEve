@@ -2601,5 +2601,13 @@
   "This looks like a Free account, which allows only a few picture uploads. If an upload fails, Echo uses a text description for an hour.": "無料アカウントのようです。無料アカウントでは画像を数枚しかアップロードできません。アップロードに失敗すると、Echo は 1 時間テキストでの説明を使います。",
   "On an older graphics card, describing the screen can take a minute or more per step.": "古いグラフィックカードでは、画面の説明に 1 ステップあたり 1 分以上かかることがあります。",
   "Echo is running": "Echo は実行中です",
-  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。"
+  "With each step, Echo also sends that provider your last five requests from the past 30 minutes, what it answered, and the app and window each one ended in. \"Forget my recent requests\" in Echo's menu clears them.": "Echo は各ステップで、過去 30 分間の直近 5 件の依頼、それに対する Echo の回答、各依頼が終わったときのアプリとウィンドウも、そのプロバイダーへ送信します。Echo のメニューの \"Forget my recent requests\" で消去できます。",
+  "Give Echo a voice (optional)": "Echo に声を付ける（任意）",
+  "I accept the licence and its rules for use. Nothing is downloaded until you tick this box and choose Download the voice.": "ライセンスと利用ルールに同意します。ここにチェックを入れて「音声をダウンロード」を押すまで、何もダウンロードされません。",
+  "Echo has no voice for the language you chose in Eve. It shows answers in that language as text only.": "Eve で選んだ言語には Echo の音声がありません。その言語の回答は文字だけで表示されます。",
+  "Download the voice": "音声をダウンロード",
+  "Licence and rules for use": "ライセンスと利用ルール",
+  "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo は 31 の言語で回答を読み上げられます。音声はこのコンピューターが作るもので、人の録音ではありません。スピーカーの近くにいる人には聞こえます。Echo のメニューの「Speak answers」でオフにできます。",
+  "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "音声は Supertone のモデル Supertonic 3 です。GitHub から約 400 MB をダウンロードし、すべてのファイルを固定の SHA-256 で確認します。ライセンスの BigScience Open RAIL-M には利用ルールがあります。たとえば、法律に違反すること、人を傷つけたりだましたりすること、同意なく人の声をまねること、医療の助言をすることには使わないでください。また、機械が作ったことを伝えずに音声を共有しないでください。",
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo に声が付きました。Echo が動いている場合は、Echo 自身のメニューから終了し、ここでもう一度起動してください。"
 }
