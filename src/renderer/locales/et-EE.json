@@ -2630,5 +2630,7 @@
   "Licence and rules for use": "Litsents ja kasutusreeglid",
   "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo saab oma vastuseid ette lugeda 31 keeles. Hääle loob see arvuti; see pole inimese salvestis. Seda kuulevad kõik, kes on kõlarite lähedal. Selle lülitab välja „Speak answers“ Echo menüüs.",
   "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "Hääl on Supertone'i mudel Supertonic 3, umbes 400 MB GitHubist, ja iga faili kontrollitakse kindla SHA-256 vastu. Selle litsents BigScience Open RAIL-M seab kasutusreeglid. Näiteks ära kasuta seda seaduse rikkumiseks, kellegi kahjustamiseks või petmiseks, inimese jäljendamiseks ilma nõusolekuta ega meditsiiniliste nõuannete andmiseks ning ära kunagi jaga kõnet ilma ütlemata, et selle lõi masin.",
-  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echol on nüüd hääl. Kui Echo töötab, sulge see tema enda menüüst ja käivita siin uuesti."
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echol on nüüd hääl. Kui Echo töötab, sulge see tema enda menüüst ja käivita siin uuesti.",
+  "No workflow has started for this run.": "Selle käituse jaoks pole töövoogu veel käivitatud.",
+  "Workflow ID: {0}": "Töövoo ID: {0}"
 }

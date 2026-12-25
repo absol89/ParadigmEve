@@ -128,6 +128,8 @@ import { childEnv } from '../exec.js';
 import { locateRipgrep } from '../ripgrep.js';
 import { ensureDevToolchain } from '../toolchain.js';
 import {
+  AgentNoHistoryError,
+  AgentsBusyError,
   agentForCaller,
   currentRunId,
   heartbeatReviewWorkerCall,
@@ -146,6 +148,8 @@ import {
   statusForSharedEvePrime,
   stageFinishAgent,
   stageMessages,
+  stagePrimeHandoff,
+  primeHandoffHistory,
   stageSharedEvePrimeMessages,
   stageSharedEvePrimeSpawn,
   stageSharedEveWorkerFinish,
@@ -1899,21 +1903,23 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
     toolDeclaration('agents', () => ({
       title: 'Multi-agent run',
       description:
-        `ChatGPT worker coordination for ${agentName()}. Use app model/reasoning defaults unless the user chooses otherwise. Existing sleeping workers can be revived with message. message routes ${agentName()}↔worker; replies arrive on later tool results. status shows history; finish reports and sleeps.`,
+        `ChatGPT worker coordination for ${agentName()}. Use app defaults unless user selects otherwise. Existing sleeping workers can be revived with message. message routes ${agentName()}↔worker; replies on later tools. finish reports, then sleeps.`,
       inputSchema: z.object({
         action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']),
         teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest }).strict().optional()
-          .describe('Prime registers approved inputs plus script or host cmd; no execution.'),
-        seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
+          .describe('Register packet only; no execution.'),
+        handoff: z.record(z.string(), z.string().max(1200)).optional()
+          .describe('Prime message: report ref from status or cite /knowledge/path#L1-L2 + quote; optional artifact SHA256.'),
+        seconds: z.number().int().min(1).max(30).optional(),
         review_key: z.string().min(1).max(512).optional().describe(
-          'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
+          'Heartbeat review key for exact continuity with the current ParadigmEve review prompt.'
         ),
         context: z
           .string()
           .max(4000)
           .optional()
           .describe(
-            'Shared repo, limits and checks for all workers.'
+            'Shared limits/checks.'
           ),
         workers: z
           .array(
@@ -1924,14 +1930,14 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .min(1)
                 .max(4000)
                 .describe(
-                  'Objective, files, constraints, handoff.'
+                  'Task and constraints.'
                 ),
               model: z
                 .string()
                 .max(80)
                 .optional()
                 .describe(
-                  'Account model ID/alias; omit for app settings.'
+                  'Model ID; omit for app settings.'
                 ),
               reasoning_effort: z
                 .enum(REASONING_EFFORTS)
@@ -1943,7 +1949,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 .enum(['project', 'text-only'])
                 .optional()
                 .describe(
-                  'Gemini defaults to project; text-only has no files.'
+                  'Gemini: project or no files.'
                 )
             }).strict()
           )
@@ -1959,10 +1965,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           )
           .min(1)
           .max(16)
-          .optional()
-          .describe(
-            'message: atomic batch.'
-          ),
+          .optional(),
         to: z
           .string()
           .min(1)
@@ -1978,13 +1981,16 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             'finish: RESULT / CHANGES / VALIDATION / BLOCKERS.'
           ),
         worker_id: z.string().min(1).max(40).optional().describe(
-          'finish: explicit target for shared access without page identity; not proof.'
+          'Shared finish target; not caller proof.'
         )
       })
       .superRefine((input, ctx) => {
-        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key' | 'seconds' | 'teamwork', message: string): void => {
+        const reject = (field: 'context' | 'workers' | 'messages' | 'to' | 'text' | 'result' | 'worker_id' | 'review_key' | 'seconds' | 'teamwork' | 'handoff', message: string): void => {
           if (input[field] !== undefined) ctx.addIssue({ code: 'custom', path: [field], message });
         };
+        if (input.action !== 'message') reject('handoff', 'handoff requires message');
+        if (input.handoff && (!input.to || !input.text || input.messages || input.review_key))
+          ctx.addIssue({ code: 'custom', path: ['handoff'], message: 'A handoff requires single to+text and exact Prime identity.' });
         if(input.action!=='teamwork')reject('teamwork','teamwork is only valid with action=teamwork');
         if(input.action==='teamwork')reject('review_key','review keys cannot authorize Teamwork');
         if (input.action !== 'wait') reject('seconds', 'seconds is only valid with action=wait');
@@ -2133,17 +2139,24 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           // Give its exact page/request-id join a chance before considering shared operator
           // authority; otherwise a late worker->Prime report is misrouted as Prime->Prime.
           const caller = await callerNow(startedAt, {
-            reviewKey: input.review_key, allowSharedPrime: true, preferExact: true
+            reviewKey: input.review_key, allowSharedPrime: !input.handoff, preferExact: true
           });
           const sharedOwner = caller.attributionSource === 'installation_prime' ? caller.conversationId :
             !caller.conversationId ? sharedEveCoordinatorForCurrentCall(input.review_key) : null;
+          if (input.handoff && (sharedOwner || !caller.conversationId || caller.localPrincipal))
+            return fail('HANDOFF_OWNER_REQUIRED: one exact Prime conversation is required.');
           if (sharedOwner) await measureSleepingWorkers({ conversationId: sharedOwner });
           else await measureSleepingWorkers(caller);
           // One call, one identity resolution, one all-or-nothing delivery: a prime
           // redirecting its whole run cannot end up with two of its three messages sent.
-          const staged = sharedOwner
-            ? stageSharedEvePrimeMessages(sharedOwner, items)
-            : stageMessages(caller, items);
+          const staged = input.handoff
+            ? stagePrimeHandoff(caller, input.to!, input.text!, input.handoff)
+            : sharedOwner ? stageSharedEvePrimeMessages(sharedOwner, items) : stageMessages(caller, items);
+          if (staged.duplicate) {
+            const row = staged.messages[0]!;
+            return { content: [{ type: 'text' as const, text: 'Handoff already queued earlier. Not sent again; this is not review acceptance.' }],
+              structuredContent: { action: 'message', duplicate: true, queued: [{ to: row.to, id: row.id, handoff: row.handoff }], waking: [] } };
+          }
           let accepted = false;
           try {
             let durable = false;
@@ -2172,7 +2185,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           // Reopening a sleeping worker's chat is a browser side effect, so it happens only
           // after the broker revision that reserved its slot is durable — exactly as a spawn's
           // tabs do. Nothing has been typed into that chat yet at this point.
-          const runId = currentRunId(sharedOwner ?? caller.conversationId ?? undefined);
+          const runId = sent[0]?.handoff?.runId ?? currentRunId(sharedOwner ?? caller.conversationId ?? undefined);
           if (woken.length > 0 && runId) requestWorkerRevivals(woken, runId);
           if (runId) requestActiveWorkerMessageDelivery([...new Set(sent.map((message) => message.to))], runId);
           for (const message of sent) await recordAgentMessage(message, 'sent', sharedOwner ?? caller.conversationId);
@@ -2190,7 +2203,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             ],
             structuredContent: {
               action: 'message',
-              queued: sent.map((message) => ({ to: message.to })),
+              queued: sent.map((message) => ({ to: message.to, ...(message.handoff ? { id: message.id, handoff: message.handoff } : {}) })),
               waking: woken
             }
           };
@@ -2311,8 +2324,18 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
         });
         const sharedOwner = caller.attributionSource === 'installation_prime' ? caller.conversationId :
           !caller.conversationId ? sharedEveCoordinatorForCurrentCall(input.review_key) : null;
-        if (!sharedOwner) await measureSleepingWorkers(caller);
-        const status = sharedOwner ? statusForSharedEvePrime(sharedOwner) : statusForCaller(caller);
+        let status: ReturnType<typeof statusForCaller>;
+        try {
+          if (!sharedOwner) await measureSleepingWorkers(caller);
+          status = sharedOwner ? statusForSharedEvePrime(sharedOwner) : statusForCaller(caller);
+        } catch (error) {
+          if (sharedOwner || !(error instanceof AgentNoHistoryError || error instanceof AgentsBusyError)) throw error;
+          const { nativeTeamworkStatus } = await import('./teamwork-status.js');
+          const native = await nativeTeamworkStatus(caller, null);
+          if (!native) throw error;
+          return { content:[{type:'text' as const, text:'No worker run or native Teamwork workflow belongs to this conversation. Next: '+native.next_action}],
+            structuredContent:{action:'status', self:PRIME_ID, run_id:null, agents:[], native_teamwork:native} };
+        }
         const me = status.self;
         const state = status.state;
         const failed = state.agents.filter((info) => info.state === 'failed');
@@ -2341,6 +2364,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           const summary = await findSessionByConversation(info.conversationId, { requireUnique: true }).catch(() => null);
           if (summary) recordings.set(info.id, summary.id);
         }
+        const native = !sharedOwner && me.id === PRIME_ID
+          ? await (await import('./teamwork-status.js')).nativeTeamworkStatus(caller, status) : null;
         return {
           content: [
               {
@@ -2389,6 +2414,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
                 // A status check is a glance, not a stopping point. Without this the table reads
                 // like an answer to hand back to the user, and a prime that has just looked at its
                 // workers stops mid-run to report what it saw.
+                (native ? '\nNative Eve Teamwork: ' + (native.workflow ? native.workflow.id + ' (' + native.workflow.phase + ', revision ' + native.workflow.revision + ')' : 'no current workflow') + '; next: ' + native.next_action + '.' : '') +
                 '\n\nThis is the current stats, keep working.'
             }
           ],
@@ -2397,6 +2423,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             run_id: status.runId,
             self: me.id,
             free_worker_slots: slots,
+            ...(native ? {native_teamwork:native} : {}),
+            ...(!sharedOwner && me.id===PRIME_ID ? {handoffs:primeHandoffHistory(caller)} : {}),
             ...(!sharedOwner && me.id===PRIME_ID && state.teamwork ? {teamwork:state.teamwork} : {}),
             agents: state.agents.map((info) => ({
               id: info.id,

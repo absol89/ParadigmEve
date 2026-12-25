@@ -88,6 +88,27 @@ describe('assisted Teamwork swarm custody', () => {
     expect(snapshotSwarm()?.dormantRuns?.[0]).not.toHaveProperty('teamwork');
   });
 
+  it('projects parked history and workflow together only for the explicit presentation owner', async () => {
+    const run = family(), s = newTeamwork(run, randomUUID());
+    await settleTeamworkState(run, null, s);
+    await settleTeamworkState(run, s, cancelTeamworkState(s));
+    expect(bindConversation('worker-1', 'chat-a1', run)).toBe(true);
+    finishAgent({ conversationId:'chat-a1' }, 'ordinary report');
+    expect(releaseQuiescentRun({}, run)).toBe(true);
+    expect(swarmState()).toMatchObject({currentAgentConversationId:'prime-a', currentAgentRunParked:true, teamwork:{id:s.id}});
+    const freshPrime = swarmState(undefined, 'prime-b');
+    expect(freshPrime).toMatchObject({currentAgentConversationId:'prime-b', retainedHistory:true});
+    expect(freshPrime).not.toHaveProperty('currentAgentRunParked');
+    expect(freshPrime).not.toHaveProperty('teamwork');
+    expect(swarmState(undefined, null)).not.toHaveProperty('teamwork');
+    const other = family('prime-b');
+    const own = newTeamwork(other, randomUUID());
+    await settleTeamworkState(other, null, own);
+    expect(swarmState()).toMatchObject({currentAgentConversationId:'prime-b', teamwork:{id:own.id}});
+    expect(swarmState(undefined, 'prime-a')).toMatchObject({currentAgentConversationId:'prime-a', currentAgentRunParked:true, teamwork:{id:s.id}});
+    expect(swarmState(undefined, 'prime-b')).not.toHaveProperty('currentAgentRunParked');
+  });
+
   it('recovers an in-flight test as unknown; malformed state does not create a workflow', async () => {
     const run = family(), s = newTeamwork(run, randomUUID());
     await settleTeamworkState(run, null, s);

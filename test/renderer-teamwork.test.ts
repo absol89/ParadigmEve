@@ -48,6 +48,8 @@ it('keeps classic chats unchanged and requires an explicit start in the existing
   const details=host.querySelector('details')!;expect(details.hidden).toBe(true);
   panel.update('parent',[],{owner,state:null,epoch});toggle.click();
   expect(details.open).toBe(false);details.open=true;
+  expect(details.querySelector('.teamwork-summary-state')?.textContent).toBe('No workflow has started for this run.');
+  expect(details.querySelector('.teamwork-workflow-id')).toBeNull();
   expect(details.textContent).toContain('imported by hand');expect(details.textContent).toContain('Not reported');
   const unavailable={unavailable:true as const,conversationId:owner.conversationId};
   panel.update('parent',[],unavailable);expect(details.textContent).toContain('start one in this Prime chat');
@@ -56,7 +58,10 @@ it('keeps classic chats unchanged and requires an explicit start in the existing
   expect(api.start).not.toHaveBeenCalled(); const start=details.querySelector('button')!;
   start.click();start.click();expect(api.start).toHaveBeenCalledExactlyOnceWith(owner,null,epoch);
   await Promise.resolve();
-  expect(details.textContent).toContain('Ask Prime');expect(api.review).not.toHaveBeenCalled();
+  expect(details.textContent).toContain('Ask Prime');
+  expect(details.querySelector('.teamwork-summary-state')?.textContent).toBe('Build candidate');
+  expect(details.querySelector('.teamwork-workflow-id')?.textContent).toBe('Workflow ID: '+id);
+  expect(api.review).not.toHaveBeenCalled();
 });
 it('only enables imported verdicts after real passing receipt and uses the exact candidate and revision',async()=>{
   const c=setup();c.showState(registered());expect(c.node.querySelector('textarea')).toBeNull();
@@ -95,6 +100,7 @@ it('offers only a fresh start after a parked run revives and refuses its old con
   c.show(teamworkForChat(owner.conversationId,projection(false),epoch));expect(c.node.querySelector('button')).toBeNull();
   c.show(teamworkForChat(owner.conversationId,projection(true),epoch));
   expect(c.node.textContent).toContain('The previous workflow is closed.');
+  expect(c.node.querySelector('.teamwork-workflow-id')).toBeNull();
   expect([...c.node.querySelectorAll('button')].map(b=>b.textContent)).toEqual(['Start']);
   expect(c.node.querySelector('textarea')).toBeNull();expect(c.node.textContent).not.toContain('Test receipt');
   oldCancel.click();oldPass.click();oldCopy.click();
@@ -139,7 +145,7 @@ it('defaults off, refuses wrong chats and has one native checkbox in the real mi
     expect(doc.querySelector('#teamworkEnabled')?.closest('.pane')?.previousElementSibling?.textContent).toBe('Workers and ChatGPT models');
   } finally {shell.window.close();}
   const f=toggleFixture();
-  f.gate(false);expect(f.input.disabled).toBe(true);expect(f.input.checked).toBe(false);expect(f.desc.textContent).toContain('Worker settings');
+  f.gate(false);expect(f.input.disabled).toBe(true);expect(f.input.checked).toBe(false);expect(f.desc.textContent).toBe('Settings → Agents & automation → Workers and ChatGPT models → Eve Teamwork');
   f.gate(true);expect(f.input.disabled).toBe(false);expect(f.input.checked).toBe(false);
   f.config.enabled=false;f.swarm.enabled=false;f.paint();f.input.click();
   expect(f.input.disabled).toBe(true);expect(f.desc.textContent).toContain('Enable workers');expect(f.api.save).not.toHaveBeenCalled();
@@ -151,6 +157,11 @@ it('arms without a run, carries no opt-in to a different Prime and never launche
   const f=toggleFixture(false),expected=f.current().epoch;f.input.click();await vi.waitFor(()=>expect(f.input.checked).toBe(true));
   expect(f.api.save).toHaveBeenCalledExactlyOnceWith({sessionId:'session',conversationId:owner.conversationId},true,expected);
   expect(f.desc.textContent).toBe('Waiting for a worker run');expect(f.desc.classList.contains('sr-only')).toBe(false);
+  f.swarm.retainedHistory=true;f.paint();expect(f.desc.textContent).toBe('Waiting for a worker run');
+  f.swarm.currentAgentRunParked=true;f.paint();
+  expect(f.desc.textContent).toBe('Sub-agent history · Paused · Waiting for a worker run');
+  expect(f.current().panel).toMatchObject({unavailable:true,reason:'parked'});
+  delete f.swarm.currentAgentRunParked;
   f.swarm.agents=toggleFixture().swarm.agents;f.paint();f.paint();expect(f.api.start).not.toHaveBeenCalled();
   f.session.conversationId='different';f.swarm.currentAgentConversationId='different';f.paint();expect(f.input.checked).toBe(false);
 });

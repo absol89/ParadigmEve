@@ -11,7 +11,7 @@ export interface TeamworkControls {
   review(owner: TeamworkOwner, state: TeamworkState, input: TeamworkReviewInput, expected:TeamworkConsentEpoch): Promise<TeamworkState | null>;
   copy(text: string): Promise<boolean | null>;
 }
-type Reason = 'settings' | 'workers' | 'unchecked' | 'waiting' | 'other';
+type Reason = 'settings' | 'workers' | 'unchecked' | 'waiting' | 'parked' | 'other';
 export type TeamworkView = { owner: TeamworkOwner; state: TeamworkState | null; epoch:TeamworkConsentEpoch; locked?: Reason };
 export type TeamworkPanelView = TeamworkView | { unavailable: true; conversationId: string; reason?: Reason };
 const terminal = (state: TeamworkState) => ['cancelled','reviewed','blocked'].includes(state.phase);
@@ -19,7 +19,7 @@ export function teamworkForChat(conversationId: string | null, swarm: SwarmState
   if (!conversationId || conversationId !== swarm?.currentAgentConversationId) return null;
   if (!swarm.enabled) return { unavailable:true, conversationId };
   const owners = swarm.agents.filter(agent => agent.role === 'prime' && agent.conversationId === conversationId);
-  if (!owners.length) return { unavailable:true, conversationId };
+  if (!owners.length) return { unavailable:true, conversationId, ...(swarm.currentAgentRunParked ? { reason:'parked' as const } : {}) };
   const runId = owners.length === 1 && owners[0]?.runId;
   if (!runId || (swarm.teamwork && swarm.teamwork.runId !== runId && !terminal(swarm.teamwork))) return null;
   return { owner: { conversationId, runId }, state: swarm.teamwork ?? null, epoch };
@@ -27,10 +27,11 @@ export function teamworkForChat(conversationId: string | null, swarm: SwarmState
 
 function reasonText(reason: Reason): string {
   switch (reason) {
-    case 'settings': return t("Enable Eve Teamwork in Worker settings.");
+    case 'settings': return [t("Settings"), t("Agents & automation"), t("Workers and ChatGPT models"), t("Eve Teamwork")].join(' → ');
     case 'workers': return t("Enable workers and start one in this Prime chat to use teamwork.");
     case 'unchecked': return t("Select Eve Teamwork beside the microphone.");
     case 'waiting': return t("Waiting for a worker run");
+    case 'parked': return t("Sub-agent history · {0}", [t("Paused")]) + ' · ' + t("Waiting for a worker run");
     case 'other': return t("Only the current Prime chat can use Teamwork.");
   }
 }
@@ -46,7 +47,7 @@ export function projectTeamwork(session: Pick<SessionSummary, 'id' | 'conversati
   const checked = !!(enabled && preference?.enabled && preference.globalGeneration === epoch.globalGeneration);
   const live = scope && !('unavailable' in scope) ? scope : null;
   const active = live?.state && live.state.runId === live.owner.runId && !terminal(live.state) ? live.state : null;
-  const reason: Reason | null = config?.teamworkEnabled !== true ? 'settings' : !enabled ? 'workers' : !chat ? 'other' : !checked ? 'unchecked' : !live ? 'waiting' : null;
+  const reason: Reason | null = config?.teamworkEnabled !== true ? 'settings' : !enabled ? 'workers' : !chat ? 'other' : !checked ? 'unchecked' : !live ? (scope && 'unavailable' in scope && scope.reason === 'parked' ? 'parked' : 'waiting') : null;
   const panel: TeamworkPanelView | null = !chat ? null : live && (!reason || live.state?.runId === live.owner.runId) ? {...live, ...(reason ? {locked:reason} : {})} : {unavailable:true, conversationId:chat.conversationId, reason:reason ?? 'waiting'};
   return { chat, checked, enabled, live, active, panel, reason, epoch };
 }
@@ -68,10 +69,12 @@ export function createComposerTeamwork(input: HTMLInputElement, label: HTMLEleme
     const view = api.current(); painted = view;
     input.checked = view.checked;
     input.disabled = pending || !view.chat || !view.enabled;
-    const hint = () => view.reason ? reasonText(view.reason) : view.active ? phaseText(view.active.phase) : t("Ready");
+    const state = view.live?.state;
+    const hint = () => view.reason ? reasonText(view.reason) : state && state.runId === view.live?.owner.runId
+      ? phaseText(state.phase) : t("No workflow has started for this run.");
     ui(label,'title',hint); ui(description,'textContent',hint);
     label.tabIndex = input.disabled ? 0 : -1;
-    description.classList.toggle('sr-only', !(view.checked && (view.reason === 'waiting' || !!view.active)));
+    description.classList.toggle('sr-only', !(view.checked && (view.reason === 'waiting' || view.reason === 'parked' || !!view.active)));
     label.dataset.state = view.active && !view.reason ? 'active' : view.reason ?? 'ready';
   }
   input.onchange = async () => {
@@ -134,7 +137,7 @@ export function createTeamworkControls(api: TeamworkControls) {
       if (key === signature) return;
       current = null; signature = key; serial++; pending = false;
       box.open = false; box.hidden = false;
-      ui(stamp, 'textContent', () => incoming.reason === 'waiting' ? reasonText('waiting') : t("Off"));
+      ui(stamp, 'textContent', () => incoming.reason === 'settings' ? t("Settings") + ': ' + t("Off") : reasonText(incoming.reason ?? 'workers'));
       body.replaceChildren(el('p', 'hint', () => !incoming.reason || incoming.reason === 'waiting' ? t("Enable workers and start one in this Prime chat to use teamwork.") : reasonText(incoming.reason)));
       return;
     }
@@ -148,7 +151,7 @@ export function createTeamworkControls(api: TeamworkControls) {
     body.replaceChildren(); box.hidden = !view;
     if (!view) return;
     const { owner, state, epoch } = view;
-    ui(stamp, 'textContent', () => view.locked ? t("Off") + (state && state.runId === owner.runId ? ' · ' + phaseText(state.phase) : '') : state && state.runId === owner.runId ? phaseText(state.phase) : t("Ready"));
+    ui(stamp, 'textContent', () => view.locked ? t("Off") + (state && state.runId === owner.runId ? ' · ' + phaseText(state.phase) : '') : state && state.runId === owner.runId ? phaseText(state.phase) : t("No workflow has started for this run."));
     const history = document.createElement('details'); history.className = 'teamwork-history';
     history.append(el('summary', '', () => t("History")));
     history.append(el('p', 'hint', () => t("Build in this chat or bring work from {0}. Reviews from {1} and {2} must be imported by hand. Eve does not launch or verify those models.", ['Dot / Astra 6.2 Ultra','Neon High','Claude Opus 5.6'])));
@@ -184,6 +187,7 @@ export function createTeamworkControls(api: TeamworkControls) {
       }
       return;
     }
+    body.append(el('code', 'teamwork-workflow-id', () => t("Workflow ID: {0}", [state.id])));
     body.append(el('p', 'meta', () => t("Attempt {0} of {1} · revision {2}", [state.attempt, 3, state.revision])));
     if (!view.locked && (state.phase === 'builder' || (state.phase === 'integration' && !state.test && !state.pending))) {
       body.append(el('p', 'hint', () => t("Ask Prime to register the candidate files and run the test.")));

@@ -440,6 +440,8 @@ export type SessionEvent =
       delivery: 'sent' | 'delivered';
       /** App-generated worker finish report, never a model-authored ordinary agent message. */
       finishReport?: boolean;
+      brokerReport?: BrokerReportRef;
+      handoff?: BrokerHandoffReceipt & { runId: string };
     })
   | (BaseEvent & {
       kind: 'handoff';
@@ -999,7 +1001,26 @@ export interface AgentInfo {
  * on that call would drop a message the model never saw. `offeredOnFinish` narrows the
  * one place where that is unrecoverable rather than merely annoying.
  */
+export interface BrokerReportRef {
+  ref: string;
+  runId: string;
+  worker: string;
+  workerLabel?: string;
+}
+export interface BrokerHandoffReceipt {
+  key: string;
+  report?: BrokerReportRef;
+  reportSha256?: string;
+  citation?: string;
+  quoteSha256?: string;
+  declaredArtifactSha256?: string;
+  recipientLabel?: string;
+  acceptedByPrime?: string;
+}
 export interface AgentMessage {
+  brokerReport?: BrokerReportRef;
+  handoff?: BrokerHandoffReceipt & { runId: string };
+
   id: string;
   from: string;
   to: string;
@@ -1054,6 +1075,7 @@ export interface SwarmState {
    * Caller/model status remains scoped separately and never uses this to reveal another owner.
    */
   retainedHistory?: boolean;
+  currentAgentRunParked?: boolean;
   agents: AgentInfo[];
 }
 

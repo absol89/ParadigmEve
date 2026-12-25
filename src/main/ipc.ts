@@ -2413,12 +2413,9 @@ export function registerIpc(
 
   // ----------------------------------------------------------------- swarm
 
-  const publicSwarmState = () => ({
-    ...swarmState(),
-    // Worker broker selection is internal compatibility state. The renderer sees only the
-    // dedicated one-Eve/Eva owner (or null) from agent-identity.ts.
-    currentAgentConversationId: currentAgentConversationId()
-  });
+  // Worker broker selection is internal compatibility state. The renderer sees only the
+  // dedicated one-Eve/Eva owner (or null) from agent-identity.ts.
+  const publicSwarmState = () => swarmState(undefined, currentAgentConversationId());
 
   const twOwner = z.object({ conversationId: z.string().min(1).max(240), runId: z.string().uuid() }).strict();
   const twMutation = twOwner.extend({ id: z.string().uuid(), revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict();

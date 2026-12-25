@@ -95,6 +95,11 @@ const {
   sendMessage,
   stageQueuedWorkerRevivals,
   stageFinishAgent,
+  stagePrimeHandoff,
+  primeHandoffHistory,
+  beginPrimeTransfer,
+  freezePrimeTransfer,
+  commitPrimeTransfer,
   stageWorkerConversationFinish,
   stageMessages,
   stageSpawn,
@@ -1104,6 +1109,66 @@ describe('star topology', () => {
     fillContext('c-worker-1');
     expect(finishAgent(worker.caller, 'done').info.state).toBe('finished');
     expect(() => sendMessage(prime, 'worker-1', 'one more thing')).toThrow(/finished/);
+  });
+});
+
+describe('Prime-curated report custody', () => {
+  it('survives parking, restart and acknowledgement without replay, native gate or worker access', async () => {
+    const prime = { conversationId: 'c-handoff-prime' };
+    const { spawned } = startSwarm(2, prime);
+    const builder = startWorker(spawned[0]!.id);
+    const reviewer = startWorker(spawned[1]!.id);
+    restoreAgentIdentity({ version: 1, conversationId: prime.conversationId });
+    const first = finishAgent(builder.caller, 'REPAIR: verify line 3.');
+    const ref = first.report!.brokerReport!;
+    finishAgent(reviewer.caller, 'waiting for findings');
+    expect(releaseQuiescentRun()).toBe(true);
+    expect(currentRunId()).toBeNull();
+    const args = { report: ref.ref, cite: '/knowledge/demo/checks.md#L3-L4', quote: 'Curated evidence only.', artifact: 'a'.repeat(64) };
+    expect(() => stagePrimeHandoff(reviewer.caller, spawned[0]!.id, 'Review', args)).toThrow('HANDOFF_OWNER_REQUIRED');
+    expect(() => stagePrimeHandoff({ conversationId: 'other' }, spawned[0]!.id, 'Review', args)).toThrow('HANDOFF_OWNER_REQUIRED');
+    expect(() => stagePrimeHandoff(prime, spawned[1]!.id, 'Review', { report: 'invented' })).toThrow('HANDOFF_REPORT_UNAVAILABLE');
+    expect(() => stagePrimeHandoff(prime, spawned[1]!.id, 'Review', { cite: '/knowledge/../x#L2', quote: 'x' })).toThrow('HANDOFF_CITATION_INVALID');
+    const pending = stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args);
+    expect(primeHandoffHistory(prime).some(r => r.kind === 'prime-forwarded')).toBe(false);
+    restoreAgentIdentity({ version: 1, conversationId: 'other-owner-chat' });
+    expect(() => stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args)).toThrow('HANDOFF_OWNER_REQUIRED');
+    pending.rollback();
+    restoreAgentIdentity({ version: 1, conversationId: prime.conversationId });
+    const accepted = stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args);
+    let fsynced = false;
+    onSwarmPersistNow(async snap => {
+      expect(snap?.activeRuns?.flatMap(f => f.agents).some(a => a.queue.some(m => m.handoff?.acceptedByPrime === prime.conversationId))).toBe(true);
+      restoreAgentIdentity({ version: 1, conversationId: 'other-owner-chat' });
+      fsynced = true;
+    });
+    expect(await persistCriticalSwarmNow()).toBe(true);
+    accepted.commit();
+    expect(fsynced).toBe(true);
+    expect(() => stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args)).toThrow('HANDOFF_OWNER_REQUIRED');
+    restoreAgentIdentity({ version: 1, conversationId: prime.conversationId });
+    const row = accepted.messages[0]!;
+    expect(row.handoff!.runId).not.toBe(ref.runId);
+    expect(row.handoff!.report).toEqual(ref);
+    expect(row.text).toContain('REPAIR: verify line 3.');
+    expect(row.text).toContain('recipient did not independently read');
+    expect(JSON.stringify(primeHandoffHistory(prime))).not.toContain('Curated evidence only.');
+    expect(primeHandoffHistory(reviewer.caller)).toEqual([]);
+    expect(swarmStateForCaller(prime).teamwork).toBeUndefined();
+    const snapshot = snapshotSwarm();
+    restoreSwarm(snapshot);
+    const retry = stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args);
+    expect(retry).toMatchObject({ duplicate: true, waking: [], messages: [{ id: row.id }] });
+    expect(primeHandoffHistory(prime).filter(r => r.kind === 'prime-forwarded')).toHaveLength(1);
+    const successor = { conversationId: 'c-handoff-successor' };
+    expect(beginPrimeTransfer(prime.conversationId)).toBe(true);
+    expect(freezePrimeTransfer(prime.conversationId)).toBe('frozen');
+    expect(commitPrimeTransfer(prime.conversationId, successor.conversationId)).toBe(true);
+    restoreAgentIdentity({ version: 1, conversationId: successor.conversationId });
+    expect(() => stagePrimeHandoff(prime, spawned[1]!.id, 'Review', args)).toThrow('HANDOFF_OWNER_REQUIRED');
+    expect(stagePrimeHandoff(successor, spawned[1]!.id, 'Review', args)).toMatchObject({
+      duplicate: true, waking: [], messages: [{ id: row.id }]
+    });
   });
 });
 
@@ -2870,6 +2935,34 @@ describe('through the MCP endpoint', () => {
     }
     expect(runningToolCalls()).toBeGreaterThan(0);
   };
+
+  it('passes a recorded report and a Prime-attributed quote through tools/call, never a native PASS', async () => {
+    const prime = { conversationId: 'c-handoff-prime' };
+    const { spawned } = startSwarm(2, prime);
+    const builder = startWorker(spawned[0]!.id);
+    const reviewer = startWorker(spawned[1]!.id);
+    restoreAgentIdentity({ version: 1, conversationId: prime.conversationId });
+    await asChat(builder.caller.conversationId!, 'finish', { result: 'REPAIR: issue 17' });
+    const source = primeHandoffHistory(prime).find(r => r.kind === 'worker-report');
+    expect(source).toBeDefined();
+    const ref = source?.report?.ref;
+    const args = { to: spawned[1]!.id, text: 'Independently check the repair.', handoff:
+      { report: ref, cite: '/knowledge/guide/test.md#L1-L2', quote: 'Two bounded lines.', artifact: 'b'.repeat(64) } };
+    expect(await asChat(reviewer.caller.conversationId!, 'message', args)).toContain('HANDOFF_OWNER_REQUIRED');
+    const delivery = await structuredAsChat(prime.conversationId, 'message', args);
+    expect(delivery.queued).toMatchObject([{ to: spawned[1]!.id, handoff: { report: { ref }, declaredArtifactSha256: 'b'.repeat(64) } }]);
+    const received = await asChat(reviewer.caller.conversationId!, 'status');
+    expect(received).toContain('Two bounded lines.');
+    expect(received).toContain('REPAIR: issue 17');
+    await asChat(reviewer.caller.conversationId!, 'status');
+    expect(primeHandoffHistory(prime).find(r => r.kind === 'prime-forwarded')?.delivery).toBe('acknowledged');
+    const beforeRestart = snapshotSwarm();
+    expect(JSON.stringify(beforeRestart)).not.toContain('Two bounded lines.');
+    restoreSwarm(beforeRestart);
+    expect(primeHandoffHistory(prime).find(r => r.kind === 'prime-forwarded')?.delivery).toBe('acknowledged');
+    expect(await structuredAsChat(prime.conversationId, 'message', args)).toMatchObject({ duplicate: true, waking: [] });
+    expect(swarmStateForCaller(prime).teamwork).toBeUndefined();
+  });
 
   const callTool = async (name: string, args: unknown): Promise<string> => {
     const reply = await post({ jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args } });

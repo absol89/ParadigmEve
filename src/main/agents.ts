@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { handoffDigest, handoffRequestKey, prepareBrokerHandoff, type BrokerHandoffInput } from './agent-handoff.js';
 import { restoreTeamwork, stopForChangedGeneration, type TeamworkState } from '../shared/teamwork.js';
 import type { AgentInfo, AgentMessage, AgentState, ReasoningEffort, SwarmState } from '../shared/session.js';
 import { HEARTBEAT_REVIEW_WORKER_MARKER, REASONING_EFFORTS, isReasoningEffort } from '../shared/session.js';
@@ -122,6 +123,7 @@ export const WORKER_CONTEXT_CEILING_TOKENS = 400_000;
 
 
 export class AgentError extends Error {}
+export class AgentNoHistoryError extends AgentError {}
 
 /** Raised at every `agents` action reached from a conversation outside the active run. */
 export class AgentsBusyError extends AgentError {
@@ -734,20 +736,23 @@ export function currentPrimeRecoveryCandidate(): string | null {
  * owner; new product identity must never be inferred from this after that migration.
  */
 export function selectedBrokerOwnerConversationId(): string | null {
-  if (!currentPrimeConversationId) return null;
-  const conversationId = currentPrimeConversationId;
+  return brokerFamilyForOwner(currentPrimeConversationId)?.primeConversationId ?? null;
+}
+
+function brokerFamilyForOwner(conversationId: string | null): Run | DormantRun | null {
+  if (!conversationId) return null;
   const active = [...runs.values()].filter((run) => run.primeConversationId === conversationId);
   if (active.length > 1) return null;
   if (active.length === 1) {
     const run = active[0]!;
     const prime = run.agents.get(PRIME_ID);
     return !unpublishedRuns.has(run) && !run.transfer && prime?.info.role === 'prime' &&
-      prime.info.conversationId === conversationId ? conversationId : null;
+      prime.info.conversationId === conversationId ? run : null;
   }
   const dormant = dormantRuns.get(conversationId);
   const prime = dormant?.agents.get(PRIME_ID);
   return dormant && !dormant.transfer && prime?.info.role === 'prime' &&
-    prime.info.conversationId === conversationId ? conversationId : null;
+    prime.info.conversationId === conversationId ? dormant : null;
 }
 
 export function requestPrimeIdentityRecovery(requestId: string): void {
@@ -973,7 +978,7 @@ export function swarmStateForCaller(caller: Caller): SwarmState {
   if (dormant) return stateForAgents(dormant.agents, false, caller.attributionSource ? undefined : dormant.teamwork);
 
   if (runs.size > 0) throw new AgentsBusyError();
-  throw new AgentError(
+  throw new AgentNoHistoryError(
     'No sub-agent history belongs to this conversation. Call agents action=spawn to start one.'
   );
 }
@@ -1020,7 +1025,7 @@ export function statusForCaller(caller: Caller): CallerSwarmStatus {
     };
   }
   if (runs.size > 0) throw new AgentsBusyError();
-  throw new AgentError(
+  throw new AgentNoHistoryError(
     'No sub-agent run or worker history belongs to this conversation. Call agents action=spawn to start one.'
   );
 }
@@ -2708,6 +2713,7 @@ export function sendMessage(caller: Caller, toId: string, text: string): AgentMe
 }
 
 export interface StagedAgentMessages {
+  duplicate?: boolean;
   /** Stable copies for the caller to record/report after commit. */
   messages: AgentMessage[];
   /**
@@ -2795,11 +2801,65 @@ export function stageSharedEvePrimeMessages(
   }
 }
 
+const HANDOFF_HISTORY_LIMIT = 16;
+
+function exactHandoffFamily(caller: Caller): Run | DormantRun | null {
+  const owner = caller.conversationId;
+  if (!owner || caller.localPrincipal || caller.attributionSource) return null;
+  const family = runForCaller(caller) ?? dormantRunForPrime(owner);
+  return family?.primeConversationId === owner ? family : null;
+}
+
+export function primeHandoffHistory(caller: Caller) {
+  const family = exactHandoffFamily(caller);
+  if (!family) return [];
+  return Array.from(family.agents.values()).flatMap(agent => agent.queue
+    .filter(row => !unpublishedMessages.has(row) && (row.brokerReport || row.handoff))
+    .map(row => ({
+      id: row.id, from: row.from, to: row.to, at: row.time,
+      delivery: row.ackedAt !== null ? 'acknowledged' : row.offeredAt !== null ? 'offered' : 'queued',
+      ...(row.brokerReport ? { kind: 'worker-report' as const, report: row.brokerReport, reportSha256: handoffDigest(row.text) } :
+        { kind: 'prime-forwarded' as const, handoff: row.handoff })
+    }))).sort((a,b) => b.at - a.at).slice(0, HANDOFF_HISTORY_LIMIT * 2);
+}
+
+export function stagePrimeHandoff(caller: Caller, target: string, instruction: string, input: BrokerHandoffInput): StagedAgentMessages {
+  requireEnabled();
+  const family = exactHandoffFamily(caller);
+  if (!family || family.transfer || (input.cite !== undefined && currentAgentConversationId() !== caller.conversationId)) {
+    throw new AgentError('HANDOFF_OWNER_REQUIRED: only the exact Prime may forward its family’s reports; private excerpts require the current installation owner.');
+  }
+  if (!instruction.trim() || instruction.length > MAX_MESSAGE_CHARS) throw new AgentError('HANDOFF_INSTRUCTION_INVALID');
+  const to = family.agents.get(target);
+  if (!to || to.info.role !== 'worker' || heartbeatReviewAgent(to)) throw new AgentError('HANDOFF_TARGET_REQUIRED: name one ordinary worker in this family.');
+  const key = handoffRequestKey(input, instruction, target);
+  const existing = to.queue.find(row => row.handoff?.key === key);
+  if (existing) {
+    if (unpublishedMessages.has(existing)) throw new AgentError('HANDOFF_PENDING: this delivery is crossing its durability barrier.');
+    return { messages: [{ ...existing }], duplicate: true, waking: [], commit() {}, rollback() {} };
+  }
+  const report = input.report ? family.agents.get(PRIME_ID)?.queue.find(row =>
+    row.brokerReport?.ref === input.report && row.finishReport && !unpublishedMessages.has(row)) : undefined;
+  const prepared = prepareBrokerHandoff(input, instruction, key, report);
+  let run = runForCaller(caller);
+  const dormant = !run;
+  if (!run) run = reactivateDormantRun(family as DormantRun);
+  if (!run) throw new AgentError('HANDOFF_OWNER_REQUIRED: the original family is no longer available.');
+  try {
+    return stageMessagesActive(caller, [{ to: target, text: prepared.text }], dormant, undefined,
+      { ...prepared.receipt, runId: run.runId, recipientLabel: to.info.label, acceptedByPrime: caller.conversationId! });
+  } catch (error) {
+    if (dormant) parkRun(run, 'rejected Prime handoff');
+    throw error;
+  }
+}
+
 function stageMessagesActive(
   caller: Caller,
   items: ReadonlyArray<{ to: string; text: string }>,
   resumedDormant: boolean,
-  senderLabel?: 'shared-eve'
+  senderLabel?: 'shared-eve',
+  handoff?: AgentMessage['handoff']
 ): StagedAgentMessages {
   const run = runForCaller(caller);
   const from = requireMember(caller);
@@ -2841,7 +2901,7 @@ function stageMessagesActive(
     const where = items.length > 1 ? ` (message ${index + 1} of ${items.length})` : '';
     const trimmed = item.text?.trim() ?? '';
     if (!trimmed) throw new AgentError(`The message is empty${where}`);
-    if (trimmed.length > MAX_MESSAGE_CHARS) {
+    if (trimmed.length > (handoff ? 16_000 : MAX_MESSAGE_CHARS)) {
       throw new AgentError(`Message is too long (limit ${MAX_MESSAGE_CHARS} characters)${where}`);
     }
     const toId = item.to?.trim() ?? '';
@@ -2910,7 +2970,9 @@ function stageMessagesActive(
     const already = perRecipient.get(to.info.id) ?? 0;
     assertRoom(to, already + 1);
     perRecipient.set(to.info.id, already + 1);
-    planned.push({ to, message: newMessage(senderLabel ?? from.info.id, to.info.id, trimmed) });
+    const message = newMessage(senderLabel ?? from.info.id, to.info.id, trimmed);
+    if (handoff) message.handoff = handoff;
+    planned.push({ to, message });
   }
 
   for (const { to, message } of planned) {
@@ -3299,6 +3361,9 @@ function planFinish(agent: Agent, result: string, explicit = true): { info: Agen
     `${taskLine}[${agent.info.id} ${terminal ? 'finished' : 'reported'}] ${info.result}${caveat}${capacity}`
   );
   report.finishReport = true;
+  if (run && !quiet && report.to === PRIME_ID && !heartbeatReviewAgent(agent)) {
+    report.brokerReport = { ref: randomUUID(), runId: run.runId, worker: agent.info.id, workerLabel: agent.info.label };
+  }
   return { info, report, quiet };
 }
 
@@ -3458,6 +3523,7 @@ export function stageSharedEveWorkerFinish(ownerConversationId: string, workerId
   const staged = stageFinish(target, result);
   if (staged.report) {
     staged.report.from = 'shared-eve';
+    delete staged.report.brokerReport;
     staged.report.text = `[Shared Eve operator report for ${workerId}; caller not proven as worker] ${staged.report.text}`;
   }
   return staged;
@@ -4910,15 +4976,15 @@ function stateForAgents(agents: Map<string, Agent>, running: boolean, teamwork?:
   };
 }
 
-export function swarmState(runId?: string): SwarmState {
+export function swarmState(runId?: string, presentationOwner = currentPrimeRecoveryCandidate()): SwarmState {
   const visible = [...runs.values()].filter(r => !unpublishedRuns.has(r) && (runId === undefined || r.runId === runId));
-  const selected = currentPrimeRecoveryCandidate();
-  const owner = runId === undefined ? visible.find(run => run.primeConversationId === selected) ??
-    (selected ? dormantRuns.get(selected) : undefined) : visible.find(run => run.runId === runId);
+  const selected = presentationOwner;
+  const owner = runId === undefined ? brokerFamilyForOwner(selected) : visible.find(run => run.runId === runId);
   return { enabled: getConfig().multiAgent.enabled, running: visible.length > 0, ...teamworkProjection(owner?.teamwork),
     currentAgentConversationId: runId === undefined || visible.some((run) => run.runId === runId && run.primeConversationId === selected)
       ? selected : null,
     retainedHistory: dormantRuns.size > 0,
+    ...(runId === undefined && selected && owner && owner === dormantRuns.get(selected) ? { currentAgentRunParked:true } : {}),
     agents: visible.flatMap(r => stateForAgents(r.agents, true).agents) };
 }
 
@@ -5384,6 +5450,11 @@ function serializeAgents(agents: Map<string, Agent>, includeUnpublished: boolean
         info.pending = queue.length;
         info.awaitingAck = queue.filter((message) => message.offeredAt !== null).length;
       }
+      const settledEvidence = agent.queue.filter(message =>
+        (message.brokerReport || message.handoff) && !unpublishedMessages.has(message) &&
+        (message.ackedAt !== null || finishAcknowledged?.has(message.id))).slice(-HANDOFF_HISTORY_LIMIT);
+      queue.unshift(...settledEvidence.map(message => ({ ...message, ackedAt: message.ackedAt ?? Date.now(),
+        text: message.handoff ? '' : message.text })));
       if (includeUnpublished) {
         queue.push(...stagedFinishes
           .filter((stage) => !stage.quiet && stage.report.to === agent.info.id)

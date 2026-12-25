@@ -60,8 +60,6 @@ describe('Teamwork host route through the Core HTTP connector', () => {
     const consent = await setSessionTeamworkPreference(sessionId, chat, true, {
       globalGeneration: getConfig().multiAgent.teamworkGeneration ?? null, chatGeneration: null
     }, () => true);
-    const run = spawn({ workers: [{ task: 'ordinary fixture worker' }], caller: { conversationId: chat } }).runId;
-    const workflow = await startTeamwork(run, consent);
     const show = vi.fn(async (_prompt: HostExecPrompt) => decision !== 'deny');
     installHostExecPresenter(show);
     endpoint = await startMcpServer(() => ({ roots: getConfig().roots, caps: effectiveCapabilities(getConfig()),
@@ -78,9 +76,35 @@ describe('Teamwork host route through the Core HTTP connector', () => {
       const body = await response.text();
       const payload = body.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5)).join('\n');
       const result = JSON.parse(payload || body).result;
-      return { isError: result.isError === true, text: result.content.map((c: { text?: string }) => c.text ?? '').join('\n') };
+      return { isError: result.isError === true, data:result.structuredContent, text: result.content.map((c: { text?: string }) => c.text ?? '').join('\n') };
     }
 
+    const status = async () => {
+      const result = await call('agents', { action:'status' });
+      expect(result.isError, result.text).toBe(false);
+      return result.data.native_teamwork;
+    };
+    if (decision === 'manual') {
+      expect(await status()).toMatchObject({worker_run:'none', workflow:null, next_action:'await_worker_run'});
+      const other = spawn({ workers:[{task:'unrelated family'}], caller:{conversationId:'unrelated-chat'} }).runId;
+      const otherWorkflow = await import('../src/shared/teamwork.js').then(({newTeamwork}) => newTeamwork(other, randomUUID()));
+      const {settleTeamworkState} = await import('../src/main/agents.js');
+      await settleTeamworkState(other, null, otherWorkflow);
+      const response = await call('agents', {action:'status'});
+      expect(response.isError, response.text).toBe(false);
+      expect(response.data).toMatchObject({run_id:null, agents:[], native_teamwork:{worker_run:'none', workflow:null, next_action:'await_worker_run'}});
+      expect(JSON.stringify(response)).not.toContain(otherWorkflow.id);
+      resetAgentsForTests();
+      onSwarmPersistNow(async () => {});
+    }
+    const run = spawn({ workers: [{ task: 'ordinary fixture worker' }], caller: { conversationId: chat } }).runId;
+    if (decision === 'manual') {
+      expect(await status()).toMatchObject({worker_run:'live', workflow:null, next_action:'start_in_agents_panel'});
+    }
+    const workflow = await startTeamwork(run, consent);
+    if (decision === 'manual') {
+      expect(await status()).toMatchObject({workflow:{id:workflow.id, revision:workflow.revision, phase:'builder'}, next_action:'register_test_packet'});
+    }
     const shell = defaultUserShell();
     const cmd = shell.shellType === 'powershell' ? `& '${process.execPath}' proof.mjs`
       : shell.shellType === 'cmd' ? `"${process.execPath}" proof.mjs` : `'${process.execPath}' proof.mjs`;

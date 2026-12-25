@@ -2804,7 +2804,9 @@ export async function recordAgentMessage(
       messageId: message.id,
       from: message.from,
       to: message.to,
-      message: await storeText(sessionId, message.text, MAX_MESSAGE_CHARS),
+      message: await storeText(sessionId, message.text, message.handoff ? 16_000 : MAX_MESSAGE_CHARS),
+      ...(message.brokerReport ? { brokerReport: message.brokerReport } : {}),
+      ...(message.handoff ? { handoff: message.handoff } : {}),
       delivery,
       ...(message.finishReport === true ? { finishReport: true } : {})
     });

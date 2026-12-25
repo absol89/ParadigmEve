@@ -2630,5 +2630,7 @@
   "Licence and rules for use": "Licence un lietošanas noteikumi",
   "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo var nolasīt savas atbildes balsī 31 valodā. Balsi veido šis dators; tas nav cilvēka ieraksts. To dzird ikviens skaļruņu tuvumā. To izslēdz “Speak answers” Echo izvēlnē.",
   "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "Balss ir Supertone modelis Supertonic 3, aptuveni 400 MB no GitHub, un katrs fails tiek pārbaudīts pret fiksētu SHA-256. Tā licence BigScience Open RAIL-M nosaka lietošanas noteikumus. Piemēram, neizmantojiet to, lai pārkāptu likumu, kaitētu kādam vai maldinātu, atdarinātu cilvēku bez piekrišanas vai sniegtu medicīniskus padomus, un nekad nekopīgojiet runu, nepasakot, ka to radījusi mašīna.",
-  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo tagad ir balss. Ja Echo darbojas, aizveriet to no tā izvēlnes un palaidiet šeit vēlreiz."
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo tagad ir balss. Ja Echo darbojas, aizveriet to no tā izvēlnes un palaidiet šeit vēlreiz.",
+  "No workflow has started for this run.": "Šai izpildei vēl nav sākta neviena darbplūsma.",
+  "Workflow ID: {0}": "Darbplūsmas ID: {0}"
 }

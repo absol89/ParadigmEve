@@ -2630,5 +2630,7 @@
   "Licence and rules for use": "授權條款與使用規則",
   "Echo can read its answers aloud in 31 languages. This computer makes the voice; it is not a recording of a person. Anyone near the speakers hears it. \"Speak answers\" in Echo's menu turns it off.": "Echo 可以用 31 種語言朗讀回答。語音由這台電腦產生，並非真人錄音。喇叭附近的人都聽得到。可在 Echo 選單中用「Speak answers」關閉。",
   "The voice is the model Supertonic 3 by Supertone, about 400 MB from GitHub, and every file is checked against a fixed SHA-256. Its licence, BigScience Open RAIL-M, sets rules for use. For example, do not use it to break the law, to harm or deceive anyone, to imitate a person without consent or to give medical advice, and never share the speech without saying that a machine made it.": "語音使用 Supertone 的 Supertonic 3 模型，從 GitHub 下載約 400 MB，每個檔案都會以固定的 SHA-256 核對。其授權條款 BigScience Open RAIL-M 訂有使用規則。例如，不要用它違反法律、傷害或欺騙他人、未經同意模仿他人或提供醫療建議；分享語音時，務必說明它由機器產生。",
-  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo 已有語音。如果 Echo 正在執行，請從它自己的選單結束，然後在這裡重新啟動。"
+  "Echo has its voice. If Echo is running, quit it from its own menu and start it again here.": "Echo 已有語音。如果 Echo 正在執行，請從它自己的選單結束，然後在這裡重新啟動。",
+  "No workflow has started for this run.": "本次執行尚未啟動工作流程。",
+  "Workflow ID: {0}": "工作流程 ID：{0}"
 }
