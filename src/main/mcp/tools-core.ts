@@ -1906,7 +1906,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .describe('Opt-in: exact Prime registers approved test inputs; does not execute.'),
         seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
-          'Exact continuity key from the current Heartbeat review prompt.'
+          'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
         ),
         context: z
           .string()

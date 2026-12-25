@@ -22,8 +22,8 @@ if (missing.length) {
   process.exitCode = 1;
 } else {
   const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url));
-  const mcpCases = 'model-facing surfaces|teaches primes to reuse sleeping workers|keeps the packaged manual readable without approved roots while its namespace stays read-only';
-  for (const args of [[...tests], ['test/mcp.test.ts', '-t', mcpCases]]) {
+  const mcpCases = 'model-facing surfaces|teaches primes to reuse sleeping workers|keeps the packaged manual readable without approved roots while its namespace stays read-only|exposes no reusable agent identity credential and only the scoped heartbeat continuity capability';
+  for (const args of [[...tests], ['test/mcp.test.ts', 'test/agents.test.ts', '-t', mcpCases]]) {
     const result = spawnSync(process.execPath, [vitest, 'run', ...args], { cwd: root, stdio: 'inherit', windowsHide: true });
     const failure = candidateStepFailure(result);
     if (!failure) continue;
