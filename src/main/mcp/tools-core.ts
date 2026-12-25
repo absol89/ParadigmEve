@@ -1903,7 +1903,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
       inputSchema: z.object({
         action: z.enum(['spawn', 'message', 'status', 'finish', 'wait', 'teamwork']),
         teamwork: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), packet: teamworkPacketRequest }).strict().optional()
-          .describe('Opt-in: exact Prime registers approved test inputs; does not execute.'),
+          .describe('Prime registers approved inputs plus script or host cmd; no execution.'),
         seconds: z.number().int().min(1).max(30).optional().describe('wait: manager inbox.'),
         review_key: z.string().min(1).max(512).optional().describe(
           'Heartbeat review key for exact continuity with the current ParadigmEve review prompt, when applicable.'
@@ -1913,7 +1913,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .max(4000)
           .optional()
           .describe(
-            'spawn: shared repo, limits and checks for every task.'
+            'Shared repo, limits and checks for all workers.'
           ),
         workers: z
           .array(
@@ -1949,10 +1949,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           )
           .min(1)
           .max(8)
-          .optional()
-          .describe(
-            'spawn: new workers.'
-          ),
+          .optional(),
         messages: z
           .array(
             z.object({
@@ -1970,8 +1967,7 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
           .string()
           .min(1)
           .max(40)
-          .optional()
-          .describe('message: single recipient.'),
+          .optional(),
         text: z.string().min(1).max(4000).optional(),
         result: z
           .string()
