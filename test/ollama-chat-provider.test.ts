@@ -1375,6 +1375,26 @@ it('answers an OpenRouter chat with the stored key and archives it as OpenRouter
   }
 });
 
+it('records an OpenRouter output limit as a failed turn, without replay or final assistant message', async () => {
+  resetOpenRouterCatalogForTests();
+  await setSecret('openRouterApiKey', 'or-test-key');
+  try {
+    agentReplies = [{ choices: [{ finish_reason: 'length', message: { content: 'truncated provider answer' } }] }];
+    const id = randomUUID();
+    expect((await send({ id, provider: 'openrouter', model: 'stepfun/step-5-preview' })).ok).toBe(true);
+    await inputSent(id);
+    const sessionId = (await input.listInputs()).find(row => row.id === id)!.deliveredSessionId!;
+    const events = await finished(sessionId, `ollama-turn:${id}`);
+    expect(events.filter(event => event.kind === 'turn_end')).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+    expect(events.find(event => event.kind === 'chat_error')?.message.text).toContain('OPENROUTER_OUTPUT_LIMIT');
+    expect(events.some(event => event.kind === 'assistant_message' && event.final)).toBe(false);
+    expect(routerRequests.filter(row => row.url.endsWith('/chat/completions'))).toHaveLength(1);
+    expect(routerRequests.filter(row => row.url.endsWith('/key'))).toHaveLength(1);
+  } finally {
+    await clearSecret('openRouterApiKey');
+  }
+});
+
 it('asks a model without tool support plainly, and says clearly when the OpenRouter key is missing', async () => {
   resetOpenRouterCatalogForTests();
   await setSecret('openRouterApiKey', 'or-test-key');

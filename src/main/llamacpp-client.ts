@@ -64,7 +64,16 @@ export function createLlamaCppAgentModelRuntime(fetchImpl: typeof fetch = global
       if (typeof context !== 'number' || !Number.isInteger(context) || context < 256) {
         throw new Error('LLAMACPP_CONTEXT_UNAVAILABLE: server did not report its context size');
       }
-      const estimated = Math.ceil(JSON.stringify({ messages: request.messages, tools: request.tools }).length / 3) + 1024;
+      let imageCount = 0;
+      const messages = request.messages.map(message => typeof message.content === 'string' ? message : {
+        ...message,
+        content: message.content.filter(part => {
+          if (part.type !== 'image_url') return true;
+          imageCount += 1;
+          return false;
+        })
+      });
+      const estimated = Math.ceil(JSON.stringify({ messages, tools: request.tools }).length / 3) + imageCount * 2048 + 1024;
       if (estimated > context) {
         throw new Error('LLAMACPP_CONTEXT_TOO_SMALL: this chat and its tools may exceed the server context (' +
           estimated + ' estimated tokens vs ' + context + '). Increase -Context in the llama.cpp launcher or use a shorter chat.');

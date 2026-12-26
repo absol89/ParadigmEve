@@ -48,13 +48,18 @@ for 40 minutes with a hard stop at 55. `%eve-al` routes to the same Thread.
   against `num_ctx`; a count at the window's edge is logged as a warning.
 - Automatic context sizing counts text/tool schemas, not base64 image bytes. It reserves an estimated
   2,048 tokens per image (not a model-specific tokenizer guarantee); explicit Context still wins.
-  The high-water context tier is isolated by endpoint and exact model id.
+  The high-water context tier is isolated by endpoint and exact model id. The llama.cpp adapter's
+  server-context preflight uses the same image estimate, without changing the existing text-only
+  chat and Echo routes or claiming image support for the selected model.
 - The default local loop can execute 32 sequential tool-bearing rounds and then generate a final
   answer. The final-only completion cannot execute another tool call; batched calls also obey the
   independent 64-call budget. Reaching a limit is reported as a limit, not successful completion.
 - The native Ollama chat response is read as bounded newline-delimited JSON with `stream: true`,
   accumulating content and tool-call entries before the agent loop can execute anything. A complete
-  `done` event is required; truncated/error streams fail closed. Streaming alone did not lift the
+  `done` event is required; truncated/error streams fail closed. The OpenAI-compatible Ollama,
+  OpenRouter and llama.cpp transport also refuses an explicit non-success finish reason instead
+  of treating partial text or an incomplete batch of tool calls as success. An older endpoint
+  that omits the finish reason can still supply an ordinary complete response. Streaming alone did not lift the
   five-minute limit: Ollama sends its response headers only with the first token, and Node's global
   `fetch` gives up when headers take more than 300 seconds. A 27K-token prompt on Nanbeige
   (2026-10-31) was still being evaluated at that point, and Ollama logged a 500 as the client left.

@@ -278,6 +278,49 @@ describe('Ollama agent model transport', () => {
       .rejects.toThrow(/tool arguments were invalid JSON/);
   });
 
+  it.each([false, true])('rejects a truncated compatibility response before finishing or invoking tools (tool call=%s)', async (withToolCall) => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'ollama', runId: 'limit', agentId: 'worker' });
+    const invoke = vi.fn(async () => ({ content: 'must not run' }));
+    const message = { content: 'partial answer', ...(withToolCall ? {
+      tool_calls: [{ id: 'tool-1', function: { name: 'read', arguments: '{"path":"/a"}' } }]
+    } : {}) };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'unexpected retry' } }] }));
+    await expect(runLocalAgent({
+      backend: 'ollama', principal, endpoint: 'http://localhost:11434/v1', model: 'qwen',
+      system: 'bounded', task: 'inspect', tools: [tool(invoke)], runtime: createOllamaAgentModelRuntime(fetcher)
+    })).rejects.toThrow('OLLAMA_OUTPUT_LIMIT');
+    expect(invoke).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['content_filter', 'error', 'tool_calls', null])('refuses an explicit incomplete or inconsistent compatibility finish (%s)', async (finishReason) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ choices: [{
+      finish_reason: finishReason, message: { content: 'not a successful final' }
+    }] }));
+    await expect(createOllamaAgentModelRuntime(fetcher).complete({
+      endpoint: 'http://localhost:11434/v1', model: 'qwen', messages: [], tools: []
+    })).rejects.toThrow(/OLLAMA_(?:INCOMPLETE_OUTPUT|PROTOCOL_ERROR)/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('still invokes complete compatibility tool calls and finishes an explicit stop', async () => {
+    const principal = issueLocalAgentExecutionPrincipal({ backend: 'ollama', runId: 'stop', agentId: 'worker' });
+    const invoke = vi.fn(async () => ({ content: 'read result' }));
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'tool_calls', message: {
+        content: '', tool_calls: [{ id: 'tool-1', function: { name: 'read', arguments: '{"path":"/a"}' } }]
+      } }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'complete' } }] }));
+    await expect(runLocalAgent({
+      backend: 'ollama', principal, endpoint: 'http://localhost:11434/v1', model: 'qwen',
+      system: 'bounded', task: 'inspect', tools: [tool(invoke)], runtime: createOllamaAgentModelRuntime(fetcher)
+    })).resolves.toEqual({ final: 'complete', turns: 2, toolCalls: 1 });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith({ path: '/a' }, principal);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('asks the local daemon natively for a window that fits the request, never shrinks it, and stays within the model', async () => {
     resetOllamaNativeContextForTests();
     const requests: Array<{ url: string; body: any }> = [];
@@ -405,7 +448,10 @@ describe('Ollama agent model transport', () => {
       [nativeEvents({ message: { content: 'partial' }, done: false }), /streaming response ended without done/],
       [new Response('not-json\n'), /invalid streaming JSON/],
       [nativeEvents({ error: 'runner failed' }), /OLLAMA_STREAM_ERROR: runner failed/],
-      [nativeEvents({ message: { content: 'incomplete' }, done: false }, { done: true, done_reason: 'length' }), /OLLAMA_OUTPUT_LIMIT/]
+      [nativeEvents({ message: { content: 'incomplete' }, done: false }, { done: true, done_reason: 'length' }), /OLLAMA_OUTPUT_LIMIT/],
+      [nativeEvents({
+        message: { content: '', tool_calls: [{ function: { name: 'read', arguments: { path: '/a' } } }] }, done: false
+      }, { done: true, done_reason: 'length' }), /OLLAMA_OUTPUT_LIMIT/]
     ] as const;
     for (const [response, error] of cases) {
       const fetch = vi.fn(async (url: string) => url.endsWith('/api/show')

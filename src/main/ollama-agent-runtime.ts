@@ -233,8 +233,7 @@ async function parsedNativeStream(response: Response, label: string): Promise<un
     if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
     if (chunk.done === true) {
       done = true;
-      // Never report a truncated answer as an agent's successful final response.
-      if (chunk.done_reason === 'length' && toolCalls.length === 0) {
+      if (chunk.done_reason === 'length') {
         throw new Error('OLLAMA_OUTPUT_LIMIT: model stopped at its output-token limit');
       }
     }
@@ -271,7 +270,7 @@ async function parsedNativeStream(response: Response, label: string): Promise<un
   };
 }
 
-function completionFrom(payload: unknown): LocalAgentCompletion {
+function completionFrom(payload: unknown, label: string): LocalAgentCompletion {
   if (!payload || typeof payload !== 'object') throw new Error('OLLAMA_PROTOCOL_ERROR: response was not an object');
   // OpenAI-compatible routers (OpenRouter) can report a provider failure inside a 200 response.
   const failure = (payload as { error?: { message?: unknown; code?: unknown } }).error;
@@ -285,7 +284,15 @@ function completionFrom(payload: unknown): LocalAgentCompletion {
   if (native === undefined && (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== 'object')) {
     throw new Error('OLLAMA_PROTOCOL_ERROR: response had no completion choice');
   }
-  const message = native ?? (choices as Array<{ message?: unknown }>)[0]!.message;
+  const choice = native === undefined ? (choices as Array<{ message?: unknown; finish_reason?: unknown }>)[0] : undefined;
+  const finishReason = choice?.finish_reason;
+  if (finishReason === 'length') {
+    throw new Error(`${label}_OUTPUT_LIMIT: model stopped at its output-token limit`);
+  }
+  if (finishReason !== undefined && finishReason !== 'stop' && finishReason !== 'tool_calls') {
+    throw new Error(`${label}_INCOMPLETE_OUTPUT: provider did not report a successful finish`);
+  }
+  const message = native ?? choice?.message;
   if (!message || typeof message !== 'object') throw new Error('OLLAMA_PROTOCOL_ERROR: response had no assistant message');
   const row = message as { content?: unknown; tool_calls?: unknown };
   if (Array.isArray(row.tool_calls) && row.tool_calls.length) {
@@ -304,6 +311,7 @@ function completionFrom(payload: unknown): LocalAgentCompletion {
     });
     return { type: 'tool_calls', content: typeof row.content === 'string' ? row.content : '', calls };
   }
+  if (finishReason === 'tool_calls') throw new Error(`${label}_PROTOCOL_ERROR: tool-call finish without tool calls`);
   if (typeof row.content !== 'string') throw new Error('OLLAMA_PROTOCOL_ERROR: assistant content missing');
   return { type: 'final', content: row.content };
 }
@@ -374,7 +382,7 @@ export function createOllamaAgentModelRuntime(
           if (promptTokens >= numCtx - 16) logWarn(`${line}; Ollama may have cut the oldest part of the prompt`);
           else logInfo(line);
         }
-        return completionFrom(payload);
+        return completionFrom(payload, label);
       }
       const response = await fetchImpl(`${request.endpoint}/chat/completions`, {
         method: 'POST',
@@ -405,7 +413,7 @@ export function createOllamaAgentModelRuntime(
       } catch {
         throw new Error('OLLAMA_PROTOCOL_ERROR: response was not valid JSON');
       }
-      return completionFrom(payload);
+      return completionFrom(payload, label);
     }
   };
 }
