@@ -20,6 +20,7 @@ the behavior was chosen, its limits, and the test or acceptance evidence.
 | [0012](0012-gpt-5-6-retirement.md) | GPT-5.6 leaves the pickers at its retirement and saved choices move to GPT-6 |
 | [0013](0013-read-the-committed-page-copy.md) | The Companion reads React's committed copy of the page, and a finished answer outranks a leftover load notice |
 | [0014](0014-clear-leftover-drafts-on-restart.md) | Restarting Eve clears unsent text from her own chats and keeps a copy |
+| [0015](0015-exact-prime-draft-and-teamwork-admission.md) | Exact reviewed Prime drafts and fresh durable Teamwork input admission |
 
 New decision records belong here, not in growing source-code comment blocks.
 Older unreviewed comments may remain until a bounded, tested cleanup pass relocates them.
