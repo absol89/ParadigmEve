@@ -72,14 +72,15 @@ const { makeTempDir, removeTempDir } = await import('./helpers.js');
 
 let directory: string;
 let bearer: string;
-const rendererWebContents = { send: vi.fn() };
+const rendererMainFrame = {};
+const rendererWebContents = { send: vi.fn(), mainFrame: rendererMainFrame };
 const rendererWindow = {
   isDestroyed: () => false,
   isFocused: () => true,
   isVisible: () => true,
   webContents: rendererWebContents,
 };
-const rendererEvent = { sender: rendererWebContents };
+const rendererEvent = { sender: rendererWebContents, senderFrame: rendererMainFrame };
 
 // ---------------------------------------------------------------- fake Ollama
 
@@ -376,6 +377,25 @@ afterAll(async () => {
   resetSkillStoreForTests();
   resetSelfMaintenanceRuntimeForTests();
   await removeTempDir(directory);
+});
+
+it('rejects a provider send from another renderer or non-main frame before enqueuing or requesting a model', async () => {
+  const handler = handlers.get('sessions:send')!;
+  const id = randomUUID();
+  const request = { id, sessionId: null, text: 'Not authorized by the main renderer', mode: 'auto',
+    dueAt: Date.now(), provider: 'ollama', model: 'llama3.2', reasoningEffort: null, automation: 'off' };
+  for (const event of [
+    { sender: rendererWebContents },
+    { sender: rendererWebContents, senderFrame: {} },
+    { sender: { ...rendererWebContents }, senderFrame: rendererMainFrame }
+  ]) {
+    expect(await handler(event, request)).toEqual({ ok: false, error: 'IPC request was not sent by the active ParadigmEve window.' });
+  }
+  expect((await input.listInputs()).some(row => row.id === id)).toBe(false);
+  expect(ollamaRequests).toEqual([]);
+  expect(llamaCppRequests).toEqual([]);
+  expect(routerRequests).toEqual([]);
+  expect(copilotRequests).toEqual([]);
 });
 
 it('answers a fresh Ollama chat in-process and archives both turns with provider provenance', async () => {

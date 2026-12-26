@@ -41,9 +41,10 @@ const { makeTempDir, removeTempDir } = await import('./helpers.js');
 let directory: string;
 let bearer: string;
 const pushed = vi.fn();
-const rendererWebContents = { send: pushed };
+const rendererMainFrame = {};
+const rendererWebContents = { send: pushed, mainFrame: rendererMainFrame };
 const rendererWindow = { isDestroyed: () => false, webContents: rendererWebContents };
-const rendererEvent = { sender: rendererWebContents };
+const rendererEvent = { sender: rendererWebContents, senderFrame: rendererMainFrame };
 async function post(route: string, body: unknown) {
   const response = await fetch(`http://127.0.0.1:${bridgePort()}${route}`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-extension-version': APP_VERSION,

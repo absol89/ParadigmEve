@@ -1079,8 +1079,39 @@ describe('bounded IPC identities and OS launch results', () => {
       const {settleTeamworkState}=await import('../src/main/agents.js');
       const {reserveTeamworkRole,recordTeamworkRole}=await import('../src/shared/teamwork.js');
       const routes={builder:{provider:'claude',model:'claude-opus-5-6'},integration:{provider:'unavailable',model:null},system:{provider:'unavailable',model:null}} as const;
-      const configured={...state,revision:state.revision+1,roleRoutes:routes};
-      await settleTeamworkState(runId,state,configured);
+      expect(state).toMatchObject({taskArmed:true});
+      expect(state.task).toBeUndefined();
+      expect(()=>reserveTeamworkRole({...state,roleRoutes:routes})).toThrow('TEAMWORK_USER_TASK_REQUIRED');
+      const connection=await import('../src/main/connection.js');
+      const bridge=await import('../src/main/bridge.js');
+      const browserStartup=await import('../src/main/browser-startup.js');
+      const outbox=await import('../src/main/session/input.js');
+      const originalOutbox=await outbox.listInputs();
+      const connected=vi.spyOn(connection,'getStatus').mockReturnValue({...connection.getStatus(),state:'connected'});
+      const connect=vi.spyOn(connection,'connect').mockResolvedValue(undefined);
+      const bridgeReady=vi.spyOn(bridge,'startBridge').mockResolvedValue(8765);
+      const wake=vi.spyOn(browserStartup,'wakeBrowserUrl').mockResolvedValue(undefined);
+      const dataPath=vi.spyOn(app,'getPath').mockReturnValue(dir);
+      const id=crypto.randomUUID(),text='Verify the disposable Teamwork fixture.';
+      let accepted:any;
+      try {
+        accepted=await handlers.get('sessions:send')!({sender,senderFrame:frame},{
+          id,sessionId:session.id,text,mode:'auto',dueAt:Date.now(),model:null,reasoningEffort:null,
+          teamworkIntent:{conversationId,expected:selected.expected}
+        });
+        expect(accepted.ok,accepted.error).toBe(true);
+        expect(accepted.data).toMatchObject({id,sessionId:session.id,text,teamwork:{id:state.id,revision:state.revision+1}});
+        expect((await outbox.listInputs()).find(row=>row.id===id)).toMatchObject({id,conversationId,text,
+          teamworkAdmission:{state:'settled',id:state.id,revision:state.revision+1}});
+      } finally {
+        dataPath.mockRestore();wake.mockRestore();bridgeReady.mockRestore();connect.mockRestore();connected.mockRestore();
+        await writeDurableNow('session-input',originalOutbox);outbox.resetInputForTests();
+      }
+      const bound=swarmStateForCaller({conversationId}).teamwork!;
+      expect(bound).toMatchObject({id:state.id,runId,revision:state.revision+1,task:{turnId:id,brief:text}});
+      expect(bound.taskArmed).toBeUndefined();
+      const configured={...bound,revision:bound.revision+1,roleRoutes:routes};
+      await settleTeamworkState(runId,bound,configured);
       const reserved=reserveTeamworkRole(configured);
       await settleTeamworkState(runId,configured,reserved);
       const denied=recordTeamworkRole(reserved,null,'denied');
