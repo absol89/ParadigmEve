@@ -54,7 +54,7 @@ it('admitted voice turn creates a real native workflow from zero workers, withou
   expect(runs[0]?.teamwork?.roleDispatch).toBeFalsy();
   const persisted=await readDurableStrict<NonNullable<ReturnType<typeof snapshotSwarm>>>('teamwork-fixture-swarm');
   expect(persisted?.activeRuns?.[0]?.teamwork).toEqual(runs[0]!.teamwork);
-  expect(await cancelDesktopInput(row.id)).toBe(false); // delivering the text is not the whole active operation
+  expect(await cancelDesktopInput(row.id)).toBe(false);
   await expect(cancelDesktopInput(row.id,true)).rejects.toThrow('TEAMWORK_CANCEL_WORKFLOW_FIRST');
   const separate=await createSession({conversationId:randomUUID(),title:'Another unrelated conversation'});
   const unrelated=await enqueueInput({...input,sessionId:separate.id,id:randomUUID(),text:'Separate ordinary message'});
@@ -62,7 +62,6 @@ it('admitted voice turn creates a real native workflow from zero workers, withou
   expect(snapshotSwarm()?.activeRuns?.[0]?.teamwork).toMatchObject({id:started.id,phase:'builder'});
   expect((await beginDesktopTeamwork(row,{conversationId:chat,expected:epoch},reserve)).blocker).toBe('TEAMWORK_INPUT_ALREADY_RESERVED');
   await expect(enqueueInput(input,undefined,{current:accepted.current})).rejects.toThrow('ECHO_PRIME_INPUT_ALREADY_RESERVED');
-  // Normal queued inputs may follow compaction, but consent to an exact Echo target never does.
   const next=randomUUID();await rebindSession(session.id,chat,next);
   restoreAgentIdentity({version:1,conversationId:next});
   expect((await pendingBrowserInputs()).find(e=>e.id===row.id)).toBeUndefined();

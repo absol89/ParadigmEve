@@ -11,7 +11,6 @@ import { isChatBlocked } from './session/blocked-chats.js';
 
 export interface DesktopTeamworkIntent {conversationId:string; expected:TeamworkConsentEpoch}
 export interface DesktopTeamworkResult {id?:string; revision?:number; blocker?:string}
-/** Called only for a newly authored foreground send, never a queue refresh, recovery or checkbox click. */
 export async function beginDesktopTeamwork(entry:InputEntry, request:DesktopTeamworkIntent,
   reserve:(id:string)=>Promise<boolean>):Promise<DesktopTeamworkResult>{
   try{

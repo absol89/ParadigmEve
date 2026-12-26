@@ -454,7 +454,6 @@ export function getTeamworkState(runId: string): TeamworkState | null {
   return run && !unpublishedRuns.has(run) && run.teamwork ? structuredClone(run.teamwork) : null;
 }
 
-/** Queue cancellation cannot retract a separately durable workflow. Compare the immutable turn too. */
 export function activeTeamworkForInput(turnId:string,workflowId?:string):boolean {
   const active=(state?:TeamworkState)=>!!state && state.task?.turnId===turnId && (!workflowId || state.id===workflowId) &&
     state.phase!=='reviewed' && state.phase!=='cancelled' && state.phase!=='blocked';
@@ -2302,7 +2301,6 @@ function freshPrimeRun(conversationId:string):Run {
     agents:new Map([[PRIME_ID,makePrime(conversationId)]]),transfer:null,primeGoneAt:null};
 }
 
-/** Materialize an exact authorized Prime family without spawning a placeholder worker. */
 export function ensureTeamworkRun(conversationId:string, allowed:()=>boolean):string {
   requireEnabled();
   if(currentAgentConversationId()!==conversationId || !allowed() || isWorkerConversation(conversationId) || retiredWorkerForConversation(conversationId))

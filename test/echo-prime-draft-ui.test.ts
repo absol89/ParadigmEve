@@ -13,7 +13,6 @@ it('keeps unsent authored text, target and button authority when the draft panel
   const element=document.querySelector('section')!,raw=element.querySelector('pre')!,btn=element.querySelector('button')!;
   expect(raw.textContent).toBe(draft.text);expect(raw.querySelector('b')).toBeNull();expect(btn.textContent).toBe('Send');
   setLanguage('sv-SE');expect(btn.textContent).toBe(t('Send'));expect(btn.textContent).not.toBe('Send');expect(raw.textContent).toBe(draft.text);
-  // JS-created clicks are not a confirmation. This is not a claim about a physical user's click.
   for(const a of element.querySelectorAll('button'))a.click();
   expect(ui.send).not.toHaveBeenCalled();expect(ui.edit).not.toHaveBeenCalled();expect(ui.dismiss).not.toHaveBeenCalled();
   busy=true;panel.paint();expect(btn.disabled).toBe(true);expect(element.querySelector('p')?.textContent).toBe(t('Your draft was kept. Clear it to accept the Echo draft.'));

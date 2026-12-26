@@ -9,7 +9,6 @@ export interface EchoPrimeDraft { inputId:string; sessionId:string; conversation
 const same = (a:EchoPrimeOwner,b:EchoPrimeOwner|null) => !!b && a.sessionId===b.sessionId && a.conversationId===b.conversationId &&
   a.providerStamp===b.providerStamp && a.consentStamp===b.consentStamp;
 const changed = () => new Error('ECHO_PRIME_DRAFT_CHANGED');
-/** Only a tombstone: no speech, goal or credentials persist here. A prior crash is never permission to resend. */
 export async function reserveEchoInput(root:string,inputId:string):Promise<boolean>{
   z.string().uuid().parse(inputId);
   await mkdir(root,{recursive:true});
@@ -30,8 +29,6 @@ export function createEchoPrimeHandoff(deps:{owner:()=>Promise<EchoPrimeOwner|nu
     return async(raw:unknown)=>{
       const input=finalTranscript.parse(raw);
       const owner=await deps.owner();
-      // The app mic pins settings when recording begins. A long-lived Echo launch pins only
-      // the destination until a particular instruction arrives; that draft then freezes all gates.
       if(!owner || !launchOwner || owner.sessionId!==launchOwner.sessionId || owner.conversationId!==launchOwner.conversationId ||
          (expectedSession && !same(launchOwner,owner)) || signal.aborted)throw changed();
       const prior=pending;

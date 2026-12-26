@@ -272,7 +272,6 @@ const entrySchema = inputArgsBase.extend({
   recoveryTurnId: z.string().min(1).max(256).optional(),
   /** App-owned restart wake marker, stamped at enqueue. Never part of user InputArgs. */
   restartWake: z.literal(true).optional(),
-  // Only stamped by the main process after a human confirmed this exact Echo draft.
   echoPrimeConversation: z.string().min(1).optional(),
   teamworkAdmission:z.object({state:z.enum(['pending','settled']),id:z.string().uuid().optional(),
     revision:z.number().int().positive().optional(),blocker:z.string().max(512).optional()}).strict().optional(),
