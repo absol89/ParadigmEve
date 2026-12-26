@@ -20,7 +20,7 @@ vi.mock('../src/main/copilot-gateway.js', () => ({ ensureCopilotGateway: vi.fn()
 vi.mock('../src/main/copilot-client.js', () => ({ copilotChat: mocks.copilot, copilotHealth: mocks.health, copilotRenewalRefusal: (state: string) => state,
   listCopilotModels: async () => [{ id: 'smart', name: 'Smart' }], renewCopilotAuth: async () => ({ state: 'reauth_required' }) }));
 vi.mock('../src/main/antigravity-run.js', () => ({ stageAntigravityRun: mocks.stage }));
-vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: mocks.acp }));
+vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: async (input: { task: Promise<string> }) => mocks.acp({ ...input, task: await input.task }) }));
 vi.mock('../src/main/antigravity-cli-integrity.js', () => ({ verifyOfficialAntigravityExecutable: vi.fn() }));
 vi.mock('../src/main/secrets.js', () => ({ getSecret: mocks.secret }));
 vi.mock('../src/main/openrouter-client.js', () => ({ OPENROUTER_API_BASE: 'https://openrouter.ai/api/v1', openRouterKey: mocks.routerKey, openRouterModelInfo: mocks.routerInfo,

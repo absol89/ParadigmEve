@@ -99,7 +99,8 @@ export interface AntigravityAcpRunInput {
   launch: AntigravityAcpLaunchDescription;
   authMethod?: GeminiAuthMode;
   buildFlavor?: string;
-  task: string;
+  task: string | Promise<string>;
+  onPrompt?: () => void;
   model?: string | null;
   reasoningEffort?: ReasoningEffort | null;
   workerModelPolicy?: true;
@@ -319,14 +320,16 @@ function assertSafeAcpLaunch(launch: AntigravityAcpLaunchDescription, authMethod
   }
 }
 
+function assertSafeTask(task: string): void {
+  if (!task.trim()) throw rpcError('ANTIGRAVITY_EMPTY_TASK');
+  if (/(?:^|\n)\s*\/[a-z][a-z0-9-]*(?:\s|$)/im.test(task)) throw rpcError('ANTIGRAVITY_SLASH_COMMAND_WORKER_FORBIDDEN');
+}
+
 export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<AntigravityAcpRunResult> {
   input.signal?.throwIfAborted();
-  if (!input.task.trim()) throw rpcError('ANTIGRAVITY_EMPTY_TASK');
+  if (typeof input.task === 'string') assertSafeTask(input.task);
   const authMethod: GeminiAuthMode = input.authMethod ?? 'gemini-api-key';
   assertSafeAcpLaunch(input.launch, authMethod);
-  if (/(?:^|\n)\s*\/[a-z][a-z0-9-]*(?:\s|$)/im.test(input.task)) {
-    throw rpcError('ANTIGRAVITY_SLASH_COMMAND_WORKER_FORBIDDEN');
-  }
 
   const start = input.spawnProcess ?? spawn;
   const child = start(input.launch.command, [...input.launch.args], {
@@ -364,6 +367,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   let pendingClientFileReads = 0;
   let closed = false;
   let fatal: Error | null = null;
+  let stopWaiting: ((error: Error) => void) | null = null;
   let diagnosticBytes = 0;
   const localDiagnostics = (input.buildFlavor ?? BUILD_FLAVOR) === 'debug';
   let stderrTail = '';
@@ -376,6 +380,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
   function fail(error: Error): void {
     if (fatal) return;
     fatal = error;
+    stopWaiting?.(error);
     for (const [, waiting] of pending) {
       clearTimeout(waiting.timeout);
       waiting.reject(error);
@@ -719,8 +724,17 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     const rawObservedEffort = findConfigOption(activeConfigs, 'thought_level')?.currentValue;
     const observedEffort = isGeminiEffort(rawObservedEffort) ? rawObservedEffort : undefined;
 
+    let task = input.task;
+    if (typeof task !== 'string') {
+      const ended = new Promise<never>((_resolve, reject) => { stopWaiting = reject; });
+      if (fatal) throw fatal;
+      task = await Promise.race([task, ended]);
+      stopWaiting = null;
+      assertSafeTask(task);
+    }
+    input.onPrompt?.();
     const completed = record(await request('session/prompt', {
-      sessionId, prompt: [{ type: 'text', text: input.task }]
+      sessionId, prompt: [{ type: 'text', text: task }]
     }, input.turnTimeoutMs ?? TURN_TIMEOUT_MS));
     if (completed?.stopReason !== 'end_turn') throw rpcError('ANTIGRAVITY_PROMPT_NOT_COMPLETED');
     if (pendingDecisions) throw rpcError('ANTIGRAVITY_PERMISSION_STILL_PENDING');

@@ -35,7 +35,7 @@ const answers = {
   }),
   interpret: z.object({
     do: z.enum(['continue', 'stop', 'new', 'add', 'approve', 'deny', 'answer', 'reply']),
-    goal: z.string().max(4000), add: z.string().max(2000), say: z.string().max(400)
+    goal: z.string().max(4000), add: z.string().max(2000), say: z.string().max(400), fits: z.boolean().optional()
   }).strict(),
   answer: z.object({ answer: z.string().trim().min(1).max(2000) }).strict(),
   check: z.object({ probability: z.number().min(0).max(1) }).strict()
@@ -47,7 +47,7 @@ const formats: Record<EchoPlannerKind, string> = {
     '"lines" holds the command lines in order, at most ' + MAX_LINES + ', one command each. Leave done, fail, ask and wait out of "lines". ' +
     'Escape every backslash and double quote inside a command for JSON. ' +
     '"end" is "done", "fail", "ask", "wait" or null when you need to see the screen again. "text" is the text for done, fail or ask, otherwise "".',
-  interpret: '{"do": "continue", "goal": "", "add": "", "say": ""}\nAlways include all four keys.',
+  interpret: '{"do": "continue", "goal": "", "add": "", "say": "", "fits": false}\nAlways include all five keys.',
   answer: '{"answer": "the short answer"}',
   check: '{"probability": 0.0}\n"probability" is a number from 0 (no) to 1 (yes).'
 };
@@ -118,7 +118,7 @@ function orAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export function createEchoPlanner(options: { route: (signal: AbortSignal) => Promise<EchoPlannerRoute>; log?: (line: string) => void }) {
+export function createEchoPlanner(options: { route: (signal: AbortSignal) => Promise<EchoPlannerRoute>; log?: (line: string) => void; ended?: () => void }) {
   const tokens = new Map<string, { digest: Buffer; ended: AbortController }>();
   let server: Server | null = null;
   let opening: Promise<number> | null = null;
@@ -218,6 +218,7 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
       if (!tokens.delete(token)) return;
       ended.abort();
       if (tokens.size) return;
+      options.ended?.();
       server?.close();
       server = null;
       opening = null;

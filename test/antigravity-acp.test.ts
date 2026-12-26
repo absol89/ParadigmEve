@@ -88,6 +88,34 @@ function happyServer(): FakeAcp {
 }
 
 describe('one-shot Antigravity ACP v1 client', () => {
+  it('starts and signs in before the prompt is there, and sends it once it is', async () => {
+    const fake = happyServer();
+    let give!: (task: string) => void;
+    const onPrompt = vi.fn();
+    const run = runAntigravityAcp({ launch, task: new Promise<string>(resolve => { give = resolve; }), onPrompt, spawnProcess: fake.spawnProcess });
+    await vi.waitFor(() => expect(fake.fromClient.map(m => m.method)).toEqual(['initialize', 'authenticate', 'session/new']));
+    expect(onPrompt).not.toHaveBeenCalled();
+    give('Plan the next step');
+    expect((await run).final).toBe('Observed a result.');
+    expect(onPrompt).toHaveBeenCalledOnce();
+    expect(fake.fromClient.find(m => m.method === 'session/prompt')?.params.prompt).toEqual([{ type: 'text', text: 'Plan the next step' }]);
+  });
+
+  it('ends when the program exits or is stopped while it waits for the prompt, and still refuses a slash command', async () => {
+    const never = new Promise<string>(() => undefined);
+    const gone = happyServer();
+    const exited = runAntigravityAcp({ launch, task: never, spawnProcess: gone.spawnProcess });
+    void vi.waitFor(() => expect(gone.fromClient.at(-1)?.method).toBe('session/new')).then(() => setTimeout(() => gone.kill(), 5));
+    await expect(exited).rejects.toThrow('ANTIGRAVITY_PROCESS_EXITED');
+    const stopped = happyServer();
+    const stop = new AbortController();
+    const waiting = runAntigravityAcp({ launch, task: never, signal: stop.signal, spawnProcess: stopped.spawnProcess });
+    void vi.waitFor(() => expect(stopped.fromClient.at(-1)?.method).toBe('session/new')).then(() => stop.abort());
+    await expect(waiting).rejects.toThrow('ANTIGRAVITY_ABORTED');
+    await expect(runAntigravityAcp({ launch, task: Promise.resolve('/mcp add x'), spawnProcess: happyServer().spawnProcess }))
+      .rejects.toThrow('ANTIGRAVITY_SLASH_COMMAND_WORKER_FORBIDDEN');
+  });
+
   it('authenticates only with the API-key method and returns a verified prompt result', async () => {
     const fake = happyServer();
     const result = await runAntigravityAcp({ launch, task: 'Investigate a feature', spawnProcess: fake.spawnProcess });
