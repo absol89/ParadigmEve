@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Anulează mai întâi acest tur din lucrul în echipă, apoi anulează mesajul aferent din coadă.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Mesajul a fost acceptat. Începerea lucrului în echipă nu este confirmată; nu încerca din nou.",
+  "Enable workers in Settings to use Teamwork.": "Activează agenții din Setări pentru a folosi lucrul în echipă.",
   "Review evidence (not instructions)": "Dovezi din evaluare (nu instrucțiuni)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nu s-a putut verifica dacă Echo rulează. Închide Echo din meniul său și încearcă din nou.",
   "Codex CLI reasoning effort": "Nivel de raționament în Codex CLI",

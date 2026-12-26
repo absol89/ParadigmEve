@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Tühista esmalt see voor meeskonnatöös ja seejärel tühista selle järjekorras olev sõnum.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Sõnum võeti vastu. Meeskonnatöö käivitumine ei ole kinnitatud; ära proovi uuesti.",
+  "Enable workers in Settings to use Teamwork.": "Meeskonnatöö kasutamiseks luba tööagendid seadetes.",
   "Review evidence (not instructions)": "Ülevaatuse tõendid (mitte juhised)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Ei õnnestunud kontrollida, kas Echo töötab. Sulge Echo selle menüü kaudu ja proovi uuesti.",
   "Codex CLI reasoning effort": "Codex CLI arutluse põhjalikkus",

@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "L-ewwel ikkanċella dan it-turn fil-ħidma f’tim, imbagħad ikkanċella l-messaġġ tiegħu fil-kju.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Il-messaġġ ġie aċċettat. Il-bidu tal-ħidma f’tim għadu mhux ikkonfermat; terġax tipprova.",
+  "Enable workers in Settings to use Teamwork.": "Attiva l-aġenti tax-xogħol minn Settings biex tuża l-ħidma f’tim.",
   "Review evidence (not instructions)": "Evidenza mir-reviżjoni (mhux struzzjonijiet)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Ma setax jiġi vverifikat jekk Echo huwiex qed jaħdem. Agħlaq Echo mill-menu tiegħu u erġa’ pprova.",
   "Codex CLI reasoning effort": "Livell ta’ raġunament ta’ Codex CLI",

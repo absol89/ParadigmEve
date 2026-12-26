@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Trước tiên hãy hủy lượt này trong chế độ làm việc nhóm, sau đó hủy tin nhắn tương ứng trong hàng đợi.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Tin nhắn đã được tiếp nhận. Chưa xác nhận được chế độ làm việc nhóm đã bắt đầu; đừng thử lại.",
+  "Enable workers in Settings to use Teamwork.": "Bật các tác nhân phụ trong phần Cài đặt để sử dụng chế độ làm việc nhóm.",
   "Review evidence (not instructions)": "Bằng chứng từ quá trình đánh giá (không phải chỉ dẫn)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Không thể kiểm tra xem Echo có đang chạy hay không. Hãy thoát Echo từ menu của ứng dụng rồi thử lại.",
   "Codex CLI reasoning effort": "Mức suy luận của Codex CLI",

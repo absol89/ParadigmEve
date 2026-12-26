@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "请先在团队协作中取消此轮任务，再取消对应的排队消息。",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "消息已接收。尚未确认团队协作已启动，请勿重试。",
+  "Enable workers in Settings to use Teamwork.": "请在设置中启用工作代理，以使用团队协作。",
   "Review evidence (not instructions)": "审查证据（不是指令）",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "无法确认 Echo 是否正在运行。请从 Echo 的菜单中退出，然后重试。",
   "Codex CLI reasoning effort": "Codex CLI 推理强度",

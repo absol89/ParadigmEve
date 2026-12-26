@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Ακυρώστε πρώτα αυτόν τον γύρο στην ομαδική εργασία και, στη συνέχεια, το αντίστοιχο μήνυμα που βρίσκεται στην ουρά.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Το μήνυμα έγινε δεκτό. Η έναρξη της ομαδικής εργασίας δεν έχει επιβεβαιωθεί. Μην επαναλάβετε το αίτημα.",
+  "Enable workers in Settings to use Teamwork.": "Ενεργοποιήστε τους πράκτορες εργασίας στις Ρυθμίσεις για να χρησιμοποιήσετε την ομαδική εργασία.",
   "Review evidence (not instructions)": "Τεκμήρια ελέγχου (όχι οδηγίες)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Δεν ήταν δυνατό να ελεγχθεί αν εκτελείται το Echo. Κλείστε το Echo από το μενού του και δοκιμάστε ξανά.",
   "Codex CLI reasoning effort": "Επίπεδο συλλογισμού στο Codex CLI",

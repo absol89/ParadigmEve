@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Pirmiausia atšaukite šį komandinio darbo žingsnį, o tada atšaukite jo eilėje laukiančią žinutę.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Žinutė priimta. Komandinio darbo pradžia nepatvirtinta; nekartokite užklausos.",
+  "Enable workers in Settings to use Teamwork.": "Norėdami naudoti komandinį darbą, nustatymuose įgalinkite darbo agentus.",
   "Review evidence (not instructions)": "Peržiūros įrodymai (ne nurodymai)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nepavyko patikrinti, ar „Echo“ veikia. Išjunkite „Echo“ jos meniu ir bandykite dar kartą.",
   "Codex CLI reasoning effort": "„Codex CLI“ mąstymo lygis",

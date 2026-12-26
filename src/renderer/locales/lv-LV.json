@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Vispirms atceliet šo gājienu komandas darbā un pēc tam atceliet tam atbilstošo rindā esošo ziņu.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Ziņa pieņemta. Komandas darba sākšana nav apstiprināta; nemēģiniet vēlreiz.",
+  "Enable workers in Settings to use Teamwork.": "Lai izmantotu komandas darbu, iestatījumos iespējojiet darba aģentus.",
   "Review evidence (not instructions)": "Pārskatīšanas pierādījumi (nav norādījumi)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Neizdevās pārbaudīt, vai Echo darbojas. Aizveriet Echo, izmantojot tā izvēlni, un mēģiniet vēlreiz.",
   "Codex CLI reasoning effort": "Codex CLI domāšanas līmenis",

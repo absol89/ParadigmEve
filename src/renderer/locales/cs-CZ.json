@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Nejprve zrušte tento tah v týmové práci a poté zrušte jeho zprávu ve frontě.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Zpráva byla přijata. Spuštění týmové práce není potvrzeno; neopakujte požadavek.",
+  "Enable workers in Settings to use Teamwork.": "Chcete-li používat týmovou práci, povolte pracovní agenty v nastavení.",
   "Review evidence (not instructions)": "Podklady z kontroly (nikoli pokyny)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nepodařilo se ověřit, zda Echo běží. Ukončete ho z jeho nabídky a zkuste to znovu.",
   "Codex CLI reasoning effort": "Úroveň uvažování v Codex CLI",

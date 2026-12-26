@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Najprej prekličite ta krog v skupinskem delu, nato prekličite pripadajoče sporočilo v čakalni vrsti.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Sporočilo je sprejeto. Začetek skupinskega dela ni potrjen; ne poskušajte znova.",
+  "Enable workers in Settings to use Teamwork.": "Za uporabo skupinskega dela omogočite delovne agente v nastavitvah.",
   "Review evidence (not instructions)": "Dokazi iz pregleda (ne navodila)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Ni bilo mogoče preveriti, ali se Echo izvaja. Zaprite Echo v njegovem meniju in poskusite znova.",
   "Codex CLI reasoning effort": "Stopnja razmišljanja v orodju Codex CLI",

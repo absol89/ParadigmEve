@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Najpierw anuluj tę turę w pracy zespołowej, a następnie anuluj odpowiadającą jej wiadomość w kolejce.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Wiadomość została przyjęta. Rozpoczęcie pracy zespołowej nie zostało potwierdzone; nie ponawiaj żądania.",
+  "Enable workers in Settings to use Teamwork.": "Włącz agentów roboczych w ustawieniach, aby korzystać z pracy zespołowej.",
   "Review evidence (not instructions)": "Dowody z przeglądu (nie instrukcje)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nie udało się sprawdzić, czy Echo jest uruchomione. Zamknij Echo z poziomu jego menu i spróbuj ponownie.",
   "Codex CLI reasoning effort": "Poziom rozumowania w Codex CLI",

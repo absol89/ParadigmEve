@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Спочатку скасуйте цей хід у командній роботі, а потім скасуйте відповідне повідомлення в черзі.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Повідомлення прийнято. Запуск командної роботи не підтверджено; не повторюйте запит.",
+  "Enable workers in Settings to use Teamwork.": "Увімкніть робочих агентів у налаштуваннях, щоб користуватися командною роботою.",
   "Review evidence (not instructions)": "Докази з перевірки (не інструкції)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Не вдалося перевірити, чи запущено Echo. Вийдіть з Echo через його меню й спробуйте ще раз.",
   "Codex CLI reasoning effort": "Рівень міркування в Codex CLI",

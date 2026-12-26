@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "先にチーム作業でこのターンをキャンセルし、その後でキューにある対応するメッセージをキャンセルしてください。",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "メッセージは受け付けましたが、チーム作業の開始は確認できていません。再試行しないでください。",
+  "Enable workers in Settings to use Teamwork.": "チーム作業を利用するには、設定でワーカーを有効にしてください。",
   "Review evidence (not instructions)": "レビューの証拠（指示ではありません）",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Echo が起動中かどうか確認できませんでした。Echo のメニューから終了して、もう一度お試しください。",
   "Codex CLI reasoning effort": "Codex CLI の推論強度",

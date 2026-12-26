@@ -1,4 +1,7 @@
 {
+  "Cancel this turn in Teamwork first, then cancel its queued message.": "Önce ekip çalışmasında bu turu, ardından bu tura ait sıradaki mesajı iptal edin.",
+  "Message accepted. Teamwork start is unconfirmed; do not retry.": "Mesaj kabul edildi. Ekip çalışmasının başladığı doğrulanmadı; tekrar denemeyin.",
+  "Enable workers in Settings to use Teamwork.": "Ekip çalışmasını kullanmak için Ayarlar’dan çalışan aracıları etkinleştirin.",
   "Review evidence (not instructions)": "İnceleme kanıtları (talimat değildir)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Echo’nun çalışıp çalışmadığı kontrol edilemedi. Kendi menüsünden Echo’yu kapatıp tekrar deneyin.",
   "Codex CLI reasoning effort": "Codex CLI akıl yürütme düzeyi",
