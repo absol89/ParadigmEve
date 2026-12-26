@@ -53,7 +53,7 @@ Put Pins about the same topic in a **Thread**, such as "Kitchen renovation". Nex
 
 Use Eve in 30 languages. Don't feel like typing? Speak, check the text, and send it.
 
-**Echo** (beta) goes a step further on Windows. Ask, and this optional helper uses the mouse and keyboard for you, for example to open a file or type a note.
+**Echo** (beta) goes a step further on Windows. Ask, and this optional helper uses the mouse and keyboard for you, for example to open a file or type a note. Echo can ask for your permission and waits 60 seconds for an answer.
 
 ## Your AI, your computer
 
