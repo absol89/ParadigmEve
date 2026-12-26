@@ -1774,7 +1774,8 @@ describe('desktop input delivery and helper ownership', () => {
     const delivery = live.runtimeMessage({ type: 'clf-desktop-input', id: inputId, conversationId: null });
     await click;
     await bindFiberTurns([{ section: user, turn: { turnId: 'framed-app-user', conversationId: chatA,
-      messages: [{ role: 'user', stable: true, messageId: 'm-framed-app-user', rawMessageId: 'm-framed-app-user', rawText: prompt }] } }], true);
+      messages: [{ role: 'user', stable: true, messageId: 'm-framed-app-user', rawMessageId: 'm-framed-app-user', rawText: prompt }] } }], true,
+      () => expect(live!.sent.filter(message => message.ack)).toHaveLength(1));
     expect(await delivery).toEqual({ ok: true });
     live.hook.observe(); await live.hook.flush();
     expect(live.sent.filter(message => message.ack)).toEqual([expect.objectContaining({ conversationId: chatA, messageId: 'm-framed-app-user' })]);
@@ -2351,7 +2352,8 @@ describe('desktop input delivery and helper ownership', () => {
     expect(live.sent.filter(message => message.ack)).toEqual([]);
     const userProof = { turnId: 'long-helper-user', conversationId: chatA, messages: [{ role: 'user', stable: true,
       messageId: 'm-long-helper-user', rawMessageId: 'm-long-helper-user', rawText: prompt }] };
-    await bindFiberTurns([{ section: user, turn: userProof }], fresh);
+    await bindFiberTurns([{ section: user, turn: userProof }], fresh,
+      () => expect(live!.sent.filter(message => message.ack)).toHaveLength(1));
     expect(await delivery).toEqual({ ok: true });
     expect(live.sent.filter(message => message.ack)).toEqual([expect.objectContaining({ messageId: 'm-long-helper-user' })]);
     const section = assistantTurn(live.document, 'long-helper-final', []);
@@ -2857,8 +2859,10 @@ async function replyFiber(
   // deliver the request, so this one case runs on real timers.
   const instant = window.setTimeout;
   window.setTimeout = (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms);
+  let answered = 0;
   const onAsk = (event: any) => {
     if (!event.data || event.data.source !== 'clf-fiber-ask') return;
+    answered += 1;
     const scanToken = event.data.nonce;
     // Tests manually mark the exact DOM↔descriptor joins they intend. Upgrade those legacy
     // numeric fixtures to the shipped scan-token stamp at reply time, matching what fiber.js
@@ -2895,7 +2899,7 @@ async function replyFiber(
     if (observeOnly) {
       active.hook.observe();
       await new Promise(resolve => globalThis.setTimeout(resolve, 100));
-      if (until) await vi.waitFor(until, { timeout: 10_000 });
+      await vi.waitFor(until ?? (() => expect(answered).toBeGreaterThan(0)), { timeout: 10_000 });
     } else await active.hook.refreshFiber(settled);
   } finally {
     window.removeEventListener('message', onAsk);
@@ -4908,7 +4912,8 @@ function renderingOn(): void {
  */
 async function bindFiberTurns(
   bindings: Array<{ section: HTMLElement; turn: Record<string, unknown> }>,
-  observeOnly = false
+  observeOnly = false,
+  until: (() => void) | null = null
 ): Promise<void> {
   bindings.forEach(({ section }, index) => section.setAttribute('data-clf-fiber-turn', String(index)));
   await replyFiber(
@@ -4920,7 +4925,7 @@ async function bindFiberTurns(
       messages: [],
       activities: [],
       ...turn
-    })), null, true, null, observeOnly
+    })), null, true, null, observeOnly, until
   );
   await settle();
 }
