@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Granskningsunderlag (inte instruktioner)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Det gick inte att kontrollera om Echo körs. Avsluta Echo via appens meny och försök igen.",
   "Codex CLI reasoning effort": "Resoneringsnivå för Codex CLI",
   "Claude Code reasoning effort": "Resoneringsnivå för Claude Code",

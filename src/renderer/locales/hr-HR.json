@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Dokazi iz pregleda (nisu upute)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nije moguće provjeriti je li Echo pokrenut. Izađite iz aplikacije Echo putem njezina izbornika pa pokušajte ponovno.",
   "Codex CLI reasoning effort": "Razina zaključivanja u alatu Codex CLI",
   "Claude Code reasoning effort": "Razina zaključivanja u alatu Claude Code",

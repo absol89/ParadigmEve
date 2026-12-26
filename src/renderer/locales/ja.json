@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "レビューの証拠（指示ではありません）",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Echo が起動中かどうか確認できませんでした。Echo のメニューから終了して、もう一度お試しください。",
   "Codex CLI reasoning effort": "Codex CLI の推論強度",
   "Claude Code reasoning effort": "Claude Code の推論強度",

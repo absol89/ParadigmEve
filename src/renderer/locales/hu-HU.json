@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Az ellenőrzés bizonyítékai (nem utasítások)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Nem sikerült ellenőrizni, hogy fut-e az Echo. Lépj ki az Echóból a saját menüjében, majd próbáld újra.",
   "Codex CLI reasoning effort": "A Codex CLI gondolkodási szintje",
   "Claude Code reasoning effort": "A Claude Code gondolkodási szintje",

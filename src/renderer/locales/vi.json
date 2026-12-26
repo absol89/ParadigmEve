@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Bằng chứng từ quá trình đánh giá (không phải chỉ dẫn)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Không thể kiểm tra xem Echo có đang chạy hay không. Hãy thoát Echo từ menu của ứng dụng rồi thử lại.",
   "Codex CLI reasoning effort": "Mức suy luận của Codex CLI",
   "Claude Code reasoning effort": "Mức suy luận của Claude Code",

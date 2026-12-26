@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Ülevaatuse tõendid (mitte juhised)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Ei õnnestunud kontrollida, kas Echo töötab. Sulge Echo selle menüü kaudu ja proovi uuesti.",
   "Codex CLI reasoning effort": "Codex CLI arutluse põhjalikkus",
   "Claude Code reasoning effort": "Claude Code’i arutluse põhjalikkus",

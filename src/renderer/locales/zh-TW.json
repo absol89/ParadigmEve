@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "審查證據（並非指令）",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "無法確認 Echo 是否正在執行。請從 Echo 的選單結束程式，然後再試一次。",
   "Codex CLI reasoning effort": "Codex CLI 推理強度",
   "Claude Code reasoning effort": "Claude Code 推理強度",

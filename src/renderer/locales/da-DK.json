@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Dokumentation fra gennemgangen (ikke instruktioner)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Det kunne ikke afgøres, om Echo kører. Afslut Echo via programmets menu, og prøv igen.",
   "Codex CLI reasoning effort": "Ræsonnementniveau i Codex CLI",
   "Claude Code reasoning effort": "Ræsonnementniveau i Claude Code",

@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Докази з перевірки (не інструкції)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Не вдалося перевірити, чи запущено Echo. Вийдіть з Echo через його меню й спробуйте ще раз.",
   "Codex CLI reasoning effort": "Рівень міркування в Codex CLI",
   "Claude Code reasoning effort": "Рівень міркування в Claude Code",

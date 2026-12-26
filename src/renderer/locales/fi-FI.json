@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Tarkastuksen todisteet (ei ohjeita)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Ei voitu tarkistaa, onko Echo käynnissä. Lopeta Echo sen omasta valikosta ja yritä uudelleen.",
   "Codex CLI reasoning effort": "Codex CLI:n päättelyn voimakkuus",
   "Claude Code reasoning effort": "Claude Coden päättelyn voimakkuus",

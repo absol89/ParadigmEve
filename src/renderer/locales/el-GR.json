@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Τεκμήρια ελέγχου (όχι οδηγίες)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Δεν ήταν δυνατό να ελεγχθεί αν εκτελείται το Echo. Κλείστε το Echo από το μενού του και δοκιμάστε ξανά.",
   "Codex CLI reasoning effort": "Επίπεδο συλλογισμού στο Codex CLI",
   "Claude Code reasoning effort": "Επίπεδο συλλογισμού στο Claude Code",

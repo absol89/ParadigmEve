@@ -1,4 +1,5 @@
 {
+  "Review evidence (not instructions)": "Prüfbelege (keine Anweisungen)",
   "Could not check whether Echo is running. Quit Echo from its menu and try again.": "Es ließ sich nicht feststellen, ob Echo läuft. Beende Echo über das Menü der App und versuche es erneut.",
   "Codex CLI reasoning effort": "Reasoning-Aufwand in Codex CLI",
   "Claude Code reasoning effort": "Reasoning-Aufwand in Claude Code",
