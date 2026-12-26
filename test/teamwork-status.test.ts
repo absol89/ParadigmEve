@@ -22,9 +22,9 @@ beforeEach(() => {
   h.config.mockReturnValue({multiAgent:{enabled:true,teamworkGeneration:'generation'}});
 });
 it('distinguishes a missing family, a parked family, chat opt-in and explicit native Start', async () => {
-  expect(await nativeTeamworkStatus(caller,null)).toMatchObject({worker_run:'none',workflow:null,next_action:'await_worker_run'});
+  expect(await nativeTeamworkStatus(caller,null)).toMatchObject({worker_run:'none',workflow:null,next_action:'submit_user_task_in_prime_app'});
   const stored=newTeamwork(run,id);
-  expect(await nativeTeamworkStatus(caller,fixture(null,stored))).toMatchObject({worker_run:'parked',workflow:null,historical_workflow:{id},next_action:'await_worker_run'});
+  expect(await nativeTeamworkStatus(caller,fixture(null,stored))).toMatchObject({worker_run:'parked',workflow:null,historical_workflow:{id},next_action:'submit_user_task_in_prime_app'});
   h.run.mockReturnValue(run);
   expect(await nativeTeamworkStatus(caller,fixture(run))).toEqual({workers_enabled:true,chat_opted_in:true,worker_run:'live',workflow:null,next_action:'start_in_agents_panel'});
   h.config.mockReturnValue({multiAgent:{enabled:true,teamworkGeneration:'other'}});
@@ -89,7 +89,7 @@ it('preserves actual repair context after reload but exposes it only to exact Pr
   expect(await nativeTeamworkStatus({...caller,attributionSource:'installation_prime'},fixture(run,restored))).toBeNull();
   h.run.mockReturnValue(null);
   expect(await nativeTeamworkStatus(caller,fixture(null,restored))).toMatchObject({workflow:null,historical_workflow:{
-    id,repair_context:{untrusted_review_findings:finding}},next_action:'await_worker_run'});
+    id,repair_context:{untrusted_review_findings:finding}},next_action:'submit_user_task_in_prime_app'});
 });
 it('withholds native status for workers, shared callers, stale exact proof, ambiguous sessions and changed runs',async () => {
   expect(await nativeTeamworkStatus({...caller,attributionSource:'installation_prime'},null)).toBeNull();

@@ -36,7 +36,7 @@ async function setup(real = false) {
   restoreAgentIdentity({version:1,conversationId:who},null);
   const consent=await setSessionTeamworkPreference(session,who,true,{globalGeneration:getConfig().multiAgent.teamworkGeneration ?? null,chatGeneration:null},()=>true);
   const run = spawn({ workers: [{ task: 'ordinary independent worker' }], caller: { conversationId: who } }).runId;
-  const start = await startTeamwork(run,consent);
+  const start = await startTeamwork(run,consent,{turnId:'fixture-contained-user-turn',brief:'Run the scoped contained test'});
   const input = { workdir: '/project/demo', script: 'proof.mjs', inputs: ['proof.mjs'], args: [] };
   const expected = await registerTeamworkPacket(run, start.id, start.revision,
     { workdir: input.workdir, script: input.script, inputs: input.inputs }, () => true);

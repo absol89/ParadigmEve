@@ -14,7 +14,10 @@ const execFileAsync = promisify(execFile);
 
 export const ECHO_APP_BUILD = manifest.echoApp;
 
-export interface EchoAppBuild { name: string; size: number; sha256: string; release: string }
+export interface EchoAppBuild {
+  name: string; size: number; sha256: string; release: string;
+  programs: Record<'app/Echo.exe' | 'bin/freefall-windows.exe', string>;
+}
 
 export function echoAppDownload(build: EchoAppBuild): PinnedFile {
   return { name: build.name, size: build.size, sha256: build.sha256, hosts: RUNTIME_HOSTS,
@@ -26,6 +29,7 @@ export interface EchoAppStatus {
   archive: string;
   bytes: number;
   installed: boolean;
+  repairNeeded: boolean;
   speech: boolean;
   vision: boolean;
   voice: boolean;
@@ -62,6 +66,23 @@ export async function verifyEchoArchive(file: string, build: EchoAppBuild): Prom
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   if (hash.digest('hex') !== build.sha256) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
+}
+
+const isDirectory = async (file: string): Promise<boolean> => lstat(file).then(info => info.isDirectory(), () => false);
+
+async function echoProgramsMatch(folder: string, build: EchoAppBuild): Promise<boolean> {
+  try {
+    if (!await isDirectory(folder)) return false;
+    for (const relative of ['app/Echo.exe', 'bin/freefall-windows.exe'] as const) {
+      const expected = build.programs[relative];
+      const file = path.join(folder, relative);
+      if (!await isDirectory(path.dirname(file)) || !await isFile(file)) return false;
+      const hash = createHash('sha256');
+      for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+      if (hash.digest('hex') !== expected) return false;
+    }
+    return true;
+  } catch { return false; }
 }
 
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
@@ -125,15 +146,18 @@ export function createEchoApp(options: {
   let received: number | null = null;
   let connected = 0;
 
-  const status = async (): Promise<EchoAppStatus> => ({
-    supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
-    installed: supported && await isFile(executable),
-    speech: supported && await parts.speechReady(),
-    vision: supported && await parts.visionFiles() !== null,
-    voice: supported && Boolean(await parts.voiceFolder?.()),
-    voiceRevision: ECHO_VOICE.revision,
-    running: connected > 0
-  });
+  const status = async (): Promise<EchoAppStatus> => {
+    const installed = supported && await echoProgramsMatch(folder, build);
+    return {
+      supported, commit: manifest.driverReference.commit, archive: build.name, bytes: build.size, folder,
+      installed, repairNeeded: supported && !installed && await lstat(folder).then(() => true, () => false),
+      speech: supported && await parts.speechReady(),
+      vision: supported && await parts.visionFiles() !== null,
+      voice: supported && Boolean(await parts.voiceFolder?.()),
+      voiceRevision: ECHO_VOICE.revision,
+      running: connected > 0
+    };
+  };
 
   const connectModel = async (): Promise<void> => {
     const [vision, runtime] = await Promise.all([parts.visionFiles(), parts.runtimeFolder()]);
@@ -164,8 +188,16 @@ export function createEchoApp(options: {
     try { return await work(); } finally { busy = false; }
   };
 
+  const requireStoppedForRepair = async (): Promise<void> => {
+    let active: EchoProcess[];
+    try { active = await processes(root); }
+    catch { throw new Error('ECHO_APP_PROCESS_STATE_UNKNOWN'); }
+    if (connected > 0 || active.length) throw new Error('ECHO_APP_ALREADY_RUNNING');
+  };
+
   const setup = (chosen: string | null): Promise<EchoAppStatus> => exclusive(async () => {
-    if (!await isFile(executable)) {
+    if (!await echoProgramsMatch(folder, build)) {
+      await requireStoppedForRepair();
       const downloads = path.join(root, 'download');
       const archive = chosen ?? path.join(downloads, build.name);
       if (!chosen) {
@@ -179,9 +211,22 @@ export function createEchoApp(options: {
       try {
         const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
         await execFileAsync(tar, ['-xf', archive, '-C', staging], { windowsHide: true, timeout: 300_000 });
-        if (!await isFile(path.join(staging, 'app', 'Echo.exe'))) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
-        await rm(folder, { recursive: true, force: true });
-        await rename(staging, folder);
+        if (!await echoProgramsMatch(staging, build)) throw new Error('ECHO_APP_ARCHIVE_MISMATCH');
+        await requireStoppedForRepair();
+        const retired = path.join(root, `.repair-${randomUUID()}`);
+        const hadFolder = await lstat(folder).then(() => true, error => {
+          if (error.code === 'ENOENT') return false;
+          throw error;
+        });
+        if (hadFolder) await rename(folder, retired);
+        try { await rename(staging, folder); }
+        catch (error) {
+          if (hadFolder) await rename(retired, folder);
+          throw error;
+        }
+        if (hadFolder) await rm(retired, { recursive: true, force: true }).catch(error => {
+          log?.(`echo: retired repair cache cleanup deferred (${String((error as Error).message).slice(0, 200)})`);
+        });
         await rm(downloads, { recursive: true, force: true });
       } finally { await rm(staging, { recursive: true, force: true }); }
     }
@@ -217,13 +262,16 @@ export function createEchoApp(options: {
   const launchEcho = async (consent: { controlAccepted: boolean }, restart: boolean): Promise<EchoAppStatus> => {
     if (closing()) throw new Error('ECHO_APP_EVE_CLOSING');
     if (consent.controlAccepted !== true) throw new Error('ECHO_APP_NOTICE_REQUIRED');
-    if (!await isFile(executable)) throw new Error('ECHO_APP_NOT_SET_UP');
+    if (!await echoProgramsMatch(folder, build)) {
+      throw new Error((await lstat(folder).then(() => true, () => false)) ? 'ECHO_APP_REPAIR_REQUIRED' : 'ECHO_APP_NOT_SET_UP');
+    }
     if (restart) await close();
     else if (connected === 0 && (await running()).length) throw new Error('ECHO_APP_ALREADY_RUNNING');
     await connectModel();
     await parts.releaseCard?.();
     const card = await parts.card?.();
     const voice = await parts.voiceFolder?.();
+    if (!await echoProgramsMatch(folder, build)) throw new Error('ECHO_APP_REPAIR_REQUIRED');
     const session = await planner?.();
     let exited = false;
     let counted = false;
@@ -236,11 +284,13 @@ export function createEchoApp(options: {
     };
     try {
       if (closing()) throw new Error('ECHO_APP_EVE_CLOSING');
+      if (!await echoProgramsMatch(folder, build)) throw new Error('ECHO_APP_REPAIR_REQUIRED');
       await launch(executable, { ...echoAppEnvironment(childEnv()), ECHO_BAR_NO_AUTO_LISTEN: '1',
         ...(card?.visible ? { GGML_VK_VISIBLE_DEVICES: card.visible } : {}),
         ...(card?.totalMiB && card.totalMiB < LIVE_STREAM_MIN_MIB ? { ECHO_LIVE_STREAM: '0', GGML_VK_ENABLE_MEMORY_PRIORITY: '1' } : {}),
         ...(voice ? { ECHO_VOICE_DIR: voice, ECHO_VOICE_LANG: parts.language?.() ?? 'en' } : {}),
-        ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token } : {}) }, onExit);
+        ...(session ? { ECHO_EVE_URL: session.url, ECHO_EVE_TOKEN: session.token,
+          ...(session.draftUrl?{ECHO_EVE_PRIME_DRAFT_URL:session.draftUrl}:{}) } : {}) }, onExit);
     } catch (error) { onExit(); throw error; }
     if (!exited) { counted = true; connected += 1; changed?.(); }
     log?.(`echo: started${session ? ' with a planner session' : ''}`);

@@ -6,10 +6,10 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   beginTest, cancelTeamworkState, failTest, finishTest, importReview, newTeamwork, registerPacket,
   repairTeamwork, retryTeamworkRole, teamworkPacketRequest, teamworkReviewRequest,
-  type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkPacketRequest, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
+  currentRoleRoute, teamworkTaskContext,teamworkTaskMaterial, type TeamworkTaskContext, type TeamworkConsentEpoch, type TeamworkPacket, type TeamworkPacketRequest, type TeamworkReviewInput, type TeamworkState, type TeamworkTestReceipt
 } from '../shared/teamwork.js';
 import { getTeamworkState, settleTeamworkState, currentPrimeRecoveryCandidate, currentRunId } from './agents.js';
-import { effectiveCapabilities, getConfig } from './config.js';
+import { effectiveCapabilities, getConfig, getTeamworkAuthorityRevision } from './config.js';
 import { resolvePath, resolveRoot, isContained, RESERVED_ROOT_NAMES } from './sandbox.js';
 import { captureSessionTeamworkConsent } from './session/store.js';
 import { currentAgentConversationId } from './agent-identity.js';
@@ -25,15 +25,16 @@ const WORKER_AUTHORITY=['multiAgent','agentRuntime','execution','roots','capabil
   'containedProgramsAutoApprove','unsandboxedProgramsEnabled','unsandboxedProgramsAutoApprove'] as const;
 type HeldConfig=ReturnType<typeof getConfig>;
 const sameWorkerAuthority=(held:HeldConfig,now:HeldConfig)=>held===now || WORKER_AUTHORITY.every(k=>isDeepStrictEqual(held[k],now[k]));
-export async function captureTeamworkConsent(runId:string,sessionId?:string,expected?:TeamworkConsentEpoch,span:'admission'|'worker'='admission') {
+export async function captureTeamworkConsent(runId:string,sessionId?:string,expected?:TeamworkConsentEpoch,_span:'admission'|'worker'='admission') {
   assertSelected(runId);
   const config=getConfig(), chat=currentPrimeRecoveryCandidate();
+  const authorityRevision=getTeamworkAuthorityRevision();
   if (!chat || currentAgentConversationId()!==chat) throw new Error('TEAMWORK_ACTIVE_OWNER_REQUIRED');
   const globalGeneration=config.multiAgent.teamworkGeneration;
   if (!globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
   if (expected && expected.globalGeneration!==globalGeneration) throw new Error('TEAMWORK_CONSENT_CHANGED');
   const currentPreference=await captureSessionTeamworkConsent(chat,globalGeneration,sessionId,expected?.chatGeneration);
-  const sameConfig=()=>span==='worker' ? sameWorkerAuthority(config,getConfig()) : getConfig()===config;
+  const sameConfig=()=>getTeamworkAuthorityRevision()===authorityRevision && sameWorkerAuthority(config,getConfig());
   const current=()=>sameConfig() && getConfig().multiAgent.enabled===true &&
     currentAgentConversationId()===chat && currentPrimeRecoveryCandidate()===chat && currentRunId(chat)===runId && currentPreference();
   if (!current()) throw new Error('TEAMWORK_CONSENT_CHANGED');
@@ -62,10 +63,11 @@ export async function inspectTeamworkPacket(raw:TeamworkPacketRequest, allowed:(
   const {workdir,inputs,script,cmd}=teamworkPacketRequest.parse(raw);
   return inspectPinnedTeamworkFiles({workdir,inputs,...(cmd===undefined?{script}:{hostCommandDigest:hostCommandDigest(cmd)})},allowed);
 }
-export async function inspectPinnedTeamworkFiles(identity:PacketIdentity, allowed:()=>boolean):Promise<TeamworkPacket> {
-  const {workdir,inputs}=identity;
+async function openTeamworkProject(workdir:string,allowed:()=>boolean){
   const config=getConfig(), roots=config.roots;
-  const live=()=>allowed() && getConfig()===config && config.multiAgent.enabled && effectiveCapabilities(config).read;
+  const authorityRevision=getTeamworkAuthorityRevision();
+  const live=()=>allowed() && getTeamworkAuthorityRevision()===authorityRevision && sameWorkerAuthority(config,getConfig()) &&
+    config.multiAgent.enabled && effectiveCapabilities(config).read;
   if(!live())throw refused();
   const cwd=await resolvePath(roots,workdir);
   if(cwd.virtual!==workdir || RESERVED_ROOT_NAMES.has(cwd.root.name.toLowerCase()))throw refused();
@@ -84,6 +86,17 @@ export async function inspectPinnedTeamworkFiles(identity:PacketIdentity, allowe
   };
   const scopeIdentity=async()=>sha(JSON.stringify([grant.root.name,await folderIdentity(grant.real),await folderIdentity(cwd.real)]));
   const scope=await scopeIdentity();
+  if(!live())throw refused();
+  return {scope,scopeIdentity,live,cwd,grant,roots};
+}
+export async function inspectTeamworkProject(workdir:string,allowed:()=>boolean):Promise<string>{
+  const project=await openTeamworkProject(workdir,allowed);
+  if(!project.live() || await project.scopeIdentity()!==project.scope)throw refused();
+  return project.scope;
+}
+export async function inspectPinnedTeamworkFiles(identity:PacketIdentity, allowed:()=>boolean):Promise<TeamworkPacket> {
+  const {workdir,inputs}=identity;
+  const {scope,scopeIdentity,live,cwd,grant,roots}=await openTeamworkProject(workdir,allowed);
   const pairs:Array<[string,string]>=[]; let total=0;
   for(const relative of inputs){
     if(!live())throw refused();
@@ -99,17 +112,20 @@ export async function inspectPinnedTeamworkFiles(identity:PacketIdentity, allowe
         return named.dev===file.dev && named.ino===file.ino && named.size===file.size && named.mtimeNs===file.mtimeNs &&
           named.ctimeNs===file.ctimeNs && named.nlink===1n;
       };
-      if(!file.isFile() || !file.ino || file.nlink!==1n || file.size>2_000_000n ||
-        (total+=Number(file.size))>12_000_000 || !await sameName())throw refused();
-      const bytes=Buffer.alloc(Number(file.size));
+      if(!file.isFile() || !file.ino || file.nlink!==1n || !await sameName())throw refused();
+      if(file.size>12_000_000n || (total+=Number(file.size))>1_200_000_000)
+        throw new Error('TEAMWORK_PACKET_BUDGET: at most 12 MB per declared file and 1.2 GB per packet. Register a truthful narrower scope.');
+      const bytes=Buffer.alloc(Math.min(256*1024,Number(file.size))), hash=createHash('sha256');
       let offset=0;
-      while(offset<bytes.length){
-        const {bytesRead}=await handle.read(bytes,offset,bytes.length-offset,offset);
+      while(offset<Number(file.size)){
+        if(!live())throw refused();
+        const {bytesRead}=await handle.read(bytes,0,Math.min(bytes.length,Number(file.size)-offset),offset);
         if(!bytesRead)throw refused();
+        hash.update(bytes.subarray(0,bytesRead));
         offset+=bytesRead;
       }
       if(!await sameName())throw refused();
-      pairs.push([relative,sha(bytes)]);
+      pairs.push([relative,hash.digest('hex')]);
     }finally{await handle.close();}
   }
   if(!live() || scope!==await scopeIdentity())throw refused();
@@ -122,14 +138,24 @@ async function publish(runId:string,prior:TeamworkState|null,next:TeamworkState,
   await settleTeamworkState(runId,prior,next,allowed);
   return next;
 }
-export async function startTeamwork(runId:string,expected:TeamworkConsentEpoch):Promise<TeamworkState> {
+export async function startTeamwork(runId:string,expected:TeamworkConsentEpoch,task?:TeamworkTaskContext):Promise<TeamworkState> {
   assertSelected(runId);
   const held=getTeamworkState(runId);
+  const context=task?teamworkTaskContext.parse(task):undefined;
+  const binding=context?{...context,digest:sha(teamworkTaskMaterial(context))}:undefined;
+  if(binding && held?.phase==='builder' && held.taskArmed && !held.task && !held.packet && !held.roleDispatch && held.attempt===1 && !held.repairs.length){
+    const allowed=await captureTeamworkConsent(runId,undefined,expected);
+    const {taskArmed:_,...prior}=held;
+    const project=binding.workdir?{workdir:binding.workdir,scope:await inspectTeamworkProject(binding.workdir,allowed)}:undefined;
+    return publish(runId,held,{...prior,revision:held.revision+1,task:binding,...(project?{project}:{})},allowed);
+  }
   if(held && !['blocked','cancelled','reviewed'].includes(held.phase)) throw new Error('TEAMWORK_ALREADY_ACTIVE');
   const allowed=await captureTeamworkConsent(runId,undefined,expected);
   const {inspectTeamworkInventory,rankTeamworkRoutes}=await import('./teamwork-routing.js');
   const inventory=await inspectTeamworkInventory();
-  return publish(runId,held,newTeamwork(runId,randomUUID(),(held?.revision??0)+1,rankTeamworkRoutes(inventory),inventory.geminiStatus),allowed);
+  const next=newTeamwork(runId,randomUUID(),(held?.revision??0)+1,rankTeamworkRoutes(inventory),inventory.geminiStatus,binding);
+  const project=binding?.workdir?{workdir:binding.workdir,scope:await inspectTeamworkProject(binding.workdir,allowed)}:undefined;
+  return publish(runId,held,binding?{...next,...(project?{project}:{})}:{...next,taskArmed:true},allowed);
 }
 export async function cancelTeamwork(runId:string,id:string,revision:number):Promise<TeamworkState> {
   const held=selected(runId,id,revision);
@@ -144,7 +170,7 @@ export async function retryTeamworkDispatch(runId:string,id:string,revision:numb
   const held=selected(runId,id,revision);
   const next=retryTeamworkRole(held);
   const allowed=await captureTeamworkConsent(runId,undefined,expected);
-  const role=held.roleDispatch!.role, route=held.roleRoutes?.[role];
+  const role=held.roleDispatch!.role, route=currentRoleRoute(held,role);
   if (!route || (route.provider!=='codex' && route.provider!=='claude')) throw new Error('TEAMWORK_PROVIDER_UNAVAILABLE');
   if (held.roleDispatch?.noLaunch==='busy') {
     const {appProviderCliService}=await import('./provider-cli-app.js');
@@ -169,7 +195,7 @@ export async function admitTeamworkTest(runId:string,held:TeamworkState,allowed?
 }
 export async function recordTeamworkTest(runId:string,held:TeamworkState,receipt:TeamworkTestReceipt,allowed?:()=>boolean){
   selected(runId,held.id,held.revision);
-  await publish(runId,held,finishTest(held,receipt),allowed ?? await captureTeamworkConsent(runId));
+  await publish(runId,held,finishTest(held,{...receipt,...(held.task?{taskDigest:held.task.digest}:{})}),allowed ?? await captureTeamworkConsent(runId));
 }
 export async function blockTeamworkTest(runId:string,held:TeamworkState,reason:'denied'|'unknown',allowed?:()=>boolean){
   selected(runId,held.id,held.revision);

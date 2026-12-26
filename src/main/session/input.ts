@@ -21,7 +21,7 @@ import { noteChatOrigin, rebindConversation } from './recorder.js';
 import { compactingConversation } from './continuation.js';
 import { MAX_FILED_PER_TURN, ROTATION_MESSAGE } from '../turn-rotation.js';
 import { claimAgentConversation, currentAgentConversationId, replaceAgentConversation } from '../agent-identity.js';
-import { dispatchHeartbeatReviewWorker, selectedBrokerOwnerConversationId } from '../agents.js';
+import { activeTeamworkForInput, dispatchHeartbeatReviewWorker, selectedBrokerOwnerConversationId } from '../agents.js';
 import { isAstraModel, isProModel, validExplicitPickerProof } from '../../shared/chat-models.js';
 import { inFlightToolCalls, runningToolProgress } from '../mcp/call-context.js';
 import { automaticFinishEnabled } from '../goal.js';
@@ -272,6 +272,10 @@ const entrySchema = inputArgsBase.extend({
   recoveryTurnId: z.string().min(1).max(256).optional(),
   /** App-owned restart wake marker, stamped at enqueue. Never part of user InputArgs. */
   restartWake: z.literal(true).optional(),
+  // Only stamped by the main process after a human confirmed this exact Echo draft.
+  echoPrimeConversation: z.string().min(1).optional(),
+  teamworkAdmission:z.object({state:z.enum(['pending','settled']),id:z.string().uuid().optional(),
+    revision:z.number().int().positive().optional(),blocker:z.string().max(512).optional()}).strict().optional(),
   /** An explicit user click re-offered this never-claimed input to its exact browser chat. */
   forceBrowser: z.literal(true).optional(),
   /**
@@ -328,6 +332,9 @@ const entrySchema = inputArgsBase.extend({
   }
 });
 export type InputEntry = z.infer<typeof entrySchema>;
+export type NewTeamworkAdmission=(entry:InputEntry)=>Promise<{id?:string;revision?:number;blocker?:string}>;
+const admittingTeamwork=new Set<string>();
+export function isAdmittingTeamwork(id:string):boolean{return admittingTeamwork.has(id);}
 const STATE = 'session-input';
 const TOOL_INPUT_TEXT_BYTES = 128000;
 export const TOOL_INPUT_HEADER = '\n--- New instructions from the user ---\n';
@@ -483,6 +490,7 @@ export async function sessionInputPolicy(sessionId: string, observedActivity?: I
     awaitingUserTurnStart };
 }
 async function browserInputAllowed(entry: InputEntry): Promise<boolean> {
+  if(entry.teamworkAdmission?.state==='pending')return false;
   // A mode switch cannot authorize a c25 heartbeat browser claim that was waiting
   // to press Send. If it already crossed Send, retain the receipt as ambiguous.
   if (nativeHeartbeatReview(entry) ||
@@ -582,6 +590,7 @@ export function hasEligibleToolInput(sessionId: string, finishBoundary = false):
     if (current.some(row => row.sessionId === sessionId && row.state === 'browser')) return false;
     for (const row of current) {
       if (row.sessionId !== sessionId || row.dueAt > Date.now()) continue;
+      if(row.teamworkAdmission?.state==='pending')continue;
       if ((row.purpose === 'attention' && !inBandHeartbeat(row)) || row.purpose === 'peer' || isLocalProviderInput(row)) continue;
       if (row.attachments?.length) continue;
       if (row.mode === 'after-turn' || (row.mode === 'finish' && !finishBoundary)) continue;
@@ -633,7 +642,7 @@ const inBandHeartbeat = (row: InputEntry): boolean =>
 /** Rows ParadigmEve answers in-process (Ollama, OpenRouter): never offered to the browser. */
 export const isLocalProviderInput = (row: Pick<InputEntry, 'provider'>): boolean =>
   row.provider === 'ollama' || row.provider === 'llamacpp' || row.provider === 'openrouter' || row.provider === 'copilot' || row.provider === 'gemini';
-const preparable = (row: InputEntry): boolean => !nativeHeartbeatReview(row) &&
+const preparable = (row: InputEntry): boolean => row.teamworkAdmission?.state!=='pending' && !nativeHeartbeatReview(row) &&
   !(row.purpose === 'heartbeat-finding' && getConfig().multiAgent.heartbeatMode === 'native-subagent') &&
   !inBandHeartbeat(row) && !isLocalProviderInput(row) && (row.state === 'queued' ||
   (row.state === 'browser' && row.requiresAuthorization === true && row.sendAuthorizedAt === undefined));
@@ -690,6 +699,7 @@ async function load(): Promise<InputEntry[]> {
     if (deletedChats.get(row.sessionId)) orphaned.add(row.id);
   }
   const recovered = entries.map((row): InputEntry => orphaned.has(row.id) ? { ...row, state: 'cancelled', error: DELETED_CHAT_INPUT }
+    : row.teamworkAdmission?.state==='pending' && !isAdmittingTeamwork(row.id) ? {...row,teamworkAdmission:{state:'settled',blocker:'TEAMWORK_START_UNCONFIRMED'}}
     : row.purpose === 'decision' && !terminal(row) && !decisionWaiters.has(row.id)
     ? { ...row, state: 'cancelled' } : row);
   if (recovered.some((row, i) => row !== entries![i])) {
@@ -701,6 +711,7 @@ async function load(): Promise<InputEntry[]> {
 }
 /** Whether a live browser has ignored this queued message for a full minute (see browserOfferedSince). */
 function pickupOverdue(row: InputEntry, now = Date.now()): boolean {
+  if(row.teamworkAdmission?.state==='pending')return false;
   // A restart wake has app-owned exact-session/turn authority, but /status only
   // lists an offered id: it does not prove the extension reached the input
   // delivery step after its own startup/repair awaits. Do not turn an unclaimed
@@ -973,6 +984,9 @@ async function target(entry: InputEntry): Promise<string | null> {
   }
   if (!entry.sessionId) return null;
   const session = await getSession(entry.sessionId);
+  if(entry.echoPrimeConversation && (currentAgentConversationId()!==entry.echoPrimeConversation || session?.conversationId!==entry.echoPrimeConversation ||
+    session.endedAt!==null || session.origin?.kind==='worker' || session.origin?.kind==='helper' || session.provider))
+    throw new Error('ECHO_PRIME_DRAFT_CHANGED');
   if (isLocalProviderInput(entry)) return session?.conversationId ?? null;
   // A chat that started on Ollama has no ChatGPT conversation yet: its first ChatGPT turn opens
   // one, and the receipt binds that conversation to this same session.
@@ -1061,7 +1075,10 @@ export function fileRotationInput(sessionId: string, turnId: string, startedAt: 
   });
 }
 
-export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwner'], internal?: { restartWake: true }): Promise<InputEntry> {
+export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwner'], internal?: {
+  restartWake?:true;current?:(conversationId:string|null)=>Promise<boolean>;admitTeamwork?:NewTeamworkAdmission;signal?:AbortSignal
+}): Promise<InputEntry> {
+  let inserted=false;
   return serial(async () => {
     const input = inputArgs.parse(raw);
     if (input.stages !== undefined && JSON.stringify([input.text, ...input.stages]).length > 12000)
@@ -1069,6 +1086,7 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
     const current = await load();
     const prior = current.find((entry) => entry.id === input.id);
     if (prior) {
+      if(internal?.current)throw new Error('ECHO_PRIME_INPUT_ALREADY_RESERVED');
       if (JSON.stringify(inputArgs.parse({ ...prior, mode: prior.requestedMode ?? prior.mode })) !== JSON.stringify(input)) throw new Error('Message id already belongs to different input');
       return { ...prior };
     }
@@ -1102,7 +1120,7 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
       // Native files belong to the next browser message, never a tool-result injection.
       if (finishOwner) throw new Error('Automatic finish messages cannot attach files');
       if (input.mode === 'finish' || (input.mode === 'auto' && (policy?.canInject || policy?.directTurn))) input.mode = 'after-turn';
-    } else if (input.mode === 'after-turn' && policy?.queueAtFinish) input.mode = 'finish';
+    } else if (!internal?.current && !internal?.admitTeamwork && input.mode === 'after-turn' && policy?.queueAtFinish) input.mode = 'finish';
     // A live Voice call: queued text and attachments go in the next pause between turns, typed by
     // the page. Never into a running turn (tool injection or a direct send), and never expiring
     // while the user keeps talking. `requestedMode` keeps the authored mode for idempotent retries.
@@ -1131,6 +1149,8 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
       }
     }
     entry.conversationId = await target(entry);
+    if(internal?.current && entry.conversationId)entry.echoPrimeConversation=entry.conversationId;
+    if(internal?.admitTeamwork)entry.teamworkAdmission={state:'pending'};
     if (
       entry.sessionId && entry.conversationId && entry.mode === 'auto' && !entry.finishOwner &&
       entry.transportIntent === 'browser' && (entry.purpose === undefined || entry.purpose === 'user') &&
@@ -1164,8 +1184,26 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
     // A finish plan belongs to an existing session now. Publish every editable
     // checkpoint atomically; no composer text or first-send receipt owns its life.
     if (entry.mode === 'finish') next = materializeStages(next, entry);
-    await commit(next);
+    if(internal?.current && !await internal.current(entry.conversationId))throw new Error('ECHO_PRIME_DRAFT_CHANGED');
+    internal?.signal?.throwIfAborted();
+    if(internal?.admitTeamwork)admittingTeamwork.add(entry.id);
+    try {await commit(next);inserted=true;}catch(error){admittingTeamwork.delete(entry.id);throw error;}
     return { ...next.find(row => row.id === entry.id)! };
+  }).then(async row=>{
+    if(!inserted || !internal?.admitTeamwork)return row;
+    try{
+      let outcome:Awaited<ReturnType<NewTeamworkAdmission>>;
+      try {outcome=await internal.admitTeamwork({...row});}
+      catch {outcome={blocker:'TEAMWORK_START_UNCONFIRMED'};}
+      return await serial(async()=>{
+        const rows=await load(),current=rows.find(x=>x.id===row.id);
+        if(!current || current.teamworkAdmission?.state!=='pending')throw new Error('TEAMWORK_INPUT_CHANGED');
+        const result:InputEntry={...current,teamworkAdmission:{state:'settled',id:outcome.id,revision:outcome.revision,blocker:outcome.blocker?.slice(0,512)}};
+        try {await commit(rows.map(x=>x===current?result:x));}
+        catch(error){admittingTeamwork.delete(row.id);entries=null;throw error;}
+        return {...result};
+      });
+    } finally {admittingTeamwork.delete(row.id);}
   });
 }
 
@@ -1984,11 +2022,17 @@ export function cancelDeletedSessionInputs(sessionId: string): Promise<number> {
   });
 }
 
-export function cancelInput(id: string): Promise<boolean> {
+export function cancelInput(id: string, explainTeamwork=false): Promise<boolean> {
   return serial(async () => {
     const current = await load();
     const found = current.find((entry) => entry.id === id);
-    if (!found || !['queued', 'browser'].includes(found.state)) return false;
+    if (!found || !['queued','browser'].includes(found.state))return false;
+    if(found.teamworkAdmission?.state==='pending'){
+      if(explainTeamwork)throw new Error('TEAMWORK_ADMISSION_PENDING');return false;
+    }
+    if(found.teamworkAdmission && activeTeamworkForInput(id,found.teamworkAdmission.id)){
+      if(explainTeamwork)throw new Error('TEAMWORK_CANCEL_WORKFLOW_FIRST');return false;
+    }
     await commit(current.map((entry) => entry === found ? { ...entry, state: 'cancelled',
       error: found.state === 'queued' && found.purpose === 'heartbeat-finding' && found.owner === null &&
         found.offeredAt === undefined && found.sendAuthorizedAt === undefined ? DISMISSED_HEARTBEAT_FINDING :
@@ -2038,6 +2082,7 @@ export function forceBrowserInput(id: string): Promise<InputEntry | null> {
     const row = current.find(entry => entry.id === id);
     if (!row) return null;
     const repeated = row.forceBrowser && row.state === 'queued';
+    if(row.teamworkAdmission?.state==='pending')return null;
     const unclaimed = row.owner === null && row.offeredAt === undefined &&
       row.sendAuthorizedAt === undefined && !row.messageId && row.deliveredAt === undefined;
     const pickupFailed = row.state === 'failed' && !!row.error &&
@@ -2180,6 +2225,7 @@ export function editQueuedInput(id: string, text: string, afterTurn?: boolean): 
     const current = await load();
     const row = current.find(entry => entry.id === id && entry.state === 'queued' && queuedFollowup(entry));
     if (!row) return false;
+    if(row.teamworkAdmission || row.echoPrimeConversation)return false;
     if (current.filter(entry => !terminal(entry)).reduce((sum, entry) => sum + Buffer.byteLength(entry === row ? value : entry.text), 0) > 1024000) throw new Error('Queued messages exceed the text limit');
     await commit(current.map(entry => entry === row ? { ...row, text: value, ...(afterTurn === undefined ? {} : { afterTurn }), deliveryText: undefined } : entry));
     return true;
@@ -2552,6 +2598,9 @@ export function offerToolInput(sessionId: string | null | undefined, conversatio
     let payloadFull = false;
     const prepareEntry = async (entry: InputEntry): Promise<InputEntry> => {
       if (entry.sessionId !== sessionId || entry.dueAt > Date.now()) return entry;
+      if(entry.teamworkAdmission?.state==='pending')return entry;
+      if(entry.echoPrimeConversation && (entry.echoPrimeConversation!==conversationId || currentAgentConversationId()!==conversationId ||
+        session.endedAt!==null || session.provider || session.origin?.kind==='helper' || session.origin?.kind==='worker'))return entry;
       // A fresh-turn continue exists only to end the turn natively; inside a tool result it would not.
       if ((entry.purpose === 'attention' && !inBandHeartbeat(entry)) || entry.purpose === 'peer' || entry.purpose === 'rotation' || isLocalProviderInput(entry)) return entry;
       if (entry.attachments?.length) return entry;
@@ -2815,7 +2864,7 @@ export function claimLocalInput(id: string, owner: string, conversationId: strin
   return serial(async () => {
     const current = await load();
     const entry = current.find(row => row.id === id);
-    if (!entry || !isLocalProviderInput(entry) || !owner) return null;
+    if (!entry || entry.teamworkAdmission?.state==='pending' || !isLocalProviderInput(entry) || !owner) return null;
     if (entry.state === 'browser') return entry.owner === owner && entry.conversationId === conversationId ? { ...entry } : null;
     if (entry.state !== 'queued' || entry.dueAt > Date.now()) return null;
     if (entry.sessionId && current.some(row => row.id !== id && row.sessionId === entry.sessionId && ['browser', 'tool'].includes(row.state))) return null;

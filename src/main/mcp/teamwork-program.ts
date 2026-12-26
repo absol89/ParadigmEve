@@ -25,11 +25,12 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
       packet.inputs.length !== actual.inputs.length || !packet.inputs.every((file, i) => file === actual.inputs[i])) return null;
   const isAllowed = await captureTeamworkConsent(runId, actual.sessionId);
   const admitted = await admitTeamworkTest(runId, state, isAllowed);
-  const current = () => {
+  const samePendingOwner = () => {
     const now = getTeamworkState(runId);
-    return isAllowed() && primeForOwnedConversation(chat) === chat && currentRunId(chat) === runId &&
+    return primeForOwnedConversation(chat) === chat && currentRunId(chat) === runId &&
       now?.id === admitted.id && now.revision === admitted.revision;
   };
+  const current=()=>isAllowed() && samePendingOwner();
   return {
     digest: packet.digest, current,
     record: async (id: string, exitCode: number, decision: ProgramApprovalDecision) => {
@@ -38,6 +39,8 @@ export async function openTeamworkProgramGate(selection: { id: string; revision:
       await recordTeamworkTest(runId, admitted, { id, scope, digest: packet.digest, mode: 'contained', exitCode,
         approval: decision === 'native-allow-once' ? 'run-once' : 'auto-approved', at: Date.now() }, isAllowed);
     },
-    block: (reason: 'denied' | 'unknown') => blockTeamworkTest(runId, admitted, reason, isAllowed)
+    block: async(reason: 'denied' | 'unknown') => {
+      if(samePendingOwner())await blockTeamworkTest(runId,admitted,reason,samePendingOwner);
+    }
   };
 }

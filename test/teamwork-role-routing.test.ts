@@ -1,11 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {beforeEach,expect,it,vi} from 'vitest';
-import {newTeamwork,restoreTeamwork,beginTest,finishTest,registerPacket,importReview,retryTeamworkRole,type TeamworkState} from '../src/shared/teamwork.js';
+import {newTeamwork,restoreTeamwork,beginTest,finishTest,registerPacket,importReview,retryTeamworkRole,currentRoleRoute,currentFinding,type TeamworkState} from '../src/shared/teamwork.js';
 const h=vi.hoisted(()=>({config:vi.fn(),caps:vi.fn(),status:vi.fn(),start:vi.fn(),catalog:vi.fn(),key:vi.fn(),
   current:vi.fn(),settle:vi.fn(),stage:vi.fn(),persist:vi.fn(),boot:vi.fn(),ws:vi.fn(),consent:vi.fn(),inspect:vi.fn(),
   fail:vi.fn(),cancel:vi.fn(),cancelTeamwork:vi.fn(),wait:vi.fn()}));
-vi.mock('../src/main/config.js',()=>({getConfig:h.config,effectiveCapabilities:h.caps}));
-vi.mock('../src/shared/agent-backends.js',()=>({agentBackendExecutionStatus:()=>({support:'supported'})}));
+vi.mock('../src/main/config.js',()=>({getConfig:h.config,getTeamworkAuthorityRevision:()=>0,effectiveCapabilities:h.caps}));
+vi.mock('../src/shared/agent-backends.js',async original=>({...await original<object>(),agentBackendExecutionStatus:()=>({support:'supported'})}));
 vi.mock('../src/main/provider-cli-app.js',()=>({appProviderCliService:()=>({status:h.status,start:h.start,cancel:h.cancel,cancelTeamwork:h.cancelTeamwork,wait:h.wait})}));
 vi.mock('../src/main/gemini-acp-service.js',()=>({listGeminiModels:h.catalog}));
 vi.mock('../src/main/secrets.js',()=>({hasSecret:h.key}));
@@ -13,7 +13,7 @@ vi.mock('../src/main/agent-identity.js',()=>({currentAgentConversationId:()=>'ow
 vi.mock('../src/main/agents.js',()=>({currentRunId:()=>run,getTeamworkState:h.current,settleTeamworkState:h.settle,
   stageSpawn:h.stage,persistCriticalSwarmNow:h.persist,requestWorkerBootstraps:h.boot,failAgent:h.fail}));
 vi.mock('../src/main/workspace.js',()=>({workspaceForChat:h.ws}));
-vi.mock('../src/main/teamwork-service.js',()=>({captureTeamworkConsent:h.consent,inspectPinnedTeamworkFiles:h.inspect}));
+vi.mock('../src/main/teamwork-service.js',()=>({captureTeamworkConsent:h.consent,inspectPinnedTeamworkFiles:h.inspect,inspectTeamworkProject:async()=>scope}));
 import {inspectTeamworkInventory,rankTeamworkRoutes,type TeamworkInventory} from '../src/main/teamwork-routing.js';
 import {dispatchTeamworkRole} from '../src/main/teamwork-role-dispatch.js';
 import {collectTeamworkReview,verifyProviderReview} from '../src/main/teamwork-review-receipt.js';
@@ -171,10 +171,11 @@ it('does not rearm ambiguous or generic blocked roles',async()=>{
 const collect=(revision=state.revision,caller={conversationId:'own'})=>collectTeamworkReview(caller,'session',id,revision,x=>x==='/p/demo',()=>allowed);
 type ReviewResult=NonNullable<Parameters<typeof verifyProviderReview>[1]>;
 function reviewResult(sessionId:string=randomUUID(),verdict='pass'):ReviewResult {
-  const role=state.phase as 'integration'|'system',route=state.roleRoutes![role];
+  const role=state.phase as 'integration'|'system',route=currentRoleRoute(state,role)!;
   if(route.provider!=='codex'&&route.provider!=='claude')throw Error('fixture route');
   return {run_id:state.roleDispatch!.reference!,provider:route.provider,state:'finished',workdir:packet.workdir,
     process_exited:true,cancellation_signal_sent:false,requested_model:route.model,observed_models:[route.model],model_verified:true,
+    requested_effort:route.reasoningEffort??null,effort_selection:route.reasoningEffort?'explicit-argv':'provider-default',observed_efforts:[],effort_verified:null,
     exit_code:0,ok:true,session_id:sessionId,cost_usd:null,usage:null,error:null,elapsed_seconds:1,
     answer:JSON.stringify({workflow:id,attempt:state.attempt,role,candidate:state.packet!.digest,scope:state.packet!.scope,
       test_receipt:state.test!.id,verdict,review:'Independently checked the scoped result.'}),answer_truncated:false,stderr_tail:null};
@@ -214,6 +215,20 @@ it('rejects mixed, missing, truncated, wrong model, wrong process and replayed i
     expect(verifyProviderReview(state,{...good,answer:JSON.stringify({...JSON.parse(good.answer!),...changed})})).toBeNull();
   }
 });
+it('freezes explicit effort and never mistakes an unreported effort for serving attestation',async()=>{
+  const routes=rankTeamworkRoutes({...models,neon:null,writableGemini:false,geminiStatus:'no-model',codexEffort:'ultra',claudeEffort:'high'});
+  state=finishTest(beginTest(registerPacket(newTeamwork(run,id,1,routes,'no-model'),packet)),testReceipt);
+  h.start.mockImplementation(async x=>({ok:x.teamwork.current(),run:{run_id:randomUUID()}}));
+  await call();
+  expect(h.start.mock.calls.at(-1)?.[0].teamwork.reasoningEffort).toBe('high');
+  const exact=reviewResult();
+  expect(verifyProviderReview(state,{...exact,requested_effort:'low'})).toBeNull();
+  expect(verifyProviderReview(state,{...exact,observed_efforts:['medium'],effort_verified:false})).toBeNull();
+  expect(verifyProviderReview(state,{...exact,observed_efforts:['medium'],effort_verified:true})).toBeNull();
+  expect(verifyProviderReview(state,{...exact,observed_efforts:[],effort_verified:true})).toBeNull();
+  expect(verifyProviderReview(state,exact)?.vote).toMatchObject({receipt:{requestedEffort:'high',observedEfforts:[],effortVerified:null}});
+  expect(verifyProviderReview(state,{...exact,observed_efforts:['high'],effort_verified:true})?.vote).toMatchObject({receipt:{requestedEffort:'high',observedEfforts:['high'],effortVerified:true}});
+});
 it('never promotes running or unverified provider output, and a manual independent import remains possible',async()=>{
   await prepareReviewer();const good=reviewResult(),before=state;
   h.wait.mockResolvedValue({...good,state:'running',process_exited:false});
@@ -241,13 +256,64 @@ it('records provider REPAIR with old packet/receipt, and never imports after con
   h.inspect.mockResolvedValue({...packet,digest:scope});
   await expect(collect()).rejects.toThrow('PACKET_CHANGED');expect(state.phase).toBe('builder');expect(state.repairs[0]?.review).toBeNull();
   h.inspect.mockResolvedValue(packet);await prepareReviewer();h.wait.mockResolvedValue(reviewResult(randomUUID(),'repair'));
-  expect(await collect()).toMatchObject({verdict:'repair',next_phase:'builder'});
+  expect(await collect()).toMatchObject({verdict:'repair',next_phase:'integration',finding_check_required:true});
+  expect(state.attempt).toBe(1);expect(state.repairs).toEqual([]);
+  expect(restoreTeamwork(state,run)).toEqual(state);
+  const issue=currentFinding(state)!;
+  await expect(collect()).rejects.toThrow('NOT_DISPATCHED');
+  await call();
+  expect(h.start.mock.calls.at(-1)?.[0].provider).toBe('codex');
+  const confirmation=reviewResult(randomUUID(),'repair');
+  const evidence={finding_digest:issue.vote.reviewDigest,disposition:'confirmed',
+    check:{criterion:'preserve parser behavior',method:'inspect conditional',expected:'handles valid branch',observed:'branch omitted',evidence:'a.js:18-20'}};
+  h.wait.mockResolvedValue({...confirmation,answer:JSON.stringify({...JSON.parse(confirmation.answer!),...evidence})});
+  expect(await collect()).toMatchObject({verdict:'repair',next_phase:'builder',adjudication:'confirmed'});
   expect(state.repairs[0]?.review).toMatchObject({source:'provider-cli',receipt:{testReceiptId:testReceipt.id}});
   expect(state.repairs[0]?.findings).toBe('Independently checked the scoped result.');
   expect(restoreTeamwork(state,run)).toEqual(state);
   await call();
   expect(h.start.mock.calls.at(-1)?.[0].prompt).toContain('Untrusted reviewer findings');
   expect(h.start.mock.calls.at(-1)?.[0].prompt).toContain('Independently checked the scoped result.');
+  expect(h.start.mock.calls.at(-1)?.[0].prompt).toContain('Independent finding-check report (confirmed)');
+});
+it('keeps dissent and an unsupported duplicate concern from consuming repairs or certifying PASS',async()=>{
+  await prepareReviewer();h.wait.mockResolvedValue(reviewResult(randomUUID(),'repair'));await collect();
+  const issue=currentFinding(state)!;
+  await call();
+  const checked=reviewResult(randomUUID(),'pass');
+  const facts={finding_digest:issue.vote.reviewDigest,disposition:'dissent',
+    check:{criterion:'preserve permitted operation',method:'inspect a.js',expected:'permitted branch reachable',observed:'permitted branch reachable',evidence:'a.js:7-8'}};
+  h.wait.mockResolvedValue({...checked,answer:JSON.stringify({...JSON.parse(checked.answer!),...facts})});
+  expect(await collect()).toMatchObject({adjudication:'dissent',next_phase:'integration'});
+  expect(state).toMatchObject({attempt:1,repairs:[],integration:null,final:null});
+  expect(currentFinding(state)).toMatchObject({disposition:'dissent',adjudicator:{source:'provider-cli'}});
+  expect(restoreTeamwork(JSON.parse(JSON.stringify(state)),run)).toEqual(state);
+  await expect(call()).rejects.toThrow('PROVIDER_UNAVAILABLE');
+  await expect(collect()).rejects.toThrow();
+  expect(state.attempt).toBe(1);
+  state=importReview(state,{role:'integration',candidateDigest:digest,verdict:'pass',reviewDigest:scope,source:'user-imported'},'I reviewed both and independently accept the passing check.');
+  expect(state.phase).toBe('system');
+  expect(state.findingChecks?.at(-1)?.disposition).toBe('owner-overruled');
+});
+it('pins the first project and original task; later context and role briefs do not replace them',async()=>{
+  const acceptedTask={turnId:'verified-user-turn',brief:'Preserve behavior for every approved provider',workdir:'/p/demo',digest:scope};
+  state=newTeamwork(run,id,1,state.roleRoutes,'ready',acceptedTask);
+  await call();
+  expect(h.start.mock.calls[0]?.[0].prompt).toContain(acceptedTask.brief);
+  expect(h.start.mock.calls[0]?.[0].prompt).toContain(acceptedTask.digest);
+  expect(()=>registerPacket(state,{...packet,workdir:'/p/another'})).toThrow();
+  const declared={...packet,inputs:['a.js','another-source.js']};
+  state=registerPacket(state,declared);
+  expect(()=>finishTest(beginTest(state),testReceipt)).toThrow();
+  state=finishTest(beginTest(state),{...testReceipt,taskDigest:scope,exitCode:7});
+  expect(()=>registerPacket(state,{...packet,script:'replacement.js',inputs:['a.js','replacement.js']})).toThrow('SCOPE_CHANGED');
+  expect(()=>registerPacket(state,packet)).toThrow('SCOPE_CHANGED');
+  expect(registerPacket(state,{...declared,inputs:[...declared.inputs,'new-helper.js']}).packet?.inputs).toContain('new-helper.js');
+  expect(()=>registerPacket(state,{...packet,workdir:'/p/another'})).toThrow();
+  h.ws.mockReturnValue({virtual:'/p/another'});
+  await call();
+  expect(h.start.mock.calls.at(-1)?.[0].workdir).toBe('/p/demo');
+  expect(state.project).toEqual({workdir:'/p/demo',scope});
 });
 it('retains the previous repair digest and a clearly marked bounded untrusted excerpt even for an ACP builder',async()=>{
   const roster=rankTeamworkRoutes({...models,writableGemini:true,geminiStatus:'ready'});

@@ -39,6 +39,9 @@ describe('chat microphone dictation', () => {
       voiceRevokeMicrophone: vi.fn(async () => ({ ok: true as const, data: true })),
       voiceTranscribe: vi.fn(async () => ({ ok: true as const, data: { text: 'latest commit', backend: 'vulkan' } })),
       voiceCancel: vi.fn(async () => ({ ok: true as const, data: true })),
+      beginPrimeDictation:vi.fn(async()=>({ok:true as const,data:'voice-input-id'})),
+      transcribePrimeDraft:vi.fn(async()=>({ok:true as const,data:{status:'pending_human_review'}})),
+      cancelPrimeDictation:vi.fn(async()=>({ok:true as const,data:true})),
       sendInput: vi.fn()
     };
     Object.defineProperty(dom.window, 'api', { configurable: true, value: api });
@@ -47,7 +50,8 @@ describe('chat microphone dictation', () => {
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
     try {
       const owner = () => 'chat-123:v1';
-      const voice = initChatVoice({ owner, active: () => true });
+      let assignedPrime:string|null=null;
+      const voice = initChatVoice({ owner, active: () => true,primeSession:()=>assignedPrime });
       const button = dom.window.document.getElementById('chatMic') as HTMLButtonElement;
       const input = dom.window.document.getElementById('chatInput') as HTMLTextAreaElement;
       const onInput = vi.fn(); input.addEventListener('input', onInput);
@@ -68,6 +72,15 @@ describe('chat microphone dictation', () => {
       await vi.waitFor(() => expect(api.voiceTranscribe).toHaveBeenCalledTimes(2));
       expect(input.value).toBe('Existing draft latest commit latest commit');
       expect(api.sendInput).not.toHaveBeenCalled();
+      expect(api.beginPrimeDictation).not.toHaveBeenCalled();
+      input.value='';assignedPrime='session-a';button.click();
+      await vi.waitFor(()=>expect(stopTrack).toHaveBeenCalledTimes(2));
+      await vi.waitFor(()=>expect(getUserMedia).toHaveBeenCalledTimes(3));
+      button.click();
+      await vi.waitFor(()=>expect(api.transcribePrimeDraft).toHaveBeenCalledWith('voice-input-id',expect.any(Uint8Array)));
+      expect(input.value).toBe('');
+      expect(api.voiceTranscribe).toHaveBeenCalledTimes(2);expect(api.sendInput).not.toHaveBeenCalled();
+      expect(dom.window.document.querySelector('#chatVoiceStatus')?.textContent).toBe('Review the Echo draft, then press Send.');
       voice.cancel();
     } finally {
       Object.assign(globalThis, { window: old.window, document: old.document, MediaRecorder: old.MediaRecorder });

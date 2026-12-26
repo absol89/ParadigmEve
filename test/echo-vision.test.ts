@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ECHO_VISION_MANIFEST, ECHO_VISION_VARIANT, chooseEchoVisionDevice, createEchoVision, downloadPinnedFile,
-  echoVisionModelFiles, echoVisionOffer, echoVisionRuntimeFile, echoVisionServerArgs, parseEchoVisionDevices, parseEchoVisionPoint
+  echoVisionModelFiles, echoVisionOffer, echoVisionRuntimeFile, echoVisionServerArgs, parseEchoVisionDevices, parseEchoVisionPoint, parseEchoVisionReply
 } from '../src/main/echo-vision.js';
 
 const folders: string[] = [];
@@ -143,6 +143,12 @@ describe('Echo Vision 1 consent and platforms', () => {
 });
 
 describe('Echo Vision 1 driving', () => {
+  it.each(['length', null, undefined])('does not present an incomplete description as a complete answer (%s)', finish_reason => {
+    expect(() => parseEchoVisionReply(JSON.stringify({ choices: [{ finish_reason, message: { content: 'partial answer' } }] })))
+      .toThrow('ECHO_VISION_REPLY_INCOMPLETE');
+    expect(parseEchoVisionReply(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'complete description' } }] })))
+      .toBe('complete description');
+  });
   it('listens only on this computer and leaves layers to llama.cpp when memory is short', () => {
     const args = (vram: 'enough' | 'low') => echoVisionServerArgs({ model: 'm', projector: 'p', port: 5000, device: 'Vulkan0', vram });
     expect(args('enough').join(' ')).toContain('--host 127.0.0.1 --port 5000');

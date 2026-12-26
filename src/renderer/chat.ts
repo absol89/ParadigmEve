@@ -6,6 +6,8 @@ import { marked, Marked, type TokenizerAndRendererExtension } from 'marked';
 import { safeExternalLink } from '../shared/external-link.js';
 import { createAgentPanel, type AgentPanelLifecycle } from './agent-panel.js';
 import { projectTeamwork, createComposerTeamwork } from './teamwork-controls.js';
+import { createPrimeDraftReview } from './echo-prime-draft.js';
+import type { EchoPrimeDraft } from '../main/echo-prime-handoff.js';
 import { renderAgentPlan } from './agent-plan.js';
 import { userPromptText } from '../shared/user-prompt.js';
 import { isUnresolvedContentReference } from '../shared/content-reference.js';
@@ -181,6 +183,30 @@ function sessionUsesNativeModel(summary: SessionSummary | null | undefined): boo
 let selectionGeneration = 0;
 let pendingNewInput: { id: string; generation: number } | null = null;
 let teamworkComposer: ReturnType<typeof createComposerTeamwork> | null = null;
+let primeDraftReview:ReturnType<typeof createPrimeDraftReview>|null=null;
+function primeDraftOwner(){
+  const row=sessions.find(r=>r.id===selectedId);
+  return row && row.conversationId && row.conversationId===swarm?.currentAgentConversationId && !row.provider && row.endedAt===null &&
+    row.origin?.kind!=='worker' && row.origin?.kind!=='helper'
+    ? {id:row.id,chat:row.conversationId}:null;
+}
+function composerOccupied(){
+  return !!$<HTMLTextAreaElement>('chatInput').value || !!imageDrafts.get(draftKey())?.length || !!composerPreparation || taskPlans.has(draftKey());
+}
+function teamworkBlocker(result:{id?:string;blocker?:string}):string{
+  if(result.blocker==='TEAMWORK_START_UNCONFIRMED')return t("Message accepted. Teamwork start is unconfirmed; do not retry.");
+  return result.id ? t("No available provider for this role. Bring the result to Prime.") :
+    t("Message accepted. Teamwork did not start: {0}",[result.blocker??'']);
+}
+async function cancelQueuedUserInput(id:string):Promise<boolean|'teamwork'> {
+  const reply=await api.cancelInput(id);
+  if(reply.ok)return reply.data;
+  if(reply.error==='TEAMWORK_CANCEL_WORKFLOW_FIRST' || reply.error==='TEAMWORK_ADMISSION_PENDING'){
+    toast(reply.error==='TEAMWORK_CANCEL_WORKFLOW_FIRST' ? t("Cancel this turn in Teamwork first, then cancel its queued message.") : t("Pending"));
+    return 'teamwork';
+  }
+  toast(reply.error);return false;
+}
 function currentTeamwork() {
   return projectTeamwork(sessions.find(entry => entry.id === selectedId), swarm, deps.state()?.config.multiAgent);
 }
@@ -208,6 +234,7 @@ function dismissInputNotice(id: string): void {
 }
 function rememberDraft(): void { inputDrafts.set(draftKey(), $<HTMLTextAreaElement>('chatInput').value); }
 function restoreDraft(): void {
+  void primeDraftReview?.refresh();
   cancelGoalRequest();
   $('activeGoalRow').hidden = true; $('recoveryStatus').hidden = true;
   $<HTMLTextAreaElement>('chatInput').value = inputDrafts.get(draftKey()) ?? '';
@@ -4033,7 +4060,7 @@ async function refreshInputQueue(): Promise<void> {
         };
         card.classList.add('is-editing'); card.replaceChildren(field, save); field.focus();
       };
-      const cancel = dockAction(() => t("Remove queued task"), 'i-trash', () => {}); cancel.onclick = async () => { await run(api.cancelInput(entry.id)); void refreshInputQueue(); };
+      const cancel = dockAction(() => t("Remove queued task"), 'i-trash', () => {}); cancel.onclick = async () => { await cancelQueuedUserInput(entry.id); void refreshInputQueue(); };
       card.append(edit, cancel);
     }
     return card;
@@ -4068,6 +4095,8 @@ async function refreshInputQueue(): Promise<void> {
       row.append(text);
     }
     const receipt = el('span', 'pending-message-status');
+    const admission=entry.teamworkAdmission;
+    if(admission?.blocker)row.append(el('p','hint',()=>teamworkBlocker(admission)));
     ui(receipt, 'title', status); ui(receipt, 'aria-label', status);
     if (entry.error || entry.state === 'failed') {
       ui(receipt, 'textContent', status);
@@ -4140,8 +4169,8 @@ async function refreshInputQueue(): Promise<void> {
       const cancel = dockAction(() => t("Cancel delivery"), 'i-x', () => {});
       cancel.onclick = async () => {
         cancel.disabled = true;
-        const result = await run(api.cancelInput(entry.id));
-        if (result) dismissInputNotice(entry.id);
+        const result = await cancelQueuedUserInput(entry.id);
+        if (result===true) dismissInputNotice(entry.id);
         void refreshInputQueue();
       };
       actions.append(cancel);
@@ -4233,14 +4262,17 @@ async function stopCurrentTurn(): Promise<void> {
   finally { if (selectedId === id && selectionGeneration === generation) { controlledStopPending = false; void refreshSessionControls(); } }
 }
 let composerDiscoveryGeneration = 0;
-async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?: string): Promise<boolean | void> {
+async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?: string, echoDraft?:EchoPrimeDraft): Promise<boolean | void> {
   const input = $<HTMLTextAreaElement>('chatInput');
   const key = draftKey();
   const projectId = selectedId ? sessions.find(row => row.id === selectedId)?.projectId ?? null : selectedProjectId;
   const images = imageDrafts.get(key) ?? [];
-  const text = plan?.[0] ?? (input.value.trim() || (images.length ? 'Please look at the attached files.' : ''));
-  if ($<HTMLButtonElement>('chatSend').disabled) return;
-  if (!plan && !delivery && selectedId && /^\/compact(?:\s|$)/.test(text) &&
+  const text = echoDraft?.text ?? plan?.[0] ?? (input.value.trim() || (images.length ? 'Please look at the attached files.' : ''));
+  if(echoDraft && (composerOccupied() || primeDraftOwner()?.id!==echoDraft.sessionId || primeDraftOwner()?.chat!==echoDraft.conversationId))return false;
+  if (!echoDraft && $<HTMLButtonElement>('chatSend').disabled) return;
+  const tw=currentTeamwork(), teamworkIntent=!plan && !delivery && tw.checked && tw.chat && (!tw.active || tw.active.taskArmed===true) ?
+    {conversationId:tw.chat.conversationId,expected:tw.epoch}:undefined;
+  if (!echoDraft && !plan && !delivery && selectedId && /^\/compact(?:\s|$)/.test(text) &&
       !isDirectProviderConversation(sessions.find(row => row.id === selectedId)?.conversationId)) {
     if (images.length || $<HTMLButtonElement>('compactSession').disabled) return false;
     const target = selectedId;
@@ -4273,15 +4305,15 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
     if (pending && cancellablePendingInput(pending)) {
       const wasStarting = startingInputs.has(pending.id);
       if (wasStarting) cancelledStarts.add(pending.id);
-      const cancelled = await run(api.cancelInput(pending.id));
-      if (cancelled) {
+      const cancelled = await cancelQueuedUserInput(pending.id);
+      if (cancelled===true) {
         startingInputs.delete(pending.id);
         pendingComposerInputs = pendingComposerInputs.filter(row => row.id !== pending.id);
         dismissInputNotice(pending.id);
         paintDeliveryControls();
       } else {
         cancelledStarts.delete(pending.id);
-        if (sameSelection()) { await refreshSessionControls(); if (sameSelection()) await stopCurrentTurn(); }
+        if (cancelled!=='teamwork' && sameSelection()) { await refreshSessionControls(); if (sameSelection()) await stopCurrentTurn(); }
       }
       void refreshInputQueue();
     }
@@ -4321,9 +4353,10 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   const generation = selectionGeneration;
   // A turn that hands earlier history to a different provider asks first; main enforces it too.
   // One id traces this send end to end (renderer marks, preview IPC, send IPC) and becomes the input id.
-  const switchTrace = crypto.randomUUID();
+  const switchTrace = echoDraft?.inputId ?? crypto.randomUUID();
   const switchStartedAt = performance.now();
   const switching = !!sessionId && (providerSwitchExplicitlyRequested(sessionId) || providerSwitchPossible(selectedSession, provider));
+  if(echoDraft && switching){clearPreparation();toast(t("Refresh needed"));return false;}
   const providerConsent = switching ? await confirmProviderSwitch(sessionId!, provider, switchTrace) : undefined;
   if (switching) markProviderSwitch(switchTrace, 'before-send', switchStartedAt);
   if (providerConsent === false) { clearPreparation(); return false; }
@@ -4338,7 +4371,8 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   } : {};
   const consentIntent = providerConsent ? { providerConsent } : {};
   const chosenMode = delivery ?? $<HTMLSelectElement>('sendMode').value;
-  const mode = chosenMode === 'after-turn' && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledQueueAtFinish ? 'finish' : chosenMode;
+  const mode = !echoDraft && chosenMode === 'after-turn' && controlledSessionId === selectedId && controlledSelection === selectionGeneration && controlledQueueAtFinish ? 'finish' : chosenMode;
+  if(echoDraft && mode==='finish'){clearPreparation();toast(t("Refresh needed"));return false;}
   const dueAt = Date.now();
   const id = switchTrace;
   const authoredDraft = input.value;
@@ -4362,10 +4396,12 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
   paintDeliveryControls();
   try {
     const sendStartedAt = performance.now();
-    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, stages: plan?.slice(1), objective, ...identityIntent, ...contextIntent, ...providerIntent, ...consentIntent, automation: mode === 'finish' ? undefined : provider ? 'off' : $<HTMLSelectElement>('chatAutomation').value as InputAutomation, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings }));
+    const result = await run(api.sendInput({ id, sessionId, projectId, text, ...attachmentPayload, stages: plan?.slice(1), objective, ...identityIntent, ...contextIntent, ...providerIntent, ...consentIntent, automation: mode === 'finish' ? undefined : provider ? 'off' : $<HTMLSelectElement>('chatAutomation').value as InputAutomation, mode: mode === 'finish' ? 'finish' : mode === 'auto' ? 'auto' : 'after-turn', dueAt, ...modelSettings,
+      ...(echoDraft?{echoDraftId:echoDraft.inputId}:{}),...(teamworkIntent?{teamworkIntent}:{}) }));
     if (switching) markProviderSwitch(id, result ? 'send-ipc' : 'send-ipc-failed', sendStartedAt);
     if (cancelledStarts.has(id)) return;
     if (!result) {
+      if(echoDraft)return false;
       if (selectedId === sessionId && selectionGeneration === generation && !input.value) input.value = authoredDraft;
       else if (!inputDrafts.get(key)) inputDrafts.set(key, authoredDraft);
       if (images.length) imageDrafts.set(key, [...images, ...(imageDrafts.get(key) ?? [])]);
@@ -4383,6 +4419,7 @@ async function sendComposer(delivery?: 'finish', plan?: string[], planObjective?
       await run(api.setInputAutomation(result.id, $<HTMLSelectElement>('chatAutomation').value as InputAutomation));
     if (sessionId === null && selectionGeneration === generation) pendingNewInput = { id: result.id, generation };
     $('composerStatus').textContent = '';
+    if(result.teamwork?.blocker)toast(teamworkBlocker(result.teamwork));
     void refreshInputQueue();
     return true;
   } finally { cancelledStarts.delete(id); startingInputs.delete(id); paintDeliveryControls(); void refreshInputQueue(); }
@@ -4542,8 +4579,17 @@ export function initChat(next: Deps): void {
     reveal: async (id, match) => { if (selectedId === id) await revealSourceEvent(match.seq); }
   });
   initTranscriptionJobs(() => selectedId);
+  primeDraftReview=createPrimeDraftReview($('composer'),{owner:primeDraftOwner,busy:composerOccupied,
+    peek:id=>run(api.echoPrimeDraft(id)),send:draft=>sendComposer(undefined,undefined,undefined,draft),
+    edit:draft=>{
+      if(composerOccupied() || primeDraftOwner()?.id!==draft.sessionId || primeDraftOwner()?.chat!==draft.conversationId)return false;
+      const input=$<HTMLTextAreaElement>('chatInput');input.value=draft.text;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();return true;
+    },
+    dismiss:draft=>run(api.dismissEchoPrimeDraft(draft.sessionId,draft.inputId))});
+  api.onEchoPrimeChanged(()=>void primeDraftReview?.refresh());
   chatVoiceController = initChatVoice({
     owner: () => String(selectionGeneration) + ':' + draftKey(),
+    primeSession:()=>composerOccupied()?null:primeDraftOwner()?.id??null,
     active: () => !$('composer').hidden && document.querySelector<HTMLElement>('.app')?.dataset.screen === 'chat'
   });
   onWorkspaceNavigation(state => {
@@ -4829,6 +4875,7 @@ export function initChat(next: Deps): void {
   });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') for (const menu of composerMenus) menu.open = false; });
   $('chatInput').addEventListener('input', () => {
+    primeDraftReview?.paint();
     const hasText = !!$<HTMLTextAreaElement>('chatInput').value.trim();
     const plan = taskPlans.get(draftKey());
     if (plan && !plan.stages && (plan.requestId || !hasText)) {
@@ -5049,6 +5096,6 @@ export function initChat(next: Deps): void {
   api.onSwarmChanged(state => {
     const previousConversationId = swarm?.currentAgentConversationId ?? null;
     paintSwarm(state);
-    if (previousConversationId !== state.currentAgentConversationId) void loadSessions();
+    if (previousConversationId !== state.currentAgentConversationId) {void primeDraftReview?.refresh();void loadSessions();}
   });
 }

@@ -13,6 +13,8 @@ const ERRORS: Record<string, string> = {
   ECHO_APP_SPEECH_MISSING: 'The speech model is missing. Press Set up Echo again.',
   ECHO_APP_NOTICE_REQUIRED: 'Read and accept the notice first.',
   ECHO_APP_NOT_SET_UP: 'Set up Echo first.',
+  ECHO_APP_REPAIR_REQUIRED: 'Echo needs repair. Set it up again or use the pinned file you already have.',
+  ECHO_APP_PROCESS_STATE_UNKNOWN: 'Could not check whether Echo is running. Quit Echo from its menu and try again.',
   ECHO_APP_RUNNING: 'Echo is still running. Quit it from its own menu, then try again.',
   ECHO_APP_ALREADY_RUNNING: 'Echo is already running. If it cannot reach Eve, quit it from its own menu, then press Start Echo again.',
   ECHO_APP_STOPPED_AT_START: 'Echo closed right after it started. Try again.',
@@ -369,7 +371,7 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
         t('Echo uses its own copy of Echo Vision, so starting it stops the one above.'),
         t('If you pick a planner with your own API key in Echo\'s menu instead, screenshots go to that provider.'),
         t('Echo never updates itself.')].join(' ');
-    note.textContent = message?.() ?? '';
+    note.textContent = message?.() ?? (status?.repairNeeded ? echoAppError('ECHO_APP_REPAIR_REQUIRED') : '');
     voice.paint(status, busy);
     row.hidden = !supported || !status?.installed;
     planner.hidden = guide.hidden = !supported;
@@ -387,11 +389,17 @@ export function initEchoAppSettings(openGuide: () => void = () => {}): void {
     message = working ? () => t(working) : null;
     paint();
     const reply = await work();
-    busy = false;
     if (reply.ok) status = reply.data ?? status;
-    else void checkEchoConnection(reply.error);
+    else {
+      void checkEchoConnection(reply.error);
+      if (reply.error === 'ECHO_APP_REPAIR_REQUIRED') {
+        const refreshed = await window.api.echoAppStatus();
+        if (refreshed.ok) status = refreshed.data;
+      }
+    }
     message = !reply.ok ? () => echoAppError(reply.error)
       : !reply.data ? null : status?.installed && !status.vision ? () => echoAppError('ECHO_APP_MODEL_MISSING') : done ? () => t(done) : null;
+    busy = false;
     paint();
     if (working && reply.ok && reply.data) announceEcho({ from: pane, app: reply.data });
     if (missed) void follow();

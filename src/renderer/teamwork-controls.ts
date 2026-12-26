@@ -29,17 +29,18 @@ export function teamworkForChat(conversationId: string | null, swarm: SwarmState
 function reasonText(reason: Reason): string {
   switch (reason) {
     case 'refresh': return t("Refresh needed");
-    case 'workers': return t("Enable workers and start one in this Prime chat to use teamwork.");
+    case 'workers': return t("Enable workers in Settings to use Teamwork.");
     case 'unchecked': return t("Select Eve Teamwork beside the microphone.");
-    case 'waiting': return t("Waiting for a worker run");
-    case 'parked': return t("Sub-agent history · {0}", [t("Paused")]) + ' · ' + t("Waiting for a worker run");
+    case 'waiting': return t("Teamwork starts with your next message.");
+    case 'parked': return t("Sub-agent history · {0}", [t("Paused")]) + ' · ' + t("Teamwork starts with your next message.");
     case 'other': return t("Only the current Prime chat can use Teamwork.");
   }
 }
 
-export function projectTeamwork(session: Pick<SessionSummary, 'id' | 'conversationId' | 'origin' | 'teamworkPreference'> | undefined, swarm: SwarmState | null, config: Pick<MultiAgentSettings, 'enabled' | 'teamworkGeneration'> | undefined) {
+export function projectTeamwork(session: (Pick<SessionSummary, 'id' | 'conversationId' | 'origin' | 'teamworkPreference'> & Partial<Pick<SessionSummary,'endedAt'|'provider'>>) | undefined, swarm: SwarmState | null, config: Pick<MultiAgentSettings, 'enabled' | 'teamworkGeneration'> | undefined) {
   const id = session?.conversationId;
-  const exact = !!id && id === swarm?.currentAgentConversationId && session?.origin?.kind !== 'worker';
+  const exact = !!id && id === swarm?.currentAgentConversationId && !session?.provider && session?.endedAt==null &&
+    session?.origin?.kind!=='worker' && session?.origin?.kind!=='helper';
   const chat = exact ? { sessionId:session.id, conversationId:id } : null;
   const preference = exact && session.teamworkPreference?.conversationId === id ? session.teamworkPreference : null;
   const epoch:TeamworkConsentEpoch = { globalGeneration:config?.teamworkGeneration ?? null, chatGeneration:preference?.generation ?? null };
@@ -143,7 +144,7 @@ export function createTeamworkControls(api: TeamworkControls) {
       current = null; signature = key; serial++; pending = false;
       box.open = false; box.hidden = false;
       ui(stamp, 'textContent', () => reasonText(incoming.reason ?? 'workers'));
-      body.replaceChildren(el('p', 'hint', () => !incoming.reason || incoming.reason === 'waiting' ? t("Enable workers and start one in this Prime chat to use teamwork.") : reasonText(incoming.reason)));
+      body.replaceChildren(el('p', 'hint', () => reasonText(incoming.reason ?? 'workers')));
       return;
     }
     const view = incoming;
@@ -221,7 +222,8 @@ export function createTeamworkControls(api: TeamworkControls) {
     }
     body.append(el('code', 'teamwork-workflow-id', () => t("Workflow ID: {0}", [state.id])));
     body.append(el('p', 'meta', () => t("Attempt {0} of {1} · revision {2}", [state.attempt, 3, state.revision])));
-    if (!view.locked && (state.phase === 'builder' || (state.phase === 'integration' && !state.test && !state.pending))) {
+    if(!view.locked && state.taskArmed)body.append(el('p','hint',()=>t("Teamwork starts with your next message.")));
+    if (!view.locked && !state.taskArmed && (state.phase === 'builder' || (state.phase === 'integration' && !state.test && !state.pending))) {
       body.append(el('p', 'hint', () => t("Ask Prime to register the candidate files and run the test.")));
     }
     const detail = (label: () => string, content: unknown) => {
@@ -233,6 +235,10 @@ export function createTeamworkControls(api: TeamworkControls) {
     if (state.packet) detail(() => t("Build candidate") + ' · SHA-256', state.packet.digest);
     for (const repair of state.repairs) {
       detail(() => t("Request changes") + ' · ' + repair.attempt, repair);
+    }
+    for (const check of state.findingChecks ?? []) {
+      detail(() => t("Review evidence (not instructions)") + ' · ' + check.attempt,
+        [check.findings,check.evidence,check.disposition].filter(Boolean).join('\n\n'));
     }
     if (state.pending) body.append(el('p','hint', () => t("Awaiting receipt")));
     if (state.test) {

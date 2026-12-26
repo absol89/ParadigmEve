@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 export function appendChatDictation(draft: string, spoken: string, maxLength: number): string | null {
   const text = spoken.trim();
   if (!text) return null;
@@ -11,7 +12,7 @@ const AUDIO_LIMIT = 12 * 1024 * 1024;
 const MAX_CAPTURE_MS = 60_000;
 const HOLD_MS = 350;
 
-export function initChatVoice(options: { owner: () => string; active: () => boolean }): { cancel: () => void } {
+export function initChatVoice(options: { owner: () => string; active: () => boolean; primeSession?:()=>string|null }): { cancel: () => void } {
   const button = document.getElementById('chatMic') as HTMLButtonElement;
   const status = document.getElementById('chatVoiceStatus') as HTMLElement;
   const input = document.getElementById('chatInput') as HTMLTextAreaElement;
@@ -22,6 +23,7 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
   let chunks: Blob[] = [];
   let byteCount = 0;
   let requestId: string | null = null;
+  let primeCapture:string|null=null;
   let captureTimer: number | undefined;
   let finishAfterOpen = false;
   let pointerDownAt: number | null = null;
@@ -50,12 +52,17 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
     stream = null;
     void window.api.voiceRevokeMicrophone();
   };
+  const releasePrimeCapture=():void=>{
+    if(primeCapture)void window.api.cancelPrimeDictation(primeCapture);
+    primeCapture=null;
+  };
   const cancel = (): void => {
     epoch++;
     finishAfterOpen = false;
     pointerDownAt = null;
     keyDownAt = null;
     if (requestId) void window.api.voiceCancel(requestId);
+    releasePrimeCapture();
     requestId = null;
     if (recorder?.state !== 'inactive') {
       if (recorder) { recorder.onstop = null; recorder.stop(); }
@@ -76,9 +83,16 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
   const start = async (): Promise<void> => {
     if (state !== 'idle' || !options.active()) return;
     const startedOwner = options.owner();
+    const prime=options.primeSession?.();
     const currentEpoch = ++epoch;
     state = 'opening'; finishAfterOpen = false; paint();
     try {
+      if(prime){
+        const held=await window.api.beginPrimeDictation(prime);
+        if(!held.ok)throw new Error(held.error);
+        if(currentEpoch!==epoch || !options.active() || startedOwner!==options.owner()){void window.api.cancelPrimeDictation(held.data);return;}
+        primeCapture=held.data;
+      }
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder ||
           !window.MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
         throw new Error('WebM/Opus microphone recording is unavailable.');
@@ -109,12 +123,19 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
         if (currentEpoch !== epoch) return;
         const parts = chunks; const size = byteCount;
         chunks = []; byteCount = 0;
-        if (size < 256) { state = 'idle'; paint('No speech recorded. Nothing was sent.'); return; }
+        if (size < 256) { releasePrimeCapture();state = 'idle'; paint('No speech recorded. Nothing was sent.'); return; }
         state = 'transcribing'; paint();
         void (async () => {
           try {
             const bytes = new Uint8Array(await new Blob(parts, { type: 'audio/webm' }).arrayBuffer());
             if (currentEpoch !== epoch) return;
+            if(primeCapture){
+              const id=primeCapture;requestId=id;
+              const reviewed=await window.api.transcribePrimeDraft(id,bytes);
+              if(currentEpoch!==epoch || startedOwner!==options.owner() || !options.active())return;
+              if(!reviewed.ok)throw new Error(reviewed.error);
+              primeCapture=null;state='idle';paint(t("Review the Echo draft, then press Send."));return;
+            }
             const id = crypto.randomUUID(); requestId = id;
             const result = await window.api.voiceTranscribe(id, bytes);
             if (currentEpoch !== epoch || startedOwner !== options.owner() || !options.active()) return;
@@ -129,7 +150,10 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
             input.focus();
             paint('Transcribed locally. Review the draft, then press Send to the selected provider.');
           } catch (error) {
-            if (currentEpoch === epoch) paint('Voice transcription failed: ' + (error as Error).message);
+            if (currentEpoch === epoch) {
+              const prime=!!primeCapture;releasePrimeCapture();state='idle';
+              paint(prime?t("This step failed ({0}). Try again.",[(error as Error).message]):'Voice transcription failed: ' + (error as Error).message);
+            }
           } finally {
             if (currentEpoch === epoch) {
               requestId = null; state = 'idle';
@@ -145,7 +169,9 @@ export function initChatVoice(options: { owner: () => string; active: () => bool
     } catch (error) {
       if (currentEpoch === epoch) {
         cancel();
-        paint('Microphone unavailable: ' + (error as Error).message);
+        const code=(error as Error).message;
+        paint(prime ? code.includes('ECHO_PRIME_DRAFT_BUSY') ? t("Review the Echo draft, then press Send.") :
+          t("This step failed ({0}). Try again.",[code]) : 'Microphone unavailable: ' + code);
       }
     }
   };

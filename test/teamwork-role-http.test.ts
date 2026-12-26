@@ -55,7 +55,7 @@ it.each(['codex','antigravity'] as const)('dispatches the selected %s builder th
   setWorkspaceFor('chat:'+chat,{real:cwd,virtual:'/project/demo'});
   endpoint=await startMcpServer(()=>({roots:getConfig().roots,caps:effectiveCapabilities(getConfig()),readOnly:false,sessionTools:false,agentTools:true}));
   const run=spawn({workers:[{task:'ordinary worker'}],caller:{conversationId:chat}}).runId;
-  const workflow=await startTeamwork(run,consent);
+  const workflow=await startTeamwork(run,consent,{turnId:'fixture-role-http-user-turn',brief:'Inspect and review the test fixture'});
   expect(workflow.roleRoutes?.builder).toMatchObject({provider,model});
   expect(h.start).not.toHaveBeenCalled();
   async function call(name:string,args:object) {
@@ -106,7 +106,8 @@ it.each(['codex','antigravity'] as const)('dispatches the selected %s builder th
     const route=held.roleRoutes![role];expect(route.provider).toBe('claude');
     h.wait.mockResolvedValue({provider:route.provider,run_id:ref,state:'finished',workdir,process_exited:true,requested_model:route.model,
       observed_models:[route.model],model_verified:true,exit_code:0,ok:true,session_id:randomUUID(),answer_truncated:false,
-      answer:JSON.stringify({workflow:held.id,attempt:held.attempt,role,candidate:p.digest,scope:p.scope,test_receipt:held.test!.id,verdict:'pass',review:'The scoped fixture is correct.'})});
+      answer:JSON.stringify({workflow:held.id,attempt:held.attempt,role,candidate:p.digest,scope:p.scope,test_receipt:held.test!.id,
+        task_digest:held.task?.digest,verdict:'pass',review:'The scoped fixture is correct.'})});
     const collected=await call('agents',{action:'teamwork',teamwork:{id:held.id,revision:held.revision,collect_review:true}});
     expect(collected.isError,collected.content[0]?.text).not.toBe(true);
     expect(JSON.parse(collected.content[0]!.text)).toMatchObject({native_review_imported:true,source:'provider-cli',publication_authorized:false,role});

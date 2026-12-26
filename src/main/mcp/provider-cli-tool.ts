@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import { z } from 'zod';
 import type { Root } from '../../shared/types.js';
+import type { ProviderCliEffort } from '../../shared/agent-backends.js';
 import { createCommandApprovalCoordinator } from '../codex/command-approval-coordinator.js';
 import type { CommandApprovalOwner } from '../codex/command-approval.js';
 import type { NativeApprovalRequest } from '../codex/command-approval-native.js';
@@ -39,6 +40,7 @@ export interface ProviderSessionRecord {
 export interface ProviderCliDependencies {
   authority(): ProviderCliAuthority | null;
   approvedModel(provider: ProviderCliId): string;
+  approvedEffort?(provider: ProviderCliId):ProviderCliEffort|undefined;
   autoApprove?(): boolean;
   discover?(provider: ProviderCliId): Promise<DiscoveryResult>;
   verify?(provider: ProviderCliId, executable: string): Promise<VerifiedProviderCli>;
@@ -56,7 +58,7 @@ export type TeamworkCliCancellationScope = (TeamworkCliTag & { reference?:string
 interface CliStartInput {
   provider: ProviderCliId; workdir:string; prompt:string; resumeSessionId:string|null;
   maxTurns:number; timeoutMinutes:number;
-  teamwork?: TeamworkCliTag & { model:string; current:()=>boolean };
+  teamwork?: TeamworkCliTag & { model:string; reasoningEffort?:ProviderCliEffort; current:()=>boolean };
 }
 type CliStartFailure = { ok:false; error:string; notLaunched?:'busy'|'denied' };
 interface CliAdmission {
@@ -70,6 +72,7 @@ interface Run {
   teamwork?: TeamworkCliTag;
   cancellationSignalSent: boolean|null;
   model: string;
+  reasoningEffort?:ProviderCliEffort;
   virtualWorkdir: string;
   cwd: string;
   startedAt: number;
@@ -161,7 +164,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
   async function status(provider: ProviderCliId) {
     const found = await discover(provider);
     const model = deps.approvedModel(provider);
-    const base = { provider, label: PROVIDER_CLI_LABELS[provider], approvedModel: model || null,
+    const base = { provider, label: PROVIDER_CLI_LABELS[provider], approvedModel: model || null,approvedEffort:deps.approvedEffort?.(provider)??null,
       runsEnabled: Boolean(model), rejected: found.rejected };
     if (!found.verified) return { ...base, installed: false, executable: null, trust: null, version: null, login: null };
     const args = providerStatusArguments(provider);
@@ -204,11 +207,14 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
 
   function view(run: Run) {
     const outcome = run.outcome;
-    const modelVerified = !outcome || !outcome.observedModels.length ? null : outcome.observedModels.includes(run.model);
+    const modelVerified = !outcome || !outcome.observedModels.length ? null : outcome.observedModels.length===1 && outcome.observedModels[0]===run.model;
+    const observedEfforts=outcome?.observedEfforts??[];
     return {
       run_id: run.id, provider: run.provider, state: run.state, workdir: run.virtualWorkdir,
       process_exited: run.endedAt !== null, cancellation_signal_sent: run.cancellationSignalSent,
       requested_model: run.model, observed_models: outcome?.observedModels ?? [], model_verified: modelVerified,
+      requested_effort:run.reasoningEffort??null,effort_selection:run.reasoningEffort?'explicit-argv':'provider-default',
+      observed_efforts:observedEfforts,effort_verified:run.reasoningEffort && observedEfforts.length?observedEfforts.length===1 && observedEfforts[0]===run.reasoningEffort:null,
       exit_code: run.exitCode, ok: run.state === 'finished' && outcome?.ok === true, session_id: outcome?.sessionId ?? null,
       cost_usd: outcome?.costUsd ?? null, usage: outcome?.usage ?? null, error: outcome?.error ?? null,
       elapsed_seconds: Math.round(((run.endedAt ?? now()) - run.startedAt) / 1000),
@@ -234,7 +240,8 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
 
   async function admit(input: CliStartInput, first:ProviderCliAuthority, claim:CliAdmission): Promise<{ ok:true; run:ReturnType<typeof view> } | CliStartFailure> {
     const model = deps.approvedModel(input.provider);
-    if (input.teamwork && (model!==input.teamwork.model || !input.teamwork.current())) return {ok:false,error:'TEAMWORK_PROVIDER_ROUTE_CHANGED'};
+    const effort=deps.approvedEffort?.(input.provider);
+    if (input.teamwork && (model!==input.teamwork.model || effort!==input.teamwork.reasoningEffort || !input.teamwork.current())) return {ok:false,error:'TEAMWORK_PROVIDER_ROUTE_CHANGED'};
     if (!model) {
       return { ok: false, error: `PROVIDER_CLI_MODEL_NOT_APPROVED: the user has not saved a ${PROVIDER_CLI_LABELS[input.provider]} model in Settings. Ask them to; never guess one.` };
     }
@@ -251,7 +258,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     }
     let args: string[];
     try {
-      args = providerRunArguments({ provider: input.provider, model, resumeSessionId: input.resumeSessionId, maxTurns: input.maxTurns });
+      args = providerRunArguments({ provider: input.provider, model, resumeSessionId: input.resumeSessionId, maxTurns: input.maxTurns,reasoningEffort:effort });
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'PROVIDER_CLI_ARGUMENTS_INVALID' };
     }
@@ -262,8 +269,8 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     const revision = randomUUID();
     const live = async () => {
       const current = deps.authority();
-      if (claim.signal.signal.aborted || !current || current.generation !== first.generation || !sameOwner(current.owner, first.owner) ||
-          deps.approvedModel(input.provider) !== model) return false;
+      if (claim.signal.signal.aborted || !current || (!input.teamwork && current.generation !== first.generation) || !sameOwner(current.owner, first.owner) ||
+          deps.approvedModel(input.provider) !== model || deps.approvedEffort?.(input.provider)!==effort) return false;
       if (!sameScope(await resolveScope(current.roots, input.workdir), scope)) return false;
       const again = await verify(input.provider, binary.executable).catch(() => null);
       return !claim.signal.signal.aborted && again?.sha256 === binary.sha256 && (input.teamwork?.current() ?? true);
@@ -290,7 +297,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
       }, signal),
       dispatchPinned: () => {
         if(claim.signal.signal.aborted || (input.teamwork && !input.teamwork.current())) throw new Error('TEAMWORK_CONSENT_CHANGED');
-        return launch(input, binary, argv, scope, first.owner, model,claim.teamwork);
+        return launch(input, binary, argv, scope, first.owner, model,claim.teamwork,effort);
       }
     });
     const admission = await approvals.submit({ argv, cwd: scope.cwd, initialInput: null }, claim.signal.signal);
@@ -304,8 +311,8 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
 
   function launch(input: { provider: ProviderCliId; prompt: string; timeoutMinutes: number; workdir: string },
       binary: VerifiedProviderCli, argv: readonly [string, ...string[]], scope: Scope,
-      owner: CommandApprovalOwner, model: string, teamwork?:TeamworkCliTag): Run {
-    const run = { id: randomUUID(), provider: input.provider, owner, model, teamwork, cancellationSignalSent:null, virtualWorkdir: input.workdir, cwd: scope.cwd,
+      owner: CommandApprovalOwner, model: string, teamwork?:TeamworkCliTag,reasoningEffort?:ProviderCliEffort): Run {
+    const run = { id: randomUUID(), provider: input.provider, owner, model, teamwork, reasoningEffort,cancellationSignalSent:null, virtualWorkdir: input.workdir, cwd: scope.cwd,
       startedAt: now(), endedAt: null, state: 'running', exitCode: null, outcome: null, stderrTail: '', child: null } as Omit<Run, 'done'> as Run;
     let finish!: () => void;
     run.done = new Promise<void>(resolve => { finish = resolve; });

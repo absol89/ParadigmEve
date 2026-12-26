@@ -4,7 +4,7 @@ import { lstat, open, readFile, realpath, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
+import { PROVIDER_CLI_MODEL_PATTERN,cliEffortSupported,type ProviderCliEffort } from '../shared/agent-backends.js';
 import { assertLinuxFileTrust } from './antigravity-cli-integrity.js';
 
 const execFileAsync = promisify(execFile);
@@ -237,6 +237,7 @@ export interface ProviderRunPlan {
   model: string;
   resumeSessionId: string | null;
   maxTurns: number;
+  reasoningEffort?:ProviderCliEffort;
 }
 
 export function providerRunArguments(plan: ProviderRunPlan): string[] {
@@ -244,16 +245,20 @@ export function providerRunArguments(plan: ProviderRunPlan): string[] {
   if (plan.resumeSessionId !== null && !SESSION_ID_PATTERN.test(plan.resumeSessionId)) {
     throw new Error('PROVIDER_CLI_SESSION_INVALID');
   }
+  if(plan.reasoningEffort!==undefined && !cliEffortSupported(plan.provider,plan.reasoningEffort))
+    throw new Error('PROVIDER_CLI_EFFORT_INVALID: select an effort accepted by the configured CLI; no silent fallback.');
+  const effort=plan.reasoningEffort;
   if (plan.provider === 'codex') {
+    const option=effort?['-c','model_reasoning_effort='+JSON.stringify(effort)]:[];
     return plan.resumeSessionId
       ? ['exec', 'resume', '--json', '--skip-git-repo-check', '--ignore-user-config',
-          '-c', 'sandbox_mode="read-only"', '--model', plan.model, plan.resumeSessionId, '-']
+          '-c', 'sandbox_mode="read-only"', '--model', plan.model, ...option,plan.resumeSessionId, '-']
       : ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ignore-user-config',
-          '--model', plan.model, '-'];
+          '--model', plan.model, ...option,'-'];
   }
   if (!Number.isInteger(plan.maxTurns) || plan.maxTurns < 1 || plan.maxTurns > 40) throw new Error('PROVIDER_CLI_TURNS_INVALID');
   return ['-p', '--model', plan.model, '--output-format', 'json', '--tools', CLAUDE_READ_ONLY_TOOLS,
-    '--strict-mcp-config', '--disable-slash-commands', '--max-turns', String(plan.maxTurns),
+    '--strict-mcp-config', '--disable-slash-commands', '--max-turns', String(plan.maxTurns),...(effort?['--effort',effort]:[]),
     ...(plan.resumeSessionId ? ['--resume', plan.resumeSessionId] : [])];
 }
 
@@ -262,6 +267,7 @@ export interface ProviderRunOutcome {
   sessionId: string | null;
   answer: string | null;
   observedModels: string[];
+  observedEfforts?:ProviderCliEffort[];
   costUsd: number | null;
   usage: Record<string, number> | null;
   error: string | null;
@@ -296,6 +302,7 @@ export function parseClaudeResult(stdout: string, exitCode: number): ProviderRun
     sessionId,
     answer,
     observedModels: modelUsage,
+    ...(cliEffortSupported('claude',parsed.effort)?{observedEfforts:[parsed.effort]}:{}),
     costUsd: typeof parsed.total_cost_usd === 'number' && Number.isFinite(parsed.total_cost_usd) ? parsed.total_cost_usd : null,
     usage: numbers(parsed.usage),
     error: isError ? clip(String(parsed.subtype ?? parsed.terminal_reason ?? answer ?? 'error'), 600) : null
@@ -309,6 +316,7 @@ export function parseCodexEvents(stdout: string, exitCode: number): ProviderRunO
   let completed = false;
   let error: string | null = null;
   const models = new Set<string>();
+  const efforts = new Set<ProviderCliEffort>();
   for (const line of stdout.split(/\r?\n/)) {
     if (!line.trim().startsWith('{')) continue;
     let event: Record<string, unknown>;
@@ -317,6 +325,8 @@ export function parseCodexEvents(stdout: string, exitCode: number): ProviderRunO
       sessionId = event.thread_id;
     }
     if (typeof event.model === 'string' && PROVIDER_CLI_MODEL_PATTERN.test(event.model)) models.add(event.model);
+    if((event.type==='thread.started'||event.type==='turn.completed') && cliEffortSupported('codex',event.reasoning_effort))
+      efforts.add(event.reasoning_effort);
     const item = event.item as Record<string, unknown> | undefined;
     if (event.type === 'item.completed' && item?.type === 'agent_message' && typeof item.text === 'string') answer = item.text;
     if (event.type === 'turn.completed') { completed = true; usage = numbers(event.usage); }
@@ -326,7 +336,7 @@ export function parseCodexEvents(stdout: string, exitCode: number): ProviderRunO
     }
   }
   const ok = exitCode === 0 && completed && error === null && sessionId !== null;
-  return { ok, sessionId, answer, observedModels: [...models], costUsd: null, usage,
+  return { ok, sessionId, answer, observedModels: [...models], ...(efforts.size?{observedEfforts:[...efforts]}:{}),costUsd: null, usage,
     error: ok ? null : error ?? `Codex exited ${exitCode} without a completed turn.` };
 }
 

@@ -16,7 +16,8 @@ const ERRORS: Record<string, string> = {
   ECHO_VISION_NOT_RUNNING: 'Start the model first.',
   ECHO_VISION_SERVER_STOPPED: 'The model stopped while loading. The graphics card may not have enough free memory.',
   ECHO_VISION_SERVER_TIMEOUT: 'The model did not finish loading within five minutes and was stopped.',
-  ECHO_VISION_POINT_INVALID: 'The model did not return a usable position.'
+  ECHO_VISION_POINT_INVALID: 'The model did not return a usable position.',
+  ECHO_VISION_REPLY_INCOMPLETE: 'Echo Vision stopped before its answer was complete. Try a shorter request.'
 };
 const ECHO_CHANGED = 'eve-echo-changed';
 type EchoChange = { from: unknown; app?: EchoAppStatus };

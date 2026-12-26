@@ -4,7 +4,7 @@ import { connect, getStatus, onStatusChange } from '../connection.js';
 import { startBridge } from '../bridge.js';
 import { wakeBrowserUrl, resetBrowserStartupForTests } from '../browser-startup.js';
 import { getConfig } from '../config.js';
-import { enqueueInput, cancelInput, forceBrowserInput, forceSendRefusal, listInputs, noteInputStartupError, type InputArgs, type InputEntry } from './input.js';
+import { enqueueInput, cancelInput, forceBrowserInput, forceSendRefusal, isAdmittingTeamwork, listInputs, noteInputStartupError, type InputArgs, type InputEntry, type NewTeamworkAdmission } from './input.js';
 import { deliverLocalInput } from './ollama-chat.js';
 import { compactingConversation } from './continuation.js';
 import { logWarn } from '../logger.js';
@@ -45,34 +45,43 @@ async function deliver(entry: InputEntry, retry = false): Promise<InputEntry> {
 }
 // Only in-progress pre-publication work lives here; durable outbox state owns delivery.
 const starting = new Map<string, AbortController>();
-export async function cancelDesktopInput(id: string): Promise<boolean> {
+const teamworkStarts=new Map<string,'preparing'|'accepted'>();
+export async function cancelDesktopInput(id: string, explainTeamwork=false): Promise<boolean> {
   const start = starting.get(id);
+  if(start && teamworkStarts.has(id) && (teamworkStarts.get(id)==='accepted' || isAdmittingTeamwork(id))){
+    if(explainTeamwork)throw new Error('TEAMWORK_ADMISSION_PENDING');return false;
+  }
   if (start) { start.abort(new Error('Input cancelled')); return true; }
-  return cancelInput(id);
+  return cancelInput(id,explainTeamwork);
 }
-export async function sendDesktopInput(input: InputArgs): Promise<InputEntry> {
+export async function sendDesktopInput(input: InputArgs, current?:(conversationId:string|null)=>Promise<boolean>,
+  admitTeamwork?:NewTeamworkAdmission): Promise<InputEntry> {
   if (input.provider === 'ollama' || input.provider === 'llamacpp' || input.provider === 'openrouter' || input.provider === 'copilot' || input.provider === 'gemini') {
     // Persist first, then answer: the accepted row is the user's message whatever happens next.
-    const entry = await enqueueInput(input);
+    const entry = await enqueueInput(input,undefined,current || admitTeamwork?{current,admitTeamwork}:undefined);
     markProviderSwitch(`enqueueInput:${input.provider}`, `state=${entry.state}`);
     if (entry.state === 'queued') void deliverLocalInput(entry).catch((error: Error) => logWarn(`input ${entry.id}: ${input.provider} delivery failed: ${error.message}`));
     return entry;
   }
-  if (input.mode === 'finish') return enqueueInput(input);
+  if (input.mode === 'finish') {
+    return enqueueInput(input,undefined,current || admitTeamwork?{current,admitTeamwork}:undefined);
+  }
   if (starting.has(input.id)) throw new Error('Input already starting');
   const controller = new AbortController(); starting.set(input.id, controller);
+  if(admitTeamwork)teamworkStarts.set(input.id,'preparing');
   try {
     await ready(controller.signal);
     markProviderSwitch('connector-ready');
     controller.signal.throwIfAborted();
-    const entry = await enqueueInput(input);
+    const admission:NewTeamworkAdmission|undefined=admitTeamwork?row=>{teamworkStarts.set(input.id,'accepted');return admitTeamwork(row);}:undefined;
+    const entry = await enqueueInput(input,undefined,current || admission?{current,admitTeamwork:admission,signal:controller.signal}:undefined);
     markProviderSwitch('enqueueInput:chatgpt', `state=${entry.state}`);
     // Cancellation can arrive while the durable enqueue is committing.
     if (controller.signal.aborted) { await cancelInput(input.id); controller.signal.throwIfAborted(); }
     starting.delete(input.id);
-    if (entry.state !== 'queued') return entry;
+    if (entry.state !== 'queued' || entry.teamworkAdmission?.state==='pending') return entry;
     return deliver(entry);
-  } finally { if (starting.get(input.id) === controller) starting.delete(input.id); }
+  } finally {teamworkStarts.delete(input.id); if (starting.get(input.id) === controller) starting.delete(input.id); }
 }
 export async function retryQueuedInputBrowser(id: string): Promise<InputEntry | null> {
   const eligible = (entry: InputEntry | undefined): entry is InputEntry => !!entry && entry.state === 'queued' && entry.purpose !== 'decision' && !!entry.error?.startsWith('Message queued. Browser startup failed:');

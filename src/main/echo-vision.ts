@@ -177,6 +177,14 @@ export async function downloadPinnedFile(destination: string, file: PinnedFile, 
   await rename(part, destination);
 }
 
+export function parseEchoVisionReply(raw: string): string {
+  const choice = (JSON.parse(raw) as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> }).choices?.[0];
+  if (choice?.finish_reason !== 'stop') throw new Error('ECHO_VISION_REPLY_INCOMPLETE');
+  const content = choice.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new Error('ECHO_VISION_REPLY_EMPTY');
+  return content.trim();
+}
+
 export function parseEchoVisionPoint(text: string, width: number, height: number): { x: number; y: number } | null {
   const match = /^\s*(\d{3})\s+(\d{3})\s*$/.exec(text);
   if (!match) return null;
@@ -404,8 +412,7 @@ export function createEchoVision(options: { root: string; platform?: string; arc
     });
     const raw = await response.text();
     if (!response.ok || raw.length > MAX_REPLY_BYTES) throw new Error(`ECHO_VISION_REPLY_FAILED_${response.status}`);
-    const content = (JSON.parse(raw) as { choices?: Array<{ message?: { content?: unknown } }> }).choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) throw new Error('ECHO_VISION_REPLY_EMPTY');
+    const content = parseEchoVisionReply(raw);
     const point = locate ? parseEchoVisionPoint(content, width, height) : null;
     if (locate && !point) throw new Error('ECHO_VISION_POINT_INVALID');
     return { text: content.trim(), point, milliseconds: Math.round(performance.now() - began) };

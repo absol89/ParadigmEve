@@ -263,7 +263,14 @@ marked **source** is in the branch after C7, covered by offline tests
 - **Echo planner.** `src/main/antigravity-ready.ts` keeps one started and
   signed-in CLI waiting for Echo's next step, for at most 150 seconds and only
   while an Echo session is open. Each run still answers one prompt in its own
-  session, and a prompt that was sent is never sent twice.
+  session, and a prompt that was sent is never sent twice. The prewarm identity
+  binds the executable, auth mode, exact model, authorization generation and
+  verified login or key identity. `src/main/gemini-authorization.ts` revokes
+  pending/idle authorization on relevant settings and login changes; a new
+  generation is required even if preferences are later restored. OAuth sign-out
+  does not silently select API-key billing. A credential or provider change
+  blocks that request and requires a newly authorized route; a prewarm or
+  selected model is not independent proof of a real provider answer.
 - **Protocol.** `src/main/antigravity-acp.ts` performs ACP v1
   `initialize` (supported version and advertised `gemini-api-key` or
   `oauth-personal`), `authenticate`, `session/new`, optional

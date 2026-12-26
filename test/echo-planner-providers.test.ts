@@ -3,14 +3,15 @@ import sharp from 'sharp';
 
 const mocks = vi.hoisted(() => ({
   config: { agentRuntime: {} } as Record<string, any>,
+  catalog: {} as Record<string, unknown>, oauthMarker: vi.fn(),
   present: vi.fn(), window: vi.fn(), models: vi.fn(), decide: vi.fn(), complete: vi.fn(), capabilities: vi.fn(), native: vi.fn(), stage: vi.fn(), acp: vi.fn(), copilot: vi.fn(), health: vi.fn(), secret: vi.fn(), claude: vi.fn(), router: vi.fn(), routerKey: vi.fn(), routerInfo: vi.fn()
 }));
 vi.mock('electron', () => ({ app: { getPath: () => 'user-data' } }));
 vi.mock('../src/main/config.js', () => ({ getConfig: () => mocks.config }));
 vi.mock('../src/main/bridge.js', () => ({ browserPresent: mocks.present }));
-vi.mock('../src/main/chat-models.js', () => ({ getChatModels: () => ({ models: mocks.models() }) }));
+vi.mock('../src/main/chat-models.js', () => ({ getChatModels: () => ({ state: 'ready', models: mocks.models(), ...mocks.catalog }) }));
 vi.mock('../src/main/setup-assistant.js', () => ({ paradigmeEveBrowserWindowOpen: mocks.window }));
-vi.mock('../src/main/goal.js', () => ({ goalHelperSelection: () => ({ model: 'gpt-6-thinking', reasoningEffort: 'high' }), goalRequestTimeoutMs: () => 720_000 }));
+vi.mock('../src/main/goal.js', () => ({ goalRequestTimeoutMs: () => 720_000 }));
 vi.mock('../src/main/session/input.js', () => ({ requestBrowserDecision: mocks.decide }));
 vi.mock('../src/main/session/provider-history.js', () => ({ providerRoute: ({ model }: { model: string }) => model.endsWith('cloud') ? 'ollama-cloud' : 'ollama-local' }));
 vi.mock('../src/main/ollama-client.js', () => ({ resolveOllamaEndpoint: () => 'http://127.0.0.1:11434/v1', ensureOllamaModel: vi.fn(), ollamaModelCapabilities: mocks.capabilities }));
@@ -22,17 +23,21 @@ vi.mock('../src/main/copilot-client.js', () => ({ copilotChat: mocks.copilot, co
 vi.mock('../src/main/antigravity-run.js', () => ({ stageAntigravityRun: mocks.stage }));
 vi.mock('../src/main/antigravity-acp.js', () => ({ runAntigravityAcp: async (input: { task: Promise<string> }) => mocks.acp({ ...input, task: await input.task }) }));
 vi.mock('../src/main/antigravity-cli-integrity.js', () => ({ verifyOfficialAntigravityExecutable: vi.fn() }));
+vi.mock('../src/main/gemini-acp-service.js', () => ({ geminiOAuthVerifiedAt: mocks.oauthMarker }));
 vi.mock('../src/main/secrets.js', () => ({ getSecret: mocks.secret }));
 vi.mock('../src/main/openrouter-client.js', () => ({ OPENROUTER_API_BASE: 'https://openrouter.ai/api/v1', openRouterKey: mocks.routerKey, openRouterModelInfo: mocks.routerInfo,
   createOpenRouterAgentModelRuntime: (key: string) => { mocks.router(key); return { complete: mocks.complete }; } }));
 vi.mock('../src/main/claude-planner.js', () => ({ askClaude: mocks.claude }));
 
-const { chatGptWithoutScreenshots, echoPlannerRoute, UPLOAD_RETRY_MS, EXTENSION_OPEN_WAIT_MS, EXTENSION_START_WAIT_MS } = await import('../src/main/echo-planner-providers.js');
+const { chatGptWithoutScreenshots, echoPlannerRoute, stopReadyAntigravity, UPLOAD_RETRY_MS, EXTENSION_OPEN_WAIT_MS, EXTENSION_START_WAIT_MS } = await import('../src/main/echo-planner-providers.js');
+const { beginGeminiAuthorizationChange } = await import('../src/main/gemini-authorization.js');
 const signal = new AbortController().signal;
 const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#123456' } }).jpeg().toBuffer();
-const use = (provider: string, model = ''): void => { mocks.config = { agentRuntime: {}, echoPlanner: { provider, model } }; };
-beforeEach(() => { vi.clearAllMocks(); mocks.secret.mockReset().mockResolvedValue('key'); mocks.config = { agentRuntime: {} };
+const helper = { helperModel: 'gpt-6-thinking', helperReasoning: 'high' };
+const use = (provider: string, model = ''): void => { mocks.config = { agentRuntime: {}, goal: helper, echoPlanner: { provider, model } }; };
+beforeEach(() => { vi.clearAllMocks(); mocks.secret.mockReset().mockResolvedValue('key'); mocks.config = { agentRuntime: {}, goal: helper }; mocks.catalog = {};
   mocks.present.mockReset().mockReturnValue(true); mocks.window.mockReset().mockResolvedValue(true); mocks.models.mockReset().mockReturnValue([{ id: 'gpt-6-thinking' }]); mocks.decide.mockReset(); });
+afterEach(() => stopReadyAntigravity());
 
 describe('Echo planner providers', () => {
   it('plans with ChatGPT by default, in a Temporary Chat with the saved helper model', async () => {
@@ -49,8 +54,20 @@ describe('Echo planner providers', () => {
     await expect((await echoPlannerRoute(signal)).ask({ system: '', text: 'T', images: [] }, signal)).rejects.toThrow('You have reached your limit.');
   });
 
-  it('leaves the model to ChatGPT until the account has shown which models it offers', async () => {
+  it.each([{ state: 'pending' }, { state: 'unavailable', error: 'paid_picker_unreadable' }])('never drops a chosen model or reasoning because the model catalog is %j', async catalog => {
     mocks.models.mockReturnValue([]);
+    mocks.catalog = catalog;
+    mocks.decide.mockResolvedValue('{}');
+    const route = await echoPlannerRoute(signal);
+    await route.ask({ system: '', text: 'T', images: [] }, signal);
+    expect(mocks.decide.mock.calls[0]![2]).toMatchObject({ model: 'gpt-6-thinking', reasoningEffort: 'high' });
+    expect(chatGptWithoutScreenshots()).toBeNull();
+  });
+
+  it('uses the native default only when that is the user choice, with a confirmed default-only catalog', async () => {
+    mocks.config.goal = { helperModel: null, helperReasoning: null };
+    mocks.models.mockReturnValue([]);
+    mocks.catalog = { nativeDefault: true };
     mocks.decide.mockResolvedValue('{}');
     const route = await echoPlannerRoute(signal);
     await route.ask({ system: '', text: 'T', images: [] }, signal);
@@ -173,6 +190,7 @@ describe('Echo planner providers', () => {
     choose('claude', '', 'text');
     expect(await images()).toBe(false);
     mocks.models.mockReturnValue([]);
+    mocks.catalog = { nativeDefault: true };
     choose('chatgpt', '');
     expect(await images()).toBe(false);
     choose('chatgpt', '', 'screenshots');
@@ -233,6 +251,35 @@ describe('Echo planner providers', () => {
     expect(mocks.stage.mock.calls[0]![0].projectReal).toBeNull();
     expect(mocks.acp.mock.calls[0]![0].decidePermission).toBeUndefined();
     expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it('reuses the waiting process only with the same OAuth authorization, and refuses after revocation', async () => {
+    use('antigravity', 'neon');
+    mocks.config.agentRuntime = { antigravity: { executablePath: 'agy', authMode: 'oauth-personal' } };
+    mocks.stage.mockResolvedValue({ launch: {}, remove: async () => {} });
+    mocks.acp.mockResolvedValue({ final: 'ok' });
+    mocks.oauthMarker.mockResolvedValue(100);
+    const prompt = { system: 'S', text: 'T', images: [] };
+    const old = await echoPlannerRoute(signal);
+    expect(await old.ask(prompt, signal)).toBe('ok');
+    expect(mocks.stage).toHaveBeenCalledTimes(2);
+    const waiting = mocks.stage.mock.calls[1]![0].signal as AbortSignal;
+    expect(await (await echoPlannerRoute(signal)).ask(prompt, signal)).toBe('ok');
+    expect(mocks.stage).toHaveBeenCalledTimes(3);
+    expect(mocks.acp.mock.calls.map(([r]) => r.model)).toEqual(['neon', 'neon']);
+    const lastWaiting = mocks.stage.mock.calls[2]![0].signal as AbortSignal;
+    const finish = beginGeminiAuthorizationChange();
+    try {
+      expect(waiting.aborted && lastWaiting.aborted).toBe(true);
+      await expect(old.ask(prompt, signal)).rejects.toMatchObject({ code: 'not_ready' });
+      await expect(echoPlannerRoute(signal)).rejects.toThrow('ANTIGRAVITY_AUTH_CHANGE_IN_PROGRESS');
+      mocks.oauthMarker.mockResolvedValue(null);
+    } finally { finish(); }
+    await expect((await echoPlannerRoute(signal)).ask(prompt, signal)).rejects.toThrow('Sign in to Antigravity');
+    expect(mocks.acp).toHaveBeenCalledTimes(2);
+    mocks.oauthMarker.mockResolvedValue(200);
+    expect(await (await echoPlannerRoute(signal)).ask(prompt, signal)).toBe('ok');
+    expect(mocks.stage).toHaveBeenCalledTimes(5);
   });
 
   it('uses Copilot only on Windows and only when signed in', async () => {

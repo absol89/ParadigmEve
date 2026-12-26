@@ -1,16 +1,21 @@
 import type { TeamworkRoleRoutes } from '../shared/teamwork.js';
-import { agentBackendExecutionStatus } from '../shared/agent-backends.js';
+import { agentBackendExecutionStatus,type ProviderCliEffort,cliEffortSupported } from '../shared/agent-backends.js';
 import { effectiveCapabilities, getConfig } from './config.js';
 
 type Route = TeamworkRoleRoutes['builder'];
 export interface TeamworkInventory {
   codex:string|null; claude:string|null; neon:string|null; writableGemini:boolean;
+  codexEffort?:ProviderCliEffort; claudeEffort?:ProviderCliEffort;
   geminiStatus:'ready'|'oauth-external-only'|'not-enabled'|'no-model'|'not-authenticated'|'unavailable';
 }
 const exact=(s:unknown):s is string=>typeof s==='string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(s);
 export function rankTeamworkRoutes(i:TeamworkInventory):TeamworkRoleRoutes {
   const available=(provider:'claude'|'codex'|'antigravity',model:string|null):Route|null=>exact(model)?{provider,model}:null;
-  const codex=available('codex',i.codex), claude=available('claude',i.claude);
+  const cli=(provider:'codex'|'claude',model:string|null,effort?:ProviderCliEffort):Route|null=>{
+    if(!exact(model) || (effort && !cliEffortSupported(provider,effort)))return null;
+    return {provider,model,...(effort?{reasoningEffort:effort}:{})};
+  };
+  const codex=cli('codex',i.codex,i.codexEffort), claude=cli('claude',i.claude,i.claudeEffort);
   const agy=i.geminiStatus==='ready'?available('antigravity',i.neon):null;
   const none:Route={provider:'unavailable',model:null};
   const builder=(i.writableGemini && agy?.provider==='antigravity'?{...agy,projectWrite:true as const}:null)??codex??claude??agy??none;
@@ -28,7 +33,8 @@ export async function inspectTeamworkInventory():Promise<TeamworkInventory> {
     if (!exact(model)) return null;
     const adapter=await service;if(!adapter)return null;
     const status=await adapter.status(provider);
-    return status.installed && status.login?.loggedIn===true && status.approvedModel===model ? model : null;
+    return status.installed && status.login?.loggedIn===true && status.approvedModel===model &&
+      (status.approvedEffort??undefined)===c.agentRuntime?.[provider]?.reasoningEffort ? model : null;
   };
   const agy=async ():Promise<Pick<TeamworkInventory,'neon'|'geminiStatus'>>=>{
     const a=c.agentRuntime?.antigravity, opt=c.multiAgent.experimentalApiWorkers;
@@ -47,5 +53,6 @@ export async function inspectTeamworkInventory():Promise<TeamworkInventory> {
   };
   const [codex,claude,g]=await Promise.all([cli('codex').catch(()=>null),cli('claude').catch(()=>null),
     agy().catch(()=>({neon:null,geminiStatus:'unavailable' as const}))]);
-  return {codex,claude,...g,writableGemini:c.multiAgent.workerAccess==='read-write' && !c.readOnly && effectiveCapabilities(c).edit===true};
+  return {codex,claude,...g,codexEffort:c.agentRuntime?.codex?.reasoningEffort,claudeEffort:c.agentRuntime?.claude?.reasoningEffort,
+    writableGemini:c.multiAgent.workerAccess==='read-write' && !c.readOnly && effectiveCapabilities(c).edit===true};
 }

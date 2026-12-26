@@ -35,6 +35,7 @@ import {
   DEFAULT_AGENT_EXECUTION_SETTINGS,
   agentBackendAvailableInBuild,
   agentBackendsForBuild,
+  type ProviderCliEffort,
   type AgentBackendId
 } from '../shared/agent-backends.js';
 import type { AppState, Capability, ChatBrowser, LogEntry, SurfaceStatus } from '../shared/types.js';
@@ -997,8 +998,8 @@ function save(over: { readOnly?: boolean; theme?: 'light' | 'dark' } = {}): Prom
         executablePath: $<HTMLInputElement>('antigravityCliPath').value.trim(),
         shell: 'off'
       },
-      codex: { model: $<HTMLInputElement>('codexCliModel').value.trim() },
-      claude: { model: $<HTMLInputElement>('claudeCliModel').value.trim() }
+      codex: { model: $<HTMLInputElement>('codexCliModel').value.trim(),reasoningEffort:($<HTMLSelectElement>('codexCliEffort').value||undefined) as ProviderCliEffort|undefined },
+      claude: { model: $<HTMLInputElement>('claudeCliModel').value.trim(),reasoningEffort:($<HTMLSelectElement>('claudeCliEffort').value||undefined) as ProviderCliEffort|undefined }
     },
     capabilities,
     readOnly,
@@ -1665,6 +1666,9 @@ function apply(next: AppState): void {
       (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? '',
       (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.model ?? ''
     );
+    applyValue($<HTMLSelectElement>(provider+'CliEffort'),
+      (config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.reasoningEffort ?? '',
+      (previousState?.config.agentRuntime ?? DEFAULT_AGENT_RUNTIME_SETTINGS)[provider]?.reasoningEffort ?? '');
   }
   const antigravityKey = $<HTMLInputElement>('antigravityKey');
   const antigravityKeyStorageAvailable = next.secureStorage?.available === true;
@@ -3047,6 +3051,8 @@ for (const id of [
   'antigravityCliPath',
   'codexCliModel',
   'claudeCliModel',
+  'codexCliEffort',
+  'claudeCliEffort',
   'ollamaWorkerEndpoint',
   'ollamaWorkerModel',
   'openrouterWorkerModel',

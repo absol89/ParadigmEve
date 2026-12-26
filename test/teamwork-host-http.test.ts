@@ -90,14 +90,14 @@ describe('Teamwork host route through the Core HTTP connector', () => {
       return result.data.native_teamwork;
     };
     if (decision === 'manual') {
-      expect(await status()).toMatchObject({worker_run:'none', workflow:null, next_action:'await_worker_run'});
+      expect(await status()).toMatchObject({worker_run:'none', workflow:null, next_action:'submit_user_task_in_prime_app'});
       const other = spawn({ workers:[{task:'unrelated family'}], caller:{conversationId:'unrelated-chat'} }).runId;
       const otherWorkflow = await import('../src/shared/teamwork.js').then(({newTeamwork}) => newTeamwork(other, randomUUID()));
       const {settleTeamworkState} = await import('../src/main/agents.js');
       await settleTeamworkState(other, null, otherWorkflow);
       const response = await call('agents', {action:'status'});
       expect(response.isError, response.text).toBe(false);
-      expect(response.data).toMatchObject({run_id:null, agents:[], native_teamwork:{worker_run:'none', workflow:null, next_action:'await_worker_run'}});
+      expect(response.data).toMatchObject({run_id:null, agents:[], native_teamwork:{worker_run:'none', workflow:null, next_action:'submit_user_task_in_prime_app'}});
       expect(JSON.stringify(response)).not.toContain(otherWorkflow.id);
       resetAgentsForTests();
       onSwarmPersistNow(async () => {});
@@ -106,7 +106,7 @@ describe('Teamwork host route through the Core HTTP connector', () => {
     if (decision === 'manual') {
       expect(await status()).toMatchObject({worker_run:'live', workflow:null, next_action:'start_in_agents_panel'});
     }
-    const workflow = await startTeamwork(run, consent);
+    const workflow = await startTeamwork(run, consent,{turnId:'fixture-http-user-turn',brief:'Run the scoped host test'});
     if (decision === 'manual') {
       expect(await status()).toMatchObject({workflow:{id:workflow.id, revision:workflow.revision, phase:'builder',
         role_routes:{builder:{provider:'unavailable',model:null}}}, next_action:'use_explicit_external_handoff_then_register_test_packet'});

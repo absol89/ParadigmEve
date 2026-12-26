@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { createHash } from 'node:crypto';
 import { DEFAULT_ECHO_PLANNER_SETTINGS, ECHO_PLANNER_LABELS, type EchoPlannerSettings } from '../shared/echo-planner.js';
 import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../shared/gemini-chat-model.js';
 import { runAntigravityAcp } from './antigravity-acp.js';
@@ -13,7 +14,10 @@ import { getConfig } from './config.js';
 import { copilotChat, copilotHealth, copilotRenewalRefusal, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { ensureCopilotGateway } from './copilot-gateway.js';
 import { EchoPlannerError, echoPlannerImage, type EchoPlannerPrompt, type EchoPlannerRoute } from './echo-planner.js';
-import { goalHelperSelection, goalRequestTimeoutMs } from './goal.js';
+import { goalRequestTimeoutMs } from './goal.js';
+import { configuredChatModelRequest } from '../shared/chat-models.js';
+import { captureGeminiAuthorization } from './gemini-authorization.js';
+import { geminiOAuthVerifiedAt } from './gemini-acp-service.js';
 import { createLlamaCppAgentModelRuntime, listLlamaCppModels, LLAMACPP_ENDPOINT } from './llamacpp-client.js';
 import type { GeminiAuthMode } from '../shared/session.js';
 import type { LocalAgentMessage, LocalAgentModelRuntime } from './local-agent-runtime.js';
@@ -36,7 +40,10 @@ export const UPLOAD_RETRY_MS = 3_600_000;
 const UPLOAD_FAILED = 'Attachment upload was not confirmed';
 
 let uploadsPausedUntil = 0;
-export const chatGptLooksFree = (): boolean => !getChatModels().models.length;
+export const chatGptLooksFree = (): boolean => {
+  const catalog = getChatModels();
+  return catalog.state === 'ready' && catalog.nativeDefault === true && !catalog.error && !catalog.models.length;
+};
 export const retryChatGptScreenshots = (): void => { uploadsPausedUntil = 0; };
 export function chatGptWithoutScreenshots(): 'free' | 'upload-failed' | null {
   if (chatGptLooksFree() && echoPlannerSettings().screen !== 'screenshots') return 'free';
@@ -44,6 +51,12 @@ export function chatGptWithoutScreenshots(): 'free' | 'upload-failed' | null {
 }
 
 export const echoPlannerSettings = (): EchoPlannerSettings => getConfig().echoPlanner ?? DEFAULT_ECHO_PLANNER_SETTINGS;
+
+export function echoChatGptHelperSelection() {
+  const settings = getConfig().goal;
+  const model = configuredChatModelRequest(settings?.helperModel);
+  return { model, reasoningEffort: model ? settings.helperReasoning ?? 'high' : null };
+}
 
 const notReady = (message: string): EchoPlannerError => new EchoPlannerError(503, 'not_ready', message);
 const plain = ({ system, text }: EchoPlannerPrompt): string => `${system}\n\n${text}`;
@@ -118,7 +131,8 @@ async function runPlanner(chosen: { cli: string; authMode: GeminiAuthMode; model
     apiKey: async () => apiKey
   });
   try {
-    return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model, task, onPrompt,
+    return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model, task,
+      onPrompt: () => { signal.throwIfAborted(); onPrompt(); },
       signal, requireMode: 'default', turnTimeoutMs: TIMEOUT_MS })).final;
   } finally { await staged.remove().catch(() => undefined); }
 }
@@ -131,7 +145,7 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
   const base = { provider, label: model ? `${label} ${model}` : label, images: false, timeoutMs: TIMEOUT_MS };
 
   if (provider === 'chatgpt') {
-    const helper = getChatModels().models.length ? goalHelperSelection() : { model: null, reasoningEffort: null };
+    const helper = echoChatGptHelperSelection();
     return { ...base, label, images: pictures && chatGptWithoutScreenshots() === null, timeoutMs: Math.min(goalRequestTimeoutMs('chatgpt', helper), CHATGPT_MAX_TIMEOUT_MS),
       ask: async (prompt, active) => {
         const images = await Promise.all(prompt.images.map(async (image, index) => ({ name: `screen-${index + 1}.webp`, dataUrl: await echoPlannerImage(image, 'webp') })));
@@ -167,10 +181,29 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
     const cli = antigravity?.executablePath.trim() ?? '';
     if (!cli) throw notReady('Antigravity is not set up. Set it up under Settings → Agents & automation.');
     const authMode = antigravity?.authMode ?? 'gemini-api-key';
+    const authorization = captureGeminiAuthorization();
+    const changed = (): boolean => authorization.signal.aborted ||
+      echoPlannerSettings().provider !== 'antigravity' || echoPlannerSettings().model !== model ||
+      getConfig().agentRuntime.antigravity?.executablePath.trim() !== cli ||
+      (getConfig().agentRuntime.antigravity?.authMode ?? 'gemini-api-key') !== authMode;
     return { ...base, ask: (prompt, active) => guarded(label, active, async () => {
+      if (changed()) throw notReady('Antigravity settings or authorization changed. Try this step again with the current settings.');
+      const verifiedAt = authMode === 'oauth-personal' ? await geminiOAuthVerifiedAt() : null;
       const apiKey = authMode === 'gemini-api-key' ? (await getSecret('antigravityGeminiApiKey'))?.trim() ?? '' : '';
+      if (changed()) throw notReady('Antigravity settings or authorization changed. Try this step again with the current settings.');
+      if (authMode === 'oauth-personal' && verifiedAt === null) {
+        stopReadyAntigravity();
+        throw notReady('Sign in to Antigravity in Eve first.');
+      }
+      if (authMode === 'gemini-api-key' && !apiKey) {
+        stopReadyAntigravity();
+        throw notReady('Add your Antigravity API key in Eve first.');
+      }
       const chosen = { cli, authMode, model: model || DEFAULT_GEMINI_CHAT_MODEL_ID, apiKey };
-      return readyAntigravity.ask(JSON.stringify(chosen), plain(prompt), active, (task, signal, onPrompt) => runPlanner(chosen, task, signal, onPrompt));
+      const identity = JSON.stringify([cli, authMode, chosen.model, authorization.generation, verifiedAt,
+        apiKey ? createHash('sha256').update(apiKey).digest('hex') : null]);
+      return readyAntigravity.ask(identity, plain(prompt), AbortSignal.any([active, authorization.signal]),
+        (task, signal, onPrompt) => runPlanner(chosen, task, AbortSignal.any([signal, authorization.signal]), onPrompt));
     }) };
   }
 

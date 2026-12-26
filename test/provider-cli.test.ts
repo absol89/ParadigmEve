@@ -90,6 +90,20 @@ describe('provider CLI arguments and results', () => {
     expect(parseCodexEvents(events + '\n' + JSON.stringify({ type: 'turn.failed', error: { message: 'model not available' } }), 1))
       .toMatchObject({ ok: false, error: 'model not available' });
   });
+  it('passes only the explicitly selected reasoning effort, without weakening the read-only CLI',()=>{
+    const codex={provider:'codex' as const,model:'gpt-6.3-astra',resumeSessionId:null,maxTurns:2};
+    const claude={provider:'claude' as const,model:'claude-opus-5-6',resumeSessionId:null,maxTurns:2};
+    expect(providerRunArguments({...codex,reasoningEffort:'ultra'})).toContain('model_reasoning_effort="ultra"');
+    expect(providerRunArguments({...claude,reasoningEffort:'high'})).toEqual(expect.arrayContaining(['--effort','high','Read,Grep,Glob']));
+    expect(providerRunArguments({...claude,reasoningEffort:'xhigh'})).toContain('xhigh');
+    expect(providerRunArguments(codex).join(' ')).not.toContain('model_reasoning_effort');
+    expect(providerRunArguments(claude)).not.toContain('--effort');
+    expect(()=>providerRunArguments({...claude,reasoningEffort:'ultra'})).toThrow('EFFORT_INVALID');
+    expect(()=>providerRunArguments({...codex,reasoningEffort:'max'})).toThrow('EFFORT_INVALID');
+    const output={type:'result',is_error:false,result:'review',session_id:'abcdef12-0000-4000-8000-000000000000',modelUsage:{'claude-opus-5-6':{}},effort:'high'};
+    expect(parseClaudeResult(JSON.stringify(output),0).observedEfforts).toEqual(['high']);
+    expect(parseClaudeResult(JSON.stringify({...output,effort:undefined}),0).observedEfforts).toBeUndefined();
+  });
 
   it('reports login state without e-mail or account details', () => {
     expect(summarizeLogin('claude', JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'a@b.example' }), '', 0))
@@ -138,7 +152,7 @@ describe('provider CLI runs', () => {
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   const binary = { provider: 'claude' as const, executable: process.execPath, sha256: 'b'.repeat(64), trust: 'authenticode' as const };
-  function harness(options: { model?: string; decision?: 'allow_once' | 'deny'; output?: string; autoApprove?: boolean; child?:()=>ChildProcess } = {}) {
+  function harness(options: { model?: string; effort?:'high'|'low'; decision?: 'allow_once' | 'deny'; output?: string; autoApprove?: boolean; child?:()=>ChildProcess } = {}) {
     const owner = { sessionId: 'prime', runId: null, workerId: null };
     const generation = {};
     const sessions: ProviderSessionRecord[] = [];
@@ -149,6 +163,7 @@ describe('provider CLI runs', () => {
     const service = createProviderCliService({
       authority: () => ({ owner, roots, generation }),
       approvedModel: () => options.model ?? 'claude-opus-5-5',
+      approvedEffort:()=>options.effort,
       autoApprove: () => options.autoApprove === true,
       discover: async () => ({ verified: binary, rejected: [] }),
       verify: async () => binary,
@@ -218,6 +233,16 @@ describe('provider CLI runs', () => {
 
   const request = {provider:'claude' as const,workdir:'/proj/repo',prompt:'read the project',resumeSessionId:null,maxTurns:3,timeoutMinutes:1};
   const tag = {runId:'owner-run',workflowId:'workflow',model:'claude-opus-5-5',current:()=>true};
+  it('pins the selected effort to the actual launcher and refuses a role-authority override',async()=>{
+    const {service,decide,launched}=harness({effort:'high'});
+    expect(await service.start({...request,teamwork:{...tag,reasoningEffort:'low'}})).toMatchObject({ok:false,error:'TEAMWORK_PROVIDER_ROUTE_CHANGED'});
+    expect(decide).not.toHaveBeenCalled();expect(launched).toHaveLength(0);
+    const good=await service.start({...request,teamwork:{...tag,reasoningEffort:'high'}});
+    expect(good.ok).toBe(true);
+    if(!good.ok)throw Error(good.error);
+    expect(launched[0]).toEqual(expect.arrayContaining(['--effort','high','Read,Grep,Glob']));
+    expect(await service.wait(good.run.run_id,20)).toMatchObject({ok:true,requested_effort:'high',observed_efforts:[],effort_verified:null});
+  });
   it('keeps the provider slot while approval is pending, then cancels only the matching Teamwork claim',async()=>{
     const {service,decide,launched}=harness();
     let approve!: (result:'allow_once')=>void;

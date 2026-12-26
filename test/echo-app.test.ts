@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -16,7 +16,8 @@ const temp = async (): Promise<string> => {
   return folder;
 };
 const body = Buffer.from('echo build');
-const build = { name: 'echo.zip', release: 'eve-test', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+const build = { name: 'echo.zip', release: 'eve-test', size: body.length, sha256: createHash('sha256').update(body).digest('hex'),
+  programs: { 'app/Echo.exe': createHash('sha256').update('exe').digest('hex'), 'bin/freefall-windows.exe': createHash('sha256').update('helper').digest('hex') } };
 
 async function fixture(options: { vision?: boolean; speech?: boolean; voice?: string; platform?: string } = {}) {
   const base = await temp();
@@ -24,6 +25,8 @@ async function fixture(options: { vision?: boolean; speech?: boolean; voice?: st
   const app = path.join(root, build.sha256.slice(0, 16));
   await mkdir(path.join(app, 'app'), { recursive: true });
   await writeFile(path.join(app, 'app', 'Echo.exe'), 'exe');
+  await mkdir(path.join(app, 'bin'), { recursive: true });
+  await writeFile(path.join(app, 'bin', 'freefall-windows.exe'), 'helper');
   await writeFile(path.join(base, 'model.gguf'), 'weights');
   await mkdir(path.join(base, 'runtime'));
   await writeFile(path.join(base, 'runtime', 'llama-server.exe'), 'server');
@@ -54,7 +57,7 @@ describe('Echo app build', () => {
   it('sets nothing up when the download does not match', async () => {
     const root = path.join(await temp(), 'echo-app');
     const fetchImpl = vi.fn(async () => new Response(Buffer.alloc(body.length, 1)));
-    const echo = createEchoApp({ root, build, platform: 'win32', arch: 'x64', fetchImpl: fetchImpl as unknown as typeof fetch,
+    const echo = createEchoApp({ root, build, platform: 'win32', arch: 'x64', processes: async () => [], fetchImpl: fetchImpl as unknown as typeof fetch,
       parts: { visionFiles: async () => null, runtimeFolder: async () => null, speechReady: async () => true } });
     await expect(echo.setup(null)).rejects.toThrow('ECHO_VISION_DOWNLOAD_HASH_MISMATCH');
     expect(await readdir(root)).toEqual(['download']);
@@ -70,6 +73,45 @@ describe('Echo app build', () => {
     await expect(verifyEchoArchive(file, build)).rejects.toThrow('ECHO_APP_ARCHIVE_MISMATCH');
   });
 
+  it('does not fetch or replace a damaged cache when process custody cannot be verified', async () => {
+    const { app, root } = await fixture();
+    const launch = vi.fn(), fetchImpl = vi.fn();
+    await rm(path.join(app, 'bin', 'freefall-windows.exe'));
+    const echo = createEchoApp({ root, build, launch, platform: 'win32', arch: 'x64', fetchImpl,
+      processes: async () => { throw new Error('process enumeration failed'); },
+      parts: { visionFiles: async () => [], runtimeFolder: async () => null, speechReady: async () => true } });
+    await expect(echo.setup(null)).rejects.toThrow('ECHO_APP_PROCESS_STATE_UNKNOWN');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+    expect(await readFile(path.join(app, 'app', 'Echo.exe'), 'utf8')).toBe('exe');
+  });
+
+  it.runIf(process.platform === 'win32')('imports a pinned repair archive only if Echo is still stopped before replacement', async () => {
+    const base = await temp();
+    const source = path.join(base, 'source'), root = path.join(base, 'echo');
+    const archive = path.join(base, 'echo.zip');
+    await mkdir(path.join(source, 'app'), { recursive: true });
+    await mkdir(path.join(source, 'bin'), { recursive: true });
+    await writeFile(path.join(source, 'app', 'Echo.exe'), 'exe');
+    await writeFile(path.join(source, 'bin', 'freefall-windows.exe'), 'helper');
+    execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-cf', archive, '-C', source, 'app', 'bin']);
+    const bytes = await readFile(archive);
+    const repairBuild = { ...build, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+    const cached = path.join(root, repairBuild.sha256.slice(0, 16));
+    await mkdir(path.join(cached, 'app'), { recursive: true });
+    await writeFile(path.join(cached, 'app', 'Echo.exe'), 'old');
+    const processes = vi.fn(async () => [] as { pid: number; name: string }[]);
+    processes.mockResolvedValueOnce([]).mockResolvedValueOnce([{ pid: 7, name: 'Echo' }]);
+    const echo = createEchoApp({ root, build: repairBuild, platform: 'win32', arch: 'x64', processes,
+      parts: { visionFiles: async () => [], runtimeFolder: async () => null, speechReady: async () => true } });
+    await expect(echo.setup(archive)).rejects.toThrow('ECHO_APP_ALREADY_RUNNING');
+    expect(await readFile(path.join(cached, 'app', 'Echo.exe'), 'utf8')).toBe('old');
+    expect(await echo.setup(archive)).toMatchObject({ installed: true, repairNeeded: false });
+    expect(await readFile(path.join(cached, 'app', 'Echo.exe'), 'utf8')).toBe('exe');
+    expect(await readFile(path.join(cached, 'bin', 'freefall-windows.exe'), 'utf8')).toBe('helper');
+    expect(await readdir(root)).toEqual([path.basename(cached)]);
+  });
+
   it('installs every Python package by exact version and hash', async () => {
     const lines = (await readFile('scripts/echo-app-python.lock', 'utf8')).trim().split('\n');
     expect(lines.length).toBeGreaterThan(40);
@@ -78,6 +120,24 @@ describe('Echo app build', () => {
 });
 
 describe('Echo app start', () => {
+  it.each(['missing', 'changed'])('reports a %s helper as needing repair and never issues a planner session', async damage => {
+    const { app, root } = await fixture();
+    const launch = vi.fn();
+    const planner = vi.fn();
+    const helper = path.join(app, 'bin', 'freefall-windows.exe');
+    if (damage === 'missing') await rm(helper);
+    else await writeFile(helper, 'unexpected helper');
+    const echo = createEchoApp({ root, build, launch, planner, platform: 'win32', arch: 'x64', processes: async () => [],
+      parts: { visionFiles: async () => [], runtimeFolder: async () => path.join(root, '..', 'runtime'), speechReady: async () => true } });
+    expect(await echo.status()).toMatchObject({ installed: false, repairNeeded: true });
+    await expect(echo.start({ controlAccepted: true })).rejects.toThrow('ECHO_APP_REPAIR_REQUIRED');
+    expect(planner).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+    await writeFile(helper, 'helper');
+    expect(await echo.status()).toMatchObject({ installed: true, repairNeeded: false });
+    await writeFile(path.join(app, 'app', 'Echo.exe'), 'different app');
+    expect(await echo.status()).toMatchObject({ installed: false, repairNeeded: true });
+  });
   it('starts only after mouse and keyboard control is accepted', async () => {
     const { echo, launch } = await fixture();
     await expect(echo.start({ controlAccepted: false })).rejects.toThrow('ECHO_APP_NOTICE_REQUIRED');

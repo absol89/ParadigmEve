@@ -67,6 +67,7 @@ export function createReadyRuns(options: { log?: (line: string) => void; readyMs
       if (!waiting || waiting.sent || signal.aborted) throw error;
       answer = await finish(begin(key, start), prompt, signal);
     }
+    signal.throwIfAborted();
     if (before === era) prepare(key, start);
     return answer;
   };

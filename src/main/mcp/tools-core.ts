@@ -2440,6 +2440,8 @@ function registerAgentsTool(reg: SurfaceRegistrar): void {
             ...(native ? {native_teamwork:native} : {}),
             ...(!sharedOwner && me.id===PRIME_ID ? {handoffs:primeHandoffHistory(caller)} : {}),
             ...(!sharedOwner && me.id===PRIME_ID && state.teamwork ? {teamwork:{...state.teamwork,
+              ...(state.teamwork.task?{task:{turnId:state.teamwork.task.turnId,digest:state.teamwork.task.digest,workdir:state.teamwork.task.workdir}}:{}),
+              ...(state.teamwork.findingChecks?{findingChecks:state.teamwork.findingChecks.map(({findings:_,evidence:__,...record})=>record)}:{}),
               repairs:state.teamwork.repairs.map(({findings:_,...evidence})=>evidence)}} : {}),
             agents: state.agents.map((info) => ({
               id: info.id,

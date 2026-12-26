@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 
 const ROUTE = '/v1/echo/plan';
+const DRAFT_ROUTE = '/v1/echo/prime-draft';
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 2_600_000;
 const MAX_IN_FLIGHT = 3;
@@ -67,7 +68,7 @@ export interface EchoPlannerRoute {
   timeoutMs: number;
   ask: (prompt: EchoPlannerPrompt, signal: AbortSignal) => Promise<string>;
 }
-export interface EchoPlannerSession { url: string; token: string; close: () => void }
+export interface EchoPlannerSession { url: string; token: string; draftUrl?:string; close: () => void }
 
 export class EchoPlannerError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
@@ -118,15 +119,18 @@ function orAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export function createEchoPlanner(options: { route: (signal: AbortSignal) => Promise<EchoPlannerRoute>; log?: (line: string) => void; ended?: () => void }) {
-  const tokens = new Map<string, { digest: Buffer; ended: AbortController }>();
+type DraftReceiver = (raw:unknown)=>Promise<unknown>;
+export function createEchoPlanner(options: { route: (signal: AbortSignal) => Promise<EchoPlannerRoute>; log?: (line: string) => void; ended?: () => void;
+  bindDraft?:(signal:AbortSignal)=>Promise<DraftReceiver> }) {
+  type Launch = { digest:Buffer; ended:AbortController; draft?:DraftReceiver };
+  const tokens = new Map<string, Launch>();
   let server: Server | null = null;
   let opening: Promise<number> | null = null;
   let inFlight = 0;
 
-  const session = (header: string | undefined): { ended: AbortController } | null => {
+  const session = (header: string | undefined): Launch | null => {
     const given = digest(header?.startsWith('Bearer ') ? header.slice(7) : '');
-    let match: { ended: AbortController } | null = null;
+    let match: Launch | null = null;
     for (const entry of tokens.values()) if (timingSafeEqual(entry.digest, given)) match = entry;
     return match;
   };
@@ -183,7 +187,8 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
     if (request.headers.host !== `127.0.0.1:${port}` || request.headers.origin !== undefined) return reply(403, { error: 'forbidden', message: 'Forbidden.' });
     const owner = session(request.headers.authorization);
     if (!owner) return reply(401, { error: 'unauthorized', message: 'Start Echo from Eve again.' });
-    if (request.url !== ROUTE) return reply(404, { error: 'not_found', message: 'Not found.' });
+    const draft = request.url===DRAFT_ROUTE ? owner.draft : undefined;
+    if (request.url !== ROUTE && !draft) return reply(404, { error: 'not_found', message: 'Not found.' });
     if (request.method !== 'POST' || !request.headers['content-type']?.startsWith('application/json')) {
       return reply(405, { error: 'bad_request', message: 'Send a JSON POST request.' });
     }
@@ -192,7 +197,11 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
     response.once('close', () => gone.abort());
     inFlight += 1;
     try {
-      reply(200, await plan(await readBody(request), AbortSignal.any([gone.signal, owner.ended.signal])));
+      const body=await readBody(request);
+      if(draft){
+        if(gone.signal.aborted || owner.ended.signal.aborted)return reply(409,{error:'session_closed'});
+        try {reply(202,await draft(body));} catch {reply(409,{error:'draft_not_accepted'});}
+      }else reply(200, await plan(body, AbortSignal.any([gone.signal, owner.ended.signal])));
     } catch (error) {
       const known = error instanceof EchoPlannerError ? error : new EchoPlannerError(502, 'provider_failed', 'The AI provider could not be used for this step.');
       options.log?.(`echo planner: ${known.code}: ${known.message}${known === error ? '' : ` (${String((error as Error)?.message ?? error).slice(0, 200)})`}`);
@@ -213,7 +222,8 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
   const open = async (): Promise<EchoPlannerSession> => {
     const token = randomBytes(32).toString('base64url');
     const ended = new AbortController();
-    tokens.set(token, { digest: digest(token), ended });
+    const launch:Launch={digest:digest(token),ended};
+    tokens.set(token,launch);
     const close = (): void => {
       if (!tokens.delete(token)) return;
       ended.abort();
@@ -224,9 +234,10 @@ export function createEchoPlanner(options: { route: (signal: AbortSignal) => Pro
       opening = null;
     };
     try {
+      if(options.bindDraft) launch.draft=await options.bindDraft(ended.signal);
       const url = `http://127.0.0.1:${await listen()}${ROUTE}`;
       options.log?.('echo planner: session opened');
-      return { url, token, close };
+      return { url, token,...(launch.draft?{draftUrl:new URL(DRAFT_ROUTE,url).href}:{}), close };
     }
     catch (error) { close(); throw error; }
   };

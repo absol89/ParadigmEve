@@ -25,7 +25,7 @@ export async function prepareTeamworkHostTest(selection:{id:string;revision:numb
   if (!actual.roots.some(r=>r.name===rootName && config.roots.some(c=>c.name===r.name && c.path===r.path)))
     throw Error('TEAMWORK_APPROVED_TEST_PACKET_REQUIRED');
   const consent=await captureTeamworkConsent(run,session);
-  const allowed=()=>consent() && getConfig()===config && hostShellLive(config) && actual.endpointAllows() &&
+  const allowed=()=>consent() && hostShellLive(getConfig()) && actual.endpointAllows() &&
     primeForOwnedConversation(chat)===chat && currentRunId(chat)===run;
   const current=(rev:number)=>allowed() && getTeamworkState(run)?.id===state.id && getTeamworkState(run)?.revision===rev;
   const matches=async(rev:number)=>{
@@ -42,7 +42,9 @@ export async function prepareTeamworkHostTest(selection:{id:string;revision:numb
       if(!await matches(state.revision) || exactPrimeSession()!==session) throw Error('TEAMWORK_HOST_APPROVAL_STALE: nothing ran.');
       const pending=await admitTeamworkTest(run,state,allowed);
       const block=async(reason:'denied'|'unknown')=>{
-        if(current(pending.revision)) await blockTeamworkTest(run,pending,reason,allowed);
+        const samePendingOwner=()=>primeForOwnedConversation(chat)===chat && currentRunId(chat)===run &&
+          getTeamworkState(run)?.id===pending.id && getTeamworkState(run)?.revision===pending.revision;
+        if(samePendingOwner()) await blockTeamworkTest(run,pending,reason,samePendingOwner);
       };
       return {
         block,

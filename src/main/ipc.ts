@@ -27,7 +27,10 @@ import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { createEchoVoice } from './echo-voice.js';
 import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
-import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoPlannerRoute, echoPlannerSettings, stopReadyAntigravity } from './echo-planner-providers.js';
+import { createEchoPrimeHandoff, reserveEchoInput } from './echo-prime-handoff.js';
+import { beginDesktopTeamwork } from './teamwork-desktop-turn.js';
+import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoChatGptHelperSelection, echoPlannerRoute, echoPlannerSettings, stopReadyAntigravity } from './echo-planner-providers.js';
+import { beginGeminiAuthorizationChange, invalidateGeminiAuthorization } from './gemini-authorization.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -44,7 +47,7 @@ import { GEMINI_EFFORT_STEPS, isDirectProviderConversation } from '../shared/ses
 import { UI_BASE_ZOOM, titleBarOverlayForTheme } from './window-layout.js';
 import { clearDisabledUsage, usageOverview } from './session/usage.js';
 import { inputArgs, listInputs, editQueuedInput, reorderQueuedInputs, setInputAutomation, configureInputDelivery, pausedBrowserHelpers, cancelFinishInputs, cancelDeletedSessionInputs, scheduleDeliveryText } from './session/input.js';
-import { draftOpeningMessage, goalHelperSelection, onGoalChange, nativeGoalFailure } from './goal.js';
+import { draftOpeningMessage, onGoalChange, nativeGoalFailure } from './goal.js';
 import { cancelTaskRequest, runTaskRequest } from './task-request.js';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -286,8 +289,10 @@ const settingsPatch = z.object({
       shell: z.enum(['off', 'contained']).optional(),
       authMode: z.enum(['oauth-personal', 'gemini-api-key']).optional()
     }).strict().optional(),
-    codex: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional(),
-    claude: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id') }).strict().optional()
+    codex: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id'),
+      reasoningEffort:z.enum(['none','minimal','low','medium','high','xhigh','ultra']).optional() }).strict().optional(),
+    claude: z.object({ model: z.string().trim().max(80).refine(v => v === '' || PROVIDER_CLI_MODEL_PATTERN.test(v), 'Expected an exact CLI model id'),
+      reasoningEffort:z.enum(['low','medium','high','xhigh','max']).optional() }).strict().optional()
   }).strict().optional(),
   capabilities: capabilityPatch,
   readOnly: z.boolean(),
@@ -520,18 +525,15 @@ function mergeSettings(
           base.agentRuntime?.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off',
           wanted.agentRuntime.antigravity?.shell ?? current.agentRuntime.antigravity?.shell ?? 'off'
         ),
-        authMode: pick(
-          current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
-          base.agentRuntime?.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key',
-          wanted.agentRuntime.antigravity?.authMode ?? current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key'
-        )
+        authMode: current.agentRuntime.antigravity?.authMode ?? 'gemini-api-key'
       },
       ...Object.fromEntries((['codex', 'claude'] as const).map(provider => [provider, {
         model: pick(
           current.agentRuntime[provider]?.model ?? '',
           base.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? '',
           wanted.agentRuntime?.[provider]?.model ?? current.agentRuntime[provider]?.model ?? ''
-        )
+        ),
+        reasoningEffort:pick(current.agentRuntime[provider]?.reasoningEffort,base.agentRuntime?.[provider]?.reasoningEffort,wanted.agentRuntime?.[provider]?.reasoningEffort)
       }]))
     } : current.agentRuntime,
     mcp: wanted.mcp ? {
@@ -863,7 +865,43 @@ export function registerIpc(
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
   const echoVoice = createEchoVoice({ root: join(app.getPath('userData'), 'local-models', 'echo-voice') });
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
-  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo, ended: stopReadyAntigravity });
+  const echoPrime=createEchoPrimeHandoff({
+    owner: async()=>{
+      const id=currentAgentConversationId();
+      if(!id || blockedChatIds().includes(id))return null;
+      const row=await findSessionByConversation(id,{requireUnique:true});
+      if(!row || row.conversationId!==id || row.origin?.kind==='worker' || row.origin?.kind==='helper' || row.provider || row.endedAt!==null || currentAgentConversationId()!==id)return null;
+      const cfg=getConfig();
+      return {sessionId:row.id,conversationId:id,target:row.title || id, providerStamp:JSON.stringify([row.provider??'chatgpt',row.composerPreference,row.selectedModel?.model,row.selectedModel?.reasoningEffort,echoPlannerSettings()]),
+        consentStamp:JSON.stringify([row.teamworkPreference,cfg.multiAgent.enabled,cfg.multiAgent.teamworkGeneration])};
+    }, reserve:id=>reserveEchoInput(join(app.getPath('userData'),'state','echo-prime-inputs'),id),
+    notify:()=>push('echoPrime:changed'),
+  });
+  handle('echoPrime:peek',async raw=>echoPrime.peek(sessionIdArg.parse(raw).id),true);
+  handle('echoPrime:dismiss',async raw=>{const r=sessionIdArg.extend({inputId:z.string().uuid()}).strict().parse(raw);return echoPrime.dismiss(r.id,r.inputId);},true);
+  let primeMic:{id:string;receive:Awaited<ReturnType<typeof echoPrime.bind>>;cancel:AbortController;used:boolean}|null=null;
+  handle('echoPrime:beginMic',async raw=>{
+    const {id}=sessionIdArg.parse(raw);
+    if(await echoPrime.peek(id))throw new Error('ECHO_PRIME_DRAFT_BUSY');
+    primeMic?.cancel.abort();primeMic=null;
+    const cancel=new AbortController(), receive=await echoPrime.bind(cancel.signal,id);
+    const key=randomUUID();
+    primeMic={id:key,receive,cancel,used:false};return key;
+  },true);
+  handle('echoPrime:cancelMic',async raw=>{
+    const id=z.string().uuid().parse(raw);
+    if(primeMic?.id===id){primeMic.cancel.abort();primeMic=null;cancelLocalVoiceRequest(id);}
+    return true;
+  },true);
+  handle('echoPrime:transcribe',async raw=>{
+    const req=z.object({id:z.string().uuid(),audio:z.instanceof(Uint8Array)}).strict().parse(raw), capture=primeMic;
+    if(!capture || capture.id!==req.id || capture.used || capture.cancel.signal.aborted)throw new Error('ECHO_PRIME_DRAFT_CHANGED');
+    capture.used=true;
+    const final=await voiceTranscribe(req,transcriptionEngineRoot());
+    if(primeMic!==capture || capture.cancel.signal.aborted)throw new Error('ECHO_PRIME_DRAFT_CHANGED');
+    return capture.receive({kind:'final-user-transcript',inputId:req.id,text:final.text});
+  },true);
+  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, bindDraft:echoPrime.bind, log: logInfo, ended: stopReadyAntigravity });
   const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, changed: () => push('echoApp:changed'), root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
       voiceFolder: () => echoVoice.installed(), language: () => readUiLanguage(app.getPath('userData')),
@@ -901,12 +939,16 @@ export function registerIpc(
     await echoVoice.download(z.object({ licenseAccepted: z.boolean(), revision: z.string().max(64) }).strict().parse(payload));
     return echoApp().status();
   });
-  const plannerView = async () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: goalHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots(), chatGptFree: chatGptLooksFree(), claudeKey: await hasSecret('anthropicApiKey') });
+  const plannerView = async () => ({ ...echoPlannerSettings(), providers: echoPlannerProvidersFor(process.platform), helper: echoChatGptHelperSelection(), withoutScreenshots: chatGptWithoutScreenshots(), chatGptFree: chatGptLooksFree(), claudeKey: await hasSecret('anthropicApiKey') });
   handle('echoPlanner:get', async () => plannerView());
   handle('echoPlanner:set', async payload => {
     const echoPlanner = z.object({ provider: z.enum(ECHO_PLANNER_PROVIDERS), model: z.string().trim().max(160), screen: z.enum(ECHO_PLANNER_SCREENS).optional() }).strict().parse(payload);
     if (!echoPlannerProvidersFor(process.platform).includes(echoPlanner.provider)) throw new Error('ECHO_PLANNER_UNSUPPORTED');
-    await updateConfig(config => ({ ...config, echoPlanner }));
+    await updateConfig(config => ({ ...config, echoPlanner }), (published, previous) => {
+      const old = previous.echoPlanner, next = published.echoPlanner;
+      if ((old?.provider === 'antigravity' || next?.provider === 'antigravity') &&
+          (old?.provider !== next?.provider || old?.model !== next?.model)) invalidateGeminiAuthorization();
+    });
     if (echoPlanner.screen === 'screenshots') retryChatGptScreenshots();
     return plannerView();
   });
@@ -1161,6 +1203,7 @@ export function registerIpc(
       else if (!config.goal.impulseMinutes && (proposed.goal.impulseMinutes ?? 0) > 0) await cancelFinishInputs(true);
       return proposed;
     }, async (published, previous) => {
+      if (previous.agentRuntime.antigravity?.executablePath !== published.agentRuntime.antigravity?.executablePath) invalidateGeminiAuthorization();
       if (previous.multiAgent.enabled && !published.multiAgent.enabled) cancelTeamworkCli({all:true});
       if (previous.ui.finishTool && !published.ui.finishTool) await cancelFinishInputs(false);
       else if ((previous.goal.impulseMinutes ?? 0) > 0 && !published.goal.impulseMinutes) await cancelFinishInputs(true);
@@ -1608,7 +1651,9 @@ export function registerIpc(
     if (!(await isEncryptionAvailable())) {
       throw new Error('Secure OS credential storage is unavailable, so the key cannot be stored safely.');
     }
-    await setSecret(key, value);
+    const finishAuthorizationChange = key === 'antigravityGeminiApiKey' ? beginGeminiAuthorizationChange() : null;
+    try { await setSecret(key, value); }
+    finally { finishAuthorizationChange?.(); }
     // Cloud transcription is only ever on while its key exists. Removing the key turns it off in
     // the same step, so no later job can find Cloud enabled and fail (or worse, retry elsewhere).
     if (value.trim() === '' && transcriptionCloudKeyRemoved(getConfig().transcription ?? DEFAULT_TRANSCRIPTION_SETTINGS, key)) {
@@ -2051,6 +2096,10 @@ export function registerIpc(
   });
   handle('sessions:send', async (payload) => {
     const input = inputArgs.parse(payload);
+    const intent=z.object({echoDraftId:z.string().uuid().optional(),teamworkIntent:z.object({conversationId:z.string().min(1).max(240),expected:teamworkConsentEpoch}).strict().optional()}).parse(payload);
+    if(intent.echoDraftId && (!input.sessionId || intent.echoDraftId!==input.id || input.stages?.length || input.images?.length ||
+      input.attachments?.length || input.provider || input.providerConsent || input.mode==='finish'))
+      throw new Error('ECHO_PRIME_DRAFT_CHANGED');
     return traceProviderSwitch(input.id, 'send', async () => {
     // Authored template references may select their existing project integration. A selected
     // Thread may do the same only when its durable id is already the exact Thread bound into the
@@ -2073,9 +2122,13 @@ export function registerIpc(
     markProviderSwitch('validateInputImages');
     await admitChatProvider(input, session);
     markProviderSwitch('admitChatProvider');
-    return sendDesktopInput(input);
+    const echo=intent.echoDraftId ? await echoPrime.accept(intent.echoDraftId,input.text,input.sessionId!) : null;
+    const task=intent.teamworkIntent;
+    const entry=await sendDesktopInput(input,echo?async conversationId=>conversationId===echo.conversationId && await echo.current():undefined,
+      task?row=>beginDesktopTeamwork(row,task,id=>reserveEchoInput(join(app.getPath('userData'),'state','teamwork-turns'),id)):undefined);
+    return task?{...entry,teamwork:entry.teamworkAdmission??{blocker:'TEAMWORK_INPUT_ALREADY_SUBMITTED'}}:entry;
     });
-  });
+  },true);
   // Renderer-side boundaries of the same provider-switch trace (fire-and-forget, bounded).
   handle('diagnostics:providerSwitchMark', async (payload) => {
     const { id, step, ms } = z.object({ id: z.string().uuid(), step: z.string().regex(/^[a-z:-]{1,40}$/), ms: z.number().finite().min(0).max(3_600_000) }).strict().parse(payload);
@@ -2095,7 +2148,7 @@ export function registerIpc(
     return retryGoalBrowserHelper(sourceSessionId, id);
   });
   handle('sessions:editInput', async (payload) => { const { id, text, afterTurn } = z.object({ id: z.string().uuid(), text: z.string().trim().min(1).max(16000), afterTurn: z.boolean().optional() }).parse(payload); return editQueuedInput(id, text, afterTurn); });
-  handle('sessions:cancelInput', async (payload) => cancelDesktopInput(z.object({ id: z.string().uuid() }).parse(payload).id));
+  handle('sessions:cancelInput', async (payload) => cancelDesktopInput(z.object({ id: z.string().uuid() }).parse(payload).id,true));
   handle('sessions:inputAutomation', async payload => {
     const { id, mode } = z.object({ id: z.string().uuid(), mode: z.enum(['off', 'goal', 'loop']) }).parse(payload);
     return setInputAutomation(id, mode);

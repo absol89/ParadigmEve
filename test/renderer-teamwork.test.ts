@@ -52,7 +52,7 @@ it('keeps classic chats unchanged and requires an explicit start in the existing
   expect(details.querySelector('.teamwork-workflow-id')).toBeNull();
   expect(details.textContent).not.toContain('imported by hand');expect(details.textContent).toContain('Not reported');
   const unavailable={unavailable:true as const,conversationId:owner.conversationId};
-  panel.update('parent',[],unavailable);expect(details.textContent).toContain('start one in this Prime chat');
+  panel.update('parent',[],unavailable);expect(details.textContent).toContain('Enable workers in Settings to use Teamwork.');
   expect(details.querySelector('button')).toBeNull();
   panel.update('parent',[],{owner,state:null,epoch});
   expect(api.start).not.toHaveBeenCalled(); const start=details.querySelector('button')!;
@@ -163,10 +163,10 @@ it('defaults off, refuses wrong chats and has one native checkbox in the real mi
 it('arms without a run, carries no opt-in to a different Prime and never launches on render',async()=>{
   const f=toggleFixture(false),expected=f.current().epoch;f.input.click();await vi.waitFor(()=>expect(f.input.checked).toBe(true));
   expect(f.api.save).toHaveBeenCalledExactlyOnceWith({sessionId:'session',conversationId:owner.conversationId},true,expected);
-  expect(f.desc.textContent).toBe('Waiting for a worker run');expect(f.desc.classList.contains('sr-only')).toBe(false);
-  f.swarm.retainedHistory=true;f.paint();expect(f.desc.textContent).toBe('Waiting for a worker run');
+  expect(f.desc.textContent).toBe('Teamwork starts with your next message.');expect(f.desc.classList.contains('sr-only')).toBe(false);
+  f.swarm.retainedHistory=true;f.paint();expect(f.desc.textContent).toBe('Teamwork starts with your next message.');
   f.swarm.currentAgentRunParked=true;f.paint();
-  expect(f.desc.textContent).toBe('Sub-agent history · Paused · Waiting for a worker run');
+  expect(f.desc.textContent).toBe('Sub-agent history · Paused · Teamwork starts with your next message.');
   expect(f.current().panel).toMatchObject({unavailable:true,reason:'parked'});
   delete f.swarm.currentAgentRunParked;
   f.swarm.agents=toggleFixture().swarm.agents;f.paint();f.paint();expect(f.api.start).not.toHaveBeenCalled();

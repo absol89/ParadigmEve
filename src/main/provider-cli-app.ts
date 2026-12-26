@@ -32,6 +32,7 @@ export function appProviderCliService(): ProviderCliService {
   return service ??= createProviderCliService({
     authority,
     approvedModel: provider => getConfig().agentRuntime[provider]?.model ?? '',
+    approvedEffort:provider=>getConfig().agentRuntime[provider]?.reasoningEffort,
     autoApprove: () => !currentCall()?.caller.appChatPrincipal && runProgramsAutoApprove(getConfig()),
     decide: createElectronCommandApprovalPresenter(owner => authority()?.owner.sessionId === owner.sessionId),
     sessions: {

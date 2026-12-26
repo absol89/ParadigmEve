@@ -13,7 +13,7 @@
  * workers that prove they were still running remain recognized even above the current limit.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { handoffDigest, handoffRequestKey, prepareBrokerHandoff, type BrokerHandoffInput } from './agent-handoff.js';
 import { restoreTeamwork, stopForChangedGeneration, type TeamworkState } from '../shared/teamwork.js';
 import type { AgentInfo, AgentMessage, AgentState, ReasoningEffort, SwarmState } from '../shared/session.js';
@@ -452,6 +452,13 @@ function teamworkProjection(state?: TeamworkState): { teamwork?: TeamworkState }
 export function getTeamworkState(runId: string): TeamworkState | null {
   const run = runs.get(runId);
   return run && !unpublishedRuns.has(run) && run.teamwork ? structuredClone(run.teamwork) : null;
+}
+
+/** Queue cancellation cannot retract a separately durable workflow. Compare the immutable turn too. */
+export function activeTeamworkForInput(turnId:string,workflowId?:string):boolean {
+  const active=(state?:TeamworkState)=>!!state && state.task?.turnId===turnId && (!workflowId || state.id===workflowId) &&
+    state.phase!=='reviewed' && state.phase!=='cancelled' && state.phase!=='blocked';
+  return [...runs.values(),...dormantRuns.values()].some(run=>active(run.teamwork));
 }
 
 export async function settleTeamworkState(runId: string, expected: TeamworkState | null, next: TeamworkState, allowed: () => boolean = () => true): Promise<void> {
@@ -2290,6 +2297,39 @@ function configuredWorkerModel(backend: 'ollama' | 'openrouter' | 'llamacpp'): s
   return backend === 'ollama' ? config.agentRuntime.ollama.model.trim() : config.agentRuntime.openrouter?.model.trim() ?? '';
 }
 
+function freshPrimeRun(conversationId:string):Run {
+  return {runId:randomUUID(),primeConversationId:conversationId,startedAt:Date.now(),
+    agents:new Map([[PRIME_ID,makePrime(conversationId)]]),transfer:null,primeGoneAt:null};
+}
+
+/** Materialize an exact authorized Prime family without spawning a placeholder worker. */
+export function ensureTeamworkRun(conversationId:string, allowed:()=>boolean):string {
+  requireEnabled();
+  if(currentAgentConversationId()!==conversationId || !allowed() || isWorkerConversation(conversationId) || retiredWorkerForConversation(conversationId))
+    throw new AgentError('TEAMWORK_EXACT_PRIME_REQUIRED');
+  const active=runForConversation(conversationId);
+  if(!active && [...runs.values()].some(r=>r.primeConversationId===conversationId || [...r.agents.values()].some(a=>a.info.conversationId===conversationId)))
+    throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  if(currentPrimeConversationId && currentPrimeConversationId!==conversationId && runForConversation(currentPrimeConversationId))
+    throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  if(active && (active.transfer || unpublishedRuns.has(active) || activeSpawnStages.has(active) || active.primeConversationId!==conversationId))
+    throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  const dormant=dormantRuns.get(conversationId);
+  if(dormant && (active || dormant.transfer))throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  let run=active;
+  if(!run && dormant){
+    run=reactivateDormantRun(dormant);
+    if(!run)throw new AgentError('TEAMWORK_OWNER_CHANGED');
+  }
+  if(!run){
+    run=freshPrimeRun(conversationId);
+    runs.set(run.runId,run); stampOwner(run);
+  }
+  currentPrimeConversationId=conversationId;
+  changed();
+  return run.runId;
+}
+
 /**
  * Claims the calling conversation as prime and creates its workers, atomically.
  *
@@ -2463,18 +2503,7 @@ export function spawn(input: SpawnInput, options: SpawnOptions = {}): SpawnResul
         );
       }
     } else {
-      run = {
-        // This is an incarnation key, not a display id. Browser bootstrap commands persist
-        // independently and quote it so a late `worker-1` from run A can never bind `worker-1`
-        // in run B. Truncating a UUID to eight hex characters made that safety boundary only
-        // 32 bits wide; keep the full UUID and shorten it only where a UI chooses to render it.
-        runId: randomUUID(),
-        primeConversationId: conversationId,
-        startedAt: Date.now(),
-        agents: new Map([[PRIME_ID, makePrime(conversationId)]]),
-        transfer: null,
-        primeGoneAt: null
-      };
+      run = freshPrimeRun(conversationId);
       runs.set(run.runId, run);
       stampOwner(run);
       createdFreshRun = true;
@@ -5534,7 +5563,7 @@ export function restoreSwarm(snapshot: SwarmSnapshot | null): void {
   }
   const restoredTeamwork = (raw: unknown, runId: string): { teamwork?: TeamworkState } => {
     if (snapshot.version !== 7 || raw === undefined) return {};
-    const recovered = restoreTeamwork(raw, runId);
+    const recovered = restoreTeamwork(raw, runId, material=>createHash('sha256').update(material).digest('hex'));
     if (!recovered || recovered.revision !== (raw as Partial<TeamworkState> | null)?.revision) repaired = true;
     return teamworkProjection(recovered);
   };

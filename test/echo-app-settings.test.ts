@@ -136,6 +136,14 @@ it('downloads the pinned build, or takes a file the user already has', async () 
   expect(echoAppSetup).toHaveBeenLastCalledWith('file');
 });
 
+it('shows repair instructions and keeps Start hidden when the pinned cache is damaged', async () => {
+  const { node } = await open({ supported: true, installed: false, repairNeeded: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 });
+  expect(node('echoAppNote').textContent).toContain('Echo needs repair.');
+  expect(node('echoAppStart').hidden).toBe(true);
+  expect(node('echoAppSetup').hidden).toBe(false);
+  expect(node('echoAppFile').hidden).toBe(false);
+});
+
 it('asks for an Anthropic key only for Claude, says it costs money, and never shows the key again', async () => {
   const { node, choose, setAnthropicKey, echoPlannerSet } = await open({ supported: true, installed: true, speech: true, vision: true, archive: 'echo.zip', bytes: 1 });
   await vi.waitFor(() => expect(node('echoPlannerNote').textContent).toContain('ChatGPT gets screenshots'));

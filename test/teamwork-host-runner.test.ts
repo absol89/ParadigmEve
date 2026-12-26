@@ -30,7 +30,7 @@ beforeEach(async()=>{
 });
 afterEach(async()=>{resetAgentsForTests();resetSessionStoreForTests();restoreAgentIdentity(null,null);await removeTempDir(base);});
 async function fixture(command=cmd){
-  const first=await startTeamwork(run,epoch);
+  const first=await startTeamwork(run,epoch,{turnId:'fixture-host-test',brief:'Run the registered host test',workdir});
   const registered=await registerTeamworkPacket(run,first.id,first.revision,{cmd:command,workdir,inputs},()=>true);
   const selection={id:registered.id,revision:registered.revision};
   const actual={cmd:command,workdir,realCwd:child,sessionId:session,roots:getConfig().roots,endpointAllows:()=>true};
@@ -60,10 +60,40 @@ describe('Teamwork host execution evidence',()=>{
     expect(gate.current()).toBe(false);await expect(gate.admit()).rejects.toThrow('STALE');
   });
   it('requires matching route at registration, and authenticates a contained receipt separately',async()=>{
-    const s=await startTeamwork(run,epoch);
+    const s=await startTeamwork(run,epoch,{turnId:'fixture-route-test',brief:'Verify the selected test backend',workdir});
     await expect(registerTeamworkPacket(run,s.id,s.revision,{workdir,inputs:['a.js'],script:'a.js'},()=>true)).rejects.toThrow('ROUTE_MISMATCH');
     await saveConfig({...getConfig(),unsandboxedProgramsEnabled:false});
     await expect(registerTeamworkPacket(run,s.id,s.revision,{workdir,inputs,cmd},()=>true)).rejects.toThrow('ROUTE_MISMATCH');
+  });
+  it('retains the admitted receipt through a cosmetic save but not a revoked and reenabled host grant',async()=>{
+    for (const revoke of [false,true]){
+      const argv=[process.execPath,'-e','console.log("real exit receipt")'];
+      const f=await fixture(JSON.stringify(argv)),admitted=await(await f.prepare()).admit();
+      await admitted.beforeLaunch();
+      const manager=new UnifiedExecProcessManager(1000),id=manager.allocateProcessId();
+      let resolveExit!:(exit:number|null)=>void;
+      const exit=new Promise<number|null>(resolve=>{resolveExit=resolve;});
+      const runResult=await manager.execCommand({command:argv,shellType:process.platform==='win32'?'powershell':'bash',hookCommand:'C6',processId:id,
+        yieldTimeMs:100,maxOutputTokens:undefined,truncationPolicy:{kind:'tokens',tokens:100},cwd:child,displayCwd:workdir,env:process.env,tty:false,
+        onExit:result=>resolveExit(result)});
+      if(runResult.processId!==null)await manager.writeStdin({processId:id,input:'',yieldTimeMs:5000,maxOutputTokens:undefined,truncationPolicy:{kind:'tokens',tokens:100}});
+      const code=await exit;
+      expect(code).toBe(0);
+      if(revoke){
+        await saveConfig({...getConfig(),unsandboxedProgramsEnabled:false});
+        await saveConfig({...getConfig(),unsandboxedProgramsEnabled:true});
+        await expect(admitted.completed(code,'auto-approved',argv)).rejects.toThrow('WITHHELD');
+        expect(getTeamworkState(run)).toMatchObject({phase:'blocked',pending:false,test:null,blocker:'unknown'});
+      }else{
+        await saveConfig({...getConfig(),ui:{...getConfig().ui,theme:getConfig().ui.theme==='dark'?'light':'dark'}});
+        await admitted.completed(code,'auto-approved',argv);
+        expect(getTeamworkState(run)).toMatchObject({phase:'integration',pending:false,test:{exitCode:0}});
+        const held=getTeamworkState(run)!;
+        const passed=await importTeamworkReview(run,held.id,held.revision,{role:'integration',candidateDigest:held.packet!.digest,verdict:'pass',review:'Scoped independent evidence'},epoch);
+        await importTeamworkReview(run,passed.id,passed.revision,{role:'system',candidateDigest:passed.packet!.digest,verdict:'pass',review:'Separate scoped evidence'},epoch);
+      }
+      await manager.terminateAllProcesses();
+    }
   });
   it.each(['nonzero','mutated','interrupted','passed'] as const)('settles real process exit: %s',async scenario=>{
     const code=scenario==='mutated'?"require('node:fs').writeFileSync('build.gradle','changed in test')":scenario==='nonzero'?'process.exit(7)':scenario==='interrupted'?'setInterval(()=>{},1000)':"console.log('PASS')";

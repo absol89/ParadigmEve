@@ -12,6 +12,7 @@ import { getConfig, updateConfig } from './config.js';
 import { terminateProcessTree } from './exec.js';
 import { logInfo, logWarn } from './logger.js';
 import { getSecret, hasSecret } from './secrets.js';
+import { beginGeminiAuthorizationChange } from './gemini-authorization.js';
 
 export const GEMINI_INSTALL_POWERSHELL_COMMAND = 'irm https://antigravity.google/cli/install.ps1 | iex';
 const OAUTH_MARKER_FILE = 'eve-oauth-verified.json';
@@ -73,6 +74,9 @@ async function readOAuthMarker(profileRoot: string): Promise<OAuthMarker | null>
   } catch {
     return null;
   }
+}
+export async function geminiOAuthVerifiedAt(): Promise<number | null> {
+  return (await readOAuthMarker(geminiOAuthProfileDirectory()))?.verifiedAt ?? null;
 }
 
 async function firstApprovedRootRealPath(): Promise<string | null> {
@@ -182,6 +186,7 @@ export async function listGeminiModels(options: { force?: boolean; authMode?: Ge
 
 export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog; status: GeminiSetupStatus }> {
   if (inFlightLogin) return inFlightLogin;
+  const finishAuthorizationChange = beginGeminiAuthorizationChange();
   const run = (async () => {
     const config = getConfig();
     if (config.roots.length === 0) {
@@ -200,6 +205,7 @@ export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog;
         signal: controller.signal
       });
       try {
+        await rm(path.join(profileRoot, OAUTH_MARKER_FILE), { force: true });
         logInfo('gemini-acp: launching official agy acp --login in default browser');
         await new Promise<void>((resolve, reject) => {
           const child = spawn(staged.launch.command, [...staged.launch.args], {
@@ -296,6 +302,7 @@ export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog;
   })();
 
   const tracked = run.finally(() => {
+    finishAuthorizationChange();
     activeServiceTasks.delete(tracked);
     if (inFlightLogin === tracked) inFlightLogin = null;
   });
@@ -305,40 +312,35 @@ export async function loginGeminiOAuth(): Promise<{ catalog: GeminiModelCatalog;
 }
 
 export async function signOutGeminiOAuth(): Promise<GeminiSetupStatus> {
-  const profileRoot = geminiOAuthProfileDirectory();
-  await rm(profileRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }).catch(() => {
-    logWarn('gemini-acp: oauth profile cleanup deferred');
-  });
-  clearGeminiCatalogCache();
-  const hasKey = await hasSecret('antigravityGeminiApiKey');
-  await updateConfig((latest) => ({
-    ...latest,
-    agentRuntime: {
-      ...latest.agentRuntime,
-      antigravity: {
-        executablePath: latest.agentRuntime.antigravity?.executablePath ?? '',
-        shell: latest.agentRuntime.antigravity?.shell ?? 'off',
-        authMode: hasKey ? 'gemini-api-key' : (latest.agentRuntime.antigravity?.authMode ?? 'gemini-api-key')
-      }
-    }
-  }));
-  return geminiStatus();
+  const finishAuthorizationChange = beginGeminiAuthorizationChange();
+  try {
+    const profileRoot = geminiOAuthProfileDirectory();
+    await rm(path.join(profileRoot, OAUTH_MARKER_FILE), { force: true });
+    await rm(profileRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }).catch(() => {
+      logWarn('gemini-acp: oauth profile cleanup deferred');
+    });
+    clearGeminiCatalogCache();
+    return await geminiStatus();
+  } finally { finishAuthorizationChange(); }
 }
 
 export async function setGeminiAuthMode(authMode: GeminiAuthMode): Promise<GeminiSetupStatus> {
-  clearGeminiCatalogCache();
-  await updateConfig((latest) => ({
-    ...latest,
-    agentRuntime: {
-      ...latest.agentRuntime,
-      antigravity: {
-        executablePath: latest.agentRuntime.antigravity?.executablePath ?? '',
-        shell: latest.agentRuntime.antigravity?.shell ?? 'off',
-        authMode
+  const finishAuthorizationChange = beginGeminiAuthorizationChange();
+  try {
+    clearGeminiCatalogCache();
+    await updateConfig((latest) => ({
+      ...latest,
+      agentRuntime: {
+        ...latest.agentRuntime,
+        antigravity: {
+          executablePath: latest.agentRuntime.antigravity?.executablePath ?? '',
+          shell: latest.agentRuntime.antigravity?.shell ?? 'off',
+          authMode
+        }
       }
-    }
-  }));
-  return geminiStatus();
+    }));
+    return await geminiStatus();
+  } finally { finishAuthorizationChange(); }
 }
 
 export function launchGeminiCliInstaller(): boolean {

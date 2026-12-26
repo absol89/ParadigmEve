@@ -1,5 +1,5 @@
 import { REASONING_EFFORTS } from '../shared/session.js';
-import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS, PROVIDER_CLI_MODEL_PATTERN } from '../shared/agent-backends.js';
+import { AGENT_BACKEND_IDS, DEFAULT_AGENT_EXECUTION_SETTINGS, DEFAULT_AGENT_RUNTIME_SETTINGS, PROVIDER_CLI_MODEL_PATTERN,PROVIDER_CLI_EFFORTS } from '../shared/agent-backends.js';
 import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS } from '../shared/echo-planner.js';
 import { BUILD_FLAVOR, type BuildFlavor } from '../shared/build-flavor.js';
 import {
@@ -27,6 +27,7 @@ import {
  */
 
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -75,7 +76,7 @@ function defaultAntigravityCliPath(platform: NodeJS.Platform = process.platform)
 
 const providerCliModelSchema = z
   .object({ model: z.string().trim().max(80).optional().default('').catch('')
-    .transform(model => model && PROVIDER_CLI_MODEL_PATTERN.test(model) ? model : '') })
+    .transform(model => model && PROVIDER_CLI_MODEL_PATTERN.test(model) ? model : ''),reasoningEffort:z.enum(PROVIDER_CLI_EFFORTS).optional() })
   .optional()
   .default({ model: '' });
 
@@ -879,6 +880,10 @@ function adoptCurrentGoalPrompt(config: Config): Config {
 
 let configPath = '';
 let current: Config = defaultConfig();
+const TEAMWORK_AUTHORITY_FIELDS=['multiAgent','agentRuntime','execution','roots','capabilities','readOnly','eveAuthority',
+  'containedProgramsEnabled','containedProgramsAutoApprove','unsandboxedProgramsEnabled','unsandboxedProgramsAutoApprove'] as const;
+let teamworkAuthorityRevision=0;
+export function getTeamworkAuthorityRevision():number { return teamworkAuthorityRevision; }
 let freshTeamworkGenerationUncommitted = false;
 // Every UI mutation ultimately lands in the same tiny JSON file. Keep those
 // read-modify-write transactions strictly ordered so two fast checkbox/root changes
@@ -1087,6 +1092,7 @@ async function persistConfig(next: Config): Promise<Config> {
   after.teamworkGeneration = before.enabled !== after.enabled || (after.enabled && !before.teamworkGeneration)
     ? randomUUID() : before.teamworkGeneration;
   await writeConfigFile(parsed);
+  if(TEAMWORK_AUTHORITY_FIELDS.some(k=>!isDeepStrictEqual(current[k],parsed[k]))) teamworkAuthorityRevision++;
   // Only publish the new in-memory state after the durable write succeeded. A disk
   // error must not leave the UI believing settings were saved when they were not.
   current = parsed;

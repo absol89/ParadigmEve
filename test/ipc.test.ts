@@ -575,6 +575,38 @@ describe('OpenAI tunnel API key IPC boundary', () => {
   });
 });
 
+it('keeps Gemini authentication mode with its dedicated action and revokes Echo authorization for key or executable changes', async () => {
+  const { captureGeminiAuthorization } = await import('../src/main/gemini-authorization.js');
+  const mode = handlers.get('gemini:setAuthMode')!;
+  const old = captureGeminiAuthorization();
+  const initial = getConfig();
+  const alternate = initial.agentRuntime.antigravity?.authMode === 'oauth-personal' ? 'gemini-api-key' : 'oauth-personal';
+  const draft = { ...initial, agentRuntime: { ...initial.agentRuntime, antigravity: {
+    ...initial.agentRuntime.antigravity!, authMode: alternate
+  } } };
+  expect((await save(draft)).ok).toBe(true);
+  expect(getConfig().agentRuntime.antigravity?.authMode).not.toBe(alternate);
+  expect(old.signal.aborted).toBe(false);
+  expect(await mode(trustedEvent(), { authMode: alternate })).toMatchObject({ ok: true });
+  expect(old.signal.aborted).toBe(true);
+  const afterMode = captureGeminiAuthorization();
+  const current = getConfig();
+  expect((await save({ ...current, agentRuntime: { ...current.agentRuntime, antigravity: {
+    ...current.agentRuntime.antigravity!, executablePath: path.join(dir, 'fixture-agy.exe')
+  } } })).ok).toBe(true);
+  expect(afterMode.signal.aborted).toBe(true);
+  const afterExe = captureGeminiAuthorization();
+  const setPlanner = handlers.get('echoPlanner:set')!;
+  expect(await setPlanner(trustedEvent(), { provider: 'antigravity', model: 'neon' })).toMatchObject({ ok: true });
+  expect(afterExe.signal.aborted).toBe(true);
+  const afterPlanner = captureGeminiAuthorization();
+  const store = handlers.get('secret:set')!;
+  try {
+    expect(await store(trustedEvent(), { key: 'antigravityGeminiApiKey', value: 'synthetic-only' })).toMatchObject({ ok: true });
+    expect(afterPlanner.signal.aborted).toBe(true);
+  } finally { await store(trustedEvent(), { key: 'antigravityGeminiApiKey', value: '' }); }
+});
+
 describe('debug LAN group IPC', () => {
   const lan = (payload: unknown): Promise<any> => handlers.get('lan:action')!(trustedEvent(), payload) as Promise<any>;
 

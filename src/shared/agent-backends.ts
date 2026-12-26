@@ -58,11 +58,16 @@ export interface AgentRuntimeSettings {
     shell?: 'off' | 'contained';
     authMode?: 'oauth-personal' | 'gemini-api-key';
   };
-  codex?: { model: string };
-  claude?: { model: string };
+  codex?: { model: string; reasoningEffort?: ProviderCliEffort };
+  claude?: { model: string; reasoningEffort?: ProviderCliEffort };
 }
 
 export const PROVIDER_CLI_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+export const PROVIDER_CLI_EFFORTS=['none','minimal','low','medium','high','xhigh','max','ultra'] as const;
+export type ProviderCliEffort=typeof PROVIDER_CLI_EFFORTS[number];
+export function cliEffortSupported(provider:'codex'|'claude',effort:unknown):effort is ProviderCliEffort {
+  return typeof effort==='string' && (provider==='codex'?['none','minimal','low','medium','high','xhigh','ultra']:['low','medium','high','xhigh','max']).includes(effort);
+}
 
 /** Local Ollama daemon. It also serves `<model>:cloud` models once the user ran `ollama signin`. */
 export const OLLAMA_LOCAL_ENDPOINT = 'http://127.0.0.1:11434/v1';

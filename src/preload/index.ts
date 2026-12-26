@@ -224,6 +224,15 @@ const api = {
   echoVisionAsk: (mode: 'describe' | 'locate', text: string) =>
     call<import('../main/echo-vision.js').EchoVisionAnswer | null>('echoVision:ask', { mode, text }),
   echoAppStatus: () => call<import('../main/echo-app.js').EchoAppStatus>('echoApp:status'),
+  echoPrimeDraft:(id:string)=>call<import('../main/echo-prime-handoff.js').EchoPrimeDraft|null>('echoPrime:peek',{id}),
+  dismissEchoPrimeDraft:(id:string,inputId:string)=>call<boolean>('echoPrime:dismiss',{id,inputId}),
+  beginPrimeDictation:(id:string)=>call<string>('echoPrime:beginMic',{id}),
+  cancelPrimeDictation:(id:string)=>call<boolean>('echoPrime:cancelMic',id),
+  transcribePrimeDraft:(id:string,audio:Uint8Array)=>call<unknown>('echoPrime:transcribe',{id,audio}),
+  onEchoPrimeChanged:(listener:()=>void):(()=>void)=>{
+    const changed=()=>listener();ipcRenderer.on('echoPrime:changed',changed);
+    return ()=>ipcRenderer.removeListener('echoPrime:changed',changed);
+  },
   onEchoAppChanged: (listener: () => void): (() => void) => {
     const wrapped = (): void => listener();
     ipcRenderer.on('echoApp:changed', wrapped);
@@ -387,7 +396,8 @@ const api = {
   resumeFromHandoff: (id: string, handoffId: string) => call<SessionControlsView>('sessions:resumeFromHandoff', { id, handoffId }),
   cancelSessionCompaction: (id: string) => call<SessionControlsView>('sessions:cancelCompaction', { id }),
   draftTaskPlan: (text: string, backend: 'api' | 'chatgpt', requestId?: string) => call<string[]>('sessions:plan', { text, backend, requestId }),
-  sendInput: (input: InputArgs) => call<InputEntry>('sessions:send', input),
+  sendInput: (input: InputArgs & {echoDraftId?:string;teamworkIntent?:import('../main/teamwork-desktop-turn.js').DesktopTeamworkIntent}) =>
+    call<InputEntry & {teamwork?:import('../main/teamwork-desktop-turn.js').DesktopTeamworkResult}>('sessions:send',input),
   retryInputBrowser: (id: string) => call<InputEntry | null>('sessions:retryBrowser', { id }),
   forceSendInput: (id: string) => call<InputEntry | null>('sessions:forceSend', { id }),
   listInputs: () => call<InputEntry[]>('sessions:outbox'),

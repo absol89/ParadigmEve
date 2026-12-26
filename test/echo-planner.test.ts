@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { request as httpRequest } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import {createEchoPrimeHandoff} from '../src/main/echo-prime-handoff.js';
 import sharp from 'sharp';
 import { createEchoPlanner, EchoPlannerError, echoPlannerImage, parseEchoPlannerAnswer, type EchoPlannerPrompt, type EchoPlannerRoute, type EchoPlannerSession } from '../src/main/echo-planner.js';
 
@@ -24,6 +26,25 @@ async function planner(ask: (prompt: EchoPlannerPrompt, signal: AbortSignal) => 
 const plan = { kind: 'plan', system: 'Plan.', text: 'Request: open Notepad', images: [] as string[] };
 
 describe('Echo planner endpoint', () => {
+  it('authenticated draft endpoint proposes only a final transcript; no planner work or send authority',async()=>{
+    const route=vi.fn(), notify=vi.fn(),reserve=vi.fn(async()=>true);
+    const owner={sessionId:'session-x',conversationId:'prime-chat',target:'Prime',providerStamp:'chatgpt',consentStamp:'on'};
+    const handoff=createEchoPrimeHandoff({owner:async()=>owner,notify,reserve});
+    const service=createEchoPlanner({route,bindDraft:handoff.bind}), session=await service.open();
+    sessions.push(session);
+    const send=(body:unknown,headers:Record<string,string>={})=>fetch(session.draftUrl!,{method:'POST',
+      headers:{authorization:'Bearer '+session.token,'content-type':'application/json',...headers},body:JSON.stringify(body)});
+    const proposal={kind:'final-user-transcript',text:'My actual instruction',inputId:randomUUID()};
+    expect((await send(proposal,{authorization:'Bearer wrong'})).status).toBe(401);
+    expect((await send(proposal,{origin:'https://example.test'})).status).toBe(403);
+    for(const bad of [{...proposal,kind:'partial'},{...proposal,images:['forbidden']},{kind:'interpret',do:'approve'}])
+      expect((await send(bad)).status).toBe(409);
+    const response=await send(proposal);
+    expect(response.status).toBe(202);expect(await response.json()).toEqual({status:'pending_human_review'});
+    expect(await handoff.peek('session-x')).toMatchObject({text:proposal.text,inputId:proposal.inputId,conversationId:'prime-chat'});
+    expect(await handoff.peek('foreign-session')).toBeNull();expect(route).not.toHaveBeenCalled();expect(reserve).not.toHaveBeenCalled();
+    session.close();expect(await handoff.peek('session-x')).toBeNull();
+  });
   it.each(['swift', '', 'JSON', 'c++'])('accepts one block labelled "%s", and still only checked JSON', label => {
     expect(parseEchoPlannerAnswer('plan', PLAN.replace('json', label))).toMatchObject({ ok: true, value: { end: 'done' } });
     expect(parseEchoPlannerAnswer('plan', '```' + label + '\nlet x = 1\n```').ok).toBe(false);
