@@ -27,7 +27,7 @@ import { createEchoApp, ECHO_APP_BUILD } from './echo-app.js';
 import { createEchoVoice } from './echo-voice.js';
 import { ECHO_PLANNER_PROVIDERS, ECHO_PLANNER_SCREENS, echoPlannerProvidersFor } from '../shared/echo-planner.js';
 import { createEchoPlanner } from './echo-planner.js';
-import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoPlannerRoute, echoPlannerSettings } from './echo-planner-providers.js';
+import { chatGptLooksFree, chatGptWithoutScreenshots, retryChatGptScreenshots, echoPlannerRoute, echoPlannerSettings, stopReadyAntigravity } from './echo-planner-providers.js';
 import { listOpenRouterModels, openRouterKey, verifyOpenRouterKey } from './openrouter-client.js';
 import { copilotHealth, listCopilotModels, renewCopilotAuth } from './copilot-client.js';
 import { authorizeCopilotGateway, ensureCopilotGateway } from './copilot-gateway.js';
@@ -859,7 +859,7 @@ export function registerIpc(
   const speechReady = async (): Promise<boolean> => (await freefallSetupStatus()).model === 'ready';
   const echoVoice = createEchoVoice({ root: join(app.getPath('userData'), 'local-models', 'echo-voice') });
   let sharedEchoApp: ReturnType<typeof createEchoApp> | null = null;
-  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo });
+  const echoPlanner = createEchoPlanner({ route: echoPlannerRoute, log: logInfo, ended: stopReadyAntigravity });
   const echoApp = () => sharedEchoApp ??= createEchoApp({ planner: echoPlanner.open, log: logInfo, changed: () => push('echoApp:changed'), root: join(app.getPath('userData'), 'local-models', 'echo-app'),
     parts: { visionFiles: () => echo().installedFiles(), runtimeFolder: () => echo().installedRuntime(), speechReady,
       voiceFolder: () => echoVoice.installed(), language: () => readUiLanguage(app.getPath('userData')),

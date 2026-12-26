@@ -248,6 +248,10 @@ marked **source** is in the branch after C7, covered by offline tests
 - **Not Windows-account isolation.** The subprocess still runs under the
   signed-in account. A disposable profile is not an OS security
   principal; the CLI may reach the same Credential Manager or keychain.
+- **Echo planner.** `src/main/antigravity-ready.ts` keeps one started and
+  signed-in CLI waiting for Echo's next step, for at most 150 seconds and only
+  while an Echo session is open. Each run still answers one prompt in its own
+  session, and a prompt that was sent is never sent twice.
 - **Protocol.** `src/main/antigravity-acp.ts` performs ACP v1
   `initialize` (supported version and advertised `gemini-api-key` or
   `oauth-personal`), `authenticate`, `session/new`, optional

@@ -4,6 +4,7 @@ import { DEFAULT_GEMINI_CHAT_MODEL_ID } from '../shared/gemini-chat-model.js';
 import { runAntigravityAcp } from './antigravity-acp.js';
 import { antigravityOAuthProfileRoot } from './antigravity-acp-policy.js';
 import { verifyOfficialAntigravityExecutable } from './antigravity-cli-integrity.js';
+import { createReadyRuns } from './antigravity-ready.js';
 import { stageAntigravityRun } from './antigravity-run.js';
 import { browserPresent } from './bridge.js';
 import { askClaude } from './claude-planner.js';
@@ -14,6 +15,7 @@ import { ensureCopilotGateway } from './copilot-gateway.js';
 import { EchoPlannerError, echoPlannerImage, type EchoPlannerPrompt, type EchoPlannerRoute } from './echo-planner.js';
 import { goalHelperSelection, goalRequestTimeoutMs } from './goal.js';
 import { createLlamaCppAgentModelRuntime, listLlamaCppModels, LLAMACPP_ENDPOINT } from './llamacpp-client.js';
+import type { GeminiAuthMode } from '../shared/session.js';
 import type { LocalAgentMessage, LocalAgentModelRuntime } from './local-agent-runtime.js';
 import { localModelFetch } from './local-model-fetch.js';
 import { createOllamaAgentModelRuntime } from './ollama-agent-runtime.js';
@@ -103,6 +105,24 @@ async function completion(runtime: LocalAgentModelRuntime, endpoint: string, mod
   return answer.content;
 }
 
+const readyAntigravity = createReadyRuns({ log: logInfo });
+export const stopReadyAntigravity = (): void => readyAntigravity.stop();
+
+async function runPlanner(chosen: { cli: string; authMode: GeminiAuthMode; model: string; apiKey: string },
+  task: Promise<string>, signal: AbortSignal, onPrompt: () => void): Promise<string> {
+  const { cli, authMode, model, apiKey } = chosen;
+  const staged = await stageAntigravityRun({
+    purpose: 'orchestrator', cli, projectReal: null, authMode, signal,
+    ...(authMode === 'oauth-personal' ? { oauthProfileRoot: antigravityOAuthProfileRoot(app.getPath('userData')) } : {}),
+    verifyCli: verifyOfficialAntigravityExecutable,
+    apiKey: async () => apiKey
+  });
+  try {
+    return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model, task, onPrompt,
+      signal, requireMode: 'default', turnTimeoutMs: TIMEOUT_MS })).final;
+  } finally { await staged.remove().catch(() => undefined); }
+}
+
 export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlannerRoute> {
   const { provider, model, screen } = echoPlannerSettings();
   const pictures = screen !== 'text';
@@ -148,16 +168,9 @@ export async function echoPlannerRoute(signal: AbortSignal): Promise<EchoPlanner
     if (!cli) throw notReady('Antigravity is not set up. Set it up under Settings → Agents & automation.');
     const authMode = antigravity?.authMode ?? 'gemini-api-key';
     return { ...base, ask: (prompt, active) => guarded(label, active, async () => {
-      const staged = await stageAntigravityRun({
-        purpose: 'orchestrator', cli, projectReal: null, authMode, signal: active,
-        ...(authMode === 'oauth-personal' ? { oauthProfileRoot: antigravityOAuthProfileRoot(app.getPath('userData')) } : {}),
-        verifyCli: verifyOfficialAntigravityExecutable,
-        apiKey: async () => (await getSecret('antigravityGeminiApiKey'))?.trim() ?? ''
-      });
-      try {
-        return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model: model || DEFAULT_GEMINI_CHAT_MODEL_ID,
-          task: plain(prompt), signal: active, requireMode: 'default', turnTimeoutMs: TIMEOUT_MS })).final;
-      } finally { await staged.remove().catch(() => undefined); }
+      const apiKey = authMode === 'gemini-api-key' ? (await getSecret('antigravityGeminiApiKey'))?.trim() ?? '' : '';
+      const chosen = { cli, authMode, model: model || DEFAULT_GEMINI_CHAT_MODEL_ID, apiKey };
+      return readyAntigravity.ask(JSON.stringify(chosen), plain(prompt), active, (task, signal, onPrompt) => runPlanner(chosen, task, signal, onPrompt));
     }) };
   }
 

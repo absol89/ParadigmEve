@@ -55,6 +55,17 @@ describe('Echo planner endpoint', () => {
     expect(log.mock.calls.join('\n')).not.toMatch(/SECRET|LETTER|write this/);
   });
 
+  it('says once that the last session has closed', async () => {
+    const ended = vi.fn();
+    const service = createEchoPlanner({ ended, route: async () => ({ provider: 'test', label: 'Test', images: true, timeoutMs: 5000, ask: async () => PLAN }) });
+    const [first, second] = [await service.open(), await service.open()];
+    first.close();
+    expect(ended).not.toHaveBeenCalled();
+    second.close();
+    second.close();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a wrong token, another host name and web pages', async () => {
     const ask = vi.fn(async () => PLAN);
     const { session, post } = await planner(ask);
@@ -180,6 +191,8 @@ describe('Echo planner answers', () => {
   });
   it('checks the other kinds and refuses text around the JSON', () => {
     expect(parseEchoPlannerAnswer('interpret', '{"do":"approve","goal":"","add":"","say":""}').ok).toBe(true);
+    expect(parseEchoPlannerAnswer('interpret', '{"do":"add","goal":"","add":"in blue","say":"","fits":true}')).toMatchObject({ ok: true, value: { fits: true } });
+    expect(parseEchoPlannerAnswer('interpret', '{"do":"add","goal":"","add":"in blue","say":"","fits":"yes"}').ok).toBe(false);
     expect(parseEchoPlannerAnswer('interpret', '{"do":"approve"}').ok).toBe(false);
     expect(parseEchoPlannerAnswer('check', '{"probability":1.2}').ok).toBe(false);
     expect(parseEchoPlannerAnswer('answer', 'Sure: {"answer":"4"}').ok).toBe(false);
