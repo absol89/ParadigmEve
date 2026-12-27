@@ -5,7 +5,7 @@ const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}$/);
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
 const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const scopeSchema = z.object({
-  sessionId: id, conversationId: id, projectId: id.nullable(), accountBinding: id
+  sessionId: id, conversationId: id, projectId: id.nullable(), accountBinding: id.nullable()
 }).strict();
 const interval = z.object({ firstSeq: positive, lastSeq: positive }).strict();
 const coverageSchema = z.object({
@@ -39,9 +39,13 @@ const selectionSchema = z.object({
   messages: z.array(ref).max(32).optional(), includePlanStep: z.boolean().optional(), note: z.string().max(4096).optional()
 }).strict();
 
-export type LocalRecoveryScope = z.infer<typeof scopeSchema>;
+type RecoveryScope = z.infer<typeof scopeSchema>;
+export type LocalRecoveryScope = RecoveryScope & { accountBinding: string };
+/** Local desktop viewing is not proof of any provider account. Never a dispatch scope. */
+export type LocalOnlyRecoveryScope = RecoveryScope & { accountBinding: null };
 export type LocalRecoveryEvidence = z.infer<typeof evidenceSchema>;
 export type RecoveryPreviewSelection = z.infer<typeof selectionSchema>;
+export const recoveryPreviewSelectionSchema = selectionSchema;
 type Ref = z.infer<typeof ref>;
 export interface LocalRecoveryToken { sourceWatermark: string; previewDigest: string }
 const invalid = (): never => { throw new Error('Invalid local recovery evidence'); };
@@ -49,7 +53,7 @@ const key = (r: Ref): string => r.kind + '\0' + r.messageId;
 const byString = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const fingerprint = (label: string, data: unknown): string =>
   createHash('sha256').update('eve:local-recovery:v1:' + label + '\0').update(JSON.stringify(data)).digest('hex');
-const sameScope = (a: LocalRecoveryScope, b: LocalRecoveryScope): boolean =>
+const sameScope = (a: RecoveryScope, b: RecoveryScope): boolean =>
   a.sessionId === b.sessionId && a.conversationId === b.conversationId &&
   a.accountBinding === b.accountBinding && a.projectId === b.projectId;
 const blank = (c: LocalRecoveryEvidence['coverage']): boolean => c.status === 'empty' || c.status === 'not-recorded';
@@ -76,6 +80,17 @@ function excerpt(value: string | null, enabled: boolean) {
 }
 
 export function buildLocalRecoveryPreview(scope: LocalRecoveryScope, evidence: LocalRecoveryEvidence, selection: RecoveryPreviewSelection = {}) {
+  if (typeof scope?.accountBinding !== 'string') return invalid();
+  return buildPreview(scope, evidence, selection);
+}
+
+/** Explicitly separate local-only packets from account-verified recovery. */
+export function buildLocalOnlyRecoveryPreview(scope: LocalOnlyRecoveryScope, evidence: LocalRecoveryEvidence, selection: RecoveryPreviewSelection = {}) {
+  if (scope?.accountBinding !== null) return invalid();
+  return { ...buildPreview(scope, evidence, selection), accountVerification: 'unverified-local-only' as const };
+}
+
+function buildPreview(scope: RecoveryScope, evidence: LocalRecoveryEvidence, selection: RecoveryPreviewSelection) {
   if (!Array.isArray(evidence?.messages) || evidence.messages.length > 32 ||
       !Array.isArray(evidence?.outbox) || evidence.outbox.length > 32 ||
       !Array.isArray(evidence?.coverage?.gaps) || evidence.coverage.gaps.length > 32 ||

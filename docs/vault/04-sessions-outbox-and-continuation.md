@@ -927,7 +927,7 @@ mistaken for B's completed turn (§21 records the remaining ledger gap).
 Legacy shadow repair requires exact old continuation proof. It may repair missing projections;
 it must not guess a new rebind, delete history or become the path for new continuations.
 
-### 2.4.9 private candidate: self-hosted Ollama in chat
+### Self-hosted Ollama in chat — current operating boundary
 
 One configured Ollama endpoint at a time, shared with Ollama workers. No Goal/Loop
 setup, OpenRouter key or automation model selection is needed. In Settings, under
@@ -938,7 +938,7 @@ encrypted tailnet. Shared-address space alone does not establish identity.
 Use HTTPS for DNS names and other networks. Keep port 11434 off the public Internet.
 Only https://ollama.com receives the stored Ollama Cloud key.
 
-Private candidate acceptance (repeat on Windows x64 and macOS arm64):
+Current acceptance still requires live evidence for each chosen platform, server and account:
 1. With Goal disabled, open Ollama in the ordinary composer. With Local only off,
    compare the Self-hosted group against the server's /api/tags. No synthesized
    Cloud catalog; actual cloud stubs remain labeled Cloud.

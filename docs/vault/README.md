@@ -3,7 +3,7 @@
 > Not in an engineering mood? Start with the local [Eve HTML tour](../readme/index.html):
 > human problems first, tiny interactive demos, technical details only when you ask for them.
 
-> **Current development source/manual line:** `release/2.5.4`, app/Chromium Companion 2.5.4, bridge protocol 15. For the proposed Teamwork evaluation and its limits, see the [2.5.4 candidate notes](../release-notes/v2.5.4.md). Installed acceptance is recorded separately from candidate packaging.
+> **Current development source/manual line:** `release/2.5.4`, app/Chromium Companion 2.5.4, bridge protocol 15. The **installed private C8** passed a genuine 234.7-second Antigravity worker dogfood; begin with the [C8 acceptance report](34-2.5.4-c8-installed-agy-dogfood.md), [current acceptance](10-current-state-and-acceptance.md), and [2.5.4 candidate notes](../release-notes/v2.5.4.md). The [C7 audit](33-2.5.4-c7-teamwork-and-source-audit.md) preserves the failure and source-change baseline.
 > **Bridge protocol:** 15
 > **Evidence boundary:** Source tests, source+patch manifests, built packages, installed bytes and real provider replies are different receipts. Historical 2.4.7, 2.4.8 and 2.5.1 acceptance results are not proof of the current 2.5.4 candidate. No source branch or private numbered candidate is a public release; only actual [GitHub Releases](https://github.com/absol89/ParadigmEve/releases) assets are public downloads. Do not claim live Echo runs, live Google image/video generation, full Mac/Linux acceptance or cross-provider tool parity without their own receipts.
 
@@ -11,12 +11,12 @@ This folder is the fast, linked operational manual for how the current ParadigmE
 the current manual, not a changelog or nomenclature history. Rewrite it when the product changes so
 the Vault always teaches the behavior, names and operating model that are true now.
 
-The [2.5.4 candidate notes](../release-notes/v2.5.4.md) and
-[current state and acceptance](10-current-state-and-acceptance.md) describe this
-development line. The [2.5.1 workflow inventory](29-2.5.1-workflows-and-self-tests.md)
-and [2.5.0](../release-notes/v2.5.0.md), [2.4.9](../release-notes/v2.4.9.md)
-and older release notes retain historical evidence. Verify the exact installed
-candidate before attributing source changes to the live app.
+The [2.5.4 candidate notes](../release-notes/v2.5.4.md),
+[current state and acceptance](10-current-state-and-acceptance.md), and
+[C8 installed-worker acceptance](34-2.5.4-c8-installed-agy-dogfood.md)
+describe this development line. Historical release notes outside the Vault
+are provenance records, **not** current operating instructions. Verify the
+exact installed candidate before attributing source changes to the live app.
 The current pre-Send pickup timeout recovery is
 **Force Send only when the original user outbox row is provably untouched**;
 an ambiguous browser claim offers manual composer restoration instead.
@@ -27,15 +27,6 @@ Current source/tests and first-hand runtime evidence remain authoritative for wh
 Vault is the canonical human-readable operational manual and holds the implementation contracts; the short
 [`AGENTS.md`](../../AGENTS.md) is only the agent/developer bootstrap that routes here. These notes explain **who owns what, how data moves, where
 state lives, and what to check when something breaks**. See [Self-reliant AI and the manual](12-self-reliant-ai-and-the-manual.md).
-
-## Historical 2.4.1 / 2.4.0 acceptance snapshot — not the current release
-
-The entries below describe earlier tagged source and Windows self-testing. Do not present them as evidence that the current 2.4.7 source or any later installed candidate has passed live acceptance. Check the running app's exact packaged hash and current release notes instead.
-
-- **2.4.1 source:** `package.json` and the Companion manifest declare `2.4.1` on `release/2.4.1`: onboarding fixes on top of 2.4.0 (see [2.4.1 notes](../release-notes/v2.4.1.md)). Tagged `v2.4.1` on `main` after Windows x64 self-testing.
-- **Tagged source:** tag `v2.4.0` marks the final 2.4.0 commit. This identifies source, **not** the state of a user's installed application or a published installer.
-- **Installed Windows self-testing:** the locally installed x64 debug build was checked for heartbeat, Compact & Resume and wake, controlled Force Send, transcription and diarization, a usable Vulkan compute probe, and opening WordCraft/GridCraft. That build came from an earlier 2.4.0 source commit **plus a recorded patch** including source-aware microphone/system-audio processing and narrow-screen Pins CSS. Those changes were packaged, but reliable automatic speaker discovery, overlapping speech and the merged output still require specific live acceptance. Fresh-chat broker discovery is in that build's source baseline; later worker-Plan prompting changes included in the `v2.4.0` tag are not automatically present in the installed build. Successful editor opening does not establish document fidelity.
-- **Public downloads:** publishing is a separate workflow; inspect the [release assets](https://github.com/absol89/ParadigmEve/releases) and their checksums rather than treating a GitHub version tag, CI artifact, or local self-test build as a published installer. Platform packages and tests do not imply equal live acceptance on macOS, Linux or Windows ARM64. See [2.4.0 release evidence](../release-notes/v2.4.0.md).
 
 ## Current ownership boundaries
 
@@ -72,20 +63,20 @@ The entries below describe earlier tagged source and Windows self-testing. Do no
 | [13 — Schedule workspace and Eve routines](13-schedules-and-routines.md) | How do Schedule, `#schedule`, `#myweek`, `#routines`, `%schedule`, `%evecron` and evidence-backed Started/Done fit together? |
 | [14 — Coding skills](14-coding-skills.md) | Which checklist should Eve open for a code review, a bug, a refactor, security, performance, a dependency upgrade, docs, accessibility or SQL? |
 | [15 — Desktop pets and Eve avatars](15-desktop-pets-and-avatars.md) | How does Eve make a desktop pet or a human avatar of herself that the user can import on the Pets page? |
-| [16 — Languages, localization and aliases](16-languages-localization-and-aliases.md) | How do the fully supported English/Swedish/Latin-American Spanish catalogs, ten additional partial UI locales, the setup guide and localized `%`/`#` names work? |
+| [16 — Languages, localization and aliases](16-languages-localization-and-aliases.md) | How do the 33 selectable app languages, translation catalogs, setup guide and localized `%`/`#` names work, and what still needs visual/native-speaker verification? |
 | [17 — Dynamic Skills and local transcription](17-dynamic-skills-and-local-transcription.md) | How are reusable Skills selected, and how do local CPU/GPU or cloud speech recognition, microphone/system capture and local diarization work? |
 | [18 — Worker tool authority and provenance](18-worker-tool-authority-and-provenance.md) | How will durable Eve-local grants, independent worker tools, exact chat attribution and approval-block recovery be implemented and tested? This is an implementation spec, not an installed feature. |
 | [22 — Native Desktop control](22-native-desktop-control.md) | How do Windows and macOS desktop tools observe and act on native apps, and what keeps that control safe? |
 | [23 — `%eveal`: the EVE-Al Quick reveal](23-eveal-quick-reveal.md) | How does `%eveal` run a short offline agent check from the read-only `/paradigmeve-eveal` suite, and why do its answer keys never ship? |
 | [24 — Copilot and LAN twinning](24-copilot-and-lan-twinning.md) | How do `%copilot`, its guarded Eve Core tool requests, account routes and exact upstream conversation binding work? How is `%twinning` with authenticated Eve/Eva LAN peers distinct from a Microsoft provider second opinion? Includes source/installed evidence and historical C7 acceptance. |
-| [25 — C16 review and product positioning](25-c16-review-and-product-positioning.md) | What did the C16 code review verify about gateway signatures, account routing, Microsoft conversation durability, installed bytes and remaining risks? What multilingual/Copilot commercial hypothesis is worth testing without making a release claim? |
 | [26 — Gemini API workers through Antigravity ACP](26-gemini-antigravity-acp-workers.md) | How do users set up a Google Cloud Gemini API key, Paid Tier, the official Windows agy.exe, experimental worker settings and a live smoke test? What are the security, cost, model-selection and failure boundaries? |
 | [27 — Claude Code and Codex CLI](27-claude-and-codex-cli.md) | How do Eve's installed coding CLIs launch, authenticate separately from desktop apps, respect model/thread identity and provide verified read-only review routes for `%claude`, `%codex` and `%twinning`? |
 | [28 — Gemini and local-model onboarding](28-gemini-and-local-model-onboarding.md) | How do generation-nine `%gemini` and `%local` Threads guide secure Gemini/Nano Banana setup, cross-platform hardware assessment, verified Hugging Face quants, and consented local/private endpoints without claiming unsupported integrations? |
-| [29 — 2.5.1 supported workflows and self tests](29-2.5.1-workflows-and-self-tests.md) | Which user workflows have current source tests, which have limited Windows installed evidence, what remains unproven, and how are 2.5.1 candidate provenance and provider constraints checked? |
 | [30 — Provider-neutral video via AndrewFrames](30-provider-neutral-video-andrewframes.md) | How can direct-tool models create and preview local motion graphics and conditionally render graphics-only MP4, and what are the licensing/dependency constraints? |
 | [31 — #videos and video creation pathways](31-video-creation-pathways.md) | How do ChatGPT, connected plugins, HeyGen, Runway, CapCut, Claude, FFmpeg, Nano Banana images and locally built AndrewFrames fit together without false provider or licensing claims? |
 | [32 — Freefall external voice setup](32-freefall-external-voice-setup.md) | How does the optional Windows/Linux voice-control test download the latest independent Freefall package and a licensed, pinned Parakeet v3 model without installing or running it from Eve? |
+| [33 — Installed C7 Teamwork and source delta](33-2.5.4-c7-teamwork-and-source-audit.md) | What changed since public 2.5.3, what did native C7 Computer Use and tests actually verify, and which user/provider gates are still open? |
+| [34 — Installed C8 Antigravity dogfood](34-2.5.4-c8-installed-agy-dogfood.md) | What exactly shipped in installed private C8, how did the real Gemini Neon worker survive the old timeout, and what remains unverified? |
 | [Full feature maturity and copy-best-bits audit spec](../best-bits-audit-spec.md) | How do four concurrent read-only auditors compare every CoS/Eve feature without orphaning Plans, Schedule, the archive, the file broker or localized onboarding? |
 | [26 October 2026 comparison ledger and phased plan](../best-bits-audit-ledger-2026-10-26.md) | Which source-backed features are stronger in CoS or Eve, what is worth adapting, and what remains unverified before any implementation? |
 | [Native ChatGPT subagents: supported boundary and Eve design](../native-chatgpt-subagents-design-2026-10-26.md) | What can Eve genuinely control in hosted Work subagents, what remains Prime-mediated, and what prevents an unsafe c17-derived install? |
@@ -124,13 +115,8 @@ Do not duplicate these when they already answer the narrow question well:
 - [`docs/quilt-discovery-tutorials.md`](../quilt-discovery-tutorials.md) — product acceptance shape for the first Thread/Quilt experiences.
 - [`docs/product/feature-spec-template.md`](../product/feature-spec-template.md) — generic template-project authority, retention, provenance and external-context questions.
 - [`docs/product/expenses.md`](../product/expenses.md) — Expenses local self-testing contract for recurring intake, canonical structured data and optional raw evidence.
-- [`docs/release-notes/v2.2.2.md`](../release-notes/v2.2.2.md) — release notes for the stable Angel release.
-- [`docs/release-notes/v2.4.0.md`](../release-notes/v2.4.0.md) — GitHub version-tag status, installed Windows self-testing and release/platform caveats.
-- [`docs/release-notes/v2.3.9.md`](../release-notes/v2.3.9.md) — earlier delivery/recovery source-line notes.
-- [`docs/release-notes/v2.3.7.md`](../release-notes/v2.3.7.md) — earlier published beta and first-user walkthrough.
-- [`docs/release-notes/v2.3.6.md`](../release-notes/v2.3.6.md) — historical release notes.
-- [`docs/release-notes/v2.3.4.md`](../release-notes/v2.3.4.md) — historical release notes.
-- [`docs/release-notes/v2.3.3.md`](../release-notes/v2.3.3.md) — release notes for the 2.3.3 source line.
+- [`docs/release-notes/v2.5.3.md`](../release-notes/v2.5.3.md) — the public baseline inherited by the current private development line.
+- [`docs/release-notes/v2.5.4.md`](../release-notes/v2.5.4.md) — current private development scope and acceptance boundaries.
 - [`docs/product/README.md`](../product/README.md) — product direction and human goals.
 
 ## Reading convention

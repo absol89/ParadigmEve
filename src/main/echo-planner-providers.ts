@@ -133,7 +133,7 @@ async function runPlanner(chosen: { cli: string; authMode: GeminiAuthMode; model
   try {
     return (await runAntigravityAcp({ launch: staged.launch, authMethod: authMode, model, task,
       onPrompt: () => { signal.throwIfAborted(); onPrompt(); },
-      signal, requireMode: 'default', turnTimeoutMs: TIMEOUT_MS })).final;
+      signal, requireMode: 'default' })).final;
   } finally { await staged.remove().catch(() => undefined); }
 }
 

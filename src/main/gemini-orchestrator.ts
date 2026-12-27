@@ -19,7 +19,6 @@ import { workspaceForChat } from './workspace.js';
 export const ORCHESTRATOR_MCP_SERVER = 'paradigmeve';
 const DELEGATE_TOOL = 'delegate_worker';
 const MAX_BRIDGE_LINE = 64 * 1024;
-const ORCHESTRATOR_TURN_TIMEOUT_MS = 15 * 60_000;
 
 export const BRIDGE_SHIM_SOURCE = String.raw`'use strict';
 const net = require('node:net');
@@ -273,7 +272,6 @@ export async function runGeminiChatTurn(input: GeminiChatTurnInput, deps: Gemini
       requireMode: 'default',
       decidePermission,
       onText: input.onText,
-      turnTimeoutMs: ORCHESTRATOR_TURN_TIMEOUT_MS,
       mcpServers: [{
         name: ORCHESTRATOR_MCP_SERVER,
         command: deps.nodeExecutable,

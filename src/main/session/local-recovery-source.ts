@@ -5,8 +5,8 @@ import { planRecordSchema } from '../../shared/plans.js';
 import { getConfig } from '../config.js';
 import { readRecoveryPlanCandidate } from '../durable.js';
 import { cachedRecoveryInputMetadata } from './input.js';
-import { currentRecoveryIndex, sessionsRoot } from './store.js';
-import { buildLocalRecoveryPreview, type LocalRecoveryScope, type LocalRecoveryEvidence, type RecoveryPreviewSelection } from './local-recovery-packet.js';
+import { currentRecoveryIndex, currentLocalRecoveryOwner, sessionsRoot } from './store.js';
+import { buildLocalRecoveryPreview, buildLocalOnlyRecoveryPreview, type LocalRecoveryScope, type LocalOnlyRecoveryScope, type LocalRecoveryEvidence, type RecoveryPreviewSelection } from './local-recovery-packet.js';
 
 export interface LocalRecoveryHostBinding extends LocalRecoveryScope { provider: string; generation: string }
 type HostState = { current: LocalRecoveryHostBinding; recorded: LocalRecoveryHostBinding | null };
@@ -25,6 +25,13 @@ function validBinding(b: unknown): b is LocalRecoveryHostBinding {
     ['sessionId','conversationId','projectId','accountBinding','provider','generation'].every(key => Object.hasOwn(b,key));
 }
 const missing = (e:unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
+
+async function durableOwner(sessionId: string): Promise<unknown> {
+  const root=sessionsRoot(), dir=path.join(root,sessionId);
+  if (!(await fs.lstat(root)).isDirectory() || !(await fs.lstat(dir)).isDirectory() ||
+      await fs.realpath(dir)!==path.join(await fs.realpath(root),sessionId)) throw new Error('Invalid recording root');
+  return JSON.parse((await readFile(path.join(dir,'meta.json'),128*1024)).text ?? 'null') as unknown;
+}
 
 async function readFile(file: string, limit: number, tail = false) {
   const stat = await fs.lstat(file);
@@ -49,7 +56,7 @@ async function readFile(file: string, limit: number, tail = false) {
   } finally { await fd.close(); }
 }
 
-async function currentPlan(scope: LocalRecoveryScope): Promise<LocalRecoveryEvidence['plan']> {
+async function currentPlan(scope: LocalRecoveryEvidence['scope']): Promise<LocalRecoveryEvidence['plan']> {
   const raw = await readRecoveryPlanCandidate(scope.sessionId, scope.conversationId);
   if (raw === null) return null;
   const r = planRecordSchema.parse(raw);
@@ -65,19 +72,51 @@ export async function readLocalRecoveryPreview(host: Authority, selection: Recov
   const {sessionId,conversationId,projectId,accountBinding,provider} = start.current;
   const scope = {sessionId,conversationId,projectId,accountBinding};
   const ticket = binding(start.current), provenance = binding(start.recorded);
+  return readBoundedPreview(scope, [ticket, provenance], provider === 'chatgpt' && !!provenance && provenance === ticket,
+    selection, async () => {
+      const end = await host();
+      if (!obj(end) || !validBinding(end.current) || binding(end.current) !== ticket || binding(end.recorded) !== provenance)
+        throw new Error('Recovery owner changed; preview again');
+    }, (evidence, choices) => buildLocalRecoveryPreview(scope,evidence,choices));
+}
+
+/** Local, user-selected transcript preview. The exact durable session is an authority for
+ * local viewing only; it is not an account proof, and cannot authorize a provider send. */
+export async function readLocalOnlyRecoveryPreview(sessionId: string, selection: RecoveryPreviewSelection = {}) {
+  if (!/^[0-9a-z-]{8,64}$/i.test(sessionId)) throw new Error('Invalid recovery session');
+  const authority = async () => {
+    const project = currentLocalRecoveryOwner(sessionId);
+    const s = project ?? await durableOwner(sessionId);
+    if (!obj(s) || s.id !== sessionId || !validId(s.conversationId) || s.provider || s.localOnly ||
+        (s.projectId !== undefined && !validId(s.projectId)) ||
+        !Array.isArray(s.chatIds) || s.chatIds.length>65536 || !s.chatIds.every(validId)) throw new Error('No current recovery owner');
+    return { scope:{sessionId:s.id,conversationId:s.conversationId,projectId:s.projectId??null,accountBinding:null} satisfies LocalOnlyRecoveryScope,
+      chatIds:s.chatIds };
+  };
+  const owner=await authority(), ticket=JSON.stringify(owner);
+  const {scope}=owner;
+  return readBoundedPreview(scope, ['local-only', ticket], owner.chatIds.length===1 && owner.chatIds[0]===scope.conversationId,
+    selection, async () => {
+      if (JSON.stringify(await authority())!==ticket) throw new Error('Recovery owner changed; preview again');
+    }, (evidence,choices)=>buildLocalOnlyRecoveryPreview(scope,evidence,choices));
+}
+
+async function readBoundedPreview<P>(scope: LocalRecoveryEvidence['scope'], stampOwner: unknown, provenSingleChat: boolean,
+  selection: RecoveryPreviewSelection, recheckOwner: () => Promise<void>,
+  build: (evidence: LocalRecoveryEvidence, selection: RecoveryPreviewSelection) => P): Promise<P> {
+  const {sessionId,conversationId,projectId}=scope;
   const recording = getConfig().sessions.record === true;
   const evidence: LocalRecoveryEvidence = {scope, messages:[], plan:null, outbox:[], coverage:{
     status:'partial',firstSeq:null,lastSeq:null, omittedBefore:false,omittedAfter:false,gaps:[],scanRevision:hash('none')}};
   const c = evidence.coverage;
   const finish = async (stamp:unknown, noteOnly=false) => {
-    const end = await host();
-    if (!obj(end) || !validBinding(end.current) || binding(end.current) !== ticket || binding(end.recorded) !== provenance ||
-        recording !== (getConfig().sessions.record === true)) throw new Error('Recovery owner changed; preview again');
-    c.scanRevision = hash(JSON.stringify([ticket, provenance, stamp]));
-    return buildLocalRecoveryPreview(scope,evidence,noteOnly ? {note:selection.note} : selection);
+    await recheckOwner();
+    if (recording !== (getConfig().sessions.record === true)) throw new Error('Recovery owner changed; preview again');
+    c.scanRevision = hash(JSON.stringify([stampOwner, stamp]));
+    return build(evidence,noteOnly ? {note:selection.note} : selection);
   };
   if (!recording) { c.status = 'not-recorded'; return finish('recording-off',true); }
-  if (provider !== 'chatgpt' || !provenance || provenance !== ticket) return finish('unverified-recorded-owner',true);
+  if (!provenSingleChat) return finish('unverified-recorded-owner',true);
   const index = () => currentRecoveryIndex(sessionId,conversationId,projectId);
   const snapshot = index();
   if (!snapshot) return finish('unavailable-same-chat-index',true);
@@ -87,9 +126,7 @@ export async function readLocalRecoveryPreview(host: Authority, selection: Recov
   const seqs:number[] = [];
   const fault = (label:string) => {flags.push(label); c.status='corrupt';};
   try {
-    if (!(await fs.lstat(root)).isDirectory() || !(await fs.lstat(dir)).isDirectory() ||
-        await fs.realpath(dir) !== path.join(await fs.realpath(root),sessionId)) throw new Error('Invalid recording root');
-    const meta = JSON.parse((await readFile(path.join(dir,'meta.json'),128*1024)).text ?? 'null') as unknown;
+    const meta = await durableOwner(sessionId);
     if (!obj(meta) || meta.id !== sessionId || meta.conversationId !== conversationId || (meta.projectId ?? null)!==projectId ||
         meta.provider || meta.localOnly || !Array.isArray(meta.chatIds) || meta.chatIds.length !==1 || meta.chatIds[0] !== conversationId) return finish('durable-binding-unavailable',true);
   } catch { c.status='corrupt'; return finish('unreadable-durable-binding',true); }

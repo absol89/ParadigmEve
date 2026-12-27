@@ -269,7 +269,7 @@ Thread prompt setting/clearing after approval; Thread deletion remains an app/UI
 The library currently bounds itself to 2,000 Threads, 10,000 Pins and 200 Quilts. The persisted schema still uses
 legacy `collections`/`collectionIds` field names internally; those names are implementation compatibility, not UI language.
 
-### Thread editor layout (2.4.7 C4 source)
+### Thread editor layout — current accessibility contract
 
 The editable Thread metadata form must fit its own panel regardless of language or browser text size.
 The title/description row uses shrinkable grid tracks; the action row wraps instead of imposing six
@@ -279,12 +279,9 @@ Archive/Delete can wrap without crossing the right margin. The optional destinat
 full-width. Keyboard tab order is intentionally unchanged: name, description, save, chat, Link,
 Quilts, sort, direction, Archive/Delete. The fresh-create form retains Link at narrow widths.
 
-The 2026-11-04 C4 source acceptance exercised the real DOM and CSS in isolated Chromium across
-13 shipped UI languages, eight widths from 320 to 1506 px, and browser zoom at 100–200% (1,248
-cases), plus five widths at text-only scaling from 100–200% (780 cases). All **2,028** layout
-checks found zero off-panel controls, overlapping controls, or clipped action labels. This is
-source-level browser evidence, **not** proof that an earlier installed C3 has the change; test the
-packaged and installed candidate separately.
+Retest these layout requirements in the installed app with the current 33
+selectable UI languages, narrow window sizes, browser zoom and text scaling.
+A historical source-DOM pass is not current C7 native visual acceptance.
 
 ## Direct context references
 

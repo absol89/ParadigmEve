@@ -33,16 +33,22 @@ The source custody decisions, rationale, test coverage and upstream limitation a
 
 ```mermaid
 graph TD
-    A[Agent chat] --> W1[worker-1]
-    A --> W2[worker-2]
-    A --> W3[worker-3]
-    W1 --> A
-    W2 --> A
-    W3 --> A
+    P[Owning Prime chat] --> W[ordinary worker]
+    W --> P
+    P --> M[task-manager worker]
+    M --> P
+    M --> MW[managed worker belonging to that manager]
+    MW --> M
 ```
 
-Workers cannot message other workers. The installation's agent can steer her workers, and workers
-report their results back to her.
+**Ordinary workers** cannot message peer workers; their messages and finish reports
+go to their owning Prime. **Task-manager workers are an explicit exception**:
+they can message only their *own* managed workers, and those managed workers report
+back to that manager. Prime cannot directly message a manager's managed worker.
+The broker checks task identity, `reportsTo` and manager ownership; see
+`src/main/agents.ts` (`managesWorker`, `reportRecipient` and the message recipient guard).
+This is not an unrestricted worker-to-worker mesh and does not change Prime's
+overall ownership of the task.
 
 Friendly ids like `worker-2` are local to one run and are never global ownership keys.
 
@@ -128,63 +134,33 @@ and Ollama Cloud (`:cloud` models or HTTPS endpoints). If you are asked about an
 chat that another model answered, read the session history rather than assuming you never saw it. `/models` or
 `/chat/completions` reachability alone is never agent-execution readiness proof.
 
-### Experimental Antigravity ACP backend (private candidate only)
+### Antigravity ACP workers on the current private 2.5.4 line
 
-For the user-facing **setup, billing, CLI path, secure key storage,
-live smoke test and troubleshooting**, open
+For current setup, security and provider prerequisites read
 [26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
+The current backend is not the obsolete standalone 2.4.8 experiment.
+`src/main/antigravity-acp.ts`, `src/main/antigravity-worker-executor.ts`,
+`src/main/antigravity-ready.ts` and `src/main/gemini-authorization.ts`
+supply the currently supported, opt-in API-key worker route. Availability is
+bounded by installed signed executable, authentication, user-selected worker
+runtime, project/scope and current approval; an old run's success does not
+authorize a new dispatch.
 
-The private experiment/2.4.8-antigravity-acp branch supports an opt-in,
-debug-only, one-shot Antigravity ACP worker with **one active worker maximum**.
-It requires a separately stored Gemini API key and never accesses Google's
-internal quota/model APIs or impersonates allowlisted editor clients.
-It identifies as ParadigmEve via ACP. There is no automatic provider, auth,
-model or prompt retry, and no user chat-history transfer to this worker.
+A Gemini ACP worker is not an ordinary GPT browser tab, does not inherit
+consumer Google OAuth authorization as a native worker credential, and has no
+silent model/account replacement. Project-scoped editing (where enabled)
+requires current file/permission checks and an explicit human review of edits;
+neither an API-key login nor a provider report is write authority.
+`src/main/teamwork-routing.ts:39-57` distinguishes ready API-key routing from
+`oauth-external-only`, not-enabled, unauthenticated and missing-model cases.
+Do not collapse these into “Gemini available”.
 
-The C6/C7 source implements a fail-closed **Windows-only** CLI trust boundary: the chosen
-agy.exe must be a regular, non-reparse file with a valid Google Authenticode
-signature. The candidate compares the source and a separately staged signed
-copy before obtaining the key; the ACP server must report version 1.5.1 or
-newer (unknown and malformed versions fail before authentication or a prompt).
-ACP is launched with only documented acp, --sandbox and --disable-telemetry
-arguments. Eve supplies a disposable environment with no inherited OAuth/
-Cloud tokens, proxy or custom endpoint, with modelProvider: "gemini" and
-auth.type: "gemini-api-key" in the CLI settings. Its plan mode, strict tool
-review, no non-workspace access and sandbox settings narrow tool execution.
-It advertises no filesystem/terminal client capabilities, gives no Eve MCP
-server, rejects slash commands in worker tasks, and declines ACP tool
-permission requests. The result goes through the same broker-issued worker
-principal. No ambiguous prompt is replayed on restart.
+The CLI is a separate user-account process, **not an OS account sandbox**.
+Its request/response transport, allowed tools and actual model must be checked
+for each execution. No historical 2.4.8 candidate run establishes 2.5.4 C7
+native Teamwork acceptance. See the [C7 audit](33-2.5.4-c7-teamwork-and-source-audit.md)
+for this installed build's actual evidence and outstanding provider gates.
 
-**Do not call the disposable profile an OS account sandbox.** The signed CLI
-still runs under the same Windows user, and Google documents that agy may
-read the shared Windows Credential Manager. If the real CLI is unsigned,
-this candidate refuses it instead of lowering the signature requirement.
-No CLI is auto-installed, and the experiment does not enable consumer Google
-OAuth workers, native /swarm control, write-capable project lanes or a
-public release.
-
-**Later source (not installed):** the paragraphs above describe C6/C7. The
-branch now adds project-scoped native Gemini editing, an opt-in contained
-shell, macOS/Linux CLI checks and Gemini as an Eve chat orchestrator. The
-broker freezes each Gemini worker's project grant at spawn
-(`acpGrantForWorker`), and a Gemini chat delegates through the chat's own
-`delegate_worker` identity. The contract lives in
-[26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
-
-**Updated live boundary (28 November 2026):** On installed **C6**, a
-Google LLC-signed official CLI (v1.5.19), API key and paid Gemini API
-project successfully completed a real ACP prompt through `worker-102`,
-returning exactly `GEMINI_ACP_WORKER_READY`. This proves the
-bounded read-only API-key path on that installed build, **not**
-unrestricted tools or other operating systems. Previous worker attempts
-exposed HTTP 400 invalid-key and HTTP 429 zero Free Tier quota. In the
-current adapter, such provider error *text* can still leave a worker
-marked `finished` rather than `failed`: inspect the result. **C7**
-adds `%LOCALAPPDATA%\agy\bin\agy.exe` as a per-Windows-account
-default and repairs an old default directory-only setting; C7 is a
-verified private installer, **not yet installed or live-accepted**.
-See [2.4.8 development notes](../release-notes/v2.4.8.md).
 
 ## Run and worker identities
 
@@ -328,8 +304,9 @@ No friendly worker name can select another worker's cwd.
 ## 16. Multiple prime families and reusable workers
 
 **Intent:** each prime can delegate bounded work to its own reusable workers while several
-independent user tasks run at once. Inside a family the topology is a star: workers report to
-their prime and cannot create worker descendants.
+independent user tasks run at once. Ordinary workers route through their Prime;
+task-manager workers may own bounded managed workers whose reports return to that
+manager. The family remains owned by the exact Prime, not a global worker mesh.
 
 `agents.ts` is the one broker. Its run map and v6 `activeRuns` snapshot hold independent families;
 `maxWorkers` applies **per family**, not to one global active run. Display names such as

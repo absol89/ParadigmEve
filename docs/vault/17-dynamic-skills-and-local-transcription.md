@@ -20,6 +20,8 @@ of a downloadable installer.
 
 A Skill is a reusable procedure stored as a package with `SKILL.md` plus optional support files. It is
 not a Thread, Pin, Quilt, plugin or slash command.
+These are **reusable procedures selected by semantic relevance** to the user's
+actual request, not by an obsolete pre-2.5.2 release flag.
 
 The normal flow is:
 
@@ -76,112 +78,33 @@ improvement. Ordinary task results belong in their normal work owner.
 
 ## Local transcription and diarization
 
-### 2.4.9 composer voice dictation (unreleased source)
+### Composer dictation and local voice surfaces — current 2.5.4 boundary
 
-The microphone in the **Eve chat composer** is distinct from the experimental
-Local Voice Lab. A short click toggles recording; holding the button records
-until release (keyboard Space/Enter is supported). The recording is explicitly
-opt-in, limited to 60 seconds and 12 MiB, and uses the existing local-only
-Whisper transcription IPC, with no cloud transcription fallback. It does not
-start LFM, Supertonic, or a worker.
+The microphone in the Eve chat composer is separate from the optional
+local voice lab. Capture is explicit and bounded, with local-only speech
+recognition and no automatic cloud fallback or worker launch. Ordinary
+dictation must preserve the exact selected chat, existing draft,
+provider/model settings and Send permission. A stale response, cancellation
+or chat switch cannot redirect text or silently send it.
 
-The recognized text is **appended to the selected chat's current unsent draft**
-and surfaced for review. The regular Send control is still required: no voice
-callback bypasses provider/model selection, outbox, provider-switch consent,
-approved project permissions or user authorization. A session switch, app
-navigation, microphone cancel, or stale transcription response discards the
-recording or pending result; it never redirects a transcript into a different
-chat, overwrites typing, or automatically replays a send. Audio is released and
-the microphone permission revoked on stop/cancel. The original Local Voice Lab
-remains an independent test surface for local LFM-to-TTS.
+**New 2.5.4 Prime handoff:** with an empty owning Prime composer,
+local dictation may instead offer a target-bound draft for human review.
+Only an approved Send enters the regular durable outbox and can admit a
+Teamwork task. Edit keeps the text for review; Cancel sends nothing.
+A nonempty composer or another chat remains on the ordinary dictation
+path. See `src/renderer/chat-voice.ts`,
+`src/renderer/echo-prime-draft.ts`, `src/main/echo-prime-handoff.ts`,
+[the current C7 audit](33-2.5.4-c7-teamwork-and-source-audit.md)
+and [ADR 0015](../adr/0015-exact-prime-draft-and-teamwork-admission.md).
 
-### Experimental 2.4.9 C2 local voice lab
-
-**C4 local-cache correction (2026-12-05):** The Voice Lab uses the existing
-`<userData>/transcriptions/runtime` verified model/tool cache rather than
-creating an independent, empty `<userData>/voice-lab/transcripts/runtime`
-cache. This avoids duplicate first-use downloads, which were failing on Eve
-because the old pinned FFmpeg release URL returned HTTP 404. The voice-lab
-recordings and per-turn transcript outputs remain private and temporary in
-`<userData>/voice-lab/`; only shared read-only model/tool inputs come from
-the regular transcription cache. Check local setup now distinguishes a bundled
-Whisper executable from the required model assets being present. Existing
-source tests passed and an independently executed local Vulkan Whisper pass on
-both WAV and WebM/Opus inputs completed using the verified shared cache.
-Those direct engine tests are not a claim that C4 has been installed or that
-the microphone UI has passed live acceptance.
-
-The following private C3 refinement keeps the original C2 scope and adds clear
-controls for **Check local setup**, **Refresh installed models**, **Ollama settings**,
-**Warm selected model (no audio)**, and **Test speakers (no LFM)**. Start listening,
-Stop listening, Hold to talk, and Stop everything/cancel are separate actions. Opening
-the dialog never starts the microphone, local inference or speech synthesis.
-
-The default Ollama endpoint and model are taken from Eve's existing Ollama settings.
-Only an explicit HTTP loopback host and the expected Ollama API path are accepted;
-HTTPS or a LAN endpoint configured for other Eve purposes is rejected for local
-voice instead of silently switching transport. The setup check reports whether
-the bundled transcription runtime and separately started local Supertonic server
-are present. Each model reply reports measured request duration, and native
-Ollama loading/generation durations and output tokens when available, so the user
-can compare cold and warm runs directly. A separate speaker-only test does not
-load an LLM, and the explicit warm-up test does not request speech synthesis.
-
-The native window offers a separate, explicitly opened **Local Voice C2** dialog. It is
-an experimental turn-based conversation, not real full duplex and not a replacement for
-Prime chat. Listening starts only when the user enables the microphone; a single-use,
-short-lived audio-only permission is granted for the native app window. Silence duration
-and RMS threshold are adjustable; push-to-talk and Stop cancel recording/playback.
-
-The renderer records short microphone turns as WebM/Opus. Main-process IPC checks size
-and format, stages the file privately, invokes the existing transcription engine with
-an explicit **local-only** ASR route and removes the temporary audio/transcription output
-after the transcription process exits. The stored transcription cloud setting and API
-credentials never authorize cloud transcription for this lab. The resulting text can
-be answered only by an exact model found at the selected loopback Ollama or llama.cpp
-endpoint; cloud stubs are filtered from Ollama discovery. The voice lab never changes
-Eve's configured providers or spawns workers.
-
-Speech synthesis is requested from a separately user-started local Supertonic server
-on `127.0.0.1:7788`, using its CPU ONNX runtime. The browser plays returned WAV bytes
-and does not connect to the TTS server directly. Missing model servers fail visibly;
-there is **no automatic cloud fallback**. Cancellation aborts in-flight model and TTS
-requests. Speech can be copied into a selected Eve chat manually, but there is no
-implicit tool delegation, background task execution or automatic send. The initial
-turn controller and loopback adapter have offline tests; microphone/ASR/model/TTS
-latency and memory performance still require explicit live hardware acceptance.
-
-#### Plato's Key voice bridge (2.5.1 source beta)
-
-The Local Voice Lab has an opt-in **Plato's Key (beta)** pill. It is off every time
-the dialog is created, so the existing Whisper -> local chat model -> Supertonic
-pipeline remains the default. Turning the pill on does not grant cloud access, change
-the selected provider/model, or silently fall back to the classic path.
-
-Beta voice turns use a separate loopback-only bridge contract on `127.0.0.1:7791`.
-The setup probe treats the bridge as ready only when `/v1/health` explicitly reports
-`status: ok` and `calibrated: true`. An enabled microphone turn is then offered to
-`/v1/turn` with the bounded WebM turn, exact local provider/model selection, bounded
-conversation history, language and voice. The bridge must return the recognized text,
-local reply, a bounded RIFF/WAV payload and a short bridge/provenance label. The main
-process still verifies that the selected Ollama/llama.cpp model is installed locally
-before offering the turn. Cancellation remains tied to the same per-request abort
-boundary. Typed tests and speaker-only tests stay on the classic path because they do
-not have an incoming speech representation to transfer.
-
-This source integration is deliberately a **protocol boundary, not a claim that latent
-transfer is already working**. The packaged `whisper.cpp` CLI currently returns normal
-transcription artifacts rather than encoder hidden tensors, and the separately served
-Supertonic endpoint returns final WAV rather than exposing its internal text-encoder
-embedding. A real Plato bridge therefore needs an experimental sidecar that can inspect
-both models, collect aligned donor/recipient representations, fit a closed-form
-semi-orthogonal Procrustes rotation plus scale, validate held-out transfer, and inject
-the mapped representation into the recipient path. Until that sidecar is calibrated,
-the setup check reports the beta unavailable and an enabled beta turn fails visibly.
-The beta path has source tests for default-off UI behavior, explicit no-fallback
-semantics, bridge readiness, local-model admission and bounded WAV validation. Live
-latent-transfer quality, latency and hardware behavior are **not yet proven**.
-
+**Local voice lab, where offered:** it is a separate, optional user-initiated
+microphone/ASR/local-model/TTS experiment. Opening a dialog cannot count
+as permission to listen, dispatch to cloud, change model, access a chat,
+or send an instruction. Require local-only model/voice availability,
+explicit capture and stop/cancel, bounded temporary audio and an actual
+hardware smoke before claiming performance. External voice models and
+their licenses remain independently downloaded; source support or a
+stale experimental bridge note is not current installed acceptance.
 ### What runs locally
 
 The packaged Windows engine can provide:
@@ -231,6 +154,9 @@ CPU remains supported.
 ### Mic and system audio are separate evidence
 
 For meeting/desktop capture, keep microphone and system audio separately whenever possible.
+The source-aware capture model preserves **microphone and system audio as separate tracks**
+until each source has been independently evaluated; a mixed file is never sufficient
+evidence that both streams were transcribed correctly.
 
 Why this matters:
 
@@ -258,7 +184,7 @@ the speech, preserve it.
 A unity-gain mix can still be useful for compatibility or quick testing, but it must not erase the
 original tracks or become the sole evidence source by accident.
 
-### Source-aware pipeline in the tagged 2.4.0 source
+### Source-aware microphone and system-audio pipeline
 
 `transcription-engine/ldw/{settings.py,pipeline.py,sources.py}` now provides a
 concrete first source-aware path. With `by_source=true` (the source default), an
@@ -280,15 +206,10 @@ This is timestamp/source reconciliation, not a proven general acoustic fusion
 model, nor proof that the same person appearing on two tracks is automatically
 identified as one speaker.
 
-The tag includes unit tests for speaker renumbering, source/timestamp identity,
-echo suppression, overlapping segments, and preserved human names. **Automatic
-discovery of three simultaneous or partially overlapping voices in a real
-recording remains an open live acceptance test**, including per-track speaker
-count accuracy and final merged output. The installed Windows build's pipeline/CLI/settings
-matched the tagged source during a read-only comparison; `sources.py` differed
-only in an explanatory comment. That supports packaging identity for this
-implementation, but the actual recorded three-voice case and merged transcript
-still need live acceptance before claiming reliable behavior.
+Current acceptance still requires a genuine recorded three-voice or
+overlapping-speaker case with per-track evidence, accurate speaker counts
+and merged output. Unit tests or previously installed package comparisons
+cannot establish live C7 accuracy by themselves.
 
 ### Diarization and speaker confidence
 

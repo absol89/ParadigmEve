@@ -4,75 +4,44 @@ Back to [vault index](README.md).
 
 ## Version authorities
 
-For a build to be coherent, these declarations must agree:
+A coherent app and Companion candidate must agree in `package.json`, both root
+`package-lock.json` version declarations, `src/main/version.ts::APP_VERSION`
+and `extension/manifest.json`. The bridge protocol is a **separate** authority
+and is currently **15**. The private development checkout is
+`release/2.5.4`, preparing app/Companion **2.5.4**. Its Windows x64 pinned
+Copilot gateway is **C28** (`scripts/copilot-gateway-pin.json`) and must
+match `REQUIRED_GATEWAY_BUILD`.
 
-- `package.json` and both root version entries in `package-lock.json`
-- `src/main/version.ts::APP_VERSION`
-- `extension/manifest.json`
+**Never equate packaging with installation or acceptance.** `2.5.3` is the
+published baseline inherited by 2.5.4; the latter's C7 manifest records
+`027c7b999249dec4a516fbd247ee8cf5c5f57198`, verified as an
+ancestor-descendant update from the public 2.5.3 tip. Current C7 artifact and
+GUI evidence is in [the C7 audit](33-2.5.4-c7-teamwork-and-source-audit.md)
+and [acceptance matrix](10-current-state-and-acceptance.md). C7 private
+packages are **not** public releases, and a stale manifest line written before
+installation does not override subsequent installed executable/hash evidence.
 
-Tests enforce agreement.
+## Git provenance for a release or private candidate
 
-The primary checkout for this candidate is `release/2.5.4`, preparing app and
-Companion version **2.5.4**, with bridge protocol **15**. The pinned Windows x64
-Copilot gateway remains **C28** (`scripts/copilot-gateway-pin.json`) and must
-match `REQUIRED_GATEWAY_BUILD`. A clean release branch with the matching
-version and tracked [2.5.4 notes](../release-notes/v2.5.4.md) qualifies for a
-local numbered build without a public tag. No push, publication or installation
-is implied. Earlier [2.5.3 preparation notes](../release-notes/v2.5.3.md) and
-[2.5.1 source/workflow evidence](29-2.5.1-workflows-and-self-tests.md) describe their own lines.
-Historical 2.4.8
-C6/C7 records are not current installed 2.5.1 evidence. The earlier
-**App + Companion 2.2.2** Angel checkpoint remains part of release history,
-and the current bridge protocol is **15**. A package is not coherent
-until all three version declarations above agree. App version and bridge protocol are separate
-authorities and must not be inferred from each other. Tagged *source* is not itself a published
-installer or proof of live operation on every target platform.
+Inventory **all worktrees**, staged, untracked and dirty source plus other
+workers' edits before building. During private development a shared dirty
+tree can be legitimate work in progress, **not immutable build provenance**.
+Preserve existing uncommitted changes and prepare an exact, clean committed
+candidate when a release artifact is required. Check the target branch,
+version and tracked release notes, source ancestry, required native bundles,
+and public/private release status. A tag or GitHub CI artifact is not a
+published installer.
 
-Historically, the 2.4.4 c2 Windows x64 debug candidate was installed locally and its
-installed app bundle hash matched the packaged c2 source. Its incremental
-static-site refresh reused 34 of 35 chats, but a full startup archive index
-scan still reached about 921 MiB RSS. Candidate 3 adds the delivery-icon and
-recovery-action-state source fix; its installer and installed acceptance are
-separate evidence, never inferred from the c2 hash. Read
-[2.4.4 candidate notes](../release-notes/v2.4.4.md) for the exact scope.
+`scripts/package.mjs` enforces a clean source tree, appropriate versioned
+branch or exact detached tag and tracked release notes by default. Its
+`--allow-uncheckpointed` escape is for expressly nonrelease experiments,
+not a public candidate. Any accepted change after packaging requires new
+hashes, a rebuilt package and fresh installed acceptance.
 
-## Git provenance for cumulative release lines
+A public GitHub publication is an **explicitly authorized, separate**
+workflow. Preserve the active Prime browser, Voice, drafts and private 2.5.4
+developer installation when releasing 2.5.3. See [current release gates](10-current-state-and-acceptance.md#package-release-and-update-gates).
 
-The `v2.4.0` tag marks the final 2.4.0 head shared by public `main` and
-`release/2.4.0`. The GitHub CI matrices for both branches run Windows x64, macOS
-arm64, Linux x64, and Linux with Swedish locale; check the run for the tagged
-commit rather than trusting a hash written here. This is source verification; it does **not** build and publish
-the release assets or prove real installation on all those platforms. The public
-GitHub Release/publish workflow is separately and manually dispatched at a tag.
-
-Installed **Windows x64 debug self-testing** confirmed heartbeat, Compact & Resume,
-wake, transcription/diarization, WordCraft/GridCraft opening, and controlled
-Force Send on that local build. Its recorded build manifest (`COMMIT.txt`) and
-source patch (`uncommitted.patch`) show that the track-separated transcription
-and responsive Pins changes were **included in the installed artifact**. Reliable
-automatic multi-speaker/overlapping-voice behavior still requires specific live
-acceptance; packaging evidence alone cannot establish that. Later worker/heartbeat
-Plan prompt edits were checkpointed under GitHub source tag `v2.4.0` after that
-Windows build was packaged; a newer installer is needed before those changes can
-be claimed as installed. See [2.4.0 release notes](../release-notes/v2.4.0.md).
-
-Version metadata is not ancestry proof. For a cumulative candidate such as 2.2.2 carrying the full
-2.2.1 baseline, inspect the current branch, working-tree status, recent history and tracked release
-notes before packaging. The settled cumulative source must be committed on the target-version branch
-before the installer is treated as a release candidate. Required release-note files must be tracked in
-that checkpoint. Do not branch from stale HEAD and leave the real cumulative release only as dirty
-working-tree state. If accepted source changes after packaging, checkpoint again and rebuild so the
-artifact can be tied to one exact commit.
-
-During active integration a shared dirty tree is normal. Describe it as work in progress rather than
-immutable release provenance. Release evidence should name the exact checkpoint commit, then layer
-package hashes, installed bytes and live-runtime acceptance on top of it.
-
-`scripts/package.mjs` checks this boundary before doing packaging work. By default it requires a clean
-Git tree, a branch whose name carries the package version (or a detached exact `vX.Y.Z` tag), and the
-current `docs/release-notes/vX.Y.Z.md` tracked by Git. `--allow-uncheckpointed` exists only for an
-explicit development package. Its warning is part of the contract: that artifact is not a release
-candidate and must not be used as immutable provenance.
 
 ## Packaging pipeline
 
@@ -191,8 +160,12 @@ Important policy: generated native/resources are outputs. Change their source/pi
 
 Windows uses assisted NSIS (`oneClick: false`, per-user by default). The installer includes app/extension/native runtime resources.
 
-Private Antigravity C7 evaluation builds from a committed experiment
-checkpoint with `scripts/build-candidate.mjs c7` on Windows x64 debug.
+Private Antigravity C7 baseline and C8 timeout-repair builds use the
+numbered `scripts/build-candidate.mjs c<N>` Windows x64 debug workflow.
+The [C8 installed acceptance](34-2.5.4-c8-installed-agy-dogfood.md)
+records verified packaged hashes and the live 234.7-second worker result;
+C8 was built from an uncommitted source snapshot with full `verify:ci`
+explicitly skipped because of an unrelated unfinished provider-Fix test.
 The official Google-signed CLI is installed separately: on Windows the
 default executable path resolves `%LOCALAPPDATA%\agy\bin\agy.exe` for
 each installation's own account. Legacy empty and default CLI-directory
@@ -201,7 +174,7 @@ remains unchanged. Packaging never installs the CLI, stores an API key,
 authorizes a provider or installs Eva or Eve itself. Source and installer
 hashes must be recorded before any later controlled installation.
 For the separate Gemini API Paid Tier/project/key prerequisites,
-full-path CLI checks, and the installed C6 versus uninstalled C7
+full-path CLI checks, and the installed C7/C8
 acceptance distinction, see
 [26 — Gemini API workers](26-gemini-antigravity-acp-workers.md).
 
@@ -324,31 +297,29 @@ For the current source line, live acceptance includes checks such as:
 - no obsolete connector-maintenance page hijacks the active chat;
 - Companion/browser reconnect proves the current build.
 
-For a 2.4.4 c3 acceptance, also inspect a failed user-authored browser
-pickup timeout: one **Force Send** action and one **Dismiss**, with no icon
-overlap at the actual window width; a browser-claimed/possibly delivered row
-must instead offer manual composer restoration, never Force Send. Exercise
-guarded Force Send only on a fresh, intentionally created *provably unclaimed*
-test message, preserving current human drafts, voice and tab focus. Confirm
-no duplicate send and that the original durable row retains its identity.
-Measure app memory/CPU and archive write activity across startup, shutdown,
-dirty-chat refresh and Archive opening; note that full startup/shutdown
-indexing is still a known issue. Check Prime attribution and Request Trail
-on real tool calls before treating c3 as an acceptable main-branch candidate.
+For a **2.5.4 C7 acceptance**, test an intentionally created and fully
+authorized local action without reusing the live Prime browser's current
+composer. Verify denied native approval starts **nothing**, a changed approved
+project file invalidates its digest, an outstanding child is not retried on
+ambiguous status, and a real worker/report receipt cannot be confused with a
+native Teamwork review. Verify Force Send only for the original provably
+unclaimed outbox row; ambiguous browser delivery requires manual restoration,
+never a duplicate Send. Follow the [C7 audit](33-2.5.4-c7-teamwork-and-source-audit.md)
+and [current acceptance matrix](10-current-state-and-acceptance.md).
 
-## Private Antigravity ACP experimental branch (not installed)
+## Optional Antigravity ACP route — current private development line
 
-The local `experiment/2.4.8-antigravity-acp` branch adds a debug-only,
-optional, API-key-backed worker adapter. This **does not** change the
-currently installed C4 build or the release/update feed. The CLI executable
-must be explicitly installed and configured; Eve does not download one.
-The `antigravityGeminiApiKey` secret belongs in the OS-encrypted
-`secrets.bin` store, never a Git commit, config JSON, tool response or
-browser. Its separate worker runtime is limited to one concurrent task
-and a disposable isolated workspace; all permissions are declined.
-Only after an authorized private installer and live receipt review can this
-experiment be called an installed integration. Do not publish it as 2.4.8
-or promote a GitHub release from this experimental branch.
+The 2.5.4 worker and Teamwork routing can select an **explicitly configured**
+API-key Antigravity ACP backend only after executable integrity, configured
+worker route, API-key authorization, selected model and scope checks succeed.
+Personal OAuth CLI login is **not** a native Teamwork worker credential.
+Gemini's edit lane requires existing project/file permissions and does not
+create an OS-user sandbox. A CLI/worker finish is not a host test or qualified
+independent system review. No CLI is silently installed and no selected model
+or billing account may be substituted. See
+[Gemini ACP workers](26-gemini-antigravity-acp-workers.md) and
+`src/main/teamwork-routing.ts`.
+
 
 ## Runtime updater
 
@@ -374,9 +345,9 @@ The updater:
 - chooses artifact candidates from current platform/arch/build flavor, never a remote manifest;
 - on Windows, checks checksum authority for
   `ParadigmEve-Windows-<arch><flavor>.exe` first and the legacy
-  `ParadigmEve-Setup-<arch><flavor>.exe` second. Since 2.3.0 the packages and public release use
-  the `Windows` name; 2.2.9 was the bridge release that taught the updater it, so 2.2.8 and older
-  installations must update through 2.2.9 or install 2.3.0 manually;
+  `ParadigmEve-Setup-<arch><flavor>.exe` second. Current packages use
+  the `Windows` name; any unsupported historical upgrade chain belongs
+  in the historical release notes, not in this live install manual;
 - verifies SHA-256 before staging;
 - rehashes staged bytes before install handoff;
 - never lets a missing/broken update replace the current app.

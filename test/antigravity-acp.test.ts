@@ -144,17 +144,35 @@ describe('one-shot Antigravity ACP v1 client', () => {
     expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
   });
 
-  it('cancels an active session on prompt timeout before terminating the transport', async () => {
+  it('does not throw away a working prompt when the old 180-second deadline passes', async () => {
     const fake = happyServer();
     const original = fake.onRequest;
+    let promptSent!: () => void;
+    const sent = new Promise<void>(resolve => { promptSent = resolve; });
     fake.onRequest = message => {
-      if (message.method !== 'session/prompt') original(message);
+      if (message.method === 'session/prompt') {
+        promptSent();
+        return;
+      }
+      original(message);
     };
-    await expect(runAntigravityAcp({
-      launch, task: 'Never complete', spawnProcess: fake.spawnProcess, turnTimeoutMs: 20
-    })).rejects.toThrow('ANTIGRAVITY_RPC_TIMEOUT');
-    expect(fake.fromClient.filter(m => m.method === 'session/cancel')).toHaveLength(1);
-    expect(fake.killed).toBe(true);
+    vi.useFakeTimers();
+    try {
+      const running = runAntigravityAcp({
+        launch, task: 'Continue working', spawnProcess: fake.spawnProcess
+      });
+      await sent;
+      fake.update('Progress survived. ');
+      await vi.advanceTimersByTimeAsync(180_001);
+      expect(fake.fromClient.filter(m => m.method === 'session/prompt')).toHaveLength(1);
+      expect(fake.fromClient.filter(m => m.method === 'session/cancel')).toHaveLength(0);
+      fake.update('Completed after the old cutoff.');
+      fake.reply(4, { stopReason: 'end_turn' });
+      await expect(running).resolves.toMatchObject({ final: 'Progress survived. Completed after the old cutoff.' });
+      expect(fake.killed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('forces the owned process tree after a bounded graceful shutdown', async () => {
@@ -1118,22 +1136,27 @@ describe('Antigravity ACP native coding bridge', () => {
     expect(fake.killed).toBe(true);
   });
 
-  it('preserves the original try error even when forced shutdown cannot confirm process exit', async () => {
+  it('preserves an explicit abort error even when forced shutdown cannot confirm process exit', async () => {
     const fake = Object.assign(happyServer(), { pid: 765442, exitCode: null, signalCode: null });
+    const stop = new AbortController();
     const original = fake.onRequest;
     fake.onRequest = (message) => {
-      if (message.method !== 'session/prompt') original(message);
+      if (message.method === 'session/prompt') {
+        queueMicrotask(() => stop.abort());
+        return;
+      }
+      original(message);
     };
     const terminateTree = vi.fn(async () => undefined);
     await expect(runAntigravityAcp({
       launch,
-      task: 'Time out and hang',
+      task: 'Await explicit stop',
       spawnProcess: fake.spawnProcess,
       terminateTree,
-      turnTimeoutMs: 20,
+      signal: stop.signal,
       shutdownGraceMs: 20,
       shutdownForceMs: 20
-    })).rejects.toThrow('ANTIGRAVITY_RPC_TIMEOUT');
+    })).rejects.toThrow('ANTIGRAVITY_ABORTED');
     expect(terminateTree).toHaveBeenCalledOnce();
     expect(fake.stdin.destroyed).toBe(true);
     expect(fake.stdout.destroyed).toBe(true);

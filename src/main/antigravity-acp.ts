@@ -19,7 +19,6 @@ const MAX_WIRE_LINE_BYTES = 1_048_576;
 const MAX_TEXT_BYTES = 131_072;
 const MAX_RPC_PENDING = 4;
 const INIT_TIMEOUT_MS = 120_000;
-const TURN_TIMEOUT_MS = 180_000;
 const MINIMUM_CLI_VERSION = [1, 5, 10] as const;
 const ACP_SESSION_CLOSE_TIMEOUT_MS = 500;
 const ACP_SHUTDOWN_GRACE_MS = 1_000;
@@ -115,7 +114,6 @@ export interface AntigravityAcpRunInput {
   spawnProcess?: typeof spawn;
   terminateTree?: (pid: number) => Promise<void>;
   initTimeoutMs?: number;
-  turnTimeoutMs?: number;
   shutdownGraceMs?: number;
   shutdownForceMs?: number;
 }
@@ -304,7 +302,7 @@ export const ANTIGRAVITY_ACP_ARGS = ['acp', '--sandbox', '--disable-telemetry'] 
 interface Pending {
   resolve(value: unknown): void;
   reject(error: Error): void;
-  timeout: ReturnType<typeof setTimeout>;
+  timeout: ReturnType<typeof setTimeout> | null;
 }
 
 
@@ -382,7 +380,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     fatal = error;
     stopWaiting?.(error);
     for (const [, waiting] of pending) {
-      clearTimeout(waiting.timeout);
+      if (waiting.timeout) clearTimeout(waiting.timeout);
       waiting.reject(error);
     }
     pending.clear();
@@ -439,7 +437,7 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
         return;
       }
       pending.delete(id);
-      clearTimeout(waiting.timeout);
+      if (waiting.timeout) clearTimeout(waiting.timeout);
       if (message.error !== undefined) {
         const error = record(message.error);
         const code = typeof error?.code === 'number' ? error.code : 'unknown';
@@ -601,19 +599,19 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
     }
   }
 
-  function request(method: string, params: RpcObject, timeoutMs: number): Promise<unknown> {
+  function request(method: string, params: RpcObject, timeoutMs: number | null): Promise<unknown> {
     if (pending.size >= MAX_RPC_PENDING) return Promise.reject(rpcError('ANTIGRAVITY_TOO_MANY_PENDING_REQUESTS'));
     if (fatal) return Promise.reject(fatal);
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
+      const timeout = timeoutMs === null ? null : setTimeout(() => {
         pending.delete(id);
         reject(rpcError('ANTIGRAVITY_RPC_TIMEOUT'));
       }, timeoutMs);
       pending.set(id, { resolve, reject, timeout });
       try { send({ id, method, params }); }
       catch (error) {
-        clearTimeout(timeout);
+        if (timeout) clearTimeout(timeout);
         pending.delete(id);
         reject(error instanceof Error ? error : rpcError('ANTIGRAVITY_STDIO_SEND_FAILED'));
       }
@@ -733,9 +731,12 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       assertSafeTask(task);
     }
     input.onPrompt?.();
+    // An admitted prompt may keep working through many tool requests and updates.
+    // Never discard its progress on a wall-clock deadline; only explicit abort,
+    // transport failure or process exit may stop it. Startup RPCs remain bounded.
     const completed = record(await request('session/prompt', {
       sessionId, prompt: [{ type: 'text', text: task }]
-    }, input.turnTimeoutMs ?? TURN_TIMEOUT_MS));
+    }, null));
     if (completed?.stopReason !== 'end_turn') throw rpcError('ANTIGRAVITY_PROMPT_NOT_COMPLETED');
     if (pendingDecisions) throw rpcError('ANTIGRAVITY_PERMISSION_STILL_PENDING');
     if (pendingClientFileReads) throw rpcError('ANTIGRAVITY_FILE_READ_STILL_PENDING');
@@ -816,7 +817,7 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
     if (fatal) return;
     fatal = error;
     for (const [, waiting] of pending) {
-      clearTimeout(waiting.timeout);
+      if (waiting.timeout) clearTimeout(waiting.timeout);
       waiting.reject(error);
     }
     pending.clear();
@@ -876,7 +877,7 @@ export async function discoverAntigravityModels(input: AntigravityModelDiscovery
           return;
         }
         pending.delete(id);
-        clearTimeout(waiting.timeout);
+        if (waiting.timeout) clearTimeout(waiting.timeout);
         if (message.error !== undefined) {
           const error = record(message.error);
           const code = typeof error?.code === 'number' ? error.code : 'unknown';
