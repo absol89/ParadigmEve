@@ -8,7 +8,7 @@
 - **Echo, an optional desktop helper (Windows x64, beta):** ask Echo to do something and it uses your mouse and keyboard. Simple tasks in Calculator, Notepad and files work on a PC with an 8 GB GTX 1070, on either screen, at about 20 seconds a step. Hold AltGr+Space to talk, or tap it to type. Echo can ask for your permission and waits 60 seconds for an answer. Echo shows its answers as text. An optional voice, a separate download with its own licence, can read them aloud.
 - **GPT-6:** it takes over from GPT-5.6, at the same reasoning level.
 - **Steadier chats:** Eve recognises finished answers in new ChatGPT chats, wakes sleeping chat pages, and saves a copy of leftover drafts before she clears them on restart.
-- **Codex CLI and Claude Code:** choose a model for each under **Settings → Agents & automation**, see whether you are signed in, and start the CLI's own sign-in from there. These runs are read-only.
+- **Codex CLI and Claude Code:** choose a model for each under **Settings → Agents & automation**, see whether you are signed in, and start the CLI's own sign-in from there. The runs started through Eve's built-in CLI launcher are read-only, not every route in Eve. See [which route can edit](#which-route-can-edit-my-project).
 - **Plugins on Intel Macs:** Web Fetch and Blender install again.
 - **33 interface languages:** the new texts are translated by machine. Corrections from native speakers are welcome.
 
@@ -18,7 +18,7 @@ See the [2.5.3 release notes](release-notes/v2.5.3.md) and the [Changelog](../CH
 
 ## Why Eve instead of only a chat app?
 
-ChatGPT, the Gemini app, Copilot and other AI assistants already do impressive work. ParadigmEve adds **a local-first execution and continuity layer** for people whose goals live outside any one conversation or subscription. Your approved Plans, Threads, Quilts and recorded history live in Eve rather than requiring you to manage a VPS or keep every detail in a provider's hosted chat. A selected remote AI can still receive authorized content, and provider-side tasks have their own stop/cancel rules.
+Eve is a **local-first project partner**. Ask her to review a change in an approved folder, keep the next action in a Plan, and pick it up in a later chat. Plans, saved context and recorded history live on your computer. An external provider can still receive the content you authorize.
 
 | Your work | What Eve adds |
 | --- | --- |
@@ -120,7 +120,17 @@ See the [setup reference](setup.md) for connection instructions and [2.5.0 relea
 
 Files require approved folders, and Computer Use is a separate, desktop-wide opt-in. Separately installed agents and external plugins have their own permissions. [Security details](../SECURITY.md).
 
-**Terminal:** Turn on **Run unsandboxed** to give Eve and her workers a full terminal on Windows, macOS and Linux: shell commands, builds, scripts, interactive sessions and long-running jobs. With **Auto-approve in approved folders**, commands that start in an approved folder run without a prompt; without it, each command asks Run once. Commands outside approved folders always ask. Commands run as your user account and are not confined to the folder they start in.
+### Which route can edit my project?
+
+| Route | What it can change |
+| --- | --- |
+| **Managed Codex CLI / Claude Code** | Neither edits the project. Codex uses a read-only sandbox on new and resumed runs; Claude gets only `Read`, `Grep` and `Glob`. They can propose changes for a separately authorized editor. The host terminal toggle does not widen these launches. |
+| **Host terminal** (`exec_command`) | Prime and eligible workers can run builds and scripts as your OS user on Windows, macOS and Linux. It requires **Run unsandboxed**, read-only mode off and at least one approved folder. Auto-approval applies only to commands *starting* in an approved folder. Otherwise an eligible launch needs **Run once**; denying it launches nothing. An outside folder must be an eligible native directory, and a one-time approval does not grant that folder. The process is not confined to its starting folder. |
+| **Antigravity project worker (ACP)** | Project edits need that worker's explicit read-write grant and the live file permissions for its approved project. A read-only grant cannot edit. This does not grant a general shell. |
+| **Echo** | An optional screen and input helper, not a code-review launcher. Selecting Claude as Echo's planner uses a separate Anthropic API key, not the managed Claude CLI's tools or permissions. |
+| **Eve Teamwork (private 2.5.4)** | Coordinates existing routes; checking Teamwork does not grant writes. A CLI builder can return a proposed patch; an eligible project worker can edit under its own grant. A review verdict is not approval to apply or publish. |
+
+These are source contracts, not proof of a live provider run on each OS. See the [tool reference](tool-surface.md#exec_command) and [Teamwork candidate notes](release-notes/v2.5.4.md).
 
 **Run programs (sandboxed):** With Run unsandboxed off, use `run_program`. It is a typed tool for a JavaScript file and explicitly listed inputs in an approved child folder. A qualified Windows x64 sandbox runs an offline copy and does not write back to the original files. **Run programs** and **Auto-approve in approved folders** are separate opt-ins. Direct project chats using Ollama, llama.cpp, tool-capable OpenRouter models, or Copilot gateway always require exact native approval.
 

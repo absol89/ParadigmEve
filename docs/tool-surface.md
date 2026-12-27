@@ -1,6 +1,6 @@
 # Model-facing tool surface
 
-This is the current public reference for the tool surface. The implementation and tests are
+This reference describes the tool surface in this checkout, not a guarantee about an installed build. The implementation and tests are
 authoritative; `src/main/mcp/surfaces.ts`, `src/main/mcp/tools-core.ts`,
 `src/main/mcp/tools-desktop.ts` and `test/mcp.test.ts` should agree with this file.
 
@@ -29,13 +29,14 @@ checks the optional Setup checkbox. Linux masks Computer-use permissions off at 
 preserving stored choices for a config later reopened on Windows or macOS. Existing configs keep
 their explicit choices during upgrades; missing legacy permissions are not silently widened.
 
-With C9 fresh defaults, ParadigmEve advertises file reads, `view_image`, `apply_patch`,
-`find`, `video` route discovery, `session`, `pins` and enabled workers. Enabling file saving adds
-`download_artifact`. `exec_command` and `write_stdin` remain unavailable until an approved-folder
-process-tree runner is qualified; the historical Command toggle cannot enable them.
-Tool exposure is monotonic within a running connector instance, so a permission changed
-mid-conversation can leave a previously exposed name listed; its handler still enforces
-the current permission and C9's containment gate.
+**Can Eve run a shell command?** On Windows, macOS and Linux, the host terminal requires
+**Run unsandboxed** on, read-only mode off and at least one approved folder. The legacy Command bit
+does not enable it. With the opt-in off there is no full terminal; on a qualified Windows host,
+[`run_program`](#run_program) and [`sandbox_project`](#sandbox_project) are separate, scoped routes.
+
+A connector can keep a previously advertised name after permissions change. A tool list is not
+a grant: the current caller, live permissions, working folder and any required approval determine
+whether a call runs. See [`exec_command`](#exec_command) for the inside/outside-folder rules.
 
 ## ParadigmEve local tools
 
@@ -105,9 +106,10 @@ Each invocation requires a native Run once decision identifying the output recip
 The chat's local-only and provider-disclosure rules still apply. Workers, delegated
 chats, Gemini, Goal and Loop receive no program authority through this route.
 
-On Windows 11, selecting **Run unsandboxed** disables this snapshot tool. On Windows 10 without
-a sandbox, the opt-in direct Node runner uses the same script and inputs contract without `keep`.
-It runs as the Windows user and can change original files.
+Do not choose this tool from the Windows version alone. On a fresh Core surface with an enabled
+host terminal, use `exec_command` for host execution. A Windows compatibility route that explicitly
+offers direct `run_program` uses the same inputs without `keep`, runs as the Windows user and can
+change original files; that is not a sandboxed run.
 
 ### `sandbox_project`
 
@@ -123,7 +125,9 @@ changes and backs up the originals for 14 days. If a file changed in the project
 
 ### `run_project_command`
 
-Not registered while `exec_command` is available, which is whenever **Run unsandboxed** is on.
+This is a Windows compatibility interface, not the general host terminal. A fresh Core surface
+with the host terminal enabled does not advertise it; an existing connector may retain the name.
+The contract below applies only where the project-command runtime is offered and grants the call.
 
 Only exact Prime with **Run unsandboxed** enabled can run these Windows commands. Use an approved
 virtual project directory, for example `{"workdir":"/projects/app","program":"git","args":["status","--short"]}`.
@@ -162,13 +166,16 @@ coordinator, not command output. An exit code by itself does not prove a native 
 
 ### `exec_command`
 
-Available while **Run unsandboxed** is on, on Windows, macOS and Linux, for Prime and workers.
+On Windows, macOS and Linux, Prime and eligible workers can use the host terminal when their Core
+route grants command access, **Run unsandboxed** is on, read-only mode is off and at least one
+Workspace folder is approved. Enabling the terminal does not change a managed provider CLI's permissions.
 
 Runs a command in the host's real shell: PowerShell/cmd on Windows and the user's normal POSIX
 shell on macOS/Linux, or an explicitly named recognised shell such as Git Bash. `workdir` is an
 approved folder or an exact native folder. Approved folders run automatically with
-**Auto-approve in approved folders** and otherwise ask Run once; a folder outside approved folders
-always asks. The process is **not** confined to its working folder. Long-running
+**Auto-approve in approved folders** and otherwise ask Run once. An existing native directory
+outside approved and app-managed roots always requires Run once for that launch, even with auto-approval;
+it does not become an approved root. Denial runs nothing. The process is **not** confined to its working folder. Long-running
 commands return an opaque `session_id` that `write_stdin` can continue. The result notes whether
 the run was auto-approved or approved once by the user.
 
@@ -188,6 +195,15 @@ still on; polling never asks. A blank `chars` value is a poll rather than a sepa
 poll returns as soon as the process produces output rather than holding the full yield window;
 anything that arrives afterwards stays buffered for the next poll. A non-empty write keeps
 Codex's collection-window behaviour so one interactive response is gathered whole.
+
+### `provider_cli`: managed reviews, not a terminal
+
+The built-in Codex and Claude launchers can read a project and return a review or a proposed
+patch; they do not apply that patch. Codex uses a read-only sandbox on both fresh and resumed
+runs. Claude is offered `Read`, `Grep` and `Glob`, not shell or edit tools. Teamwork in the
+private 2.5.4 candidate can route a review through these same launchers without granting writes.
+See [ADR 0006](adr/0006-delegate-launch-and-approval.md) for admission and approval, and
+[Features and limits](features-and-limits.md#which-route-can-edit-my-project) for other routes.
 
 ### `download_artifact`
 
@@ -481,7 +497,7 @@ can keep observation available while disabling state-changing desktop actions.
   local file/task tools.
 - Read-only mode removes effective file-write, command, control and clipboard-write permissions
   without pretending the underlying configuration was changed.
-- Approved filesystem roots do not sandbox desktop control or external tools. Eve-managed host commands remain unavailable until a qualified runner confines their entire process tree.
+- Approved filesystem roots do not sandbox desktop control or external tools. The explicitly enabled host terminal runs commands as the OS user without folder confinement; the qualified contained-program runner is a separate, restricted execution route.
 - Tool results and validation errors are bounded; large structured or binary payloads must not
   grow without an explicit cap.
 
