@@ -1075,7 +1075,7 @@ export function fileRotationInput(sessionId: string, turnId: string, startedAt: 
 }
 
 export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwner'], internal?: {
-  restartWake?:true;current?:(conversationId:string|null)=>Promise<boolean>;admitTeamwork?:NewTeamworkAdmission;signal?:AbortSignal
+  restartWake?:true;desktopAuthored?:true;current?:(conversationId:string|null)=>Promise<boolean>;admitTeamwork?:NewTeamworkAdmission;signal?:AbortSignal
 }): Promise<InputEntry> {
   let inserted=false;
   return serial(async () => {
@@ -1138,7 +1138,10 @@ export function enqueueInput(raw: InputArgs, finishOwner?: InputEntry['finishOwn
     const transportIntent = local ? undefined : voiceHeld || input.attachments?.length ? 'browser' as const : input.mode === 'auto' && !finishOwner
       ? policy?.canInject ? 'tool' as const : !policy || policy.browserAllowed || policy.directTurn ? 'browser' as const : undefined : undefined;
     const directTurn = !local && !voiceHeld && input.mode === 'auto' && !finishOwner && input.dueAt <= Date.now() ? policy?.directTurn : null;
-    const entry: InputEntry = { ...input, ...(directTurn ? { directTurn } : {}), ...(transportIntent ? { transportIntent } : {}), ...(requestedMode !== input.mode ? { requestedMode } : {}), ...(finishOwner ? { finishOwner } : {}), ...(internal?.restartWake ? { restartWake: true as const } : {}), state: 'queued', owner: null, createdAt: Date.now(), conversationId: null };
+    const userAuthored = internal?.desktopAuthored === true && !input.provider && !finishOwner && !internal.restartWake &&
+      requestedMode !== 'finish' && input.stages === undefined &&
+      (input.sessionId !== null || !input.automation || input.automation === 'off');
+    const entry: InputEntry = { ...input, ...(userAuthored ? { purpose: 'user' } : {}), ...(directTurn ? { directTurn } : {}), ...(transportIntent ? { transportIntent } : {}), ...(requestedMode !== input.mode ? { requestedMode } : {}), ...(finishOwner ? { finishOwner } : {}), ...(internal?.restartWake ? { restartWake: true as const } : {}), state: 'queued', owner: null, createdAt: Date.now(), conversationId: null };
     if (input.projectId) {
       await projectWorkspace(input.projectId);
       if (input.sessionId) {
@@ -1969,6 +1972,19 @@ export function enqueueChatReviewAttention(
 export async function sessionSendUnsettled(sessionId: string, now: number = Date.now()): Promise<boolean> {
   return (await listInputs()).some((row) => row.sessionId === sessionId && (row.state === 'browser' ||
     (row.state === 'cancelled' && row.error === MAY_ALREADY_HAVE_BEEN_SENT && now < browserClaimDeadline(row) + POSSIBLE_SEND_SETTLE_MS)));
+}
+
+export function cachedRecoveryInputMetadata(sessionId: string, conversationId: string, projectId: string | null) {
+  if (!entries || entries.length > 16384) return null;
+  const exact = entries.filter(row => !row.provider && !row.localOnly && (!row.projectId || row.projectId === projectId) && row.conversationId === conversationId &&
+    (row.sessionId ?? row.deliveredSessionId) === sessionId && (!row.deliveredSessionId || row.deliveredSessionId === sessionId));
+  return { omitted: exact.length > 32, rows: exact.slice(-32).map(row => ({
+    id: row.id, state: row.state, offered: row.offeredAt !== undefined, sendAuthorized: row.sendAuthorizedAt !== undefined,
+    humanReceipt: row.purpose === 'user' && !row.finishOwner && !row.restartWake && !row.recoveryTurnId &&
+      !row.scheduleOccurrenceId && !row.voicePlanCheckpoint && row.stages === undefined &&
+      !!row.messageId && Number.isFinite(row.deliveredAt) &&
+      (row.state === 'sent' || row.state === 'cancelled') ? row.messageId : null
+  })) };
 }
 
 export function listInputs(): Promise<InputEntry[]> {

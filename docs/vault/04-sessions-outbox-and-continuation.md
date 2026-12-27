@@ -295,6 +295,30 @@ re-creating the notification after Compact & Resume. Definite transport failures
 retryable. Different findings, claims or uncertain Sends are never deleted based on age,
 similar-looking text or total queue length; the reviewer/Prime must resolve their meaning.
 
+## Local capped-chat recovery (preflight only)
+
+The main-process `session/local-recovery-source` adapter builds an inert preview, not a continuation.
+Its host must independently prove both current authorization and historical ownership for the exact
+session, native ChatGPT conversation, project, account and ownership generation. A matching title,
+active login or a bare renderer-supplied ID is not a recorded-account proof. No such ChatGPT proof
+is currently persisted by this adapter; absent proof, closed/cold or multi-conversation sources
+and disabled recording offer a user note only. No UI, IPC, browser action, outbox edit or resumed
+chat is implied. Other providers need their own proof before they can supply a historical source.
+
+For proven single-chat sources only, read at most 32 recent canonical message shards (128 KiB each),
+the last 256 KiB/1,025 journal lines, one exact active Plan from a bounded 2 MiB catalogue, and at
+most 32 metadata rows from an already-loaded outbox. Counts are evidence windows, not complete
+transcript claims. Damaged records, uncovered sequences, clipping, missing provenance, older
+canonical snapshots and unavailable ledgers may mean information is missing. Do not query global
+search, reopen a live chat or materialize pending inputs to fill the gap. A selected user excerpt
+requires an exact confirmed receipt for a user-purpose input. The trusted desktop send entry point
+marks ordinary composer submissions at new outbox admission, not by guessing that an absent
+purpose means user. Prepared stages, generated fresh Goal/Loop openings, finish/restart recovery
+inputs and legacy ambiguous rows stay unclassified for quotations. Streaming/ambiguous assistant text,
+private transport bodies, attachments, HTML and tool outputs are not excerpted. A Plan is historical
+context only. Rebuild the preview and verify its ownership, selections and watermark before any later
+confirmation; that future durable dispatch protocol is separate.
+
 ## Compact & Resume
 
 `src/main/session/continuation.ts` is a transaction, not a summary convenience.

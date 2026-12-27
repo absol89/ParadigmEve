@@ -88,6 +88,34 @@ export async function readDurableStrict<T>(name: string): Promise<T | null> {
   }
 }
 
+export async function readRecoveryPlanCandidate(sessionId: string, conversationId: string): Promise<unknown> {
+  if (!root) return null;
+  const target = fileFor('plans');
+  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  let file;
+  try {
+    if (!(await fs.lstat(root)).isDirectory()) throw new Error('Invalid Plan directory');
+    const before = await fs.lstat(target);
+    if (!before.isFile() || before.nlink !== 1) throw new Error('Invalid Plan file');
+    file = await fs.open(target, 'r');
+    const opened = await file.stat();
+    if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error('Plan catalogue changed');
+    const size = opened.size;
+    if (size > 2 * 1024 * 1024) throw new Error('Plan catalogue exceeds preview budget');
+    const bytes = Buffer.alloc(size + 1);
+    const read = await file.read(bytes, 0, bytes.length, 0);
+    if (read.bytesRead !== size) throw new Error('Plan catalogue changed');
+    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)));
+    if (!record(parsed) || parsed.version !== 1 || !Array.isArray(parsed.plans) || parsed.plans.length > 5000) throw new Error('Invalid Plan catalogue');
+    const candidates = parsed.plans.filter((r: unknown) => record(r) && record(r.provenance) && r.provenance.kind === 'plan' &&
+      r.provenance.sessionId === sessionId && r.provenance.conversationId === conversationId && r.archivedAt === null);
+    return candidates.length === 1 ? candidates[0] : null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  } finally { await file?.close(); }
+}
+
 function nextWrite(value: unknown): PendingWrite {
   return { generation: nextGeneration++, value };
 }

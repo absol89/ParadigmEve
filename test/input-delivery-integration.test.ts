@@ -255,6 +255,47 @@ afterAll(async () => {
 const message = (sessionId: string | null, automation: 'off' | 'goal' | 'loop') => ({
   id: randomUUID(), sessionId, automation, text: 'Complete this request', mode: 'auto', dueAt: Date.now(), model: null, reasoningEffort: null
 });
+it('recovers confirmed text across normal IPC composer admission and native receipt, not unclassified host input', async () => {
+  const { readLocalRecoveryPreview } = await import('../src/main/session/local-recovery-source.js');
+  const conversationId = randomUUID();
+  const session = await createSession({ title: 'Recovery fixture', conversationId });
+  const authored = { ...message(session.id,'off'), mode:'auto' as const, text:'Explicit human message' };
+  const hostInput = { ...message(session.id,'off'), mode:'auto' as const, text:'INTERNAL WAKE OR GENERATED TEXT',
+    purpose:'user', desktopAuthored:true };
+  const generated = {...message(session.id,'off'),mode:'auto' as const,text:'GENERATED PLAN STEP',stages:[]};
+  const accepted = await handlers.get('sessions:send')!(rendererEvent, authored);
+  expect(accepted.ok).toBe(true);
+  for (const [request,messageId] of [[authored,'u-authored'],[hostInput,'u-unknown'],[generated,'u-generated']] as const) {
+    if(request===hostInput) expect((await input.enqueueInput(hostInput)).purpose).toBeUndefined();
+    if(request===generated) {
+      const row=await handlers.get('sessions:send')!(rendererEvent,generated);
+      expect(row.ok).toBe(true); expect(row.data.purpose).toBeUndefined();
+    }
+    const owner='recovery-document-'+messageId;
+    expect((await post('/input/claim',{id:request.id,owner,conversationId,requiresAuthorization:true})).body.input,messageId).toBeTruthy();
+    expect((await post('/input/claim',{id:request.id,owner,conversationId,authorize:true})).body.ok).toBe(true);
+    expect((await post('/input/ack',{id:request.id,owner,conversationId,messageId})).body.ok).toBe(true);
+    expect((await post('/events',{conversationId,events:[
+      {kind:'turn_start',turnId:messageId,time:Date.now()},
+      {kind:'turn_end',turnId:messageId,outcome:'completed',time:Date.now()+1}
+    ]})).status).toBe(200);
+  }
+  input.resetInputForTests();
+  await input.listInputs();
+  const binding = {sessionId:session.id,conversationId,projectId:null,accountBinding:'test-account',generation:'test-generation',provider:'chatgpt'};
+  const p = await readLocalRecoveryPreview(()=>({current:binding,recorded:binding}),{
+    messages:['u-authored','u-unknown','u-generated'].map(messageId=>({kind:'user_message' as const,messageId}))
+  });
+  const first=p.packet.messages.find(row=>row.messageId==='u-authored');
+  const second=p.packet.messages.find(row=>row.messageId==='u-unknown');
+  expect(first).toMatchObject({inputDelivery:'confirmed'});
+  expect(second).toMatchObject({inputDelivery:'confirmed',excerpt:null});
+  expect(first?.excerpt?.text).toBe(authored.text);
+  expect(p.packet.messages.find(row=>row.messageId==='u-generated')).toMatchObject({inputDelivery:'confirmed',excerpt:null});
+  expect(JSON.stringify(p)).not.toContain(hostInput.text);
+  expect(JSON.stringify(p)).not.toContain(generated.text);
+});
+
 it('freezes the complete current prompt for each new chat and leaves the authored input intact', async () => {
   const config = defaultConfig();
   const standing = 'ä 🐱 Complete standing guidance\n'.repeat(100) + 'FINAL_STANDING_MARKER';

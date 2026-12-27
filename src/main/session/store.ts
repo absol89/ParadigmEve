@@ -2570,6 +2570,27 @@ export async function sessionDurableModifiedAt(id: string): Promise<number | nul
   return newest > 0 ? newest : null;
 }
 
+export function currentRecoveryIndex(id: string, conversationId: string, projectId: string | null) {
+  assertSessionId(id);
+  const entry = open.get(id);
+  if (!entry || entry.summary.conversationId !== conversationId || (entry.summary.projectId ?? null) !== projectId ||
+      entry.summary.provider || entry.summary.localOnly || entry.summary.chatIds.length !== 1 ||
+      entry.summary.chatIds[0] !== conversationId || !entry.messages || entry.messages.size > 65536) return null;
+  const rows: { key: string; seq: number; origin: number }[] = [];
+  let total = 0;
+  for (const [key, row] of entry.messages) {
+    if (row.kind === 'native_image' || row.provider || (row.agent && row.agent !== 'prime') ||
+        (row.kind === 'user_message' && row.conversationId && row.conversationId !== conversationId)) continue;
+    total++;
+    const origin = row.origin ?? row.seq;
+    if (rows.length === 32 && rows[31]!.origin > origin) continue;
+    rows.push({ key, seq: row.seq, origin });
+    rows.sort((a,b) => b.origin - a.origin || b.seq - a.seq || a.key.localeCompare(b.key));
+    if (rows.length > 32) rows.pop();
+  }
+  return { historySeq: entry.historySeq, total, rows };
+}
+
 /**
  * Like getSession, for an active operation on this chat (sending into it, a provider switch):
  * opens the session once and keeps it open, so the history read that follows reuses the same

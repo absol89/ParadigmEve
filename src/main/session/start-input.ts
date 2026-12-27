@@ -74,7 +74,8 @@ export async function sendDesktopInput(input: InputArgs, current?:(conversationI
     markProviderSwitch('connector-ready');
     controller.signal.throwIfAborted();
     const admission:NewTeamworkAdmission|undefined=admitTeamwork?row=>{teamworkStarts.set(input.id,'accepted');return admitTeamwork(row);}:undefined;
-    const entry = await enqueueInput(input,undefined,current || admission?{current,admitTeamwork:admission,signal:controller.signal}:undefined);
+    const entry = await enqueueInput(input,undefined,{current,admitTeamwork:admission,desktopAuthored:true,
+      ...(current || admission ? {signal:controller.signal} : {})});
     markProviderSwitch('enqueueInput:chatgpt', `state=${entry.state}`);
     // Cancellation can arrive while the durable enqueue is committing.
     if (controller.signal.aborted) { await cancelInput(input.id); controller.signal.throwIfAborted(); }
