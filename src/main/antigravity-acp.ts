@@ -731,9 +731,6 @@ export async function runAntigravityAcp(input: AntigravityAcpRunInput): Promise<
       assertSafeTask(task);
     }
     input.onPrompt?.();
-    // An admitted prompt may keep working through many tool requests and updates.
-    // Never discard its progress on a wall-clock deadline; only explicit abort,
-    // transport failure or process exit may stop it. Startup RPCs remain bounded.
     const completed = record(await request('session/prompt', {
       sessionId, prompt: [{ type: 'text', text: task }]
     }, null));

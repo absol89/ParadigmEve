@@ -2591,8 +2591,6 @@ export function currentRecoveryIndex(id: string, conversationId: string, project
   return { historySeq: entry.historySeq, total, rows };
 }
 
-/** Local recovery must not hydrate a cold session (which can repair/write its metadata).
- * Return only the live identity if it exists; the bounded reader handles cold metadata. */
 export function currentLocalRecoveryOwner(id: string) {
   assertSessionId(id);
   const summary = open.get(id)?.summary;

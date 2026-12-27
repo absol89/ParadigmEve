@@ -80,8 +80,6 @@ export async function readLocalRecoveryPreview(host: Authority, selection: Recov
     }, (evidence, choices) => buildLocalRecoveryPreview(scope,evidence,choices));
 }
 
-/** Local, user-selected transcript preview. The exact durable session is an authority for
- * local viewing only; it is not an account proof, and cannot authorize a provider send. */
 export async function readLocalOnlyRecoveryPreview(sessionId: string, selection: RecoveryPreviewSelection = {}) {
   if (!/^[0-9a-z-]{8,64}$/i.test(sessionId)) throw new Error('Invalid recovery session');
   const authority = async () => {

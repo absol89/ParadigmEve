@@ -41,7 +41,6 @@ const selectionSchema = z.object({
 
 type RecoveryScope = z.infer<typeof scopeSchema>;
 export type LocalRecoveryScope = RecoveryScope & { accountBinding: string };
-/** Local desktop viewing is not proof of any provider account. Never a dispatch scope. */
 export type LocalOnlyRecoveryScope = RecoveryScope & { accountBinding: null };
 export type LocalRecoveryEvidence = z.infer<typeof evidenceSchema>;
 export type RecoveryPreviewSelection = z.infer<typeof selectionSchema>;
@@ -84,7 +83,6 @@ export function buildLocalRecoveryPreview(scope: LocalRecoveryScope, evidence: L
   return buildPreview(scope, evidence, selection);
 }
 
-/** Explicitly separate local-only packets from account-verified recovery. */
 export function buildLocalOnlyRecoveryPreview(scope: LocalOnlyRecoveryScope, evidence: LocalRecoveryEvidence, selection: RecoveryPreviewSelection = {}) {
   if (scope?.accountBinding !== null) return invalid();
   return { ...buildPreview(scope, evidence, selection), accountVerification: 'unverified-local-only' as const };
