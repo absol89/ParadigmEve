@@ -1,3 +1,4 @@
+import type { HumanProjectReview } from './project-review-dialog.js';
 import type { Config } from '../../shared/types.js';
 import { showApprovalMessageBox } from './command-approval-native.js';
 
@@ -30,6 +31,7 @@ export interface HostExecPrompt {
   readonly message: string;
   readonly detail: string;
   readonly allowLabel?: string;
+  readonly projectReview?: HumanProjectReview;
 }
 
 export type HostExecPresenter = (prompt: HostExecPrompt, signal: AbortSignal) => Promise<boolean>;
@@ -163,6 +165,13 @@ export async function approveHostExecInput(
 export function createElectronHostExecPresenter(): HostExecPresenter {
   return async (prompt, signal) => {
     if (signal.aborted) return false;
+    if (prompt.projectReview) {
+      const [{ app }, { readUiLanguage }, { projectReviewLabels }, { presentProjectReview }] = await Promise.all([
+        import('electron'), import('../ui-language.js'), import('./project-review-labels.js'), import('./project-review-dialog.js')
+      ]);
+      const labels = projectReviewLabels(readUiLanguage(app.getPath('userData')));
+      return presentProjectReview(prompt, prompt.projectReview, labels, signal, showApprovalMessageBox);
+    }
     const { response } = await showApprovalMessageBox({
       title: prompt.title,
       message: prompt.message,

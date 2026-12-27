@@ -305,10 +305,25 @@ folder (regular, single-link files, 2 MB each, 4 MB total) before the snapshot i
 and creates them in the working folder with an exclusive create that never replaces a file. See ADR 0007.
 
 `sandbox_project` uses the same container with a writable project copy (`codex/project-sandbox.ts`).
-Changes are hashed and staged on disk under `userData/sandbox-changes`, never held in memory or tool
-output. Apply always needs a native review, the create, edit and delete permissions, and the same
-caller and folder grant. It checks every original first, writes through a temporary file, and rolls back
-on a mid-way failure unless a file was edited during the apply; such files are reported, never overwritten.
+Changes are hashed and staged on disk under `userData/sandbox-changes`; the tool returns a path
+summary, not the file contents. When applying, the human can choose **View differences** in the
+native approval, page through text hunks or switch files, then return to the separate Deny/Apply
+decision. The inspector reads only a file indexed by this proposal; its original must still match
+the recorded file identity, size and digest. The staged content is verified before display; literal
+backslash escapes show control characters and line endings, including \r and \n.
+Binary files, files over 64 KiB on either side, and unavailable or changed inputs have explicit
+preview states. The preview limit never reduces the project's writeback limits. No reviewer service
+receives content and no preview action applies changes. Apply always needs the create, edit and
+delete permissions, the same caller and folder grant, and a native human decision. It checks every
+original first and prepares temporary output files. After the final awaited grant check, a bounded
+synchronous digest and identity/version check verifies both the original and the temporary file
+before each publish, without yielding the main event loop. The existing 12 MB per-file cap applies;
+no extra preview limit applies to writes. This is not an OS-atomic compare-and-swap against
+other processes editing the same file: concurrent external mutations within the final filesystem
+operation window cannot be excluded. On failure, rollback checks the recorded publication
+identity, version and digest before operating; any observed external replacement is preserved and
+reported as a partial failure, even if its bytes are identical. A restored file may have a new
+identity, in which case a fresh proposal is required.
 See [ADR 0010](../adr/0010-sandbox-project-writeback.md).
 
 **Run unsandboxed** (`unsandboxedProgramsEnabled`) requires native consent, at least one approved

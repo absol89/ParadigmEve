@@ -6,6 +6,8 @@ import type { Root } from '../../shared/types.js';
 import { requestHostApproval, visibleText } from './host-exec-approval.js';
 import { applyProjectChanges, type ProjectApplyReceipt, type ProjectChangeProposal } from './project-change-apply.js';
 import { collectProjectChangeProposal, projectBaselineDigest } from './project-change-collect.js';
+import { previewProjectChange } from './project-change-preview.js';
+import type { HumanProjectReview } from './project-review-dialog.js';
 import { projectChangePathKey } from './project-change-manifest.js';
 import { createProjectContentStore } from './project-content-store.js';
 import { hashFile, PROJECT_LIMITS, projectName, type ProjectSnapshotBackend } from './windows-program-snapshot.mjs';
@@ -190,14 +192,28 @@ export function createProjectSandbox(deps: {
   Promise<ProjectApplyReceipt | { status: 'denied' | 'permission-changed' }> {
     const entry = owned(id, caller);
     entry.busy = true;
+    let activeReview = true;
     try {
       const { manifest } = entry.proposal;
-      const current = async () => await allowed(entry.scope) &&
+      const current = async () => activeReview && staged.get(id) === entry && entry.busy && await allowed(entry.scope) &&
+        await identity(entry.scope.rootReal).catch(() => '') === manifest.binding.rootIdentity &&
         await identity(entry.scope.cwd).catch(() => '') === manifest.binding.projectIdentity;
       if (!await current()) return { status: 'permission-changed' };
       const rows = describeProjectChanges(entry.proposal);
       const { added, modified, deleted, contentBytes } = manifest.stats;
+      const request = Object.freeze({ proposalId: id, manifestSha256: manifest.sha256,
+        baselineSha256: manifest.binding.baselineSha256, files: rows.length });
+      const projectReview: HumanProjectReview = {
+        request, current,
+        async read(expected, index) {
+          if (expected !== request || !await current()) throw new Error('SANDBOX_REVIEW_CHANGED');
+          const file = await previewProjectChange(entry.proposal, entry.scope.cwd, index);
+          if (!await current()) throw new Error('SANDBOX_REVIEW_CHANGED');
+          return file;
+        }
+      };
       const approved = await requestHostApproval({
+        projectReview,
         title: 'ParadigmEve sandbox changes',
         message: 'Write these sandbox changes into your project?',
         detail: [
@@ -215,7 +231,7 @@ export function createProjectSandbox(deps: {
       const receipt = await applyProjectChanges(entry.proposal, entry.scope.cwd, path.join(deps.directory, 'backups'), current);
       if (receipt.status === 'applied') await dispose(entry).catch(() => undefined);
       return receipt;
-    } finally { entry.busy = false; }
+    } finally { activeReview = false; entry.busy = false; }
   }
 
   return {

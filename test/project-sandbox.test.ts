@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -39,7 +39,8 @@ function fakeBackend(edit: (directory: string) => Promise<void>): Required<Proje
         const target = path.join(directory, file);
         await mkdir(path.dirname(target), { recursive: true });
         await cp(path.join(cwd, file), target);
-        staged.push({ path: file, identity: 'id:' + file, ...await hashFile(target) });
+        const original = await stat(path.join(cwd,file),{bigint:true});
+        staged.push({ path: file, identity: original.dev + ':' + original.ino, ...await hashFile(target) });
       }
       return { binding: {}, staged };
     },
@@ -88,6 +89,54 @@ it('applies reviewed adds, edits and deletes, and keeps originals in a backup', 
   await expect(sandbox.apply(run.proposalId!, caller, yes)).rejects.toThrow('NOT_FOUND');
 });
 
+it('exposes local verified text only to the same live apply prompt, not ordinary tool output', async () => {
+  const box = make(), run = await box.run(request(),yes);
+  if (run.status !== 'finished') throw new Error('denied');
+  const id = run.proposalId!;
+  expect(JSON.stringify(run)).not.toContain('delete me');
+  const wrong = { sessionId: caller.sessionId, workerId: 'other' };
+  await expect(box.apply(id,wrong,yes)).rejects.toThrow('NOT_FOUND');
+  let open = true;
+  answer = false;
+  duringPrompt = async () => {
+    const review = prompts.at(-1)!.projectReview!;
+    expect(review.request).toMatchObject({proposalId:id,files:3,manifestSha256:expect.stringMatching(/^[a-f0-9]{64}$/)});
+    expect(await review.read(review.request,1)).toMatchObject({path:'src/edit.txt',kind:'text',text:expect.stringContaining('-old')});
+    await expect(review.read({...review.request,manifestSha256:'0'.repeat(64)},0)).rejects.toThrow('REVIEW_CHANGED');
+    open = false;
+    await expect(review.read(review.request,0)).rejects.toThrow('REVIEW_CHANGED');
+  };
+  expect(await box.apply(id,caller,async()=>open)).toEqual({status:'denied'});
+  const old = prompts.at(-1)!.projectReview!;
+  open=true;
+  duringPrompt=async()=>{ await expect(old.read(old.request,0)).rejects.toThrow('REVIEW_CHANGED'); };
+  expect(await box.apply(id,caller,yes)).toEqual({status:'denied'});
+  expect(await readFile(path.join(project,'src/edit.txt'),'utf8')).toBe('old');
+});
+
+it.each([false,true])('refuses same-content replacement of an original (after inspection: %s)', async (afterInspection) => {
+  const box = make(), run = await box.run(request(),yes);
+  if (run.status !== 'finished') throw new Error('denied');
+  const target = path.join(project,'src','edit.txt');
+  const replace = async () => {
+    await rename(target,path.join(base,'saved-original.txt'));
+    await writeFile(target,'old');
+  };
+  if (afterInspection) duringPrompt=async()=>{
+    const review=prompts.at(-1)!.projectReview!;
+    expect((await review.read(review.request,1)).kind).toBe('text');
+    await replace();
+    expect((await review.read(review.request,1)).kind).toBe('baseline-unavailable');
+  };
+  else await replace();
+  expect(await box.apply(run.proposalId!,caller,yes)).toMatchObject({
+    status:'conflict',applied:[],backup:null,conflicts:[{path:'src/edit.txt',reason:'edited-in-project'}]
+  });
+  expect(await readFile(target,'utf8')).toBe('old');
+  expect(await readFile(path.join(project,'src','gone.txt'),'utf8')).toBe('delete me');
+  expect(await readdir(project)).not.toContain('made');
+});
+
 it('writes nothing when the user edited a file while the review was open', async () => {
   const sandbox = make();
   const run = await sandbox.run(request(), yes);
@@ -113,6 +162,29 @@ it('rolls back when permission is withdrawn part way, and hides proposals from o
   expect((await readdir(project)).sort()).toEqual(['run.mjs', 'src']);
 });
 
+it.each(['added','modified'] as const)('rollback refuses a user replacement of identical bytes (%s)', async (kind) => {
+  const box=make(), run=await box.run(request(),yes);
+  if(run.status!=='finished') throw new Error('denied');
+  const target=kind==='added'?path.join(project,'made','added.txt'):path.join(project,'src','edit.txt');
+  const data=kind==='added'?'added':'new';
+  let checks=0;
+  let externalIdentity='';
+  const receipt=await box.apply(run.proposalId!,caller,async()=>{
+    if(++checks !== (kind==='added'?5:7)) return true;
+    expect(await readFile(target,'utf8')).toBe(data);
+    await rename(target,path.join(base,'previous-published.txt'));
+    await writeFile(target,data);
+    const external=await stat(target,{bigint:true});
+    externalIdentity=external.dev+':'+external.ino;
+    return false;
+  });
+  expect(receipt).toMatchObject({status:'failed-partial',applied:[kind==='added'?'made/added.txt':'src/edit.txt']});
+  expect(await readFile(target,'utf8')).toBe(data);
+  const external=await stat(target,{bigint:true});
+  expect(external.dev+':'+external.ino).toBe(externalIdentity);
+  expect(await readFile(path.join(project,'src','gone.txt'),'utf8')).toBe('delete me');
+  if(kind==='modified') expect(await readdir(project)).not.toContain('made');
+});
 it('skips private folders and refuses paths that leave the project', async () => {
   await mkdir(path.join(project, '.git'));
   await writeFile(path.join(project, '.git', 'config'), 'private');

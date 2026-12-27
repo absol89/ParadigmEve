@@ -62,7 +62,7 @@ export function registerProjectSandboxTool(reg: SurfaceRegistrar, live: () => Pr
     description: 'Edit or generate project files with a Node script in an offline copy, then bring reviewed changes back. ' +
       'action=run copies inputs (files, folders, or "." for the whole workdir; .git, .env and node_modules are skipped) into a writable sandbox and runs script there with cwd at the copy. ' +
       'No network, no other programs, 10 minutes. status "pending" means repeat the same call for the result. Files are at most 12 MB each and 1.5 GB together; up to 128 files and 1.2 GB may change. ' +
-      'It returns a proposal_id and the added, modified and deleted files; the project is still unchanged. action=apply shows the user the changes and writes them only after they choose Apply changes. ' +
+      'It returns a proposal_id and the added, modified and deleted files; the project is still unchanged. action=apply lets the user inspect local text differences and writes changes only after they choose Apply changes. ' +
       'If a file changed in the project meanwhile, nothing is written and the proposal is kept. Use status or discard with proposal_id. Proposals last until Eve restarts.',
     inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
