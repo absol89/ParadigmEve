@@ -89,6 +89,51 @@ it('applies reviewed adds, edits and deletes, and keeps originals in a backup', 
   await expect(sandbox.apply(run.proposalId!, caller, yes)).rejects.toThrow('NOT_FOUND');
 });
 
+it('human handoff grants a separate one-shot Prime read review, not worker, foreign Prime or Apply',async()=>{
+  const box=make(),run=await box.run(request(),yes);
+  if(run.status!=='finished'||!run.proposalId)throw Error('missing proposal');
+  const id=run.proposalId,prime={sessionId:'owning-prime',workerId:null},family={primeSessionId:prime.sessionId,primeConversationId:'pc',workerConversationId:'wc',runId:'family'};
+  answer=false;duringPrompt=async()=>prompts.at(-1)?.projectReview?.requestAgentReview?.();
+  const handoff=await box.apply(id,caller,yes,family,true);
+  if(handoff.status!=='review-requested')throw Error('missing handoff');
+  const ticket=handoff.ticketId, consume=async()=>true;
+  await expect(box.review(id,ticket,caller,yes,consume)).rejects.toThrow('UNAVAILABLE');
+  await expect(box.review(id,ticket,{...prime,sessionId:'foreign'},yes,consume)).rejects.toThrow('UNAVAILABLE');
+  await expect(box.review(id,'forged',prime,yes,consume)).rejects.toThrow('UNAVAILABLE');
+  expect(await box.review(id,ticket,prime,async(f,source)=>f.runId==='family' && source.workerId===caller.workerId,async(t,current,fresh)=>{
+    expect(t.packet.binding).toMatchObject({issuerWorkerId:caller.workerId,primeSessionId:prime.sessionId});
+    expect(await current()).toBe(true);expect(await fresh()).toBe(true);
+    await expect(box.review(id,ticket,prime,yes,consume)).rejects.toThrow('UNAVAILABLE');return 'review-only';})).toBe('review-only');
+  expect(await readFile(path.join(project,'src','edit.txt'),'utf8')).toBe('old');
+  expect(await box.reviewResultCurrent(id,ticket,prime,async()=>false)).toBe(false);
+  await writeFile(path.join(project,'src','edit.txt'),'external change');expect(await box.reviewResultCurrent(id,ticket,prime,yes)).toBe(false);
+});
+it('does not deliver later results after revocation or cancellation; a review-only dialog cannot apply',async()=>{
+  const box=make(),run=await box.run(request(),yes);if(run.status!=='finished'||!run.proposalId)throw Error();
+  const id=run.proposalId,prime={sessionId:'prime',workerId:null},family={primeSessionId:prime.sessionId,primeConversationId:'pc',workerConversationId:'wc',runId:'family'};
+  expect((await box.apply(id,caller,yes,family,true)).status).toBe('denied');answer=false;
+  duringPrompt=async()=>prompts.at(-1)?.projectReview?.requestAgentReview?.();
+  const grant=await box.apply(id,caller,yes,family,true);if(grant.status!=='review-requested')throw Error();
+  await expect(box.review(id,grant.ticketId,prime,async()=>false,async()=>{throw Error('dispatched');})).rejects.toThrow('REVOKED');
+  const next=await box.apply(id,caller,yes,family,true);if(next.status!=='review-requested')throw Error();
+  await box.review(id,next.ticketId,prime,yes,async(t,current)=>{
+    await box.cancelReview(id,next.ticketId,prime,yes);expect(t.signal.aborted).toBe(true);expect(await current()).toBe(false);
+  });
+  expect(await box.reviewResultCurrent(id,next.ticketId,prime,yes)).toBe(false);expect(await readFile(path.join(project,'src','edit.txt'),'utf8')).toBe('old');
+});
+it('withholds a result when cancelled during the final awaited authorization check',async()=>{
+  const box=make(),run=await box.run(request(),yes);if(run.status!=='finished'||!run.proposalId)throw Error();
+  const id=run.proposalId,prime={sessionId:'prime',workerId:null},family={primeSessionId:prime.sessionId,primeConversationId:'pc',workerConversationId:'wc',runId:'family'};
+  answer=false;duringPrompt=async()=>prompts.at(-1)?.projectReview?.requestAgentReview?.();
+  const grant=await box.apply(id,caller,yes,family,true);if(grant.status!=='review-requested')throw Error();
+  await box.review(id,grant.ticketId,prime,yes,async()=>true);
+  let checks=0;
+  expect(await box.reviewResultCurrent(id,grant.ticketId,prime,async()=>{
+    if(++checks===5)await box.cancelReview(id,grant.ticketId,prime,yes);
+    return true;
+  })).toBe(false);
+  expect(checks).toBe(5);
+});
 it('exposes local verified text only to the same live apply prompt, not ordinary tool output', async () => {
   const box = make(), run = await box.run(request(),yes);
   if (run.status !== 'finished') throw new Error('denied');

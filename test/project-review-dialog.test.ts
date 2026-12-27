@@ -32,6 +32,19 @@ it('opens real file hunks, pages and switches files; backing out never applies',
   expect(dialogs[3]!.message).toContain('one.bin'); expect(dialogs[3]!.detail).toContain('binary');
   expect(dialogs[1]!.buttons).not.toContain('apply');
 });
+it('requires a second explicit handoff confirmation and does not apply or expose an Apply option in review-only mode',async()=>{
+ for(const accept of [false,true]){
+   let issued=false;
+   const box={...review,reviewOnly:true,requestAgentReview:()=>{issued=true;},reviewRecipient:'worker / original → Prime / actual'};
+   let count=0;
+   expect(await presentProjectReview(prompt,box,labels,new AbortController().signal,async o=>{
+     expect(o.buttons).not.toContain('apply');expect(o.defaultId).toBe(0);
+     if(count++===0)return {response:o.buttons!.indexOf('review with another agent')};
+     expect(o.detail).toContain(box.reviewRecipient);expect(o.detail).toContain('read outside');return {response:accept?1:0};
+   },'review with another agent','read outside')).toBe(false);
+   expect(issued).toBe(accept);
+ }
+});
 it('only the separate apply decision may accept, and never after revocation',async()=>{
   const signal=new AbortController().signal;
   expect(await presentProjectReview(prompt,review,labels,signal,async()=>({response:2}))).toBe(true);

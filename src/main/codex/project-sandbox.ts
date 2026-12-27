@@ -7,6 +7,7 @@ import { requestHostApproval, visibleText } from './host-exec-approval.js';
 import { applyProjectChanges, type ProjectApplyReceipt, type ProjectChangeProposal } from './project-change-apply.js';
 import { collectProjectChangeProposal, projectBaselineDigest } from './project-change-collect.js';
 import { previewProjectChange } from './project-change-preview.js';
+import {freezeReviewPacket,type FrozenReview} from './project-agent-review.js';
 import type { HumanProjectReview } from './project-review-dialog.js';
 import { projectChangePathKey } from './project-change-manifest.js';
 import { createProjectContentStore } from './project-content-store.js';
@@ -76,7 +77,11 @@ export async function inventoryProjectOutput(directory: string) {
   return { files, ignored };
 }
 
+export interface ReviewFamily {primeSessionId:string;primeConversationId:string;workerConversationId:string|null;runId:string|null}
+export interface ReviewTicket { readonly id:string; readonly family:Readonly<ReviewFamily>; readonly packet:FrozenReview; readonly expires:number; readonly signal:AbortSignal; used:boolean }
 interface Staged {
+  ticket?:ReviewTicket;
+  reviewAbort?:AbortController;
   readonly id: string;
   readonly caller: ProjectSandboxCaller;
   readonly scope: ProjectSandboxScope;
@@ -188,8 +193,8 @@ export function createProjectSandbox(deps: {
     await rm(entry.review, { force: true });
   }
 
-  async function apply(id: string, caller: ProjectSandboxCaller, allowed: (scope: ProjectSandboxScope) => Promise<boolean>):
-  Promise<ProjectApplyReceipt | { status: 'denied' | 'permission-changed' }> {
+  async function apply(id: string, caller: ProjectSandboxCaller, allowed: (scope: ProjectSandboxScope) => Promise<boolean>, family?:ReviewFamily|null, reviewOnly=false):
+  Promise<ProjectApplyReceipt | { status: 'denied' | 'permission-changed' } | {status:'review-requested';ticketId:string;proposalId:string;next:string}> {
     const entry = owned(id, caller);
     entry.busy = true;
     let activeReview = true;
@@ -203,8 +208,9 @@ export function createProjectSandbox(deps: {
       const { added, modified, deleted, contentBytes } = manifest.stats;
       const request = Object.freeze({ proposalId: id, manifestSha256: manifest.sha256,
         baselineSha256: manifest.binding.baselineSha256, files: rows.length });
+      let requested=false;
       const projectReview: HumanProjectReview = {
-        request, current,
+        request, current, reviewOnly,...(family?{requestAgentReview:()=>{requested=true;},reviewRecipient:(caller.workerId??'Prime')+' / '+caller.sessionId+' → Prime / '+family.primeSessionId}:{}),
         async read(expected, index) {
           if (expected !== request || !await current()) throw new Error('SANDBOX_REVIEW_CHANGED');
           const file = await previewProjectChange(entry.proposal, entry.scope.cwd, index);
@@ -226,7 +232,16 @@ export function createProjectSandbox(deps: {
           ...(rows.length > PROMPT_ROWS ? [`and ${rows.length - PROMPT_ROWS} more. Full list: ${visibleText(entry.review)}`] : [])
         ].join('\n')
       }, 'Apply changes');
-      if (!approved) return { status: 'denied' };
+      if(requested && !approved && family && await current()){
+        const binding={proposalId:id,manifestSha256:manifest.sha256,baselineSha256:manifest.binding.baselineSha256,
+          rootIdentity:manifest.binding.rootIdentity,projectIdentity:manifest.binding.projectIdentity,cwd:entry.scope.cwd,workdir:entry.scope.workdir,
+          issuerSessionId:caller.sessionId,issuerWorkerId:caller.workerId,primeSessionId:family.primeSessionId};
+        const packet=await freezeReviewPacket(binding,rows.length,i=>projectReview.read(request,i),current);
+        entry.reviewAbort?.abort();entry.reviewAbort=new AbortController();
+        entry.ticket={id:randomUUID(),family:Object.freeze({...family}),packet,expires:Date.now()+10*60_000,signal:entry.reviewAbort.signal,used:false};
+        return {status:'review-requested',ticketId:entry.ticket.id,proposalId:id,next:'Exact owning Prime: call sandbox_project action=review with proposal_id and ticket_id. Forward these IDs only. The human will select an eligible provider and inspect its read scope and outbound diff. Nothing applied or sent.'};
+      }
+      if (!approved || reviewOnly) return { status: 'denied' };
       if (!await current()) return { status: 'permission-changed' };
       const receipt = await applyProjectChanges(entry.proposal, entry.scope.cwd, path.join(deps.directory, 'backups'), current);
       if (receipt.status === 'applied') await dispose(entry).catch(() => undefined);
@@ -234,8 +249,51 @@ export function createProjectSandbox(deps: {
     } finally { activeReview = false; entry.busy = false; }
   }
 
+  async function review<T>(id:string,ticketId:string,prime:ProjectSandboxCaller,
+    authorized:(family:Readonly<ReviewFamily>,issuer:ProjectSandboxCaller,scope:ProjectSandboxScope)=>Promise<boolean>,
+    perform:(ticket:ReviewTicket,current:()=>Promise<boolean>,fresh:()=>Promise<boolean>)=>Promise<T>):Promise<T>{
+    const entry=staged.get(id), ticket=entry?.ticket;
+    if(!entry || !ticket || ticket.id!==ticketId || prime.workerId!==null || prime.sessionId!==ticket.family.primeSessionId ||
+       ticket.signal.aborted || ticket.used || entry.busy || Date.now()>=ticket.expires)throw Error('REVIEW_TICKET_UNAVAILABLE');
+    entry.busy=true; ticket.used=true;
+    const active=()=>!ticket.signal.aborted && staged.get(id)===entry && entry.ticket===ticket && entry.busy && Date.now()<ticket.expires;
+    const current=async()=>active()&&await authorized(ticket.family,entry.caller,entry.scope) &&
+      await identity(entry.scope.cwd).catch(()=>null)===ticket.packet.binding.projectIdentity &&
+      await identity(entry.scope.rootReal).catch(()=>null)===ticket.packet.binding.rootIdentity&&active();
+    const fresh=async()=>{if(!await current())return false;
+      try{const again=await freezeReviewPacket(ticket.packet.binding,entry.proposal.manifest.changes.length,
+        i=>previewProjectChange(entry.proposal,entry.scope.cwd,i),current);return again.digest===ticket.packet.digest&&active();}
+      catch{return false;}
+    };
+    try{if(!await fresh())throw Error('REVIEW_REVOKED_OR_STALE');return await perform(ticket,current,fresh);}
+    finally{entry.busy=false;}
+  }
+  async function cancelReview(id:string,ticketId:string,prime:ProjectSandboxCaller,
+    authorized:(family:Readonly<ReviewFamily>,issuer:ProjectSandboxCaller,scope:ProjectSandboxScope)=>Promise<boolean>){
+    const entry=staged.get(id),t=entry?.ticket;
+    if(!entry||!t||t.id!==ticketId||prime.workerId!==null||prime.sessionId!==t.family.primeSessionId||
+       !await authorized(t.family,entry.caller,entry.scope)||staged.get(id)!==entry||entry.ticket!==t)throw Error('REVIEW_TICKET_UNAVAILABLE');
+    entry.reviewAbort?.abort();return {status:'cancellation-requested',jobId:t.id,processExited:null};
+  }
+  function reviewResultActive(id:string,ticketId:string,prime:ProjectSandboxCaller,allowCancelled=false){
+    const entry=staged.get(id),t=entry?.ticket;
+    return !!entry&&!!t&&(allowCancelled||!t.signal.aborted)&&t.used&&t.id===ticketId&&prime.workerId===null&&
+      prime.sessionId===t.family.primeSessionId&&Date.now()<t.expires;
+  }
+  async function reviewResultCurrent(id:string,ticketId:string,prime:ProjectSandboxCaller,
+    authorized:(family:Readonly<ReviewFamily>,issuer:ProjectSandboxCaller,scope:ProjectSandboxScope)=>Promise<boolean>,allowCancelled=false){
+    const entry=staged.get(id),t=entry?.ticket;
+    if(!entry||!t||!reviewResultActive(id,ticketId,prime,allowCancelled))return false;
+    const active=()=>staged.get(id)===entry&&entry.ticket===t&&reviewResultActive(id,ticketId,prime,allowCancelled);
+    const valid=async()=>active()&&await authorized(t.family,entry.caller,entry.scope) &&
+      await identity(entry.scope.cwd).catch(()=>null)===t.packet.binding.projectIdentity &&
+      await identity(entry.scope.rootReal).catch(()=>null)===t.packet.binding.rootIdentity&&active();
+    try{return (await freezeReviewPacket(t.packet.binding,entry.proposal.manifest.changes.length,
+      i=>previewProjectChange(entry.proposal,entry.scope.cwd,i),valid)).digest===t.packet.digest&&active();}
+    catch{return false;}
+  }
   return {
-    run, apply,
+    run, apply, review, cancelReview, reviewResultCurrent,reviewResultActive,
     status: (id: string, caller: ProjectSandboxCaller) => describeProjectChanges(owned(id, caller).proposal),
     discard: (id: string, caller: ProjectSandboxCaller) => dispose(owned(id, caller))
   };

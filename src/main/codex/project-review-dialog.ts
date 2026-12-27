@@ -14,9 +14,12 @@ export interface HumanProjectReview {
   readonly request: Readonly<ProjectReviewRequest>;
   read(request: Readonly<ProjectReviewRequest>, index: number): Promise<ProjectChangePreview>;
   current(): Promise<boolean>;
+  requestAgentReview?():void;
+  reviewRecipient?:string;
+  reviewOnly?:boolean;
 }
 
-function pages(text: string): string[] {
+export function reviewPages(text: string): string[] {
   const values: string[] = [];
   let page = '', lines = 0;
   for (const line of text.split('\n')) {
@@ -45,7 +48,7 @@ export async function inspectProjectReview(review: HumanProjectReview, labels: L
     const kind = file.kind;
     const message = kind === 'binary' ? labels.binary : kind === 'oversize' ? labels.oversize :
       kind === 'baseline-unavailable' ? labels.baselineUnavailable : kind === 'content-unavailable' ? labels.contentUnavailable : null;
-    const content = message === null ? pages(file.text || '@@ -0,0 +0,0 @@') : [message];
+    const content = message === null ? reviewPages(file.text || '@@ -0,0 +0,0 @@') : [message];
     page = Math.min(page,content.length-1);
     const options: {label:string; action:'back'|'prev-file'|'next-file'|'prev-page'|'next-page'}[] = [
       {label:labels.back,action:'back'},
@@ -74,13 +77,19 @@ export async function inspectProjectReview(review: HumanProjectReview, labels: L
 }
 
 export async function presentProjectReview(prompt:{title:string;message:string;detail:string}, review:HumanProjectReview,
-  labels:Labels, signal:AbortSignal, show:Show):Promise<boolean> {
+  labels:Labels, signal:AbortSignal, show:Show, agentReviewLabel?:string, disclosure?:string):Promise<boolean> {
   while (!signal.aborted && await review.current()) {
-    const {response}=await show({type:'warning',title:labels.title, message:prompt.message, detail:prompt.detail,
-      buttons:[labels.deny,labels.inspect,labels.apply],defaultId:0,cancelId:0,noLink:true,normalizeAccessKeys:false,signal
+    const {response}=await show({type:'warning',title:labels.title, message:review.reviewOnly?(agentReviewLabel??labels.inspect):prompt.message, detail:prompt.detail,
+      buttons:[labels.deny,labels.inspect,...(review.reviewOnly?[]:[labels.apply]),...(review.requestAgentReview&&agentReviewLabel?[agentReviewLabel]:[])],defaultId:0,cancelId:0,noLink:true,normalizeAccessKeys:false,signal
     },()=>!signal.aborted);
     if (signal.aborted || !await review.current()) return false;
-    if (response===2) return true;
+    if(response===(review.reviewOnly?2:3) && agentReviewLabel && review.requestAgentReview){
+      const confirmation=await show({type:'question',title:agentReviewLabel,message:agentReviewLabel,
+        detail:[disclosure,review.reviewRecipient,'SHA-256: '+review.request.manifestSha256].filter(Boolean).join('\n\n'),
+        buttons:[labels.deny,agentReviewLabel],defaultId:0,cancelId:0,noLink:true,normalizeAccessKeys:false,signal},()=>!signal.aborted);
+      if(confirmation.response===1 && !signal.aborted && await review.current())review.requestAgentReview();return false;
+    }
+    if (!review.reviewOnly && response===2) return true;
     if (response!==1 || !await inspectProjectReview(review,labels,signal,show)) return false;
   }
   return false;

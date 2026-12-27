@@ -312,8 +312,17 @@ decision. The inspector reads only a file indexed by this proposal; its original
 the recorded file identity, size and digest. The staged content is verified before display; literal
 backslash escapes show control characters and line endings, including \r and \n.
 Binary files, files over 64 KiB on either side, and unavailable or changed inputs have explicit
-preview states. The preview limit never reduces the project's writeback limits. No reviewer service
-receives content and no preview action applies changes. Apply always needs the create, edit and
+preview states. The preview limit never reduces the project's writeback limits. Ordinary preview sends nothing and never applies changes. **Review with another agent** is a separate, optional human transfer, also available through `sandbox_project action=request_review` without an Apply button. It grants the identified owning Prime a single ten-minute review ticket, not a general right to read a worker’s proposal. Prime redeems it with `action=review`, proposal ID and ticket ID. Both chats must still allow remote providers, and a worker’s original active family, read/write access, and exact conversation must still match. No ticket, provider launch or answer constitutes permission to apply or a native Teamwork gate.
+
+The native picker offers installed, signed-in, explicitly configured read-only Codex/Claude routes. It shows the exact prompt, provider, requested model/effort, reported login method, available subscription/provider
+  metadata and project. Each job requires explicit active CLI account and possible cost confirmation; account
+  and actual billing used in the run are unknown (no claim of subscription billing). The provider's
+  bounded login-status response is checked in the exact working folder, using the inherited launch environment;
+  a per-process keyed fingerprint binds this evidence, executable, provider, environment and sign-in generation
+  at selection, launch admission, completion and deferred delivery. No raw identity, credential, environment or
+  fingerprint is exposed in the receipt. Unknown login method, inconsistent credential overrides, or changed
+  observable evidence require another explicit review. These are sampled login-state checks, not continuous
+  authentication or an attestation of the account used by the provider. The working folder is **not a read boundary**: CLI file tools can read beyond the shown changes, and the provider may receive additional context. Cancel is the default. Binary, oversized and packet-budget exclusions never count as a complete review. Changed/unavailable inputs block dispatch or delivery. Ordinary CLI launch approval still applies; no resume or write permission is granted. Prime can request `cancel_review` with both IDs; requesting termination is not proof of process exit. The result binds the native job and packet digest to the actual CLI run; absent observed model/effort stays unknown. The ticket and receipt do not survive restart. Apply always needs the create, edit and
 delete permissions, the same caller and folder grant, and a native human decision. It checks every
 original first and prepares temporary output files. After the final awaited grant check, a bounded
 synchronous digest and identity/version check verifies both the original and the temporary file

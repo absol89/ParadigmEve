@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import { z } from 'zod';
@@ -55,7 +55,12 @@ export interface ProviderSignIn { installed: boolean; loggedIn: boolean | null }
 type RunState = 'running' | 'finished' | 'failed' | 'cancelled' | 'timed-out';
 interface TeamworkCliTag { runId:string; workflowId:string }
 export type TeamworkCliCancellationScope = (TeamworkCliTag & { reference?:string }) |{ sessionId:string } | { all:true };
+interface ReviewAuth {
+  proof:string; method:string; apiProvider:string|null; subscription:string|null; epoch:number; environment:string;
+}
+interface CliBoundReview { authProof:string; signal?:AbortSignal; jobId:string; digest:string; model:string; effort:ProviderCliEffort|null; cwd:string;rootIdentity:string;projectIdentity:string; live:()=>Promise<boolean>; active:()=>boolean }
 interface CliStartInput {
+  review?:CliBoundReview;
   provider: ProviderCliId; workdir:string; prompt:string; resumeSessionId:string|null;
   maxTurns:number; timeoutMinutes:number;
   teamwork?: TeamworkCliTag & { model:string; reasoningEffort?:ProviderCliEffort; current:()=>boolean };
@@ -70,6 +75,7 @@ interface Run {
   provider: ProviderCliId;
   owner: CommandApprovalOwner;
   teamwork?: TeamworkCliTag;
+  review?:Pick<CliBoundReview,'jobId'|'digest'>;
   cancellationSignalSent: boolean|null;
   model: string;
   reasoningEffort?:ProviderCliEffort;
@@ -126,22 +132,23 @@ function collect(stream: NodeJS.ReadableStream | null, limit: number): { text: (
   return { text: () => Buffer.concat(chunks).toString('utf8'), overflow: () => overflow };
 }
 
-async function probe(spawnImpl: typeof spawn, executable: string, args: readonly string[]):
-    Promise<{ stdout: string; stderr: string; exitCode: number }> {
+async function probe(spawnImpl: typeof spawn, executable: string, args: readonly string[],
+    cwd=os.tmpdir(),env=providerChildEnvironment()):
+    Promise<{ stdout: string; stderr: string; exitCode: number; truncated:boolean }> {
   return new Promise(resolve => {
     let child: ChildProcess;
     try {
-      child = spawnImpl(executable, [...args], { cwd: os.tmpdir(), env: providerChildEnvironment(), shell: false,
+      child = spawnImpl(executable, [...args], { cwd, env, shell: false,
         windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch {
-      resolve({ stdout: '', stderr: 'could not start', exitCode: -1 });
+      resolve({ stdout: '', stderr: 'could not start', exitCode: -1,truncated:false });
       return;
     }
     const out = collect(child.stdout, 16_384);
     const err = collect(child.stderr, 16_384);
     const timer = setTimeout(() => child.kill(), STATUS_TIMEOUT_MS);
-    child.on('error', () => { clearTimeout(timer); resolve({ stdout: out.text(), stderr: 'could not start', exitCode: -1 }); });
-    child.on('close', code => { clearTimeout(timer); resolve({ stdout: out.text(), stderr: err.text(), exitCode: code ?? -1 }); });
+    child.on('error', () => { clearTimeout(timer); resolve({ stdout: out.text(), stderr: 'could not start', exitCode: -1,truncated:out.overflow()||err.overflow() }); });
+    child.on('close', code => { clearTimeout(timer); resolve({ stdout: out.text(), stderr: err.text(), exitCode: code ?? -1,truncated:out.overflow()||err.overflow() }); });
   });
 }
 
@@ -153,6 +160,51 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
   const runs = new Map<string, Run>();
   const signIns = new Map<ProviderCliId, ChildProcess>();
   const admissions = new Map<ProviderCliId, CliAdmission>();
+  const authFingerprintKey=randomBytes(32);
+  const authEpochs=new Map<ProviderCliId,number>();
+  const environmentProof=(env:NodeJS.ProcessEnv)=>createHmac('sha256',authFingerprintKey).update(JSON.stringify(Object.entries(env).sort())).digest('hex');
+  async function reviewAuth(provider:ProviderCliId,binary:VerifiedProviderCli,cwd:string,env:NodeJS.ProcessEnv):Promise<ReviewAuth|null>{
+    if(signIns.has(provider))return null;
+    const epoch=authEpochs.get(provider)??0;
+    const login=await probe(spawnImpl,binary.executable,providerStatusArguments(provider).login,cwd,env);
+    if(login.exitCode!==0||login.truncated||signIns.has(provider)||(authEpochs.get(provider)??0)!==epoch)return null;
+    const status=summarizeLogin(provider,login.stdout,login.stderr,login.exitCode);
+    const mode=status.method?.toLowerCase();
+    const method=mode==='chatgpt'?'ChatGPT':mode==='claude.ai'?'claude.ai':
+      mode==='api-key'||mode==='apikey'||mode==='api_key'?'API key':null;
+    if(status.loggedIn!==true||!method)return null;
+    let apiProvider:string|null=null,subscription:string|null=null;
+    if(provider==='claude'){
+      try{
+        const data=JSON.parse(login.stdout) as Record<string,unknown>;
+        const safe=(v:unknown,known:string[])=>typeof v==='string'&&known.includes(v)?v:null;
+        apiProvider=safe(data.apiProvider,['firstParty','bedrock','vertex','foundry']);
+        subscription=safe(data.subscriptionType??data.subscription,['free','pro','max','team','enterprise']);
+      }catch{return null;}
+    }
+    const conflicts=method==='ChatGPT'?['OPENAI_API_KEY']:method==='claude.ai'?['ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','CLAUDE_CODE_USE_BEDROCK','CLAUDE_CODE_USE_VERTEX','CLAUDE_CODE_USE_FOUNDRY']:[];
+    if(Object.entries(env).some(([k,v])=>conflicts.includes(k.toUpperCase())&&v&&v!=='0'))return null;
+    const environment=environmentProof(env);
+    const proof=createHmac('sha256',authFingerprintKey).update(JSON.stringify([provider,binary.executable,binary.sha256,cwd,epoch,
+      environment,login.stdout.trim(),login.stderr.trim()])).digest('hex');
+    return {proof,method,apiProvider,subscription,epoch,environment};
+  }
+
+  function reviewAuthCurrent(provider:ProviderCliId,auth:ReviewAuth){
+    return !signIns.has(provider)&&(authEpochs.get(provider)??0)===auth.epoch&&
+      environmentProof(providerChildEnvironment())===auth.environment;
+  }
+
+  async function reviewRoute(provider:ProviderCliId,cwd:string){
+    const model=deps.approvedModel(provider),effort=deps.approvedEffort?.(provider)??null;
+    if(!model)return null;
+    const found=await discover(provider);
+    if(!found.verified)return null;
+    const env=providerChildEnvironment();
+    const auth=await reviewAuth(provider,found.verified,cwd,env);
+    return auth&&model===deps.approvedModel(provider)&&effort===(deps.approvedEffort?.(provider)??null)&&
+      reviewAuthCurrent(provider,auth)?{model,effort,auth}:null;
+  }
   const isBusy = (provider:ProviderCliId) => admissions.has(provider) ||
     [...runs.values()].some(run => run.provider === provider && run.endedAt === null);
 
@@ -189,6 +241,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
   async function signIn(provider: ProviderCliId): Promise<ProviderSignIn> {
     const found = await discover(provider);
     if (!found.verified) return { installed: false, loggedIn: null };
+    authEpochs.set(provider,(authEpochs.get(provider)??0)+1);
     signIns.get(provider)?.kill();
     const child = spawnImpl(found.verified.executable, providerSignInArguments(provider), { cwd: os.tmpdir(),
       env: providerChildEnvironment(), shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
@@ -211,6 +264,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     const observedEfforts=outcome?.observedEfforts??[];
     return {
       run_id: run.id, provider: run.provider, state: run.state, workdir: run.virtualWorkdir,
+      ...(run.review ? {review_job_id:run.review.jobId,review_packet_digest:run.review.digest}:{}),
       process_exited: run.endedAt !== null, cancellation_signal_sent: run.cancellationSignalSent,
       requested_model: run.model, observed_models: outcome?.observedModels ?? [], model_verified: modelVerified,
       requested_effort:run.reasoningEffort??null,effort_selection:run.reasoningEffort?'explicit-argv':'provider-default',
@@ -234,25 +288,32 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
       ...(input.teamwork ? {teamwork:{runId:input.teamwork.runId,workflowId:input.teamwork.workflowId}} : {}),
       signal:new AbortController()};
     admissions.set(input.provider,claim);
+    const revoke=()=>claim.signal.abort();input.review?.signal?.addEventListener('abort',revoke,{once:true});
+    if(input.review?.signal?.aborted)revoke();
     try { return await admit(input,first,claim); }
-    finally { if (admissions.get(input.provider)===claim) admissions.delete(input.provider); }
+    finally { input.review?.signal?.removeEventListener('abort',revoke);if (admissions.get(input.provider)===claim) admissions.delete(input.provider); }
   }
 
   async function admit(input: CliStartInput, first:ProviderCliAuthority, claim:CliAdmission): Promise<{ ok:true; run:ReturnType<typeof view> } | CliStartFailure> {
     const model = deps.approvedModel(input.provider);
     const effort=deps.approvedEffort?.(input.provider);
     if (input.teamwork && (model!==input.teamwork.model || effort!==input.teamwork.reasoningEffort || !input.teamwork.current())) return {ok:false,error:'TEAMWORK_PROVIDER_ROUTE_CHANGED'};
+    const review=input.review;
+    if(review && (input.teamwork || input.resumeSessionId || model!==review.model || (effort??null)!==review.effort ||
+        !review.active() || !await review.live()))return {ok:false,error:'REVIEW_SELECTION_CHANGED'};
     if (!model) {
       return { ok: false, error: `PROVIDER_CLI_MODEL_NOT_APPROVED: the user has not saved a ${PROVIDER_CLI_LABELS[input.provider]} model in Settings. Ask them to; never guess one.` };
     }
     const scope = await resolveScope(first.roots, input.workdir);
     if (!scope) return { ok: false, error: 'PROVIDER_CLI_FOLDER_NOT_APPROVED: use a virtual folder inside an approved folder.' };
+    if(review && (scope.cwd!==review.cwd || scope.cwdIdentity!==review.projectIdentity || scope.rootIdentity!==review.rootIdentity))return {ok:false,error:'REVIEW_PROJECT_CHANGED'};
     const found = await discover(input.provider);
     if (!found.verified) {
       return { ok: false, error: `PROVIDER_CLI_NOT_FOUND: no verified ${PROVIDER_CLI_LABELS[input.provider]} install` +
         (found.rejected.length ? ` (${found.rejected.map(entry => entry.reason).join(', ')})` : '') + '. Use status for details.' };
     }
     const binary = found.verified;
+    const reviewEnv=review?providerChildEnvironment():undefined;
     if (input.resumeSessionId && !deps.sessions.has({ provider: input.provider, sessionId: input.resumeSessionId, cwd: scope.cwd, model })) {
       return { ok: false, error: 'PROVIDER_CLI_SESSION_UNKNOWN: only a session Eve started in this folder with this model can be resumed.' };
     }
@@ -265,7 +326,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     const argv: [string, ...string[]] = [binary.executable, ...args];
     const promptSha256 = createHash('sha256').update(input.prompt).digest('hex');
     const backend = input.provider === 'codex' ? 'Codex CLI · read-only sandbox' : 'Claude Code · Read, Grep and Glob tools only';
-    const fingerprint = createHash('sha256').update(JSON.stringify([binary.sha256, model, promptSha256, args])).digest('hex');
+    const fingerprint = createHash('sha256').update(JSON.stringify([binary.sha256, model, promptSha256, args,review?.authProof])).digest('hex');
     const revision = randomUUID();
     const live = async () => {
       const current = deps.authority();
@@ -273,7 +334,16 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
           deps.approvedModel(input.provider) !== model || deps.approvedEffort?.(input.provider)!==effort) return false;
       if (!sameScope(await resolveScope(current.roots, input.workdir), scope)) return false;
       const again = await verify(input.provider, binary.executable).catch(() => null);
-      return !claim.signal.signal.aborted && again?.sha256 === binary.sha256 && (input.teamwork?.current() ?? true);
+      if(claim.signal.signal.aborted||again?.sha256!==binary.sha256||!(input.teamwork?.current()??true))return false;
+      if(review){
+        if(!review.active() || !reviewEnv)return false;
+        const auth=await reviewAuth(input.provider,again,scope.cwd,reviewEnv);
+        if(auth?.proof!==review.authProof || !await review.live() || !reviewAuthCurrent(input.provider,auth))return false;
+      }
+      const latest=deps.authority();
+      return !claim.signal.signal.aborted&&!!latest&&sameOwner(latest.owner,first.owner)&&
+        (!input.teamwork?latest.generation===first.generation:input.teamwork.current())&&
+        deps.approvedModel(input.provider)===model&&deps.approvedEffort?.(input.provider)===effort&&(!review||review.active());
     };
     const approvals = createCommandApprovalCoordinator<Run>({
       resolveLive: async () => await live() ? {
@@ -296,8 +366,9 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
         }
       }, signal),
       dispatchPinned: () => {
-        if(claim.signal.signal.aborted || (input.teamwork && !input.teamwork.current())) throw new Error('TEAMWORK_CONSENT_CHANGED');
-        return launch(input, binary, argv, scope, first.owner, model,claim.teamwork,effort);
+        if(claim.signal.signal.aborted || (input.teamwork && !input.teamwork.current()) || (review && !review.active())) throw new Error('TEAMWORK_CONSENT_CHANGED');
+        if(reviewEnv&&environmentProof(providerChildEnvironment())!==environmentProof(reviewEnv))throw Error('REVIEW_AUTH_CHANGED');
+        return launch(input, binary, argv, scope, first.owner, model,claim.teamwork,effort,reviewEnv);
       }
     });
     const admission = await approvals.submit({ argv, cwd: scope.cwd, initialInput: null }, claim.signal.signal);
@@ -309,17 +380,17 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     return { ok: true, run: view(admission.dispatched) };
   }
 
-  function launch(input: { provider: ProviderCliId; prompt: string; timeoutMinutes: number; workdir: string },
+  function launch(input: { provider: ProviderCliId; prompt: string; timeoutMinutes: number; workdir: string; review?:CliBoundReview },
       binary: VerifiedProviderCli, argv: readonly [string, ...string[]], scope: Scope,
-      owner: CommandApprovalOwner, model: string, teamwork?:TeamworkCliTag,reasoningEffort?:ProviderCliEffort): Run {
-    const run = { id: randomUUID(), provider: input.provider, owner, model, teamwork, reasoningEffort,cancellationSignalSent:null, virtualWorkdir: input.workdir, cwd: scope.cwd,
+      owner: CommandApprovalOwner, model: string, teamwork?:TeamworkCliTag,reasoningEffort?:ProviderCliEffort,env=providerChildEnvironment()): Run {
+    const run = { id: randomUUID(), provider: input.provider, owner, model, teamwork, reasoningEffort, review:input.review?{jobId:input.review.jobId,digest:input.review.digest}:undefined,cancellationSignalSent:null, virtualWorkdir: input.workdir, cwd: scope.cwd,
       startedAt: now(), endedAt: null, state: 'running', exitCode: null, outcome: null, stderrTail: '', child: null } as Omit<Run, 'done'> as Run;
     let finish!: () => void;
     run.done = new Promise<void>(resolve => { finish = resolve; });
     runs.set(run.id, run);
     let child: ChildProcess;
     try {
-      child = spawnImpl(binary.executable, argv.slice(1), { cwd: scope.cwd, env: providerChildEnvironment(), shell: false,
+      child = spawnImpl(binary.executable, argv.slice(1), { cwd: scope.cwd, env, shell: false,
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch {
       Object.assign(run, { state: 'failed', endedAt: now(), stderrTail: 'The provider CLI could not be started.' });
@@ -345,7 +416,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
       if (out.overflow()) Object.assign(outcome, { ok: false, error: 'Provider output exceeded the 8 MB limit and was cut.' });
       run.outcome = outcome;
       if (run.state === 'running') run.state = outcome.ok ? 'finished' : 'failed';
-      if (run.state==='finished' && outcome.ok && outcome.sessionId) {
+      if (!run.review && run.state==='finished' && outcome.ok && outcome.sessionId) {
         deps.sessions.add({ provider: input.provider, sessionId: outcome.sessionId, cwd: scope.cwd, model });
       }
       prune();
@@ -362,9 +433,19 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     return run && current && sameOwner(current.owner, run.owner) ? run : null;
   }
 
+  async function waitBoundReview(runId:string,jobId:string,digest:string,seconds:number){
+    const run=owned(runId);
+    if(!run?.review || run.review.jobId!==jobId || run.review.digest!==digest)return null;
+    if(run.endedAt===null)await Promise.race([run.done,new Promise(resolve=>setTimeout(resolve,seconds*1000).unref?.())]);
+    return owned(runId)===run?view(run):null;
+  }
+  function stopBoundReview(runId:string,jobId:string,digest:string){
+    const run=runs.get(runId);
+    if(run?.review?.jobId===jobId && run.review.digest===digest)requestCancellation(run,'cancelled');
+  }
   async function wait(runId: string, seconds: number) {
     const run = owned(runId);
-    if (!run) return null;
+    if (!run || run.review) return null;
     if (run.endedAt === null) await Promise.race([run.done, new Promise(resolve => setTimeout(resolve, seconds * 1000).unref?.())]);
     return view(run);
   }
@@ -379,7 +460,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
 
   function cancel(runId: string) {
     const run = owned(runId);
-    if (!run) return null;
+    if (!run || run.review) return null;
     requestCancellation(run,'cancelled');
     return view(run);
   }
@@ -406,7 +487,7 @@ export function createProviderCliService(deps: ProviderCliDependencies) {
     return {pending,requested};
   }
 
-  return { status, signInState, signIn, start, wait, cancel, cancelTeamwork, isBusy };
+  return { status, reviewRoute, reviewAuthCurrent, signInState, signIn, start, wait, waitBoundReview, stopBoundReview, cancel, cancelTeamwork, isBusy };
 }
 
 export type ProviderCliService = ReturnType<typeof createProviderCliService>;

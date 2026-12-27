@@ -169,8 +169,9 @@ export function createElectronHostExecPresenter(): HostExecPresenter {
       const [{ app }, { readUiLanguage }, { projectReviewLabels }, { presentProjectReview }] = await Promise.all([
         import('electron'), import('../ui-language.js'), import('./project-review-labels.js'), import('./project-review-dialog.js')
       ]);
-      const labels = projectReviewLabels(readUiLanguage(app.getPath('userData')));
-      return presentProjectReview(prompt, prompt.projectReview, labels, signal, showApprovalMessageBox);
+      const language=readUiLanguage(app.getPath('userData'));
+      const {reviewAgentLabels}=await import('./project-agent-review-labels.js');
+      return presentProjectReview(prompt, prompt.projectReview, projectReviewLabels(language), signal, showApprovalMessageBox, reviewAgentLabels(language)[0],reviewAgentLabels(language)[1]);
     }
     const { response } = await showApprovalMessageBox({
       title: prompt.title,
