@@ -1,3 +1,4 @@
+import { runMorningBrief } from './morning-brief.js';
 import { admitEvecronOccurrence, reconcileEvecronDelivery } from './evecron-runner.js';
 import { materializeEveCronOccurrences, missOverdueEveCronOccurrences } from './schedule.js';
 import { listInputs, type InputEntry } from './session/input.js';
@@ -10,6 +11,7 @@ export const SCHEDULE_MAINTENANCE_LOOKAHEAD_MS = 7 * 24 * 60 * 60_000;
 type TimerHandle = ReturnType<typeof setTimeout>;
 
 export interface ScheduleMaintenanceRunResult {
+  morningBriefCreated?: boolean;
   materialized: number;
   due: number;
   missed: string[];
@@ -123,6 +125,11 @@ export async function runScheduleMaintenanceOnce(
     } catch (error) {
       result.failed.push({ occurrenceId: occurrence.id, error: error instanceof Error ? error.message : String(error) });
     }
+  }
+  try {
+    if (await runMorningBrief(now)) result.morningBriefCreated = true;
+  } catch (error) {
+    result.failed.push({ occurrenceId: 'local-morning-brief', error: error instanceof Error ? error.message : String(error) });
   }
   return result;
 }

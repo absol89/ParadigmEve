@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Plannen gemarkeerd als voltooid",
+  "Latest completed turn per chat": "Laatste voltooide beurt per chat",
+  "Morning brief": "Ochtendoverzicht",
+  "Delivered worker reports": "Afgeleverde rapporten van werkagents",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Annuleer eerst deze beurt in Teamwerk en annuleer daarna het bijbehorende bericht in de wachtrij.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Bericht geaccepteerd. Het is niet bevestigd dat het teamwerk is gestart. Probeer het niet opnieuw.",
   "Enable workers in Settings to use Teamwork.": "Schakel werkers in bij Instellingen om teamwerk te gebruiken.",

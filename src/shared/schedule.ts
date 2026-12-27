@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { morningBriefStateSchema } from './morning-brief.js';
 
 export const EVE_CRON_ENTRY_STATES = ['enabled', 'paused'] as const;
 export const EVE_CRON_OCCURRENCE_STATES = ['scheduled', 'skipped', 'running', 'done', 'failed'] as const;
@@ -246,6 +247,7 @@ export const eveCronOccurrenceSchema = z.object({
 export const scheduleStateSchema = z.object({
   version: z.literal(1),
   defaultTimeZone: ianaTimeZoneSchema,
+  morningBrief: morningBriefStateSchema.optional(),
   entries: z.array(eveCronEntrySchema).max(500),
   occurrences: z.array(eveCronOccurrenceSchema).max(10_000)
 }).strict().superRefine((value, ctx) => {

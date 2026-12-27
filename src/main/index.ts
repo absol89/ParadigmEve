@@ -1097,6 +1097,7 @@ void app.whenReady().then(async () => {
   }
   stopScheduleMaintenance = startScheduleMaintenance({
     onRun: (result) => {
+      if (result.morningBriefCreated && window && !window.isDestroyed()) window.webContents.send('schedule:changed');
       if (result.admitted.length) logInfo(`schedule maintenance admitted ${result.admitted.length} due occurrence(s)`);
       for (const id of result.started) logInfo(`schedule maintenance started ${id} from its acknowledged delivery`);
       for (const failure of result.deliveryFailed) logWarn(`schedule occurrence ${failure.occurrenceId} failed: ${failure.error}`);

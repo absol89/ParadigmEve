@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "已标记为完成的计划",
+  "Latest completed turn per chat": "每个聊天最近完成的轮次",
+  "Morning brief": "晨间简报",
+  "Delivered worker reports": "已送达的工作代理报告",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "请先在团队协作中取消此轮任务，再取消对应的排队消息。",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "消息已接收。尚未确认团队协作已启动，请勿重试。",
   "Enable workers in Settings to use Teamwork.": "请在设置中启用工作代理，以使用团队协作。",

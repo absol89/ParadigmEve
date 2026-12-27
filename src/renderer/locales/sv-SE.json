@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Planer markerade som slutförda",
+  "Latest completed turn per chat": "Senaste slutförda tur per chatt",
+  "Morning brief": "Morgonöversikt",
+  "Delivered worker reports": "Levererade arbetarrapporter",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Avbryt först den här turen i Teamarbete och avbryt sedan dess köade meddelande.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Meddelandet togs emot. Det är inte bekräftat att teamarbetet har startat. Försök inte igen.",
   "Enable workers in Settings to use Teamwork.": "Aktivera arbetare i Inställningar om du vill använda teamarbete.",

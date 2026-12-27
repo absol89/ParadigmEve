@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Pjanijiet immarkati bħala kompluti",
+  "Latest completed turn per chat": "L-aħħar dawra kompluta f’kull konverżazzjoni",
+  "Morning brief": "Sommarju ta’ filgħodu",
+  "Delivered worker reports": "Rapporti tal-aġenti mwassla",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "L-ewwel ikkanċella dan it-turn fil-ħidma f’tim, imbagħad ikkanċella l-messaġġ tiegħu fil-kju.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Il-messaġġ ġie aċċettat. Il-bidu tal-ħidma f’tim għadu mhux ikkonfermat; terġax tipprova.",
   "Enable workers in Settings to use Teamwork.": "Attiva l-aġenti tax-xogħol minn Settings biex tuża l-ħidma f’tim.",

@@ -18,6 +18,7 @@ import {
   type ScheduleViewData,
   type ScheduleViewMode
 } from './schedule-surface.js';
+import { paintMorningBrief } from './morning-brief.js';
 import { showScheduleEditor } from './schedule-editor.js';
 import { currentWorkspaceNavigation, navigateWorkspace, onWorkspaceNavigation } from './workspace-navigation.js';
 
@@ -235,6 +236,7 @@ function paint(): void {
   };
   if (controller) controller.update(view);
   else controller = createScheduleSurface({ host, view, ...callbacks });
+  if (projection.morningBrief) paintMorningBrief(host, projection.morningBrief, projection.timeZone, refreshScheduleSurface);
 }
 
 export async function refreshScheduleSurface(): Promise<void> {

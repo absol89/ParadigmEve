@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "완료로 표시된 계획",
+  "Latest completed turn per chat": "채팅별로 마지막으로 완료된 턴",
+  "Morning brief": "아침 요약",
+  "Delivered worker reports": "전달된 작업자 보고서",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "먼저 팀 작업에서 이 턴을 취소한 다음 대기열에 있는 해당 메시지를 취소하세요.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "메시지는 접수했지만 팀 작업 시작 여부가 확인되지 않았습니다. 다시 시도하지 마세요.",
   "Enable workers in Settings to use Teamwork.": "팀 작업을 사용하려면 설정에서 작업자를 활성화하세요.",

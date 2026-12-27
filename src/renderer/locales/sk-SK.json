@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Plány označené ako dokončené",
+  "Latest completed turn per chat": "Posledné dokončené kolo každého chatu",
+  "Morning brief": "Ranný prehľad",
+  "Delivered worker reports": "Doručené hlásenia pracovných agentov",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Najprv zrušte tento ťah v tímovej práci a potom zrušte jeho správu vo fronte.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Správa bola prijatá. Spustenie tímovej práce nie je potvrdené; neopakujte požiadavku.",
   "Enable workers in Settings to use Teamwork.": "Ak chcete používať tímovú prácu, povoľte pracovných agentov v nastaveniach.",

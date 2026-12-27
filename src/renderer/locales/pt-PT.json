@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Planos marcados como concluídos",
+  "Latest completed turn per chat": "Último turno concluído por conversa",
+  "Morning brief": "Resumo matinal",
+  "Delivered worker reports": "Relatórios de agentes entregues",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Cancele primeiro este turno no trabalho de equipa e depois cancele a mensagem correspondente na fila de espera.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Mensagem aceite. O início do trabalho de equipa não foi confirmado; não volte a tentar.",
   "Enable workers in Settings to use Teamwork.": "Ative os agentes nas Definições para utilizar o trabalho de equipa.",

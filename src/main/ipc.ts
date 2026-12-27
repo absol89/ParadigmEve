@@ -71,6 +71,7 @@ import { requestBrowserPreferences } from './browser-preferences.js';
 import { sendDesktopInput, cancelDesktopInput, retryQueuedInputBrowser, forceSendDesktopInput } from './session/start-input.js';
 import { wakeBrowserUrl } from './browser-startup.js';
 import { registerPluginIpc } from './plugins-ipc.js';
+import { editMorningBrief } from './morning-brief.js';
 import { readScheduleProjection } from './schedule-projection.js';
 import type { ArchiveRuntime } from './archive/archive-runtime.js';
 import { verifiedArchiveStaticIndex } from './archive/archive-open.js';
@@ -2573,6 +2574,11 @@ export function registerIpc(
     if (!target || target.isDestroyed()) return;
     target.webContents.send(channel, ...args);
   };
+  handle('schedule:brief:edit', async raw => {
+    const changed = await editMorningBrief(raw);
+    if (changed === 'changed') push('schedule:changed');
+    return changed;
+  });
   handle('schedule:eve:list', () => listEditableEveCronEntries());
   handle('schedule:eve:create', async payload => {
     const entry = await createEveCronFromUi(payload);

@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Planovi označeni kao dovršeni",
+  "Latest completed turn per chat": "Posljednji dovršeni krug svakog razgovora",
+  "Morning brief": "Jutarnji pregled",
+  "Delivered worker reports": "Dostavljena izvješća radnih agenata",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Najprije otkažite ovaj krug u timskom radu, a zatim otkažite njegovu poruku u redu čekanja.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Poruka je prihvaćena. Pokretanje timskog rada nije potvrđeno; nemojte pokušati ponovno.",
   "Enable workers in Settings to use Teamwork.": "Omogućite radne agente u postavkama kako biste koristili timski rad.",

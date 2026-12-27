@@ -82,6 +82,63 @@ Availability and overlap are deliberately fail-closed:
 The renderer consumes this projection. It must not independently derive duration, free time,
 Started/Done state or overlap.
 
+## Local morning brief
+
+The private 2.5.4 source adds a **Morning brief** panel in the Schedule
+workspace. This is a fixed local report, not a regular executable
+`%evecron` prompt, a helper chat or a second scheduling timer. Read-only
+projection exposes its enabled-by-default 08:00 wall-clock setting in the
+Schedule time zone without writing pristine state. The first due maintenance
+pass with existing recorded user messages, Plans, saved availability or
+custom schedule entries (or a saved brief setting) records the summary. The user can set its time, pause it, resume it, remove it or
+explicitly restore it. A persisted removal never re-seeds the routine.
+Settings edits use `expectedRevision`; stale edits return a structured
+conflict, refresh current state and display the translated conflict message.
+
+The existing maintenance tick uses the local calendar date and wall-clock
+resolver, including DST gap/fold rules, to archive at most one brief per
+local day. A late same-day wake catches up; earlier missed mornings are not
+replayed. A brief covers timestamps after the previous snapshot (or just
+after yesterday's scheduled time on the first report) through its capture
+time. Ordinary executable schedules retain their usual missed-run behavior.
+Fourteen dated snapshots are retained in the Schedule state; each section
+keeps a total and up to 24 visible rows. Brief settings and snapshots use the
+same atomic Schedule store and mutation queue, without creating config on
+pristine reads.
+
+Report evidence remains deliberately distinct:
+
+- Completed scheduled tasks require the exact frozen occurrence binding,
+  accepted delivery, matching core completion and independently verified
+  task evidence. Core Done alone is insufficient. Real failure receipts
+  are shown separately.
+- A latest observed completed turn per chat is a lifecycle fact, not a
+  verdict that the requested work succeeded.
+- Worker reports are counted separately from completion, deduplicated by
+  report ID, and require matching recorded recipient delivery.
+- Plans marked complete are archived, all-done, noncancelled checklists in the
+  reporting period. Their archive time and revision are evidence of the
+  recorded Plan state only.
+- Open Plans show their recorded revision, current/next item and available
+  owner/source. Waiting for the user requires an exact bound, nonterminal
+  execution and the frozen Plan identity; unrelated Plans are never
+  marked waiting. An empty section means no matching recorded evidence,
+  not universal proof that no activity occurred.
+
+The summary is installation-profile-local and bounded by retained
+evidence. It does not execute or re-send archived instructions, contact a
+provider, send chat/email, steal browser focus or generate desktop
+notifications. It is rendered in Schedule, with available source links
+and local report history; no installed-candidate or live-provider smoke
+is implied.
+
+The implementation lives in `src/shared/morning-brief.ts`,
+`src/main/morning-brief.ts`, `src/main/schedule-maintenance.ts` and
+`src/renderer/morning-brief.ts`. The desktop editing seam
+`editMorningBrief` is separate from the model-facing schedule tool.
+`test/morning-brief.test.ts` and `test/morning-brief-renderer.test.ts`
+exercise local state, proof, calendar handling and controls.
+
 ## Edit `%schedule` through the Schedule API
 
 The **Your availability** editor reads `getUserSchedule()` and writes the whole editable document with

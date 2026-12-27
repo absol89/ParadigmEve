@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Planai, pažymėti kaip užbaigti",
+  "Latest completed turn per chat": "Paskutinis užbaigtas ėjimas kiekviename pokalbyje",
+  "Morning brief": "Ryto apžvalga",
+  "Delivered worker reports": "Pristatyti darbo agentų pranešimai",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Pirmiausia atšaukite šį komandinio darbo žingsnį, o tada atšaukite jo eilėje laukiančią žinutę.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Žinutė priimta. Komandinio darbo pradžia nepatvirtinta; nekartokite užklausos.",
   "Enable workers in Settings to use Teamwork.": "Norėdami naudoti komandinį darbą, nustatymuose įgalinkite darbo agentus.",

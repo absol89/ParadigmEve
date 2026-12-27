@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Lõpetatuks märgitud plaanid",
+  "Latest completed turn per chat": "Iga vestluse viimane lõpetatud voor",
+  "Morning brief": "Hommikuülevaade",
+  "Delivered worker reports": "Kohale toimetatud tööagentide aruanded",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Tühista esmalt see voor meeskonnatöös ja seejärel tühista selle järjekorras olev sõnum.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Sõnum võeti vastu. Meeskonnatöö käivitumine ei ole kinnitatud; ära proovi uuesti.",
   "Enable workers in Settings to use Teamwork.": "Meeskonnatöö kasutamiseks luba tööagendid seadetes.",

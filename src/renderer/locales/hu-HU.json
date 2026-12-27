@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Befejezettként megjelölt tervek",
+  "Latest completed turn per chat": "Beszélgetésenként az utolsó befejezett kör",
+  "Morning brief": "Reggeli összefoglaló",
+  "Delivered worker reports": "Kézbesített munkatársi jelentések",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Először állítsd le ezt a fordulót a csapatmunkában, majd vond vissza a hozzá tartozó várakozó üzenetet.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Az üzenet elfogadva. A csapatmunka elindítása nincs megerősítve; ne próbáld újra.",
   "Enable workers in Settings to use Teamwork.": "Engedélyezd a munkavégző ügynököket a beállításokban a csapatmunka használatához.",

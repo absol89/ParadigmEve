@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Plāni, kas atzīmēti kā pabeigti",
+  "Latest completed turn per chat": "Pēdējais pabeigtais solis katrā sarunā",
+  "Morning brief": "Rīta pārskats",
+  "Delivered worker reports": "Piegādātie darba aģentu ziņojumi",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Vispirms atceliet šo gājienu komandas darbā un pēc tam atceliet tam atbilstošo rindā esošo ziņu.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Ziņa pieņemta. Komandas darba sākšana nav apstiprināta; nemēģiniet vēlreiz.",
   "Enable workers in Settings to use Teamwork.": "Lai izmantotu komandas darbu, iestatījumos iespējojiet darba aģentus.",

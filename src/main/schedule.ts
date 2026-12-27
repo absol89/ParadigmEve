@@ -303,6 +303,18 @@ function occurrenceFromCandidate(entry: EveCronEntry, candidate: CandidateOccurr
   return eveCronOccurrenceSchema.parse({ ...projected, updatedAt: nextTimestamp(existing.updatedAt, now) });
 }
 
+export function changeLocalMorningBrief(
+  change: (current: ScheduleState['morningBrief']) => ScheduleState['morningBrief']
+): Promise<boolean> {
+  return serial(async () => {
+    const state = await loadState();
+    const next = change(state.morningBrief);
+    if (!next || next === state.morningBrief) return false;
+    await publish({ ...state, morningBrief: next });
+    return true;
+  });
+}
+
 export function readScheduleState(): Promise<ScheduleState> {
   return serial(async () => structuredClone(await loadState()));
 }

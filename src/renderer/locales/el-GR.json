@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Σχέδια που σημειώθηκαν ως ολοκληρωμένα",
+  "Latest completed turn per chat": "Τελευταίος ολοκληρωμένος γύρος ανά συνομιλία",
+  "Morning brief": "Πρωινή σύνοψη",
+  "Delivered worker reports": "Παραδοθείσες αναφορές πρακτόρων",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Ακυρώστε πρώτα αυτόν τον γύρο στην ομαδική εργασία και, στη συνέχεια, το αντίστοιχο μήνυμα που βρίσκεται στην ουρά.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Το μήνυμα έγινε δεκτό. Η έναρξη της ομαδικής εργασίας δεν έχει επιβεβαιωθεί. Μην επαναλάβετε το αίτημα.",
   "Enable workers in Settings to use Teamwork.": "Ενεργοποιήστε τους πράκτορες εργασίας στις Ρυθμίσεις για να χρησιμοποιήσετε την ομαδική εργασία.",

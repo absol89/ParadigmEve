@@ -1,3 +1,4 @@
+import { defaultMorningBrief } from '../shared/morning-brief.js';
 import { listEvecronExecutions } from './evecron-execution.js';
 import { previewEveCronOccurrences, readScheduleState, type EveCronOccurrencePreview } from './schedule.js';
 import { readUserSchedule, resolveStoredUserSchedule } from './user-schedule-store.js';
@@ -296,6 +297,7 @@ export async function readScheduleProjection(options: { now?: number; days?: num
     timeZone,
     startDate,
     userScheduleUpdatedAt: userRecord?.updatedAt ?? null,
+    morningBrief: core.morningBrief ?? defaultMorningBrief(),
     days,
     usualWeek,
     ...resolvedOverlap

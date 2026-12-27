@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Tamamlandı olarak işaretlenen planlar",
+  "Latest completed turn per chat": "Her sohbetteki son tamamlanmış tur",
+  "Morning brief": "Sabah özeti",
+  "Delivered worker reports": "Teslim edilen çalışan raporları",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Önce ekip çalışmasında bu turu, ardından bu tura ait sıradaki mesajı iptal edin.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Mesaj kabul edildi. Ekip çalışmasının başladığı doğrulanmadı; tekrar denemeyin.",
   "Enable workers in Settings to use Teamwork.": "Ekip çalışmasını kullanmak için Ayarlar’dan çalışan aracıları etkinleştirin.",

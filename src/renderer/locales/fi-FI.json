@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Valmiiksi merkityt suunnitelmat",
+  "Latest completed turn per chat": "Viimeisin päättynyt vuoro keskusteluittain",
+  "Morning brief": "Aamukatsaus",
+  "Delivered worker reports": "Toimitetut työagenttien raportit",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Peruuta ensin tämä vuoro tiimityössä ja peruuta sitten sen jonossa oleva viesti.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Viesti hyväksyttiin. Tiimityön käynnistymistä ei ole vahvistettu. Älä yritä uudelleen.",
   "Enable workers in Settings to use Teamwork.": "Ota työntekijät käyttöön asetuksissa, jotta voit käyttää tiimityötä.",

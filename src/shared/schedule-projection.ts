@@ -73,6 +73,7 @@ export interface ScheduleProjectionWeeklyDay {
 }
 
 export interface ScheduleReadProjection {
+  morningBrief?: import('./morning-brief.js').MorningBriefState;
   timeZone: string;
   startDate: string;
   userScheduleUpdatedAt: number | null;

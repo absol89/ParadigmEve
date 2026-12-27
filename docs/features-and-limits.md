@@ -16,6 +16,27 @@
 
 See the [2.5.3 release notes](release-notes/v2.5.3.md) and the [Changelog](../CHANGELOG.md) for the details and for what has been tried. The newest published version is always the one on [GitHub Releases](https://github.com/absol89/ParadigmEve/releases).
 
+## Morning brief (in development for 2.5.4)
+
+Open **Schedule**, then **Morning brief**. The built-in summary is enabled by
+default for 08:00 in the Schedule time zone. Change the time and Save, Pause
+or Resume, or Remove it (Restore is an explicit choice). The summary is
+produced on the first eligible daily maintenance pass; if Eve slept past
+the scheduled time, it catches up once on that local date. It does not replay
+a series of missed mornings.
+
+The brief keeps the most recent 14 dated snapshots. It separates verified
+scheduled completions, failures, the latest observed completed turn per chat,
+delivered worker reports, archived completed checklists and outstanding Plans
+(including next steps and verified requests for input). A finished chat turn
+or a marked-complete checklist is not proof that its underlying task succeeded.
+Each section shows its count and up to 24 entries, with available local source
+links. Only evidence recorded in this installation's local profile is included;
+missing receipts cannot prove completion. No model request, browser chat,
+email or desktop notification is sent. See the [Schedule guide](vault/13-schedules-and-routines.md#local-morning-brief)
+for the implementation boundaries. This describes the private development
+branch, not the older published 2.5.3 installer.
+
 ## Why Eve instead of only a chat app?
 
 Eve is a **local-first project partner**. Ask her to review a change in an approved folder, keep the next action in a Plan, and pick it up in a later chat. Plans, saved context and recorded history live on your computer. An external provider can still receive the content you authorize.

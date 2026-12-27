@@ -342,12 +342,19 @@ The app methods and IPC channels are:
 | Method | IPC channel | Exact request |
 | --- | --- | --- |
 | `readScheduleProjection()` | `schedule:read` | none |
+| `editMorningBrief(input)` (2.5.4 development) | `schedule:brief:edit` | `{state: 'enabled' \| 'paused' \| 'removed', time: 'HH:mm', expectedRevision}` |
 | `listEveCronEntries()` | `schedule:eve:list` | none |
 | `createEveCronEntry(input)` | `schedule:eve:create` | `{title, durationMinutes, trigger, work}` |
 | `updateEveCronEntry(input)` | `schedule:eve:update` | `{id, expectedUpdatedAt, patch}` |
 | `setEveCronEntryState(id, state, expectedUpdatedAt)` | `schedule:eve:setState` | `{id, state, expectedUpdatedAt}` |
 | `getUserSchedule()` | `schedule:user:get` | none |
 | `replaceUserSchedule(schedule, expectedUpdatedAt)` | `schedule:user:replace` | `{schedule, expectedUpdatedAt}` |
+
+The development-branch [local morning brief](vault/13-schedules-and-routines.md#local-morning-brief) is a fixed local report, not a
+Core schedule command or executable work payload. The read-only projection
+returns its settings and retained history. Its edit method returns
+`changed`, `unchanged` or `conflict`; the renderer refreshes on conflict.
+No remote model is contacted.
 
 An Eve routine create request uses these shipped fields:
 

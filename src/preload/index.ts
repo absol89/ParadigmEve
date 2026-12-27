@@ -315,6 +315,7 @@ const api = {
   removeProject: (id: string) => call<LocalProject>('projects:remove', { id }),
   linkNativeProject: (id: string, value: string | null) => call<LocalProject>('projects:linkNative', { id, value }),
   listPlans: () => call<PlanLibrary>('plans:list'),
+  editMorningBrief: (edit: import('../shared/morning-brief.js').MorningBriefEdit) => call<import('../shared/morning-brief.js').MorningBriefEditResult>('schedule:brief:edit', edit),
   readScheduleProjection: () => call<ScheduleReadProjection>('schedule:read'),
   archiveStatus: () => call<ArchiveRendererStatus>('archive:status'),
   archiveRebuild: () => call<ArchiveRendererRebuildResult>('archive:rebuild'),

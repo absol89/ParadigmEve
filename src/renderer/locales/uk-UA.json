@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Плани, позначені як завершені",
+  "Latest completed turn per chat": "Останній завершений хід у кожному чаті",
+  "Morning brief": "Ранковий огляд",
+  "Delivered worker reports": "Доставлені звіти агентів",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Спочатку скасуйте цей хід у командній роботі, а потім скасуйте відповідне повідомлення в черзі.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Повідомлення прийнято. Запуск командної роботи не підтверджено; не повторюйте запит.",
   "Enable workers in Settings to use Teamwork.": "Увімкніть робочих агентів у налаштуваннях, щоб користуватися командною роботою.",

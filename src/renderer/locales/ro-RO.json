@@ -1,4 +1,8 @@
 {
+  "Plans marked complete": "Planuri marcate ca finalizate",
+  "Latest completed turn per chat": "Ultima tură finalizată în fiecare conversație",
+  "Morning brief": "Sinteză de dimineață",
+  "Delivered worker reports": "Rapoarte livrate de agenți",
   "Cancel this turn in Teamwork first, then cancel its queued message.": "Anulează mai întâi acest tur din lucrul în echipă, apoi anulează mesajul aferent din coadă.",
   "Message accepted. Teamwork start is unconfirmed; do not retry.": "Mesajul a fost acceptat. Începerea lucrului în echipă nu este confirmată; nu încerca din nou.",
   "Enable workers in Settings to use Teamwork.": "Activează agenții din Setări pentru a folosi lucrul în echipă.",
