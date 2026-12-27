@@ -14,22 +14,22 @@ Eve is a free app that helps you finish things on your own computer. Tell her wh
   &nbsp;·&nbsp;
   <a href="docs/setup.md">Setup guide</a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.5.3.md">What's new in 2.5.3</a>
+  <a href="docs/release-notes/v2.5.4.md">2.5.4 notes</a>
   &nbsp;·&nbsp;
-  <a href="docs/release-notes/v2.5.4.md">2.5.4 private candidate notes</a>
+  <a href="docs/release-notes/v2.5.3.md">2.5.3 release notes</a>
 </p>
 
 <p align="center"><sub>For Windows, macOS and Linux. Open-source beta.</sub></p>
 
-## Private development branch: 2.5.4
+## Version 2.5.4 — release preparation
 
-**2.5.4 is a candidate, not a published release.** The app and Chromium Companion source versions are **2.5.4**, with bridge protocol **15**. This branch incorporates public 2.5.3, the subsequent C32 Echo changes and the private Teamwork experiment. Public downloads and the historical release line remain separate.
+**The 2.5.4 source is being prepared for `main`; a tag or passing source test is not a published installer.** The app and Chromium Companion source versions are **2.5.4**, with bridge protocol **15**. This includes published 2.5.3, subsequent C32 Echo changes and experimental opt-in Teamwork. Download only files actually attached to a [GitHub Release](https://github.com/absol89/ParadigmEve/releases), and check platform-specific notes before installing.
 
-**Eve Teamwork** is an opt-in experiment for private 2.5.4 candidates. Check **Eve Teamwork** beside the microphone in your Prime chat, then send the task. Ordinary workers must be enabled, but there is no second Teamwork setting. Eve can start with no existing workers. She chooses an assessor/builder, an integration checker and a final reviewer using available configured routes, not measured model rankings. Prime tests the scoped candidate under your permissions. A qualified CLI review requesting changes needs an independent finding check before repair; disagreement stays visible for your decision. A repair cannot silently discard the original criteria, declared files or test. See the [candidate notes](docs/release-notes/v2.5.4.md) for the available routes and remaining live checks.
+**Eve Teamwork** is an opt-in experimental capability in 2.5.4, not a promise of fully qualified multi-provider automation. Check **Eve Teamwork** beside the microphone in your Prime chat, then send the task. Ordinary workers must be enabled, but there is no second Teamwork setting. Eve can start with no existing workers. She chooses an assessor/builder, an integration checker and a final reviewer using available configured routes, not measured model rankings. Prime tests the scoped candidate under your permissions. A qualified CLI review requesting changes needs an independent finding check before repair; disagreement stays visible for your decision. A repair cannot silently discard the original criteria, declared files or test. See the [2.5.4 notes](docs/release-notes/v2.5.4.md) for remaining live acceptance gates.
 
 The optional **Windows x64 CopilotEve gateway is separately versioned C28**, pinned to source `7e5509054d90ec1260325cb262605cd20c51be84`. Candidate packaging must verify that gateway and its separate Edge authorization. A source change, installer, CI pass and installed acceptance are separate; see the [2.5.4 candidate and release gates](docs/release-notes/v2.5.4.md).
 
-**Echo C32 (private source integration):** Echo can carry an evolving spoken request through its steps and display what it understood. The Antigravity planner can prepare its next independent session in advance. In Eve's own Prime chat, use the microphone with an empty composer to dictate, review the target and text, then Send, Edit or Cancel. Sending with Teamwork enabled uses the same native workflow as a typed task. The separate Echo C32 download still needs an upstream final-transcript handoff adapter; it does not silently send speech into Prime. No live speedup or installed handoff is claimed. The released 2.5.3 helper remains C31.
+**Echo C32 (optional integration):** Echo can carry an evolving spoken request through its steps and display what it understood. The Antigravity planner can prepare its next independent session in advance. In Eve's own Prime chat, use the microphone with an empty composer to dictate, review the target and text, then Send, Edit or Cancel. Sending with Teamwork enabled uses the same native workflow as a typed task. The separate Echo C32 download still needs an upstream final-transcript handoff adapter; it does not silently send speech into Prime. No live speedup or installed handoff is claimed. The published 2.5.3 build used the earlier C31 helper.
 
 ## From a messy folder to a finished job
 
