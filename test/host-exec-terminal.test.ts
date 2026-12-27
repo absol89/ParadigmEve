@@ -36,7 +36,7 @@ afterEach(async () => {
   resetSessionStoreForTests();
   unsetSessionRootForTests();
   resetDurableForTests();
-  for (const dir of [project, outside]) if (dir) await fs.rm(dir, { recursive: true, force: true });
+  for (const dir of [project, outside]) if (dir) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   project = outside = '';
   prompts = [];
   answer = true;

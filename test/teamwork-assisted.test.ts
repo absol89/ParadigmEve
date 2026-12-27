@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import { validateNewRoot } from '../src/main/sandbox.js';
 import { beginTest,finishTest,newTeamwork,restoreTeamwork,teamworkPacketRequest,type TeamworkState } from '../src/shared/teamwork.js';
 const env=vi.hoisted(()=>({run:'',state:null as TeamworkState|null,owner:'prime-chat',config:{roots:[] as {name:string;path:string}[],multiAgent:{enabled:true,teamworkGeneration:''},read:true}}));
 vi.mock('../src/main/config.js',()=>({getConfig:()=>env.config,getTeamworkAuthorityRevision:()=>0,effectiveCapabilities:()=>({read:env.config.read})}));
@@ -26,7 +27,7 @@ let dir:string;
 const files={workdir:'/test/fixture',inputs:['calc.js','check.cjs'],script:'check.cjs'};
 const task=()=>({turnId:randomUUID(),brief:'Test the scoped fixture and preserve its public behavior',workdir:files.workdir});
 beforeEach(async()=>{
-  dir=await mkdtemp(path.join(os.tmpdir(),'eve-teamwork-'));
+  dir=await validateNewRoot(await mkdtemp(path.join(os.tmpdir(),'eve-teamwork-')),[]);
   env.config.roots=[{name:'test',path:dir}];env.config.read=true;env.config.multiAgent.teamworkGeneration=randomUUID();env.run=randomUUID();env.state=null;
   await mkdir(path.join(dir,'fixture'));
   await writeFile(path.join(dir,'fixture','calc.js'),'module.exports = 42;');

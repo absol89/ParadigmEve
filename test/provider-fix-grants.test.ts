@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProviderFixGrants, type FixGrantContext } from '../src/main/codex/provider-fix-grants.js';
+import { validateNewRoot } from '../src/main/sandbox.js';
 
 const projectId = randomUUID(), secondId = randomUUID();
 let dir:string, profile:string, storeFile:string;
@@ -12,9 +13,10 @@ const decide = vi.fn(async (_:unknown) => true);
 const create = () => createProviderFixGrants({ userData:profile, current:()=>context, confirm:decide });
 beforeEach(async () => {
   dir=await mkdtemp(path.join(os.tmpdir(),'eve-fix-grants-'));
-  const root=path.join(dir,'projects'), project=path.join(root,'first');
+  const rootPath=path.join(dir,'projects');
   profile=path.join(dir,'profile'); storeFile=path.join(profile,'state','provider-fix-grants.sqlite');
-  await mkdir(project,{recursive:true}); await mkdir(path.join(root,'second')); await mkdir(profile);
+  await mkdir(path.join(rootPath,'first'),{recursive:true}); await mkdir(path.join(rootPath,'second')); await mkdir(profile);
+  const root=await validateNewRoot(rootPath,[]), project=path.join(root,'first');
   context={ ownerIdentity:'installed-owner', sessionId:'prime-1', readOnly:false, rootGeneration:randomUUID(),
     root:{name:'projects',path:root}, project:{id:projectId,path:project} };
   decide.mockReset(); decide.mockResolvedValue(true);
